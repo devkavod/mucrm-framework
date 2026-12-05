@@ -118,7 +118,11 @@ final class connection
                     $driver = (string) config('system.database.default');
 
                     return match ($driver) {
-                        'mysql' => new \MUCRM\engine\eloquent\query\mysql_grammar(),
+                        'mysql' => new \MUCRM\engine\eloquent\query\mysql_grammar(
+                            \MUCRM\engine\eloquent\query\mysql_grammar::supports_skip_locked(
+                                (string) $this->pdo->getAttribute(PDO::ATTR_SERVER_VERSION)
+                            )
+                        ),
                         'pgsql' => new \MUCRM\engine\eloquent\query\postgre_grammar(),
                         'sqlsrv', 'dblib' => new \MUCRM\engine\eloquent\query\sql_server_grammar(),
                         default => throw new \RuntimeException("grammar não suportado para driver {$driver}"),

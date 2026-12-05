@@ -105,7 +105,10 @@ final class mysql_grammar extends grammar
             ? (bool) $column->attributes['nullable']
             : false;
 
-        $sql .= $nullable ? ' NULL' : ' NOT NULL';
+        // Coluna calculada sai sem NULL/NOT NULL: o MariaDB recusa os dois nela.
+        if ($generated === null) {
+            $sql .= $nullable ? ' NULL' : ' NOT NULL';
+        }
 
         // Coluna calculada não tem DEFAULT: o valor vem da expressão.
         if ($generated === null) {

@@ -146,6 +146,83 @@ class worker_test extends TestCase
         $this->assertSame([], recording_job::$failures);
     }
 
+    // ─── Ciclo completo (reserva → falha → espera → nova tentativa) ─────────
+
+    /**
+     * Executa o job da tabela simulada até ele sair da fila, liberando cada espera.
+     *
+     * @return array{int, list<int>} Execuções e esperas (segundos) entre elas.
+     */
+    private function run_until_done(job $job): array
+    {
+        $this->db->jobs = [1 => (object) [
+            'id'           => 1,
+            'queue'        => 'default',
+            'payload'      => '{}',
+            'attempts'     => 0,
+            'reserved_at'  => null,
+            'available_at' => date('Y-m-d\TH:i:s', time() - 60),
+        ]];
+
+        $executions = 0;
+        $delays     = [];
+
+        while ($this->db->jobs !== [] && $executions < 10) {
+            $row = $this->call('get_next_job');
+
+            if ($row === null) {
+                // Esperando o backoff: anota a espera e libera o job.
+                $waiting  = $this->db->jobs[1];
+                $delays[] = DateTimeImmutable::createFromFormat('Y-m-d\TH:i:s', $waiting->available_at)->getTimestamp() - time();
+                $waiting->available_at = date('Y-m-d\TH:i:s', time() - 1);
+
+                continue;
+            }
+
+            $executions++;
+            $this->call('handle_failure', $row, new RuntimeException("falha {$executions}"), $job);
+        }
+
+        return [$executions, $delays];
+    }
+
+    public function test_reserved_row_carries_the_attempt_being_run(): void
+    {
+        $this->db->jobs = [1 => (object) [
+            'id' => 1, 'queue' => 'default', 'payload' => '{}', 'attempts' => 0,
+            'reserved_at' => null, 'available_at' => date('Y-m-d\TH:i:s', time() - 60),
+        ]];
+
+        $row = $this->call('get_next_job');
+
+        $this->assertSame(1, $row->attempts);
+        $this->assertSame(1, $this->db->jobs[1]->attempts);
+    }
+
+    public function test_default_job_runs_three_times_waiting_10_and_30_seconds(): void
+    {
+        [$executions, $delays] = $this->run_until_done(new recording_job());
+
+        $this->assertSame(3, $executions);
+        $this->assertEqualsWithDelta(10, $delays[0], 2);
+        $this->assertEqualsWithDelta(30, $delays[1], 2);
+        $this->assertCount(2, $delays);
+        $this->assertSame(['falha 3'], recording_job::$failures);
+        $this->assertSame([], $this->db->jobs);
+    }
+
+    public function test_job_with_one_try_runs_once(): void
+    {
+        $job        = new recording_job();
+        $job->tries = 1;
+
+        [$executions, $delays] = $this->run_until_done($job);
+
+        $this->assertSame(1, $executions);
+        $this->assertSame([], $delays);
+        $this->assertSame(['falha 1'], recording_job::$failures);
+    }
+
     // ─── Timeout ─────────────────────────────────────────────────────────────
 
     public function test_job_without_timeout_runs_normally(): void
@@ -235,6 +312,14 @@ class fake_queue_database
     /** Verbo SQL (ex.: INSERT) cuja execução deve lançar exceção. */
     public ?string $failOn = null;
 
+    /** @var array<int, object> Tabela mucrm_jobs simulada, por id. */
+    public array $jobs = [];
+
+    public function grammar(): object
+    {
+        return (new ReflectionClass(\MUCRM\engine\eloquent\query\mysql_grammar::class))->newInstanceWithoutConstructor();
+    }
+
     public function beginTransaction(): bool
     {
         $this->transactions[] = 'begin';
@@ -273,11 +358,17 @@ class fake_queue_database
  */
 class fake_queue_statement
 {
+    private object|false $result = false;
+
     public function __construct(private fake_queue_database $db, private string $sql)
     {
     }
 
-    /** @param array<string, mixed> $params */
+    /**
+     * Registra o comando e aplica na tabela simulada os comandos do worker.
+     *
+     * @param array<string, mixed> $params
+     */
     public function execute(array $params = []): bool
     {
         if ($this->db->failOn !== null && str_starts_with($this->sql, $this->db->failOn)) {
@@ -286,6 +377,31 @@ class fake_queue_statement
 
         $this->db->statements[] = [$this->sql, $params];
 
+        $known = isset($params['id'], $this->db->jobs[$params['id']]);
+
+        if (str_starts_with($this->sql, 'SELECT')) {
+            foreach ($this->db->jobs as $row) {
+                if ($row->reserved_at === null && $row->available_at <= $params['now']) {
+                    $this->result = clone $row;
+
+                    break;
+                }
+            }
+        } elseif ($known && str_contains($this->sql, 'attempts = attempts + 1')) {
+            $this->db->jobs[$params['id']]->reserved_at = $params['now'];
+            $this->db->jobs[$params['id']]->attempts++;
+        } elseif ($known && str_contains($this->sql, 'reserved_at = NULL')) {
+            $this->db->jobs[$params['id']]->reserved_at  = null;
+            $this->db->jobs[$params['id']]->available_at = $params['availableAt'];
+        } elseif ($known && str_starts_with($this->sql, 'DELETE FROM mucrm_jobs')) {
+            unset($this->db->jobs[$params['id']]);
+        }
+
         return true;
+    }
+
+    public function fetch(int $mode = 0): object|false
+    {
+        return $this->result;
     }
 }

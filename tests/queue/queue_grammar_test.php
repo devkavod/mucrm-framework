@@ -67,4 +67,39 @@ class queue_grammar_test extends TestCase
             preg_replace('/\s+/', ' ', $withFilter)
         );
     }
+
+    public function test_mysql_uses_skip_locked_by_default(): void
+    {
+        $this->assertMatchesRegularExpression('/FOR UPDATE SKIP LOCKED\s*$/', (new mysql_grammar())->compile_queue_next_job());
+    }
+
+    public function test_mysql_without_skip_locked_uses_plain_for_update(): void
+    {
+        $sql = (new mysql_grammar(false))->compile_queue_next_job(true);
+
+        $this->assertMatchesRegularExpression('/FOR UPDATE\s*$/', $sql);
+        $this->assertStringNotContainsString('SKIP LOCKED', $sql);
+        $this->assertStringContainsString(':queue', $sql);
+    }
+
+    /** @return array<string, array{string, bool}> */
+    public static function server_versions(): array
+    {
+        return [
+            'MySQL 8.0.36'               => ['8.0.36', true],
+            'MySQL 8.0.0'                => ['8.0.0', false],
+            'MySQL 5.7.44'               => ['5.7.44-log', false],
+            'MariaDB 10.4 (XAMPP)'       => ['10.4.32-MariaDB', false],
+            'MariaDB 10.4 prefixado'     => ['5.5.5-10.4.32-MariaDB', false],
+            'MariaDB 10.6'               => ['10.6.16-MariaDB-0ubuntu0.22.04.1', true],
+            'MariaDB 11 prefixado'       => ['5.5.5-11.4.2-MariaDB', true],
+            'versão ilegível'            => ['', true],
+        ];
+    }
+
+    #[DataProvider('server_versions')]
+    public function test_supports_skip_locked(string $version, bool $expected): void
+    {
+        $this->assertSame($expected, mysql_grammar::supports_skip_locked($version));
+    }
 }

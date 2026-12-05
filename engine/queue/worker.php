@@ -139,6 +139,8 @@ class worker
 
             $this->db->commit();
 
+            $job->attempts = (int) $job->attempts + 1;
+
             return $job;
         } catch (Throwable $e) {
 

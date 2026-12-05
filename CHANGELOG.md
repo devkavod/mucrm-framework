@@ -5,6 +5,31 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [1.0.1] - 2026-12-05
+
+### Corrigido
+
+- Fila: o worker lia o número de tentativas antes de incrementá-lo e executava cada job uma
+  vez a mais do que `$tries`. Na 1.0.0, um job com os padrões rodava 4 vezes e a primeira
+  espera usava o último item de `$backoff` (120 s); agora roda 3 vezes, esperando 10 s e
+  30 s. Um job com `$tries = 1` passa a rodar uma única vez.
+- SQL Server: `unique()` em coluna `nullable()` gera índice filtrado
+  (`WHERE coluna IS NOT NULL`), como já acontece no MySQL e no PostgreSQL. Antes o índice
+  aceitava um único NULL: na fila, em que jobs comuns têm `signature` NULL, só um job podia
+  ficar pendente e os seguintes eram recusados sem erro (`dispatch()` devolvia `false`).
+- MariaDB anterior à 10.6 (como o do XAMPP) e MySQL anterior ao 8.0.1: o worker falhava ao
+  buscar jobs, porque esses servidores não têm `SKIP LOCKED`. A conexão agora verifica a
+  versão do servidor e, sem suporte, usa só `FOR UPDATE`: workers simultâneos esperam um
+  pelo outro em vez de pular o job reservado. Novo: `mysql_grammar::supports_skip_locked()`.
+- MySQL/MariaDB: colunas calculadas (`stored_as()` / `virtual_as()`) saem sem `NULL` /
+  `NOT NULL`, que o MariaDB recusa nelas; antes a migration falhava no MariaDB.
+
+### Atenção ao atualizar projetos existentes
+
+- **SQL Server, bancos já criados**: o índice de `mucrm_jobs.signature` (e de outras colunas
+  nullable com `unique()`) continua sem filtro até ser recriado; só tabelas novas saem certas.
+  Troque o índice antigo pelo filtrado com uma migration do projeto.
+
 ## [1.0.0] - 2026-12-05
 
 Primeira versão publicada como pacote Composer (`devkavod/mucrm-framework`). O engine
@@ -18,7 +43,7 @@ funciona tanto instalado em `vendor/` quanto na pasta `app/engine` dos projetos 
 - Fila: o worker respeita `$tries` e `$backoff` de cada job e chama `failed()` quando o job
   falha definitivamente.
 - Fila: `$timeout` do job é aplicado quando o PHP tem a extensão `pcntl` (Linux/macOS).
-- Fila: o worker pode processar uma fila específica (coluna `queue`).
+- Fila: `php mucrm jobs:run --queue=nome` processa só os jobs de uma fila (coluna `queue`).
 - Testes automatizados do framework (`composer test`) e integração contínua no GitHub Actions.
 
 ### Alterado
@@ -50,10 +75,10 @@ funciona tanto instalado em `vendor/` quanto na pasta `app/engine` dos projetos 
   declarar o mesmo parâmetro.
 - **Colunas calculadas**: combinar `stored_as()`/`virtual_as()` com `default()`,
   `useCurrent()` ou `autoIncrement` agora lança `builder_exception`.
-- **Jobs**: `$tries`, `$backoff` e `$timeout` declarados no job passam a valer. Com os
-  padrões, as novas tentativas seguem iguais (3 tentativas, esperas de 10 s e 30 s). Com
+- **Jobs**: `$tries`, `$backoff` e `$timeout` declarados no job passam a valer. Com
   `pcntl` (comum no PHP CLI do Linux), um job que passar de `$timeout` (padrão 60 s) é
   interrompido e conta como falha: aumente `$timeout` nos jobs mais demorados, mantendo-o
   abaixo de 90 s, tempo após o qual o worker considera a reserva abandonada.
 
-[1.0.0]: https://github.com/devkavod/mucrm-framework/releases/tag/v1.0.0
+[1.0.1]: https://github.com/devkavod/mucrm-framework/releases/tag/1.0.1
+[1.0.0]: https://github.com/devkavod/mucrm-framework/releases/tag/1.0.0
