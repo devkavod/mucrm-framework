@@ -1,0 +1,97 @@
+<?php
+
+namespace MUCRM\engine\console;
+
+final class make_middleware_command
+{
+    /**
+     * @param list<string> $argv
+     */
+    public function handle(array $argv, output $out): int
+    {
+        try {
+            [$positionals, $flags] = scaffolding::parse_argv($argv);
+
+            if ($positionals === []) {
+                $this->usage($out);
+
+                return 1;
+            }
+
+            $class = scaffolding::snake($positionals[0]);
+            scaffolding::assert_identifier($class, 'Nome do middleware');
+
+            $alias = isset($flags['alias'])
+                ? trim((string) $flags['alias'])
+                : $class;
+
+            if ($alias === '') {
+                throw new \InvalidArgumentException('Alias inválido.');
+            }
+
+            $dir      = base_path('app/http/middlewares');
+            $absolute = $dir . DIRECTORY_SEPARATOR . $class . '.php';
+
+            scaffolding::write_file($absolute, $this->stub($class, $alias));
+            $out->line('Middleware criado: ' . scaffolding::relative($absolute));
+            $out->line("Alias: {$alias}");
+
+            return 0;
+        } catch (\Throwable $e) {
+            $out->error('ERRO: ' . $e->getMessage());
+            $this->usage($out);
+
+            return 1;
+        }
+    }
+
+    private function stub(string $class, string $alias): string
+    {
+        $aliasExport = var_export($alias, true);
+
+        return <<<PHP
+<?php
+
+/**
+ * Todos os direitos reservados. Licenciado pela MUCRM.
+ * Em caso de dúvidas, acesse: https://mucrm.com.br/docs
+ */
+
+namespace MUCRM\\http\\middlewares;
+
+use MUCRM\\engine\\http\\middleware\\middleware;
+use MUCRM\\engine\\support\\auth\\auth;
+
+/**
+ * Middleware gerado via CLI.
+ *
+ * Uso nas rotas: middleware => [{$aliasExport}]
+ * ou: middleware => [\\MUCRM\\http\\middlewares\\{$class}::class]
+ */
+class {$class} extends middleware
+{
+    protected string \$alias = {$aliasExport};
+
+    public function handle(): bool
+    {
+        // Exemplo: exige usuário logado (ajuste conforme a necessidade)
+        if (!auth::check('user')) {
+            res()->to('/');
+
+            return false;
+        }
+
+        return true;
+    }
+}
+
+PHP;
+    }
+
+    private function usage(output $out): void
+    {
+        $out->error("Uso:");
+        $out->error("  php mucrm make:middleware ensure_active");
+        $out->error("  php mucrm make:middleware EnsureActive --alias=auth:active");
+    }
+}

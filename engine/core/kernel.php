@@ -1,0 +1,173 @@
+<?php
+
+namespace MUCRM\engine\core;
+
+use MUCRM\engine\template\{theme_preview, view};
+
+final class kernel
+{
+    private static string $base_path = '';
+
+    public static function boot(string $base_path): void
+    {
+        self::$base_path = rtrim(str_replace('\\', '/', $base_path), '/');
+
+        if (!defined('MUCRM_BASE_PATH')) {
+            define('MUCRM_BASE_PATH', self::$base_path);
+        }
+
+        if (!defined('MUCRM_APP_PATH')) {
+            define('MUCRM_APP_PATH', self::$base_path . '/app');
+        }
+
+        if (php_sapi_name() !== 'cli' && ob_get_level() === 0) {
+            ob_start();
+        }
+
+        self::register_error_handler();
+        self::load_helpers();
+        self::load_configuration();
+        self::start_session();
+        self::boot_engine();
+        // Depois do boot_engine: ele recarrega a configuração.
+        theme_preview::apply();
+        self::discover_routes();
+    }
+
+    public static function base_path(string $path = ''): string
+    {
+        $base = self::$base_path;
+
+        if ($base === '' && defined('MUCRM_BASE_PATH') && MUCRM_BASE_PATH !== '') {
+            $base = rtrim(str_replace('\\', '/', (string) MUCRM_BASE_PATH), '/');
+            self::$base_path = $base;
+        }
+
+        if ($base === '' && defined('MUCRM_ROOT') && MUCRM_ROOT !== '') {
+            $base = rtrim(str_replace('\\', '/', (string) MUCRM_ROOT), '/');
+            self::$base_path = $base;
+        }
+
+        // Composer já define MUCRM_APP_PATH — deriva a raiz do site a partir dele
+        if ($base === '' && defined('MUCRM_APP_PATH') && MUCRM_APP_PATH !== '') {
+            $base = rtrim(str_replace('\\', '/', dirname((string) MUCRM_APP_PATH)), '/');
+            self::$base_path = $base;
+        }
+
+        // CLI/cron: último recurso
+        if ($base === '' && PHP_SAPI === 'cli') {
+            $cwd = getcwd();
+
+            if (is_string($cwd) && $cwd !== '' && is_dir($cwd . '/themes') && is_dir($cwd . '/app')) {
+                $base = rtrim(str_replace('\\', '/', $cwd), '/');
+                self::$base_path = $base;
+            }
+        }
+
+        $path = ltrim(str_replace('\\', '/', $path), '/');
+
+        if ($path === '') {
+            return $base;
+        }
+
+        if ($base === '') {
+            return $path;
+        }
+
+        return $base . '/' . $path;
+    }
+
+    public static function handle_request(): void
+    {
+        $router = class_exists(\MUCRM\engine\eloquent\container::class)
+            ? \MUCRM\engine\eloquent\container::get('router')
+            : container::get('router');
+
+        if (!method_exists($router, 'dispatch')) {
+            throw new \RuntimeException('router não registrado no container.');
+        }
+
+        if (!$router->dispatch()) {
+            $errorCode = method_exists($router, 'get_error') ? ($router->get_error() ?? 404) : 404;
+
+            self::flush_output_buffers();
+
+            http_response_code($errorCode);
+            echo view::render_error($errorCode, ['error' => $errorCode]);
+
+            exit;
+        }
+
+        exit;
+    }
+
+    public static function flush_output_buffers(): void
+    {
+        while (ob_get_level() > 0) {
+            ob_end_clean();
+        }
+    }
+
+    private static function register_error_handler(): void
+    {
+        if (php_sapi_name() === 'cli') {
+            return;
+        }
+
+        set_exception_handler(static function (\Throwable $e): void {
+            kernel::flush_output_buffers();
+            http_response_code(500);
+            echo view::render_error(500, [
+                'message' => $e->getMessage(),
+                'file'    => $e->getFile(),
+                'line'    => $e->getLine(),
+                'trace'   => $e->getTraceAsString(),
+            ]);
+
+            exit;
+        });
+    }
+
+    private static function load_helpers(): void
+    {
+        // Relativo ao próprio engine: funciona em app/engine (pasta) e em vendor/ (Composer).
+        require_once __DIR__ . '/helpers.php';
+    }
+
+    private static function load_configuration(): void
+    {
+        config::load(self::$base_path . '/config');
+    }
+
+    private static function start_session(): void
+    {
+        if (php_sapi_name() === 'cli') {
+            return;
+        }
+
+        \MUCRM\engine\support\session::start();
+    }
+
+    private static function boot_engine(): void
+    {
+        if (class_exists(\MUCRM\engine\foundation\autoload_runtime::class)) {
+            \MUCRM\engine\foundation\autoload_runtime::boot_engine_only(self::$base_path);
+
+            return;
+        }
+
+        container::factory('router', static fn () => new \MUCRM\engine\http\web\router());
+    }
+
+    private static function discover_routes(): void
+    {
+        $cached = class_exists(\MUCRM\engine\foundation\autoload_runtime::class)
+            && \MUCRM\engine\foundation\autoload_runtime::load_cached_routes(self::$base_path);
+
+        if (!$cached) {
+            foreach (\MUCRM\engine\foundation\autoload_runtime::discover_route_files(self::$base_path) as $routesFile) {
+                require $routesFile;
+            }
+        }
+    }
+}
