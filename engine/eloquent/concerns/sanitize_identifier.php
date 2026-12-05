@@ -17,7 +17,7 @@ use PDO;
  *   - MySQL:       `coluna`, `tabela`
  *   - PostgreSQL:  "coluna", "tabela"
  *
- * Casos suportados por sanitizeIdentifier():
+ * Casos suportados por sanitize_identifier():
  *   - Coluna simples:        'Name'       → [Name]  /  `Name`  /  "Name"
  *   - Qualificado:           'Tab.Col'    → [Tab].[Col]
  *   - Curinga:               '*'          → * (preservado)

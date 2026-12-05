@@ -3,26 +3,29 @@
 namespace MUCRM\engine\support;
 
 /**
- * Class uploaded_file
+ * Arquivo enviado por upload ($_FILES).
  *
- * Handles file uploads, providing methods to access file properties,
- * validate sizes and MIME types, and store files locally or convert them.
+ *   $file = uploaded_file::resolve('avatar');
  *
- * @package App\mucrm\engine\support
+ *   if ($file && $file->store_as_webp('platform/avatar', $user->id . '.webp', 256, 256)) {
+ *       // salvo em public/platform/avatar/
+ *   }
+ *
+ * Os destinos são sempre relativos à pasta public e validados por safe_public_path()
+ * (caminhos absolutos e '..' são recusados). O MIME é verificado pelo conteúdo real
+ * do arquivo, não pelo informado pelo navegador.
  */
 class uploaded_file
 {
     /**
-     * The uploaded file details array (usually from $_FILES).
+     * Entrada de $_FILES (name, type, tmp_name, error, size).
      *
      * @var array<string, mixed>
      */
     protected array $file;
 
     /**
-     * uploaded_file constructor.
-     *
-     * @param array<string, mixed> $file The uploaded file array structure.
+     * @param array<string, mixed> $file Entrada de $_FILES. Prefira uploaded_file::resolve().
      */
     public function __construct(array $file)
     {
@@ -30,10 +33,9 @@ class uploaded_file
     }
 
     /**
-     * Verifica se o arquivo existe globalmente na requisição.
+     * Indica se a requisição trouxe o arquivo, enviado sem erro.
      *
-     * @param string $key The key name in the $_FILES array.
-     * @return bool True if the file exists and has no errors, false otherwise.
+     * @param string $key Nome do campo em $_FILES.
      */
     public static function has(string $key): bool
     {
@@ -43,10 +45,10 @@ class uploaded_file
     }
 
     /**
-     * Fábrica estática para capturar o arquivo.
+     * Cria a instância a partir de $_FILES.
      *
-     * @param string $key The key name in the $_FILES array.
-     * @return self|null Returns an instance of uploaded_file or null if not found/invalid.
+     * @param string $key Nome do campo em $_FILES.
+     * @return self|null null quando o arquivo não foi enviado ou chegou com erro.
      */
     public static function resolve(string $key): ?self
     {
@@ -58,9 +60,7 @@ class uploaded_file
     }
 
     /**
-     * Retrieves the original client-side file name.
-     *
-     * @return string The original file name.
+     * Nome original do arquivo, como veio do navegador (não confiável).
      */
     public function get_client_original_name(): string
     {
@@ -68,9 +68,7 @@ class uploaded_file
     }
 
     /**
-     * Retrieves the original client-side file extension.
-     *
-     * @return string The original file extension in lowercase.
+     * Extensão do nome original, em minúsculas.
      */
     public function get_client_original_extension(): string
     {
@@ -78,9 +76,7 @@ class uploaded_file
     }
 
     /**
-     * Obtém o tipo MIME original do arquivo
-     *
-     * @return string The file's MIME type.
+     * MIME real do arquivo, detectado pelo conteúdo (finfo).
      */
     public function get_mime_type_original(): string
     {
@@ -90,9 +86,9 @@ class uploaded_file
     }
 
     /**
-     * Retrieves the real path to the temporarily uploaded file.
+     * Caminho do arquivo temporário do upload.
      *
-     * @return string The real path to the file, or an empty string if invalid.
+     * @return string Caminho, ou '' se não for um upload válido.
      */
     public function get_real_path(): string
     {
@@ -107,14 +103,14 @@ class uploaded_file
     }
 
     /**
-     * Converte e salva a imagem como WebP
+     * Redimensiona a imagem e a salva em WebP (aceita JPEG, PNG, GIF e WebP de até 5 MB).
      *
-     * @param string $path The relative path to save the file.
-     * @param string $fileName The name of the file to be saved.
-     * @param int $width The target width for the converted image.
-     * @param int $height The target height for the converted image.
-     * @param int $quality The WebP compression quality (0-100).
-     * @return bool True if the image was successfully converted and saved, false otherwise.
+     * @param string $path     Pasta relativa a public; aceita pontos como separador ('platform.avatar').
+     * @param string $fileName Nome do arquivo de destino.
+     * @param int    $width    Largura final, em pixels.
+     * @param int    $height   Altura final, em pixels.
+     * @param int    $quality  Qualidade WebP (0–100).
+     * @return bool false se o arquivo, o caminho ou a imagem forem inválidos.
      */
     public function store_as_webp(string $path, string $fileName, int $width = 300, int $height = 300, int $quality = 80): bool
     {
@@ -174,12 +170,15 @@ class uploaded_file
     }
 
     /**
-     * Apenas move o arquivo original
+     * Move o arquivo, sem conversão, para uma pasta de public (limite de 5 MB).
      *
-     * @param string $path The relative path where the file should be stored.
-     * @param string $fileName The name of the file to save.
-     * @return bool True on success, false on failure.
-     * @throws \Exception If the file extension is considered dangerous.
+     * @param string            $path         Pasta relativa a public.
+     * @param string            $fileName     Nome do arquivo de destino; a extensão é validada.
+     * @param list<string>      $allowedExts  Extensões permitidas.
+     * @param list<string>|null $allowedMimes MIMEs permitidos; null usa os de imagem
+     *                                         (e application/pdf, se 'pdf' estiver em $allowedExts).
+     * @return bool Resultado de move_uploaded_file().
+     * @throws \Exception Se a extensão, o MIME ou o tamanho não forem permitidos.
      */
     public function store(string $path, string $fileName, array $allowedExts = ['jpg', 'jpeg', 'png', 'gif', 'webp'], ?array $allowedMimes = null): bool
     {
@@ -212,10 +211,9 @@ class uploaded_file
     }
 
     /**
-     * Validates if the uploaded file size is within the allowed limit.
+     * Indica se o arquivo está dentro do limite de tamanho.
      *
-     * @param int $maxMb The maximum allowed size in Megabytes.
-     * @return bool True if the file size is valid, false otherwise.
+     * @param int $maxMb Tamanho máximo, em MB.
      */
     public function is_valid_size(int $maxMb = 2): bool
     {
@@ -223,14 +221,13 @@ class uploaded_file
     }
 
     /**
-     * Validates if the uploaded file's MIME type is within the allowed list.
+     * Indica se o MIME real do arquivo (detectado pelo conteúdo) está na lista.
      *
-     * @param array<int, string> $allowed An array of allowed MIME types.
-     * @return bool True if the MIME type is allowed, false otherwise.
+     * @param list<string> $allowed MIMEs permitidos.
      */
     public function is_valid_mime(array $allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/jpg']): bool
     {
-        // Usar finfo que lê os bytes reais do arquivo
+        // finfo lê os bytes do arquivo, sem confiar no MIME informado pelo navegador
         $finfo    = new \finfo(FILEINFO_MIME_TYPE);
         $realMime = $finfo->file($this->file['tmp_name']);
 
@@ -240,8 +237,8 @@ class uploaded_file
     /**
      * Remove um arquivo do diretório public.
      *
-     * @param string|null $path Caminho relativo (ex: 'platform/avatar/foto.webp')
-     * @return bool True if the file was successfully deleted, false otherwise.
+     * @param string|null $path Caminho relativo a public (ex.: 'platform/avatar/foto.webp').
+     * @return bool true se o arquivo existia e foi removido.
      */
     public static function delete(?string $path): bool
     {
@@ -265,11 +262,14 @@ class uploaded_file
     /**
      * Converte e salva a imagem enviada no formato BMP (16x12) para marcas de guilda do WYD.
      *
-     * @param string $path Caminho relativo público (ex: 'guilds')
-     * @param int $guildId ID da guilda (Index)
-     * @param int $serverGroup Grupo do servidor (padrão: 3)
-     * @param array<int> $channels Lista de canais para gerar o arquivo (padrão: [0, 1, 2])
-     * @return bool True se a conversão e geração de todos os arquivos foi bem-sucedida.
+     * Gera um arquivo por canal, no nome esperado pelo cliente: b{grupo}{canal}{guilda}.bmp
+     * (ex.: b03000012.bmp). Limite de 2 MB.
+     *
+     * @param string    $path        Pasta relativa a public (ex.: 'guilds').
+     * @param int       $guildId     ID da guilda.
+     * @param int       $serverGroup Grupo do servidor.
+     * @param list<int> $channels    Canais para os quais o arquivo é gerado.
+     * @return bool true se todos os arquivos foram gravados.
      */
     public function store_as_guild_mark_bmp(string $path, int $guildId, int $serverGroup = 3, array $channels = [0, 1, 2]): bool
     {

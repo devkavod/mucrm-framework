@@ -9,8 +9,6 @@ use MUCRM\engine\eloquent\{builder, model};
  *
  * Representa uma relação de banco de dados do tipo "um para muitos".
  * Exemplo prático: Um Post tem muitos Comentários (Post has many Comments).
- *
- * @package App\mucrm\engine\eloquent\relations
  */
 class has_many extends relation
 {
@@ -65,8 +63,6 @@ class has_many extends relation
      * filhos onde a FK corresponde ao valor da chave local do pai atual.
      * Caso o pai não possua o valor (ex: model recém instanciado sem dados),
      * aplica uma cláusula que forçará o retorno vazio.
-     *
-     * @return void
      */
     public function add_constraints(): void
     {
@@ -86,7 +82,6 @@ class has_many extends relation
      * única cláusula WHERE IN na query relacionada.
      *
      * @param array<int, model> $models Array de instâncias do model pai.
-     * @return void
      */
     public function add_eager_constraints(array $models): void
     {
@@ -101,16 +96,25 @@ class has_many extends relation
         $this->query->where_in($this->get_eager_match_column(), $keys);
     }
 
+    /**
+     * Chave estrangeira na tabela relacionada (tabela.chave_estrangeira).
+     */
     public function get_eager_match_column(): string
     {
         return $this->query->get_table() . '.' . $this->foreignKey;
     }
 
+    /**
+     * Valor da chave local do model pai.
+     */
     public function get_eager_parent_key(model $model): mixed
     {
         return $this->raw_attribute($model, $this->localKey);
     }
 
+    /**
+     * Sempre true: a relação devolve uma collection.
+     */
     public function is_eager_many(): bool
     {
         return true;

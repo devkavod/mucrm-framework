@@ -7,8 +7,12 @@ use MUCRM\engine\schema\builder_exception;
 use MUCRM\engine\schema\column_definition;
 use MUCRM\engine\schema\foreign_key_definition;
 
+/**
+ * Gramática DDL do SQL Server (drivers sqlsrv e dblib).
+ */
 final class sql_server_grammar extends grammar
 {
+    /** Envolve o identificador com colchetes: [nome]. */
     public function wrap(string $value): string
     {
         return '[' . str_replace(']', ']]', $value) . ']';
@@ -110,6 +114,28 @@ final class sql_server_grammar extends grammar
             $this->unsupported('after/before/first no SQL Server (ordem física de coluna não é suportada)');
         }
 
+        // Coluna calculada (stored_as / virtual_as): [coluna] AS (expressão) [PERSISTED],
+        // sem tipo nem DEFAULT. NOT NULL e PRIMARY KEY exigem PERSISTED.
+        $generated = $this->generated_expression($column);
+
+        if ($generated !== null) {
+            if ($column->change) {
+                $this->unsupported('alterar coluna calculada no SQL Server (remova e crie de novo)');
+            }
+
+            $sql = $this->wrap($column->name) . ' AS (' . $generated['expression'] . ')';
+
+            if (!empty($column->attributes['primary'])) {
+                if (!$generated['stored']) {
+                    $this->unsupported('primary() em coluna calculada virtual no SQL Server (use stored_as)');
+                }
+
+                return $sql . ' PERSISTED NOT NULL' . ($alter ? '' : ' PRIMARY KEY');
+            }
+
+            return $sql . ($generated['stored'] ? ' PERSISTED' : '');
+        }
+
         $sql = $this->wrap($column->name) . ' ' . $this->compile_column_type($column);
 
         if (!empty($column->attributes['autoIncrement']) && !$alter) {
@@ -143,15 +169,15 @@ final class sql_server_grammar extends grammar
             $this->unsupported('useCurrentOnUpdate no SQL Server');
         }
 
-        if (!empty($column->attributes['comment'])) {
-            // SQL Server comments via extended properties — omit from inline DDL.
-        }
+        // comment() é ignorado: no SQL Server comentários de coluna são extended
+        // properties (sp_addextendedproperty), fora do DDL da coluna.
 
         return $sql;
     }
 
     /**
-     * @param array{type: string, columns: list<string>, name: ?string} $index
+     * @param blueprint                                                   $blueprint Tabela do índice.
+     * @param array{type: string, columns: list<string>, name: ?string} $index     Definição do índice.
      */
     private function compile_index_statement(blueprint $blueprint, array $index): string
     {
@@ -194,7 +220,8 @@ final class sql_server_grammar extends grammar
     }
 
     /**
-     * @param array<int, mixed> $command
+     * @param blueprint         $blueprint Tabela alterada.
+     * @param array<int, mixed> $command   Comando: [tipo, argumentos...].
      * @return list<string>
      */
     private function compile_command(blueprint $blueprint, array $command): array
@@ -279,7 +306,11 @@ final class sql_server_grammar extends grammar
     }
 
     /**
-     * @param list<string>|string $index
+     * Nome do índice a remover: usa o nome informado ou monta o nome padrão a partir das colunas.
+     *
+     * @param blueprint           $blueprint Tabela do índice.
+     * @param list<string>|string $index     Nome do índice ou lista de colunas.
+     * @param string              $type      Comando (dropIndex, dropUnique, dropFullText, dropSpatialIndex ou foreign).
      */
     private function resolve_index_name(blueprint $blueprint, array|string $index, string $type): string
     {

@@ -2,6 +2,13 @@
 
 namespace MUCRM\engine\http\web;
 
+/**
+ * Router simples: rotas GET, POST, PUT e DELETE com parâmetros {nome} e middlewares.
+ *
+ * Faz parte da pilha HTTP mínima de http\web (router, request, response e dispatcher).
+ * O roteamento da aplicação usa MUCRM\engine\router (facade uri); request e response
+ * desta pilha são usados pelo helper module() ao chamar handlers de módulos.
+ */
 final class router
 {
     /** @var array<int, array<string, mixed>> */
@@ -10,31 +17,55 @@ final class router
     /** @var array<int, class-string> */
     private array $globalMiddleware = [];
 
-    /** @param callable|array{0: class-string|object, 1: string}|class-string $handler */
+    /**
+     * Registra uma rota GET.
+     *
+     * @param string                                                         $uri     Caminho; aceita parâmetros {nome}.
+     * @param callable|array{0: class-string|object, 1: string}|class-string $handler Handler da rota.
+     */
     public function get(string $uri, callable|array|string $handler): Route
     {
         return $this->add('GET', $uri, $handler);
     }
 
-    /** @param callable|array{0: class-string|object, 1: string}|class-string $handler */
+    /**
+     * Registra uma rota POST.
+     *
+     * @param string                                                         $uri     Caminho; aceita parâmetros {nome}.
+     * @param callable|array{0: class-string|object, 1: string}|class-string $handler Handler da rota.
+     */
     public function post(string $uri, callable|array|string $handler): Route
     {
         return $this->add('POST', $uri, $handler);
     }
 
-    /** @param callable|array{0: class-string|object, 1: string}|class-string $handler */
+    /**
+     * Registra uma rota PUT.
+     *
+     * @param string                                                         $uri     Caminho; aceita parâmetros {nome}.
+     * @param callable|array{0: class-string|object, 1: string}|class-string $handler Handler da rota.
+     */
     public function put(string $uri, callable|array|string $handler): Route
     {
         return $this->add('PUT', $uri, $handler);
     }
 
-    /** @param callable|array{0: class-string|object, 1: string}|class-string $handler */
+    /**
+     * Registra uma rota DELETE.
+     *
+     * @param string                                                         $uri     Caminho; aceita parâmetros {nome}.
+     * @param callable|array{0: class-string|object, 1: string}|class-string $handler Handler da rota.
+     */
     public function delete(string $uri, callable|array|string $handler): Route
     {
         return $this->add('DELETE', $uri, $handler);
     }
 
-    /** @param class-string $middleware */
+    /**
+     * Adiciona um middleware aplicado a todas as rotas.
+     *
+     * @param class-string $middleware
+     */
     public function middleware(string $middleware): self
     {
         $this->globalMiddleware[] = $middleware;
@@ -42,7 +73,11 @@ final class router
         return $this;
     }
 
-    /** @return array<string, mixed>|null */
+    /**
+     * Primeira rota que corresponde ao método e ao caminho.
+     *
+     * @return array{handler: mixed, middleware: list<class-string>, params: array<string, string|null>, name: string|null}|null
+     */
     public function match(string $method, string $path): ?array
     {
         $path = '/' . trim($path, '/');
@@ -77,7 +112,11 @@ final class router
         return null;
     }
 
-    /** @param callable|array{0: class-string|object, 1: string}|class-string $handler */
+    /**
+     * @param string                                                         $method  Método HTTP.
+     * @param string                                                         $uri     Caminho.
+     * @param callable|array{0: class-string|object, 1: string}|class-string $handler Handler da rota.
+     */
     private function add(string $method, string $uri, callable|array|string $handler): Route
     {
         $uri = '/' . trim($uri, '/');

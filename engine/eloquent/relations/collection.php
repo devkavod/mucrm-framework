@@ -7,14 +7,33 @@ use JsonSerializable;
 use MUCRM\engine\eloquent\model;
 use Stringable;
 
+/**
+ * Lista de resultados (models, objetos ou arrays), devolvida por get(), relações
+ * has_many/belongs_to_many e pelo helper collect().
+ *
+ *   $characters = character::query()->where('AccountID', $login)->get();
+ *
+ *   $names = $characters->pluck('Name');
+ *   $top   = $characters->sort_by('cLevel', 'desc')->take(5);
+ *   $total = $characters->sum('Money');
+ *
+ * Os métodos que devolvem collection criam uma nova instância; a original não muda.
+ * Os itens podem ser objetos ou arrays: as colunas são lidas dos dois formatos.
+ */
 class collection extends ArrayObject implements Stringable, JsonSerializable
 {
+    /**
+     * @param mixed $items Itens; as chaves são descartadas (reindexadas a partir de 0).
+     */
     public function __construct(mixed $items = [])
     {
         // Garante chaves numéricas sequenciais logo no nascimento
         parent::__construct(array_values((array) $items));
     }
 
+    /**
+     * JSON da collection.
+     */
     public function __toString(): string
     {
         return $this->to_json();
@@ -28,21 +47,29 @@ class collection extends ArrayObject implements Stringable, JsonSerializable
         return $this->getArrayCopy();
     }
 
+    /**
+     * @param int $options Flags de json_encode() (ex.: JSON_PRETTY_PRINT).
+     */
     public function to_json(int $options = 0): string
     {
         return json_encode($this->jsonSerialize(), $options);
     }
 
+    /**
+     * @return list<mixed> Itens como array.
+     */
     public function get_items(): array
     {
         return $this->getArrayCopy();
     }
 
+    /** Indica se a collection não tem itens. */
     public function is_empty(): bool
     {
         return $this->count() === 0;
     }
 
+    /** Indica se a collection tem ao menos um item. */
     public function is_not_empty(): bool
     {
         return !$this->is_empty();
@@ -60,6 +87,12 @@ class collection extends ArrayObject implements Stringable, JsonSerializable
         return is_array($item) ? ($item[$key] ?? null) : null;
     }
 
+    /**
+     * Exclui do banco cada model da collection. Com $childRelation, exclui antes os
+     * registros dessa relação (aceita caminho aninhado: 'characters.items').
+     *
+     * @param string|null $childRelation Relação a excluir antes de cada model.
+     */
     public function drop(?string $childRelation = null): void
     {
         $nextRelation = null;
@@ -174,7 +207,8 @@ class collection extends ArrayObject implements Stringable, JsonSerializable
     }
 
     /**
-     * @param array<int, model> $models Models da mesma classe.
+     * @param array<int, model> $models    Models da mesma classe.
+     * @param array             $relations Relações no formato aceito por load().
      */
     protected function load_missing_on(array $models, array $relations): void
     {
@@ -261,6 +295,11 @@ class collection extends ArrayObject implements Stringable, JsonSerializable
         }
     }
 
+    /**
+     * Executa o callback para cada item.
+     *
+     * @param callable(mixed): mixed $callback
+     */
     public function each(callable $callback): self
     {
         foreach ($this as $item) {
@@ -270,21 +309,39 @@ class collection extends ArrayObject implements Stringable, JsonSerializable
         return $this;
     }
 
+    /**
+     * @return list<mixed> Valores da coluna em cada item (null quando ausente).
+     */
     public function pluck(string $column): array
     {
         return array_map(fn ($item) => $this->value_retriever($item, $column), $this->getArrayCopy());
     }
 
+    /**
+     * Itens para os quais o callback devolve true.
+     *
+     * @param callable(mixed): bool $callback
+     */
     public function filter(callable $callback): self
     {
         return new self(array_values(array_filter($this->getArrayCopy(), $callback)));
     }
 
+    /**
+     * Nova collection com o resultado do callback para cada item.
+     *
+     * @param callable(mixed): mixed $callback
+     */
     public function map(callable $callback): self
     {
         return new self(array_map($callback, $this->getArrayCopy()));
     }
 
+    /**
+     * Agrupa os itens pelo valor da coluna (itens com valor null são ignorados).
+     *
+     * @return array<string, self> Valor da coluna => collection.
+     */
     public function group_by(string $column): array
     {
         $grouped = [];
@@ -301,11 +358,13 @@ class collection extends ArrayObject implements Stringable, JsonSerializable
         return array_map(fn ($group) => new self($group), $grouped);
     }
 
+    /** Soma dos valores da coluna. */
     public function sum(string $column): float|int
     {
         return array_sum($this->pluck($column));
     }
 
+    /** Média dos valores da coluna (0 se a collection estiver vazia). */
     public function avg(string $column): float|int
     {
         $count = $this->count();
@@ -313,6 +372,12 @@ class collection extends ArrayObject implements Stringable, JsonSerializable
         return $count > 0 ? $this->sum($column) / $count : 0;
     }
 
+    /**
+     * Primeiro item, ou o primeiro para o qual o callback devolve true.
+     *
+     * @param callable(mixed): bool|null $callback
+     * @return mixed null se não houver item.
+     */
     public function first(?callable $callback = null)
     {
         if ($callback === null) {
@@ -328,6 +393,12 @@ class collection extends ArrayObject implements Stringable, JsonSerializable
         return null;
     }
 
+    /**
+     * Último item, ou o último para o qual o callback devolve true.
+     *
+     * @param callable(mixed): bool|null $callback
+     * @return mixed null se não houver item.
+     */
     public function last(?callable $callback = null)
     {
         $data = $this->getArrayCopy();
@@ -345,16 +416,26 @@ class collection extends ArrayObject implements Stringable, JsonSerializable
         return null;
     }
 
+    /**
+     * Junta os valores da coluna em uma string. Valores vazios (null, '', 0) são ignorados.
+     */
     public function implode(string $column, string $glue = ', '): string
     {
         return implode($glue, array_filter($this->pluck($column)));
     }
 
+    /** Os primeiros $limit itens. */
     public function take(int $limit): self
     {
         return new self(array_slice($this->getArrayCopy(), 0, $limit));
     }
 
+    /**
+     * Ordena pelos valores da coluna (null conta como 0).
+     *
+     * @param string $column    Coluna usada na ordenação.
+     * @param string $direction 'asc' ou 'desc'.
+     */
     public function sort_by(string $column, string $direction = 'asc'): self
     {
         $data      = $this->getArrayCopy();

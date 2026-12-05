@@ -6,19 +6,14 @@ namespace MUCRM\engine\console;
  * cache:clear — remove o cache de views e o cache do framework.
  *
  * Não depende do engine inicializado (usa kernel::base_path(), que lê MUCRM_BASE_PATH
- * definido pelo autoload do projeto), para funcionar mesmo com configuração ou licença
- * indisponíveis.
- *
- * Preserva o cache assinado da licença: apagá-lo obriga o site a revalidar a licença
- * no servidor da MUCRM na próxima requisição e, se a validação falhar, o site sai do ar.
+ * definido pelo autoload do projeto), para funcionar mesmo com configuração indisponível.
  */
 final class cache_clear_command
 {
-    /** Cache da licença (ver autoload_runtime::boot()). */
-    private const LICENSE_CACHE = 'session_meta_data.cache';
-
     /**
-     * @param list<string> $argv
+     * @param list<string> $argv Argumentos no formato do CLI: [0 => 'mucrm', 1 => comando, 2.. => argumentos].
+     * @param output       $out  Saída do comando (terminal ou buffer).
+     * @return int Código de saída: 0 em caso de sucesso.
      */
     public function handle(array $argv, output $out): int
     {
@@ -30,7 +25,7 @@ final class cache_clear_command
         }
 
         foreach (glob($base . '/storage/framework/cache/*.{cache,php}', GLOB_BRACE) ?: [] as $file) {
-            if (is_file($file) && basename($file) !== self::LICENSE_CACHE) {
+            if (is_file($file)) {
                 @unlink($file);
             }
         }

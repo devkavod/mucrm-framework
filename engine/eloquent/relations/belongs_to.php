@@ -5,12 +5,8 @@ namespace MUCRM\engine\eloquent\relations;
 use MUCRM\engine\eloquent\{builder, model};
 
 /**
- * Class belongs_to
- *
  * Representa uma relação de banco de dados do tipo "pertence a" (inverso de has_one / has_many).
  * Exemplo prático: Um Comentário pertence a um Post (Comment belongs to a Post).
- *
- * @package App\mucrm\engine\eloquent\relations
  */
 class belongs_to extends relation
 {
@@ -65,8 +61,6 @@ class belongs_to extends relation
      * Aplica uma cláusula WHERE na query relacionada de forma que busque o model
      * cuja chave local coincida com o valor da chave estrangeira atual. Se a FK for
      * nula, força a query a não retornar resultados.
-     *
-     * @return void
      */
     public function add_constraints(): void
     {
@@ -86,7 +80,6 @@ class belongs_to extends relation
      * um WHERE IN na consulta relacionada.
      *
      * @param array<int, model> $models Models filhos aos quais injetaremos o pai.
-     * @return void
      */
     public function add_eager_constraints(array $models): void
     {
@@ -101,11 +94,17 @@ class belongs_to extends relation
         $this->query->where_in($this->get_eager_match_column(), $keys);
     }
 
+    /**
+     * Chave do model relacionado (tabela.chave_local).
+     */
     public function get_eager_match_column(): string
     {
         return $this->query->get_table() . '.' . $this->localKey;
     }
 
+    /**
+     * Valor da chave estrangeira no model que declara a relação.
+     */
     public function get_eager_parent_key(model $model): mixed
     {
         return $this->raw_attribute($model, $this->foreignKey);

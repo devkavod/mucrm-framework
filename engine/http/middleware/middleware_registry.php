@@ -10,6 +10,11 @@ class middleware_registry
     /** @var array<string, class-string> */
     protected static array $aliases = [];
 
+    /**
+     * Registra os middlewares encontrados na pasta (namespace MUCRM\http\middlewares).
+     *
+     * @param string|null $directory Pasta; padrão: app/http/middlewares.
+     */
     public static function discover(?string $directory = null): void
     {
         $directory = $directory ?? (defined('MUCRM_APP_PATH')
@@ -39,6 +44,9 @@ class middleware_registry
     }
 
     /**
+     * Registra o alias de cada classe; classes que não estendem middleware ou sem alias
+     * são ignoradas.
+     *
      * @param array<class-string> $classes
      */
     public static function register(array $classes): void
@@ -60,6 +68,9 @@ class middleware_registry
         }
     }
 
+    /**
+     * Classe do alias informado; se não for um alias registrado, devolve o próprio valor.
+     */
     public static function resolve(string $middleware): string
     {
         if (isset(self::$aliases[$middleware])) {

@@ -2,10 +2,20 @@
 
 namespace MUCRM\engine\console;
 
+/**
+ * make:middleware — cria um middleware em app/http/middlewares.
+ *
+ *   php mucrm make:middleware ensure_active
+ *   php mucrm make:middleware ensure_active --alias=active
+ *
+ * --alias define o nome usado nas rotas (padrão: o próprio nome da classe).
+ */
 final class make_middleware_command
 {
     /**
-     * @param list<string> $argv
+     * @param list<string> $argv Argumentos no formato do CLI: [0 => 'mucrm', 1 => comando, 2.. => argumentos].
+     * @param output       $out  Saída do comando (terminal ou buffer).
+     * @return int Código de saída: 0 em caso de sucesso.
      */
     public function handle(array $argv, output $out): int
     {
@@ -53,7 +63,7 @@ final class make_middleware_command
 <?php
 
 /**
- * Todos os direitos reservados. Licenciado pela MUCRM.
+ * Gerado pelo MUCRM Framework.
  * Em caso de dúvidas, acesse: https://mucrm.com.br/docs
  */
 

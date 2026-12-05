@@ -4,8 +4,21 @@ namespace MUCRM\engine\http\web;
 
 use MUCRM\engine\template\view;
 
+/**
+ * Executa a rota de http\web\router que corresponde à requisição: middlewares,
+ * verificação de CSRF (POST, PUT, PATCH e DELETE) e handler.
+ *
+ * Faz parte da pilha HTTP mínima de http\web (router, request, response e dispatcher).
+ * O roteamento da aplicação usa MUCRM\engine\router (facade uri); request e response
+ * desta pilha são usados pelo helper module() ao chamar handlers de módulos.
+ */
 final class dispatcher
 {
+    /**
+     * @param router   $router   Rotas registradas.
+     * @param request  $request  Requisição atual.
+     * @param response $response Resposta a enviar.
+     */
     public function __construct(
         private readonly router $router,
         private readonly request $request,
@@ -13,6 +26,10 @@ final class dispatcher
     ) {
     }
 
+    /**
+     * Responde 404 quando nenhuma rota corresponde e 419 quando o token CSRF é inválido.
+     * Um handler que devolve string tem o retorno enviado como HTML.
+     */
     public function dispatch(): void
     {
         $match = $this->router->match($this->request->method(), $this->request->path());
@@ -47,7 +64,12 @@ final class dispatcher
         }
     }
 
-    /** @param array<string, mixed> $params */
+    /**
+     * Chama o handler com request, response e os parâmetros da rota.
+     *
+     * @param callable|array|string $handler Closure, [classe, método] ou classe invocável.
+     * @param array<string, mixed>  $params  Parâmetros da rota.
+     */
     private function invoke(callable|array|string $handler, array $params): mixed
     {
         if (is_callable($handler)) {

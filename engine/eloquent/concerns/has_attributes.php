@@ -127,7 +127,6 @@ trait has_attributes
      * Protege contra mass-assignment de campos não autorizados.
      *
      * @param array $attributes Atributos recebidos (ex: dados do POST).
-     * @return void
      */
     protected function fill_attributes(array $attributes)
     {
@@ -216,8 +215,6 @@ trait has_attributes
     /**
      * Sincroniza os atributos atuais com os originais.
      * Chamado automaticamente após save() e update().
-     *
-     * @return void
      */
     public function sync_original()
     {

@@ -2,10 +2,19 @@
 
 namespace MUCRM\engine\support;
 
+/**
+ * URL de uma rota nomeada, devolvida pelo helper to(); pode ser usada como string.
+ *
+ *   <a href="<?= to('shop') ?>" class="<?= to('shop')->is_route('*') ? 'active' : '' ?>">
+ */
 final class to_url implements \Stringable
 {
     private readonly string $url;
 
+    /**
+     * @param string               $name   Nome da rota (ou caminho iniciado por '/').
+     * @param array<string, mixed> $params Parâmetros da rota; os que sobram vão para a query string.
+     */
     public function __construct(
         private readonly string $name,
         private readonly array $params = [],
@@ -45,6 +54,7 @@ final class to_url implements \Stringable
         return false;
     }
 
+    /** A URL completa. */
     public function __toString(): string
     {
         return $this->url;

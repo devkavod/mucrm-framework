@@ -3,15 +3,11 @@
 namespace MUCRM\engine\support\config;
 
 /**
- * Class config
- *
  * Gerencia as configurações globais da aplicação MUCRM.
  * Suporta acesso a arrays aninhados e arquivos em subpastas
  * utilizando a sintaxe de ponto (Dot Notation).
  *
  * Exemplo: config/novapasta/arquivo.php → config::get('novapasta.arquivo.chave')
- *
- * @package App\mucrm\engine\support\config
  */
 class config
 {
@@ -100,8 +96,6 @@ class config
      *
      * @param string $key Identificador da configuração.
      * @param mixed $value Valor a ser armazenado.
-     *
-     * @return void
      */
     public static function set($key, $value)
     {

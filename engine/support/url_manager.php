@@ -4,6 +4,9 @@ namespace MUCRM\engine\support;
 
 use MUCRM\engine\eloquent\container;
 
+/**
+ * URL base, domínio e URLs de rotas nomeadas.
+ */
 class url_manager
 {
     private static ?string $cachedBaseUrl = null;
@@ -62,6 +65,9 @@ class url_manager
         return self::$cachedDomain = $host;
     }
 
+    /**
+     * Descarta a URL base e o domínio calculados (ex.: após alterar a configuração).
+     */
     public static function reset_cache(): void
     {
         self::$cachedBaseUrl = null;
@@ -69,8 +75,12 @@ class url_manager
     }
 
     /**
-     * O seu método route() original continua aqui...
-     * Mas agora vamos ajustar a Etapa 4 para não depender da constante global
+     * URL de uma rota nomeada. Parâmetros com o mesmo nome de um trecho {param} da
+     * rota são inseridos no caminho; os demais vão para a query string.
+     *
+     * @param string               $name   Nome da rota ou caminho iniciado por '/'.
+     * @param array<string, mixed> $params Parâmetros da rota.
+     * @return string URL completa, ou '#route-{nome}-not-found' se a rota não existir.
      */
     public static function route(string $name, array $params = []): string
     {
@@ -112,9 +122,6 @@ class url_manager
             }
         }
 
-        /**
-         * Usamos o método estático da própria classe em vez da constante 'base_url'
-         */
         $url = rtrim(self::get_base_url(), '/') . '/' . ltrim($uri, '/');
 
         if (!empty($queryParams)) {

@@ -5,29 +5,35 @@ namespace MUCRM\engine\foundation;
 use Exception;
 use MUCRM\engine\database\connection;
 use MUCRM\engine\eloquent\{container, model};
-use MUCRM\engine\http\http;
 use MUCRM\engine\providers\service_provider;
 use MUCRM\engine\router\router;
 use MUCRM\engine\support\config\config;
-use MUCRM\engine\support\{log, session, session_provider};
+use MUCRM\engine\support\{log, session};
 use MUCRM\engine\template\view;
 
+/**
+ * Inicialização do engine: configurações, sessão, conexão, router, providers,
+ * facades e rotas; também gera e limpa o cache de produção.
+ *
+ * - boot_engine_only(): usada por kernel::boot(), que cuida de helpers, erros e rotas.
+ * - boot():             inicialização completa, usada pelo CLI e pelo instalador.
+ *
+ * Em produção (system.environment = production), configurações e lista de arquivos
+ * de rotas vêm de storage/framework/cache, gerado por compile_cache() (php mucrm cache:compile).
+ */
 class autoload_runtime
 {
     private static string $basePath;
 
-    private static string $configurationPath;
-
     /**
-     * Inicializa o ecossistema MUCRM, preparando ambiente, configurações e serviços principais.
+     * Inicializa o engine sem helpers, tratamento de erros nem rotas (o kernel cuida deles):
+     * facades, configurações, sessão (fora do CLI) e serviços principais.
      *
-     * @param string $basePath Caminho raiz da aplicação (__DIR__)
-     * @return void
+     * @param string $basePath Raiz do projeto.
      */
     public static function boot_engine_only(string $basePath): void
     {
         self::$basePath = rtrim(str_replace('\\', '/', $basePath), '/');
-        self::$configurationPath = self::$basePath . '/storage/framework/cache/session_meta_data.cache';
 
         if (!defined('MUCRM_BASE_PATH')) {
             define('MUCRM_BASE_PATH', self::$basePath);
@@ -39,7 +45,6 @@ class autoload_runtime
 
         self::register_facades();
         self::load_configurations();
-        self::establish_runtime_context();
 
         if (php_sapi_name() !== 'cli') {
             session::start();
@@ -48,6 +53,12 @@ class autoload_runtime
         self::register_core();
     }
 
+    /**
+     * Inicialização completa: tratamento de erros, facades, helpers, configurações,
+     * sessão (fora do CLI), serviços principais e rotas.
+     *
+     * @param string $basePath Raiz do projeto.
+     */
     public static function boot(string $basePath): void
     {
         self::$basePath = rtrim(str_replace('\\', '/', $basePath), '/');
@@ -62,17 +73,11 @@ class autoload_runtime
 
         self::register_error_handler();
 
-        $hiddenName = 'session_meta_data.cache';
-
-        self::$configurationPath = self::$basePath . '/storage/framework/cache/' . $hiddenName;
-
         self::register_facades();
 
         self::load_helpers();
 
         self::load_configurations();
-
-        self::establish_runtime_context();
 
         if (php_sapi_name() !== 'cli') {
             session::start();
@@ -85,8 +90,6 @@ class autoload_runtime
 
     /**
      * Carrega as funções globais de auxílio (helpers).
-     *
-     * @return void
      */
     private static function load_helpers(): void
     {
@@ -99,148 +102,10 @@ class autoload_runtime
     }
 
     /**
-     * Estabelece o contexto interno da aplicação e gerencia as permissões locais.
-     *
-     * @return void
-     */
-    private static function establish_runtime_context(): void
-    {
-        $masterKey = config('system.license.master_key');
-
-        if (!is_string($masterKey) || $masterKey === '') {
-            $masterKey = config::get('system.license.master_key');
-        }
-
-        if (!is_string($masterKey) || $masterKey === '') {
-            self::halt(
-                'Licença não configurada',
-                'Defina system.license.master_key em config/system.php.'
-            );
-        }
-
-        if (($_GET['mucrm_action'] ?? '') === 'sync_license') {
-
-            if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-                http_response_code(405);
-
-                exit(json_encode(['status' => 'error', 'message' => 'Method Not Allowed. Use POST.']));
-            }
-
-            $headers = function_exists('getallheaders') ? getallheaders() : [];
-            $token   = $headers['X-Engine-Token'] ?? $headers['x-engine-token'] ?? $headers['Authorization'] ?? $headers['authorization'] ?? null;
-
-            if (is_string($token) && str_starts_with($token, 'Bearer ')) {
-                $token = substr($token, 7);
-            }
-
-            $token     = is_string($token) ? $token : '';
-            $masterKey = is_string($masterKey) ? $masterKey : '';
-
-            if ($masterKey !== '' && hash_equals($masterKey, $token)) {
-                if (file_exists(self::$configurationPath)) {
-                    @unlink(self::$configurationPath);
-                }
-
-                exit(json_encode([
-                    'status'  => 'success',
-                    'message' => 'Engine license synchronized and cache purged.',
-                ]));
-            }
-
-            http_response_code(403);
-
-            exit(json_encode(['status' => 'error', 'message' => 'Invalid authorization token.']));
-        }
-
-        $shouldUpdate = !file_exists(self::$configurationPath);
-
-        if (!$shouldUpdate) {
-            try {
-                $current = session_provider::validate(self::$configurationPath);
-                config::set('license', $current);
-                \MUCRM\engine\core\config::set('license', $current);
-
-                $expireDate = $current['expires'] ?? 'now';
-                $savedToken = $current['token_api'] ?? '';
-
-                $expiresTs     = is_string($expireDate) ? strtotime($expireDate) : false;
-                $isExpired     = ($expireDate !== 'lifetime' && $expiresTs !== false && time() > $expiresTs);
-                $tokenMismatch = !hash_equals((string) $masterKey, (string) $savedToken);
-
-                if ($isExpired || $tokenMismatch) {
-                    $shouldUpdate = true;
-                }
-            } catch (Exception $e) {
-                // Domínio/autorização: reconsultar o endpoint não resolve — evita loop infinito
-                if ((int) $e->getCode() === 403 || str_contains(strtolower($e->getMessage()), 'domínio')) {
-                    self::halt('Licença inválida', $e->getMessage());
-                }
-
-                $shouldUpdate = true;
-            }
-        }
-
-        if ($shouldUpdate) {
-            self::synchronize_core_environment($masterKey);
-        }
-    }
-
-    /**
-     * Sincroniza o ecossistema interno com o barramento do Core.
-     *
-     * @param string $masterKey Chave de validação do barramento.
-     * @return void
-     */
-    private static function synchronize_core_environment(string $masterKey): void
-    {
-        try {
-            $cleanDomain = \MUCRM\engine\support\url_manager::get_domain();
-
-            $response = Http::with_headers([
-                'Authorization' => 'Bearer ' . $masterKey,
-                'Accept'        => 'application/json',
-            ])->post("https://mucrm.com.br/webhooks/license", ['domain' => $cleanDomain ?? 'localhost',]);
-
-            if ($response->failed() || $response->json('status') === 'error') {
-                self::halt(
-                    "Assinatura Inválida",
-                    $response->json('message') ?? "Sua licença não pôde ser validada. Verifique seu painel."
-                );
-            }
-
-            $apiData = $response->json();
-
-            $apiData['token_api'] = $masterKey;
-
-            if (time() > strtotime($apiData['expires'])) {
-                self::halt("Assinatura Expirada", "Sua licença venceu. Renove no painel.");
-            }
-
-            $newKey = session_provider::generate($apiData);
-            @mkdir(dirname(self::$configurationPath), 0755, true);
-            $written = @file_put_contents(self::$configurationPath, $newKey);
-
-            if ($written === false) {
-                self::halt(
-                    'Falha de Licença',
-                    'Não foi possível validar sua assinatura. Contate o suporte MUCRM.'
-                );
-            }
-
-            config::set('license', $apiData);
-            \MUCRM\engine\core\config::set('license', $apiData);
-        } catch (Exception $e) {
-            self::halt("Falha de Conexão", "Não foi possível validar sua licença com o servidor MUCRM.");
-        }
-    }
-
-    /**
      * Carrega as configurações do framework na memória ou recupera do cache.
      *
      * Suporta arquivos em subpastas (ex: bootstrap/config/api/auth.php → api.auth.*).
      * Em produção, prioriza storage/framework/cache/config.php quando existir.
-     *
-     * @return void
      */
     private static function load_configurations(): void
     {
@@ -272,8 +137,6 @@ class autoload_runtime
 
     /**
      * Registra os componentes principais, configurações padrão e singletons no container.
-     *
-     * @return void
      */
     private static function register_core(): void
     {
@@ -296,7 +159,6 @@ class autoload_runtime
      * Registra e inicializa os Service Providers da Engine.
      *
      * @param array<class-string<service_provider>> $providers
-     * @return void
      */
     private static function register_providers(array $providers): void
     {
@@ -320,8 +182,6 @@ class autoload_runtime
 
     /**
      * Registra os aliases globais da aplicação (facades).
-     *
-     * @return void
      */
     private static function register_facades(): void
     {
@@ -333,8 +193,6 @@ class autoload_runtime
 
     /**
      * Inclui as rotas da aplicação e as rotas dos plugins carregados.
-     *
-     * @return void
      */
     private static function load_routes_and_plugins(): void
     {
@@ -348,7 +206,9 @@ class autoload_runtime
     }
 
     /**
-     * Carrega rotas do cache compilado quando o ambiente é produção.
+     * Carrega as rotas listadas no cache compilado (somente em produção).
+     *
+     * @return bool false quando não há cache ou o ambiente não é produção.
      */
     public static function load_cached_routes(string $basePath): bool
     {
@@ -374,6 +234,8 @@ class autoload_runtime
     }
 
     /**
+     * Arquivos de rotas: routes/*.php e app/modules/{módulo}/routes*.php.
+     *
      * @return list<string>
      */
     public static function discover_route_files(string $basePath): array
@@ -413,7 +275,9 @@ class autoload_runtime
     }
 
     /**
-     * Remove os caches compilados de produção.
+     * Remove os caches compilados de produção (routes.php e config.php).
+     *
+     * @param string|null $basePath Raiz do projeto; padrão: MUCRM_BASE_PATH.
      */
     public static function clear_production_cache(?string $basePath = null): void
     {
@@ -455,8 +319,6 @@ class autoload_runtime
 
     /**
      * Registra os manipuladores globais de erros e exceções da aplicação.
-     *
-     * @return void
      */
     private static function register_error_handler(): void
     {
@@ -543,27 +405,10 @@ class autoload_runtime
     }
 
     /**
-     * Interrompe totalmente a execução da aplicação exibindo um erro interno.
+     * Gera storage/framework/cache/config.php (configurações) e routes.php (lista de
+     * arquivos de rotas), usados quando system.environment é production.
      *
-     * @param string $title Título do erro a ser exibido.
-     * @param string $message Mensagem detalhada do erro.
-     * @return void
-     */
-    private static function halt(string $title, string $message): void
-    {
-        if (ob_get_level() > 0) {
-            ob_end_clean();
-        }
-        @unlink(self::$configurationPath);
-
-        // View interna do engine (app/engine ou vendor/).
-        $file = dirname(__DIR__) . '/interval/views/license.mucrm.php';
-
-        die(view::render($file, ['title' => $title, 'message' => $message]));
-    }
-
-    /**
-     * Compila os caches de configuração e roteamento em arquivos estáticos PHP para eficiência em produção.
+     * @param string|null $basePath Raiz do projeto; padrão: MUCRM_BASE_PATH.
      */
     public static function compile_cache(?string $basePath = null): void
     {

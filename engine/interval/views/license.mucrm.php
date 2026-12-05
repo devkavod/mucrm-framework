@@ -179,7 +179,7 @@
                 </div>
             </div>
 
-            <h1 class="error-code">Licença</h1>
+            <h1 class="error-code">Acesso restrito</h1>
             <h2><?= e($title) ?></h2>
             <p><?= e($message) ?></p>
 
@@ -195,7 +195,7 @@
     <footer>
         <div class="footer-content">
             <span>MUCRM GAME FRAMEWORK</span>
-            <span>LICENCIAMENTO OBRIGATÓRIO ATIVO</span>
+            <span>MÓDULO INDISPONÍVEL</span>
         </div>
     </footer>
 

@@ -5,12 +5,8 @@ namespace MUCRM\engine\support;
 use MUCRM\engine\cache\file_cache;
 
 /**
- * Class RateLimiter
- *
  * Gerencia a limitação de taxa (rate limiting) de ações no sistema.
  * Ideal para evitar força-bruta em logins, spam em formulários ou excesso de requisições em APIs.
- *
- * @package App\mucrm\engine\support
  */
 class rate_limiter
 {
@@ -66,7 +62,6 @@ class rate_limiter
      * Deve ser chamado sempre que uma ação for bem-sucedida (ex: login efetuado com sucesso).
      *
      * @param string $key Identificador único da ação.
-     * @return void
      */
     public function clear(string $key): void
     {

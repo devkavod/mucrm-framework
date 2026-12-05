@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Sintaxe (PHP ${{ matrix.php }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.1', '8.2', '8.3', '8.4', '8.5']
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+          tools: none
+
+      - name: php -l em engine/
+        run: find engine -name '*.php' -print0 | xargs -0 -n1 -P4 php -l > /dev/null
+
+  tests:
+    name: Testes (PHP ${{ matrix.php }}, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        php: ['8.2', '8.3', '8.4']
+        include:
+          - os: windows-latest
+            php: '8.2'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          # pcntl não existe no Windows: lá o teste de timeout é pulado.
+          extensions: ${{ matrix.os == 'windows-latest' && 'curl, mbstring, openssl, pdo' || 'curl, mbstring, openssl, pdo, pcntl' }}
+          coverage: none
+
+      - name: Validar composer.json
+        run: composer validate --no-check-lock
+
+      - name: Instalar dependências
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: PHPUnit
+        run: composer test

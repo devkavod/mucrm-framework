@@ -9,14 +9,12 @@ use MUCRM\engine\cache\{cache_manager, file_cache};
  *
  * @method static mixed get($key)
  * @method static void set(string $key, $value, int $minutes = 1)
- * @method static void setSeconds(string $key, $value, int $seconds = 1)
+ * @method static void set_seconds(string $key, $value, int $seconds = 1)
  * @method static void put(string $key, $value, int $minutes = 1)
  * @method static void forget($key)
  * @method static mixed remember(string $key, int $minutes, \Closure $callback)
  * @method static int increment(string $key, int $minutes = 1)
- * @method static int incrementSeconds(string $key, int $seconds = 1)
- *
- * @package App\mucrm\engine\support\facades
+ * @method static int increment_seconds(string $key, int $seconds = 1)
  */
 class cache
 {

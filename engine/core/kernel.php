@@ -4,10 +4,27 @@ namespace MUCRM\engine\core;
 
 use MUCRM\engine\template\{theme_preview, view};
 
+/**
+ * Ponto de entrada da aplicação web.
+ *
+ *   // bootstrap/app.php
+ *   kernel::boot(dirname(__DIR__));
+ *
+ *   // index.php
+ *   $app = require __DIR__ . '/bootstrap/app.php';
+ *   $app::handle_request();
+ */
 final class kernel
 {
     private static string $base_path = '';
 
+    /**
+     * Inicializa a aplicação: define MUCRM_BASE_PATH e MUCRM_APP_PATH, registra a página
+     * de erro 500, carrega helpers e configurações, inicia a sessão, inicializa o engine
+     * (autoload_runtime::boot_engine_only) e carrega as rotas.
+     *
+     * @param string $base_path Raiz do projeto.
+     */
     public static function boot(string $base_path): void
     {
         self::$base_path = rtrim(str_replace('\\', '/', $base_path), '/');
@@ -34,6 +51,14 @@ final class kernel
         self::discover_routes();
     }
 
+    /**
+     * Caminho absoluto dentro da raiz do projeto, com barras normais.
+     *
+     * Antes do boot, a raiz vem de MUCRM_BASE_PATH, MUCRM_ROOT ou MUCRM_APP_PATH
+     * (nessa ordem) e, no CLI, do diretório atual quando ele contém app/ e themes/.
+     *
+     * @param string $path Caminho relativo à raiz (ex.: 'storage/logs').
+     */
     public static function base_path(string $path = ''): string
     {
         $base = self::$base_path;
@@ -77,6 +102,10 @@ final class kernel
         return $base . '/' . $path;
     }
 
+    /**
+     * Despacha a requisição atual pelo router e encerra o script. Se nenhuma rota
+     * atender, mostra a página de erro correspondente (404 por padrão).
+     */
     public static function handle_request(): void
     {
         $router = class_exists(\MUCRM\engine\eloquent\container::class)
@@ -101,6 +130,9 @@ final class kernel
         exit;
     }
 
+    /**
+     * Descarta todos os buffers de saída abertos (antes de páginas de erro).
+     */
     public static function flush_output_buffers(): void
     {
         while (ob_get_level() > 0) {

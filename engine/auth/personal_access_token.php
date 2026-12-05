@@ -5,8 +5,11 @@ namespace MUCRM\engine\auth;
 use MUCRM\engine\eloquent\model;
 
 /**
- * model de tokens de acesso pessoal (API / Sanctum leve).
- * Infraestrutura da Engine — não pertence a app/Models.
+ * Model dos tokens de acesso pessoal da API (tabela `mucrm_api_tokens`).
+ *
+ * Faz parte da infraestrutura do engine: a aplicação não precisa declará-lo.
+ * O token em texto puro só existe no momento da criação (new_access_token);
+ * aqui fica apenas o hash.
  *
  * @property int         $id
  * @property string      $tokenable_type
@@ -17,8 +20,6 @@ use MUCRM\engine\eloquent\model;
  * @property string|null $last_used_at
  * @property string|null $expires_at
  * @property string      $created_at
- *
- * @package App\mucrm\engine\auth
  */
 class personal_access_token extends model
 {
@@ -32,7 +33,7 @@ class personal_access_token extends model
 
     /**
      * Mantém scalars no attributes para insert/update PDO.
-     * abilities é JSON string; decode em can() / getAbilities().
+     * abilities é JSON string; decode em can() / get_abilities().
      */
     protected $casts = [];
 

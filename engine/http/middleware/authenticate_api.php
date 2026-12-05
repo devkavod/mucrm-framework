@@ -7,12 +7,18 @@ use MUCRM\engine\cache\cache_manager;
 use MUCRM\engine\eloquent\container;
 
 /**
- * Lógica de autenticação API via Bearer Token (Sanctum leve).
- * Vive na Engine — não editar pela camada HTTP.
+ * Autentica requisições da API pelo token Bearer.
  *
- * O wrapper em app/Http/Middlewares/AuthenticateApi apenas define o alias.
+ * Responde 401 quando o token falta, é inválido ou expirou; caso contrário,
+ * injeta o usuário dono do token em request()->user().
  *
- * @package App\mucrm\engine\http\middleware
+ * A aplicação estende esta classe apenas para definir o alias, por exemplo
+ * em app/http/middlewares/authenticate_api.php:
+ *
+ *   class authenticate_api extends \MUCRM\engine\http\middleware\authenticate_api
+ *   {
+ *       protected string $alias = 'auth:api';
+ *   }
  */
 class authenticate_api extends middleware
 {

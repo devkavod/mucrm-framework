@@ -2,10 +2,20 @@
 
 namespace MUCRM\engine\console;
 
+/**
+ * make:data — cria uma classe data (formata models para resposta) em app/http/data.
+ *
+ *   php mucrm make:data user      → app/http/data/user_data.php
+ *   php mucrm make:data UserData  → app/http/data/user_data.php
+ *
+ * O nome é convertido para snake_case e recebe o sufixo _data.
+ */
 final class make_data_command
 {
     /**
-     * @param list<string> $argv
+     * @param list<string> $argv Argumentos no formato do CLI: [0 => 'mucrm', 1 => comando, 2.. => argumentos].
+     * @param output       $out  Saída do comando (terminal ou buffer).
+     * @return int Código de saída: 0 em caso de sucesso.
      */
     public function handle(array $argv, output $out): int
     {
@@ -42,7 +52,7 @@ final class make_data_command
 <?php
 
 /**
- * Todos os direitos reservados. Licenciado pela MUCRM.
+ * Gerado pelo MUCRM Framework.
  * Em caso de dúvidas, acesse: https://mucrm.com.br/docs
  */
 

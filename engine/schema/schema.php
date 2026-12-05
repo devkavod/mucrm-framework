@@ -18,6 +18,10 @@ final class schema
     /** @var list<string> */
     private static array $pretend_sql = [];
 
+    /**
+     * Liga ou desliga o modo de simulação: o SQL é guardado em pretend_sql() em vez de
+     * executado. Ligar ou desligar limpa o SQL guardado.
+     */
     public static function pretend(bool $enabled = true): void
     {
         self::$pretending   = $enabled;
@@ -32,6 +36,15 @@ final class schema
         return self::$pretend_sql;
     }
 
+    /**
+     * Cria uma tabela.
+     *
+     *   schema::create('mucrm_news', function (blueprint $table) {
+     *       $table->id();
+     *       $table->string('title');
+     *       $table->timestamps();
+     *   });
+     */
     public static function create(string $table, Closure $callback): void
     {
         $blueprint         = new blueprint($table, 'create');
@@ -39,6 +52,7 @@ final class schema
         self::build($blueprint);
     }
 
+    /** Cria a tabela somente se ela ainda não existir. */
     public static function create_if_not_exists(string $table, Closure $callback): void
     {
         if (self::has_table($table)) {
@@ -48,11 +62,19 @@ final class schema
         self::create($table, $callback);
     }
 
+    /** Alias de create_if_not_exists(). */
     public static function createIfNotExists(string $table, Closure $callback): void
     {
         self::create_if_not_exists($table, $callback);
     }
 
+    /**
+     * Altera uma tabela existente.
+     *
+     *   schema::table('users', function (blueprint $table) {
+     *       $table->integer('score')->default(0);
+     *   });
+     */
     public static function table(string $table, Closure $callback): void
     {
         $blueprint = new blueprint($table, 'table');
@@ -60,21 +82,25 @@ final class schema
         self::build($blueprint);
     }
 
+    /** Exclui a tabela. */
     public static function drop(string $table): void
     {
         self::build(new blueprint($table, 'drop'));
     }
 
+    /** Exclui a tabela, se existir. */
     public static function drop_if_exists(string $table): void
     {
         self::build(new blueprint($table, 'dropIfExists'));
     }
 
+    /** Alias de drop_if_exists(). */
     public static function dropIfExists(string $table): void
     {
         self::drop_if_exists($table);
     }
 
+    /** Renomeia a tabela. */
     public static function rename(string $from, string $to): void
     {
         $blueprint = new blueprint($from, 'rename');
@@ -82,6 +108,7 @@ final class schema
         self::build($blueprint);
     }
 
+    /** Indica se a tabela existe (no SQL Server, no schema dbo). */
     public static function has_table(string $table): bool
     {
         $table  = identifier::assert($table, 'tabela');
@@ -103,11 +130,13 @@ final class schema
         return $rows !== [];
     }
 
+    /** Alias de has_table(). */
     public static function hasTable(string $table): bool
     {
         return self::has_table($table);
     }
 
+    /** Indica se a coluna existe na tabela (no SQL Server, no schema dbo). */
     public static function has_column(string $table, string $column): bool
     {
         $table  = identifier::assert($table, 'tabela');
@@ -130,11 +159,18 @@ final class schema
         return $rows !== [];
     }
 
+    /** Alias de has_column(). */
     public static function hasColumn(string $table, string $column): bool
     {
         return self::has_column($table, $column);
     }
 
+    /**
+     * Gramática DDL do driver (mysql, sqlsrv ou dblib).
+     *
+     * @param string|null $driver Driver; padrão: system.database.default.
+     * @throws builder_exception Para drivers sem suporte (ex.: pgsql).
+     */
     public static function get_grammar(?string $driver = null): grammar
     {
         $driver ??= self::driver();

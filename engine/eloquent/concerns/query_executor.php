@@ -21,18 +21,18 @@ namespace MUCRM\engine\eloquent\concerns;
  * @property string       $modelClass  FQCN da classe de model para hidratação.
  * @property array        $columns     Colunas selecionadas no SELECT.
  * @property array        $with        Relações para Eager Loading.
- * @property array        $withCounts  Relações para contagem via withCount().
+ * @property array        $withCounts  Relações para contagem via with_count().
  * @property \MUCRM\engine\eloquent\query\grammar $grammar Gramática SQL ativa.
  *
  * ── Métodos herdados de builder / builds_queries ─────────────────────────────
  * @method \MUCRM\engine\eloquent\builder where(mixed $col, mixed $op, mixed $val)  Adiciona WHERE.
- * @method \MUCRM\engine\eloquent\builder cloneQuery()         Clona o builder preservando o estado.
- * @method array getFinalBindings()                            Retorna todos os bindings.
+ * @method \MUCRM\engine\eloquent\builder clone_query()         Clona o builder preservando o estado.
+ * @method array get_final_bindings()                            Retorna todos os bindings.
  * @method \MUCRM\engine\eloquent\builder select(mixed ...$c) Define as colunas do SELECT.
  * @method \MUCRM\engine\eloquent\builder limit(int $value)    Define o limite de registros.
  *
  * ── Métodos herdados de sanitize_identifier ──────────────────────────────────
- * @method string sanitizeIdentifier(string $value)           Escapa um identificador (coluna/tabela).
+ * @method string sanitize_identifier(string $value)           Escapa um identificador (coluna/tabela).
  */
 trait query_executor
 {
@@ -85,7 +85,7 @@ trait query_executor
     }
 
     /**
-     * Define colunas do SELECT com expressão SQL bruta (equivalente ao selectRaw do Laravel).
+     * Define colunas do SELECT com expressão SQL bruta.
      *
      * Substitui o SELECT atual quando ainda é ["*"]; caso contrário, acumula.
      * Bindings (?) da expressão são executados antes dos bindings de WHERE.

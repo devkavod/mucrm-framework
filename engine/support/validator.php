@@ -3,15 +3,11 @@
 namespace MUCRM\engine\support;
 
 /**
- * Class Validator
- *
  * Motor de validação de dados da MUCRM. Permite a verificação de regras complexas
  * através de strings simplificadas (ex: 'required|min:8|match:password_confirm').
  *
  * As mensagens de erro são armazenadas automaticamente em sessões flash para
  * exibição imediata na UI após falhas.
- *
- * @package App\mucrm\engine\support
  */
 class validator
 {

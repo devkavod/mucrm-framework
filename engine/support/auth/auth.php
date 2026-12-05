@@ -8,14 +8,10 @@ use MUCRM\engine\support\session;
 use MUCRM\modules\account\models\user;
 
 /**
- * Class Auth
- *
  * Gerencia a autenticação de usuários e administradores no framework MUCRM.
  * Utiliza o conceito de "Guards" para permitir múltiplas sessões simultâneas.
  *
  * Não pré-carrega relações: isso é do model (lazy) ou do código da app.
- *
- * @package App\mucrm\engine\support\auth
  */
 class auth
 {
@@ -28,8 +24,6 @@ class auth
 
     /**
      * Inicializa a sessão com as mesmas flags de segurança de session::start().
-     *
-     * @return void
      */
     public static function init()
     {
@@ -41,8 +35,6 @@ class auth
      *
      * @param object $user Instância do model de Usuário.
      * @param string $guard Prefixo da sessão (ex: 'user', 'admin').
-     *
-     * @return void
      */
     public static function login(object $user, string $guard = 'user')
     {
@@ -52,7 +44,7 @@ class auth
         $primaryKeyName = $user->get_primary_key();
         $_SESSION[$guard . '_id'] = $user->{$primaryKeyName};
 
-        // Não persistir toArray() completo (hash/tokens podem vazar no storage de sessão)
+        // Não persistir to_array() completo (hash/tokens podem vazar no storage de sessão)
         unset($_SESSION[$guard . '_attributes']);
 
         session::regenerate();
@@ -92,6 +84,18 @@ class auth
         return self::$cachedUsers[$guard];
     }
 
+    /**
+     * Autentica pelo e-mail e senha e inicia a sessão do guard.
+     *
+     *   auth::attempt(['email' => $email, 'password' => $password], remember: true);
+     *   auth::attempt($credentials, 'admin');   // 2º argumento string = guard
+     *
+     * @param array{email: string, password: string} $credentials
+     * @param bool|string|null $remember Marca o login como "lembrar" (guardado em cache por 30
+ *                                   dias), ou o nome do guard.
+     * @param string           $guard    Guard (prefixo da sessão).
+     * @return bool false se o usuário não existir ou a senha não conferir.
+     */
     public static function attempt(array $credentials, bool|string|null $remember = null, string $guard = 'user'): bool
     {
         if (!isset($credentials['email'], $credentials['password'])) {
@@ -137,8 +141,6 @@ class auth
      * Remove o usuário da sessão (Logout Parcial).
      *
      * @param string $guard O prefixo da sessão.
-     *
-     * @return void
      */
     public static function logout(string $guard = 'user')
     {

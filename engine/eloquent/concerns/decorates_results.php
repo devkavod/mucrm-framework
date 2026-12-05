@@ -8,7 +8,7 @@ use MUCRM\engine\eloquent\model;
  * Trait decorates_results
  *
  * Adiciona os métodos de execução final das consultas ao Query builder:
- * get(), first(), firstOrFail(), paginate() e exists().
+ * get(), first(), first_or_fail(), paginate() e exists().
  *
  * Hidrata os resultados do PDO em instâncias do model configurado,
  * dispara Eager Loading e Relationship Counts quando solicitados.
@@ -29,19 +29,19 @@ use MUCRM\engine\eloquent\model;
  * @property int|null     $limit         Limite de registros (LIMIT / TOP N).
  * @property int|null     $offset        Deslocamento de registros (OFFSET).
  * @property array        $with          Relações para Eager Loading.
- * @property array        $withCounts    Relações para contagem via withCount().
+ * @property array        $withCounts    Relações para contagem via with_count().
  * @property bool         $useLock       Se true, emite cláusula de lock pessímista.
  * @property \MUCRM\engine\eloquent\query\grammar $grammar Gramática SQL ativa.
  *
  * ── Métodos herdados de builder / builds_queries ─────────────────────────────
- * @method \MUCRM\engine\eloquent\builder cloneQuery()         Clona o builder preservando o estado atual.
+ * @method \MUCRM\engine\eloquent\builder clone_query()         Clona o builder preservando o estado atual.
  * @method \MUCRM\engine\eloquent\builder limit(int $value)    Define o limite de registros.
- * @method array getFinalBindings()                            Retorna todos os bindings (incluindo subqueries).
+ * @method array get_final_bindings()                            Retorna todos os bindings (incluindo subqueries).
  * @method \MUCRM\engine\eloquent\builder select(mixed ...$c) Define as colunas do SELECT.
  *
  * ── Métodos herdados de queries_relationships ───────────────────────────────
- * @method array eagerLoadRelations(array $models)            Carrega relações via Eager Loading.
- * @method array applyCounts(array $models)                   Injeta contagens de relações nos models.
+ * @method array eager_load_relations(array $models)            Carrega relações via Eager Loading.
+ * @method array apply_counts(array $models)                   Injeta contagens de relações nos models.
  */
 trait decorates_results
 {
@@ -62,7 +62,7 @@ trait decorates_results
         $q->group      = '';
         $q->with       = [];
         $q->withCounts = [];
-        // Sanitiza aqui: compileColumns assume identificadores já envelopados ([col] / `col`)
+        // Sanitiza aqui: compile_columns assume identificadores já envelopados ([col] / `col`)
         $q->columns = [$this->sanitize_identifier($this->primaryKey)];
 
         $sql = $q->grammar->compile_select($q);
@@ -88,7 +88,7 @@ trait decorates_results
      *
      * Compila o SELECT via gramática (inclui TOP/ROW_NUMBER para SQL Server 2008
      * ou LIMIT/OFFSET para MySQL), acrescenta o lock pessímista se ativado via
-     * lockForUpdate(), converte os arrays do PDO em instâncias do model e dispara
+     * lock_for_update(), converte os arrays do PDO em instâncias do model e dispara
      * Eager Loading e Relationship Counts.
      *
      * @return \MUCRM\engine\eloquent\relations\collection<int, \stdClass|model>
@@ -121,7 +121,7 @@ trait decorates_results
 
             $results = $stmt->fetchAll(\PDO::FETCH_ASSOC);
 
-            // Remove a coluna de controle injetada pelo ROW_NUMBER() do SqlServerGrammar
+            // Remove a coluna de controle injetada pelo ROW_NUMBER() do sql_server_grammar
             // quando a paginação é feita via subquery (SQL Server 2008+).
             // Não tem efeito em MySQL nem em queries sem paginação (a chave simplesmente não existe).
             $results = array_map(static function (array $row): array {
@@ -366,7 +366,6 @@ trait decorates_results
 
     /**
      * Limpa o estado do builder para a próxima consulta
-     * @return void
      */
     protected function reset_builder(): void
     {

@@ -3,15 +3,11 @@
 namespace MUCRM\engine\cache;
 
 /**
- * Class CacheManager
- *
  * Gerenciador de stores de cache isolados por contexto/namespace.
  *
  * Uso:
  *   cache_manager::store('admin')->set('key', $value);
  *   cache_manager::context('user_login')->put('attempts', 1);
- *
- * @package App\mucrm\engine\cache
  */
 class cache_manager
 {

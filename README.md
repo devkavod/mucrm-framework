@@ -13,7 +13,8 @@
 <p align="center">
   <a href="https://packagist.org/packages/devkavod/mucrm-framework"><img src="https://img.shields.io/packagist/v/devkavod/mucrm-framework" alt="Versão"></a>
   <a href="https://packagist.org/packages/devkavod/mucrm-framework"><img src="https://img.shields.io/packagist/php-v/devkavod/mucrm-framework" alt="PHP"></a>
-  <a href="https://mucrm.com.br"><img src="https://img.shields.io/badge/licen%C3%A7a-propriet%C3%A1ria-blue" alt="Licença"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/packagist/l/devkavod/mucrm-framework" alt="Licença"></a>
+  <a href="https://github.com/devkavod/mucrm-framework/actions/workflows/ci.yml"><img src="https://github.com/devkavod/mucrm-framework/actions/workflows/ci.yml/badge.svg" alt="Testes"></a>
 </p>
 
 ---
@@ -23,6 +24,9 @@
 O **MUCRM Framework** é o núcleo (engine) da plataforma MUCRM. Ele reúne roteamento, ORM, migrations,
 filas, agendador, templates e segurança em um único pacote, para que a sua aplicação se concentre
 apenas nas regras do negócio.
+
+É gratuito e de código aberto, sob a [licença MIT](LICENSE): pode ser usado em projetos pessoais e
+comerciais.
 
 ## Recursos
 
@@ -42,8 +46,7 @@ apenas nas regras do negócio.
 - PHP **8.1** ou superior
 - Extensões: `curl`, `json`, `openssl`, `pdo`
 - Driver PDO do banco utilizado: `pdo_sqlsrv`, `pdo_dblib`, `pdo_mysql` ou `pdo_pgsql`
-- Recomendadas: `fileinfo`, `gd` e `mbstring`
-- Chave de licença MUCRM válida
+- Recomendadas: `fileinfo`, `gd` e `mbstring`; em Linux, `pcntl` para o limite de tempo dos jobs
 
 ## Instalação
 
@@ -159,7 +162,7 @@ As configurações ficam em `config/`. As principais chaves de `config/system.ph
 
 | Chave                          | Descrição                                               |
 |--------------------------------|---------------------------------------------------------|
-| `license.master_key`           | Chave de licença MUCRM                                  |
+| `app_key`                      | Chave secreta da aplicação (assinatura da fila)         |
 | `environment`                  | `local` ou `production`                                 |
 | `timestamp`                    | Fuso horário da aplicação (ex.: `America/Sao_Paulo`)    |
 | `database.default`             | Driver padrão: `sqlsrv`, `dblib`, `mysql` ou `pgsql`    |
@@ -197,11 +200,32 @@ Configure o cron do servidor para executar o agendador e o processamento da fila
 
 Os jobs ficam em `app/shared/jobs` e definem o próprio agendamento no método `schedule()`.
 
+Cada job controla a própria política de falha:
+
+```php
+public int $tries = 3;                // tentativas, contando a primeira
+public array $backoff = [10, 30, 120]; // segundos de espera antes de cada nova tentativa
+public int $timeout = 60;             // limite de execução (requer a extensão pcntl)
+
+public function failed(Throwable $e): void
+{
+    // chamado quando o job falha definitivamente e vai para mucrm_failed_jobs
+}
+```
+
+## Desenvolvimento
+
+```bash
+composer install
+composer test
+```
+
+Os testes ficam em `tests/` e rodam no GitHub Actions a cada push e pull request.
+
 ## Documentação
 
 A documentação completa está disponível em [mucrm.com.br/docs](https://mucrm.com.br/docs).
 
 ## Licença
 
-Software proprietário. O uso requer uma licença válida, adquirida em [mucrm.com.br](https://mucrm.com.br).
-Todos os direitos reservados.
+O MUCRM Framework é um software de código aberto distribuído sob a [licença MIT](LICENSE).

@@ -3,20 +3,14 @@
 namespace MUCRM\engine\support;
 
 /**
- * Class Session
- *
  * Gerencia o estado da sessão do usuário e a segurança contra CSRF.
  * Fornece uma interface limpa para manipulação da superglobal $_SESSION.
- *
- * @package App\mucrm\engine\support\auth
  */
 class session
 {
     private static bool $xsrf_shared = false;
     /**
      * Inicia a sessão definindo flags de segurança e gera o token CSRF.
-     *
-     * @return void
      */
     public static function start(): void
     {
@@ -52,7 +46,6 @@ class session
      *
      * @param string $key Chave identificadora.
      * @param mixed $value Valor a ser armazenado.
-     * @return void
      */
     public static function set(string $key, mixed $value): void
     {
@@ -97,6 +90,7 @@ class session
         return (string) self::get('_token', '');
     }
 
+    /** Confere o token CSRF com o da sessão (comparação em tempo constante). */
     public static function validate_token(?string $token): bool
     {
         $token = trim((string) $token);
@@ -111,8 +105,6 @@ class session
     /**
      * Regenera o ID da sessão e o token CSRF.
      * Essencial para prevenir ataques de Session Fixation após o login.
-     *
-     * @return void
      */
     public static function regenerate(): void
     {
@@ -155,8 +147,6 @@ class session
 
     /**
      * Destrói todos os dados da sessão e limpa a superglobal.
-     *
-     * @return void
      */
     public static function destroy(): void
     {
@@ -164,6 +154,11 @@ class session
         unset($_SESSION);
     }
 
+    /**
+     * Lê e remove um dado flash da sessão.
+     *
+     * @return mixed null se não existir.
+     */
     public static function flash(string $key)
     {
         $data = $_SESSION['__flash__with__data'][$key] ?? null;

@@ -6,8 +6,12 @@ use MUCRM\engine\schema\blueprint;
 use MUCRM\engine\schema\column_definition;
 use MUCRM\engine\schema\foreign_key_definition;
 
+/**
+ * Gramática DDL do MySQL.
+ */
 final class mysql_grammar extends grammar
 {
+    /** Envolve o identificador com crases: `nome`. */
     public function wrap(string $value): string
     {
         return '`' . str_replace('`', '``', $value) . '`';
@@ -86,7 +90,14 @@ final class mysql_grammar extends grammar
             $sql .= ' UNSIGNED';
         }
 
-        if (!empty($column->attributes['autoIncrement'])) {
+        // Coluna calculada (stored_as / virtual_as): não aceita DEFAULT nem AUTO_INCREMENT.
+        $generated = $this->generated_expression($column);
+
+        if ($generated !== null) {
+            $sql .= ' GENERATED ALWAYS AS (' . $generated['expression'] . ') ' . ($generated['stored'] ? 'STORED' : 'VIRTUAL');
+        }
+
+        if ($generated === null && !empty($column->attributes['autoIncrement'])) {
             $sql .= ' AUTO_INCREMENT';
         }
 
@@ -96,14 +107,17 @@ final class mysql_grammar extends grammar
 
         $sql .= $nullable ? ' NULL' : ' NOT NULL';
 
-        if (!empty($column->attributes['useCurrent'])) {
-            $sql .= ' DEFAULT CURRENT_TIMESTAMP';
-        } elseif (!empty($column->attributes['defaultRaw'])) {
-            $sql .= ' DEFAULT ' . (string) $column->attributes['defaultRaw'];
-        } elseif (array_key_exists('default', $column->attributes)) {
-            $sql .= ' DEFAULT ' . $this->format_default($column->attributes['default']);
-        } elseif ($this->should_auto_uuid_default($column)) {
-            $sql .= ' DEFAULT ' . (string) $this->auto_uuid_default($column);
+        // Coluna calculada não tem DEFAULT: o valor vem da expressão.
+        if ($generated === null) {
+            if (!empty($column->attributes['useCurrent'])) {
+                $sql .= ' DEFAULT CURRENT_TIMESTAMP';
+            } elseif (!empty($column->attributes['defaultRaw'])) {
+                $sql .= ' DEFAULT ' . (string) $column->attributes['defaultRaw'];
+            } elseif (array_key_exists('default', $column->attributes)) {
+                $sql .= ' DEFAULT ' . $this->format_default($column->attributes['default']);
+            } elseif ($this->should_auto_uuid_default($column)) {
+                $sql .= ' DEFAULT ' . (string) $this->auto_uuid_default($column);
+            }
         }
 
         if (!empty($column->attributes['useCurrentOnUpdate'])) {
@@ -131,7 +145,8 @@ final class mysql_grammar extends grammar
     }
 
     /**
-     * @param array{type: string, columns: list<string>, name: ?string} $index
+     * @param blueprint                                                   $blueprint Tabela do índice.
+     * @param array{type: string, columns: list<string>, name: ?string} $index     Definição do índice.
      */
     private function compile_index_inline(blueprint $blueprint, array $index): string
     {
@@ -172,7 +187,8 @@ final class mysql_grammar extends grammar
     }
 
     /**
-     * @param array<int, mixed> $command
+     * @param blueprint         $blueprint Tabela alterada.
+     * @param array<int, mixed> $command   Comando: [tipo, argumentos...].
      * @return list<string>
      */
     private function compile_command(blueprint $blueprint, array $command): array
@@ -207,7 +223,11 @@ final class mysql_grammar extends grammar
     }
 
     /**
-     * @param list<string>|string $index
+     * Nome do índice a remover: usa o nome informado ou monta o nome padrão a partir das colunas.
+     *
+     * @param blueprint           $blueprint Tabela do índice.
+     * @param list<string>|string $index     Nome do índice ou lista de colunas.
+     * @param string              $type      Comando (dropIndex, dropUnique, dropFullText, dropSpatialIndex ou foreign).
      */
     private function resolve_index_name(blueprint $blueprint, array|string $index, string $type): string
     {

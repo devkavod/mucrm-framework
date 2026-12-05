@@ -4,6 +4,19 @@ namespace MUCRM\engine\database\migrations;
 
 use MUCRM\engine\schema\schema;
 
+/**
+ * Executa as migrations e registra o que já rodou na tabela mucrm_migrations,
+ * agrupado em lotes (batch). Usado pelo comando migrate.
+ *
+ *   $migrator = new migrator();
+ *   $migrator->run();
+ *
+ *   foreach ($migrator->notes() as $line) {
+ *       echo $line, PHP_EOL;
+ *   }
+ *
+ * Com pretend(true), o SQL é registrado nas notas em vez de executado.
+ */
 final class migrator
 {
     private repository $repository;
@@ -15,12 +28,18 @@ final class migrator
     /** @var list<string> */
     private array $notes = [];
 
+    /**
+     * @param string|null $path Pasta das migrations; padrão: database/migrations.
+     */
     public function __construct(?string $path = null)
     {
         $this->repository = new repository();
         $this->path       = $path ?? base_path('database/migrations');
     }
 
+    /**
+     * Altera a pasta das migrations.
+     */
     public function set_path(string $path): self
     {
         $this->path = $path;
@@ -28,6 +47,9 @@ final class migrator
         return $this;
     }
 
+    /**
+     * Ativa o modo de simulação: o SQL vai para as notas e nada é executado nem registrado.
+     */
     public function pretend(bool $value = true): self
     {
         $this->pretend = $value;
@@ -36,6 +58,8 @@ final class migrator
     }
 
     /**
+     * Mensagens da última execução (migrations executadas, revertidas, SQL simulado).
+     *
      * @return list<string>
      */
     public function notes(): array
@@ -44,7 +68,11 @@ final class migrator
     }
 
     /**
-     * @return list<string> names ran
+     * Executa as migrations pendentes (ou os arquivos informados) em um novo lote.
+     *
+     * @param list<string>|null $files Caminhos dos arquivos; null usa pending().
+     * @return list<string> Nomes das migrations executadas.
+     * @throws migrator_exception Na primeira migration que falhar.
      */
     public function run(?array $files = null): array
     {
@@ -98,7 +126,11 @@ final class migrator
     }
 
     /**
-     * @return list<string>
+     * Reverte os últimos lotes, executando down() da migration mais recente para a mais antiga.
+     *
+     * @param int $steps Quantidade de lotes (mínimo 1).
+     * @return list<string> Nomes das migrations revertidas.
+     * @throws migrator_exception Se o arquivo de uma migration não existir ou down() falhar.
      */
     public function rollback(int $steps = 1): array
     {
@@ -161,7 +193,9 @@ final class migrator
     }
 
     /**
-     * @return list<string>
+     * Reverte todos os lotes.
+     *
+     * @return list<string> Nomes das migrations revertidas.
      */
     public function reset(): array
     {
@@ -180,7 +214,9 @@ final class migrator
     }
 
     /**
-     * @return list<string>
+     * Reverte todos os lotes e executa todas as migrations novamente.
+     *
+     * @return list<string> Nomes das migrations executadas.
      */
     public function refresh(): array
     {
@@ -190,7 +226,10 @@ final class migrator
     }
 
     /**
-     * @return list<string>
+     * Exclui as tabelas criadas pelas migrations do MUCRM (ver owned_tables()), apaga o
+     * registro de migrations e executa tudo de novo. Tabelas de outros sistemas são mantidas.
+     *
+     * @return list<string> Nomes das migrations executadas.
      */
     public function fresh(): array
     {
@@ -234,6 +273,9 @@ final class migrator
     }
 
     /**
+     * Situação de cada migration: Ran (executada), Pending (pendente) ou Missing
+     * (registrada no banco, mas sem arquivo).
+     *
      * @return list<array{name: string, status: string, batch: int|null}>
      */
     public function status(): array
@@ -275,7 +317,7 @@ final class migrator
     }
 
     /**
-     * @return list<string> absolute paths
+     * @return list<string> Caminhos absolutos das migrations ainda não executadas.
      */
     public function pending(): array
     {
@@ -289,7 +331,7 @@ final class migrator
     }
 
     /**
-     * @return list<string>
+     * @return list<string> Arquivos .php da pasta de migrations, em ordem alfabética (cronológica).
      */
     public function migration_files(): array
     {
@@ -426,7 +468,7 @@ final class migrator
 
     private function guard_production(): void
     {
-        // Checked by CLI --force; migrator itself is open when force already applied.
+        // A confirmação para produção (--force) é feita pelo migrate_command.
     }
 
     private function note(string $message): void

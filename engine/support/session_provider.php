@@ -6,34 +6,27 @@ use Exception;
 use MUCRM\engine\support\config\config;
 
 /**
- * Class session_provider
+ * Gera e valida o arquivo de licença assinado (formato legado).
  *
- * Gerencia a camuflagem e validação da licença MUCRM.
- * Esconde os dados reais em um arquivo de cache volumoso para evitar auditoria manual.
- *
- * @package App\mucrm\engine\support
+ * O framework não usa esta classe no boot: ela permanece para projetos que ainda
+ * geram ou leem esse arquivo. A assinatura usa system.license.master_key.
  */
 class session_provider
 {
     /**
-     * Prefixo discreto para identificar a linha real no meio do lixo.
-     *
-     * @var string
+     * Prefixo da linha que contém os dados assinados.
      */
     private const SECRET_PREFIX = "SESSION_META_";
 
     /**
-     * Quantidade de linhas de lixo geradas para camuflagem.
-     * Mantém ofuscação sem custo absurdo de CPU no refresh (somente no vencimento / purge).
-     *
-     * @var int
+     * Quantidade de linhas do arquivo gerado.
      */
     private const PADDING_LINES = 48;
 
     /**
-     * Recupera a Master Key do ambiente.
+     * Chave de assinatura (system.license.master_key).
      *
-     * @return string A chave mestra para assinatura da licença.
+     * @throws Exception Se a chave não estiver configurada.
      */
     private static function get_master_key(): string
     {
@@ -51,29 +44,30 @@ class session_provider
     }
 
     /**
-     * Gera um arquivo camuflado com 500 linhas, escondendo a licença na linha 247.
+     * Gera o conteúdo do arquivo: PADDING_LINES linhas aleatórias, uma delas com os
+     * dados (JSON + HMAC-SHA256, comprimidos e em base64).
      *
-     * @param array<string, mixed> $data Os dados da licença a serem protegidos.
-     * @return string O conteúdo final do arquivo ofuscado.
+     * @param array<string, mixed> $data Dados da licença (ex.: domain, expires).
+     * @return string Conteúdo do arquivo.
      */
     public static function generate(array $data): string
     {
         $payload = json_encode($data);
 
-        // Assinatura para impedir que o cara mude a data de expiração no texto
+        // Assinatura HMAC: impede alterar os dados (ex.: a data de expiração)
         $signature = hash_hmac('sha256', $payload, self::get_master_key());
 
-        // Compacta e encripta em base64
+        // Compacta e codifica em base64
         $realData = base64_encode(gzcompress($payload . '||' . $signature));
 
         $lines = [];
 
         for ($i = 0; $i < self::PADDING_LINES; $i++) {
-            // Gera strings hexadecimais aleatórias que parecem IDs de sessão
+            // Linhas de preenchimento aleatórias
             $lines[] = bin2hex(random_bytes(32));
         }
 
-        // Esconde a joia da coroa em uma linha específica
+        // Linha com os dados assinados
         $hideAt         = min(23, self::PADDING_LINES - 1);
         $lines[$hideAt] = self::SECRET_PREFIX . $realData;
 
@@ -81,10 +75,11 @@ class session_provider
     }
 
     /**
-     * Valida o arquivo, ignora o lixo e extrai a licença real.
+     * Lê o arquivo gerado por generate(), confere a assinatura e aplica as travas
+     * de domínio e de expiração.
      *
-     * @param string $filePath O caminho para o arquivo de sessão camuflado.
-     * @return array<string, mixed> Os dados decodificados e validados da licença.
+     * @param string $filePath Caminho do arquivo.
+     * @return array<string, mixed> Dados da licença.
      * @throws Exception Se o arquivo não existir, for inválido, adulterado ou estiver expirado.
      */
     public static function validate(string $filePath): array
@@ -126,7 +121,7 @@ class session_provider
 
         [$payload, $signature] = $parts;
 
-        // Verifica se a assinatura bate com a Master Key do .env
+        // Confere a assinatura com system.license.master_key
         $expected = hash_hmac('sha256', $payload, self::get_master_key());
 
         if (!hash_equals($expected, $signature)) {
@@ -135,17 +130,16 @@ class session_provider
 
         $data = json_decode($payload, true);
 
-        // Executa as travas de domínio e tempo
+        // Travas de domínio e de expiração
         self::run_security_checks($data);
 
         return $data;
     }
 
     /**
-     * Bloqueios de segurança: Domínio e Data.
+     * Trava de domínio (liberada em localhost/IP local) e trava de expiração.
      *
-     * @param array<string, mixed> $data Os dados decodificados da licença.
-     * @return void
+     * @param array<string, mixed> $data Dados da licença.
      * @throws Exception Se o domínio for não autorizado ou se a licença estiver expirada.
      */
     protected static function run_security_checks(array $data): void
@@ -158,7 +152,7 @@ class session_provider
 
         $currentHost = preg_replace('/:\d+$/', '', $currentHost);
 
-        // Trava de Domínio (Libera em localhost/IP local para dev)
+        // Trava de domínio (liberada em localhost/IP local para desenvolvimento)
         if ($currentHost !== 'localhost' && $currentHost !== '127.0.0.1' && $currentHost !== '::1' && !empty($data['domain'])) {
             $licensed = strtolower(preg_replace('/:\d+$/', '', (string) $data['domain']));
 
@@ -180,7 +174,7 @@ class session_provider
             }
         }
 
-        // Trava de Expiração
+        // Trava de expiração
         if (!empty($data['expires'])) {
             if (time() > strtotime($data['expires'])) {
                 throw new Exception("MUCRM: Sua licença expirou em {$data['expires']}.", 402);
@@ -189,7 +183,7 @@ class session_provider
     }
 
     /**
-     * Verifica se um recurso/módulo está habilitado no runtime atual.
+     * Indica se o plugin está liberado (atalho para session_features::has_plugin()).
      */
     public static function has_feature(string $featureName): bool
     {

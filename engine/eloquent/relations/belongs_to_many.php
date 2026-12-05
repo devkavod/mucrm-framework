@@ -9,43 +9,31 @@ use MUCRM\engine\eloquent\{builder, model};
  *
  * Representa uma relação de banco de dados "muitos para muitos" através de uma tabela pivô.
  * Exemplo prático: Uma Categoria pertence a muitos Posts e vice-versa (ManyToMany).
- *
- * @package App\mucrm\engine\eloquent\relations
  */
 class belongs_to_many extends relation
 {
     /**
      * O nome da tabela intermediária / pivô.
-     *
-     * @var string
      */
     protected string $pivotTable;
 
     /**
      * O nome da coluna na tabela pivô referente ao model de origem (pai).
-     *
-     * @var string
      */
     protected string $foreignPivotKey;
 
     /**
      * O nome da coluna na tabela pivô referente ao model de destino (relacionado).
-     *
-     * @var string
      */
     protected string $relatedPivotKey;
 
     /**
      * O nome da chave primária no model relacionado.
-     *
-     * @var string
      */
     protected string $relatedKey;
 
     /**
      * Indica se o JOIN com a pivô já foi aplicado à query.
-     *
-     * @var bool
      */
     protected bool $pivotJoined = false;
 
@@ -141,8 +129,6 @@ class belongs_to_many extends relation
      *
      * Executa o INNER JOIN dinâmico utilizando a tabela pivô declarada e limita as
      * linhas onde a pivot key associada corresponde ao id primário do model pai atual.
-     *
-     * @return void
      */
     public function add_constraints(): void
     {
@@ -166,7 +152,6 @@ class belongs_to_many extends relation
      * pelo próprio banco (ver builder::select_eager_matches()).
      *
      * @param array<int, model> $models Instâncias carregadas do model originário.
-     * @return void
      */
     public function add_eager_constraints(array $models): void
     {
@@ -183,16 +168,25 @@ class belongs_to_many extends relation
         $this->query->where_in($this->get_eager_match_column(), $keys);
     }
 
+    /**
+     * Coluna da tabela pivô que aponta para o model pai.
+     */
     public function get_eager_match_column(): string
     {
         return "{$this->pivotTable}.{$this->foreignPivotKey}";
     }
 
+    /**
+     * Valor da chave local do model pai.
+     */
     public function get_eager_parent_key(model $model): mixed
     {
         return $this->raw_attribute($model, $this->localKey);
     }
 
+    /**
+     * Sempre true: a relação devolve uma collection.
+     */
     public function is_eager_many(): bool
     {
         return true;
@@ -238,7 +232,6 @@ class belongs_to_many extends relation
      *
      * @param mixed $id Um inteiro representativo de um ID alvo, ou array de IDs.
      * @param array $attributes Opcionalmente injeções nativas para features extra-colunas na pivot table.
-     * @return void
      */
     public function attach($id, array $attributes = []): void
     {

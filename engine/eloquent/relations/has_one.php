@@ -9,8 +9,6 @@ use MUCRM\engine\eloquent\{builder, model};
  *
  * Representa uma relação de banco de dados do tipo "um para um" estrito.
  * Exemplo prático: Um Usuário tem um Perfil (User has one Profile).
- *
- * @package App\mucrm\engine\eloquent\relations
  */
 class has_one extends relation
 {
@@ -29,8 +27,8 @@ class has_one extends relation
     {
         parent::__construct($query, $parent, $foreignKey, $localKey);
 
-        // Usamos getAttribute para evitar disparar o Lazy Loading de forma errada
-        // e verificamos se o valor existe antes de rodar o addConstraints.
+        // Usamos get_attribute para evitar disparar o Lazy Loading de forma errada
+        // e verificamos se o valor existe antes de rodar o add_constraints.
         if ($this->parent->get_attribute($this->localKey) !== null) {
             $this->add_constraints();
         } else {
@@ -63,8 +61,6 @@ class has_one extends relation
      * Aplica a condição de busca padrão da relação (acesso direto lazy loading).
      *
      * Filtra a query base no valor da chave local definida para este relacionamento.
-     *
-     * @return void
      */
     public function add_constraints(): void
     {
@@ -82,7 +78,6 @@ class has_one extends relation
      * locais para performar uma única consulta via cláusula IN.
      *
      * @param array<int, model> $models Instâncias originais em lista.
-     * @return void
      */
     public function add_eager_constraints(array $models): void
     {
@@ -97,11 +92,17 @@ class has_one extends relation
         $this->query->where_in($this->get_eager_match_column(), $keys);
     }
 
+    /**
+     * Chave estrangeira na tabela relacionada (tabela.chave_estrangeira).
+     */
     public function get_eager_match_column(): string
     {
         return $this->query->get_table() . '.' . $this->foreignKey;
     }
 
+    /**
+     * Valor da chave local do model pai.
+     */
     public function get_eager_parent_key(model $model): mixed
     {
         return $this->raw_attribute($model, $this->localKey);

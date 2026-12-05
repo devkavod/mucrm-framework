@@ -3,12 +3,14 @@
 namespace MUCRM\engine\http;
 
 /**
- * Class Http
+ * Cliente HTTP fluente para chamadas a serviços externos (baseado em cURL).
  *
- * Fachada para realizar requisições HTTP externas de forma fluente e simples.
- * Funciona como um wrapper para cURL, inspirado no cliente HTTP do Laravel.
+ *   $response = http::with_headers(['Accept' => 'application/json'])
+ *       ->post('https://api.exemplo.com/pedidos', ['id' => 10]);
  *
- * @package App\mucrm\engine\http
+ *   if ($response->successful()) {
+ *       $dados = $response->json();
+ *   }
  */
 class http
 {

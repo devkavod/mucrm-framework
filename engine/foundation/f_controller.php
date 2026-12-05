@@ -5,10 +5,20 @@ namespace MUCRM\engine\foundation;
 use MUCRM\engine\template\view;
 
 /**
- * Class FController
+ * Base de handlers que renderizam views.
  *
- * Controlador base do framework MUCRM Game Framework.
- * Suporta encadeamento de títulos e renderização SSR automática.
+ *   class news_handler extends f_controller
+ *   {
+ *       protected string $layout = '_layouts.app';
+ *
+ *       public function index()
+ *       {
+ *           return $this->title('Notícias')->view('news.index', ['news' => news::query()->get()]);
+ *       }
+ *   }
+ *
+ * A view é renderizada uma única vez, por send_response() ou automaticamente
+ * quando o handler é destruído.
  */
 abstract class f_controller
 {
@@ -49,6 +59,9 @@ abstract class f_controller
         return $layout !== '' ? $layout : $this->viewLayout;
     }
 
+    /**
+     * Define título, descrição e imagem da página (guardados na sessão para o layout).
+     */
     public function title(?string $title = null, ?string $description = null, ?string $image = null): static
     {
         unset($_SESSION['__page_title'], $_SESSION['__page_description'], $_SESSION['__page_image']);
@@ -62,6 +75,9 @@ abstract class f_controller
 
     private bool $responseSent = false;
 
+    /**
+     * Renderiza a view definida por view(), se houver, uma única vez.
+     */
     public function send_response(): void
     {
         if ($this->responseSent) {
@@ -76,6 +92,9 @@ abstract class f_controller
         echo view::render($this->viewPath, $this->viewData, $this->viewLayout);
     }
 
+    /**
+     * Garante a renderização caso send_response() não tenha sido chamado.
+     */
     public function __destruct()
     {
         $this->send_response();

@@ -5,10 +5,21 @@ namespace MUCRM\engine\console;
 use MUCRM\engine\database\migrations\migration_creator;
 use MUCRM\engine\database\migrations\migrator_exception;
 
+/**
+ * make:migration — cria um arquivo de migration em database/migrations.
+ *
+ *   php mucrm make:migration --create=players          → create_players_table (criação)
+ *   php mucrm make:migration add_score_to_users        → alteração (tabela deduzida do nome)
+ *   php mucrm make:migration --table=users             → update_users_table (alteração)
+ *
+ * --path= grava em outra pasta.
+ */
 final class make_migration_command
 {
     /**
-     * @param list<string> $argv
+     * @param list<string> $argv Argumentos no formato do CLI: [0 => 'mucrm', 1 => comando, 2.. => argumentos].
+     * @param output       $out  Saída do comando (terminal ou buffer).
+     * @return int Código de saída: 0 em caso de sucesso.
      */
     public function handle(array $argv, output $out): int
     {

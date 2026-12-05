@@ -5,10 +5,16 @@ namespace MUCRM\engine\database\migrations;
 use MUCRM\engine\database\connection;
 use MUCRM\engine\schema\schema;
 
+/**
+ * Registro das migrations executadas (tabela mucrm_migrations: migration, batch).
+ */
 final class repository
 {
     public const TABLE = 'mucrm_migrations';
 
+    /**
+     * Cria a tabela de registro, se ainda não existir.
+     */
     public function ensure_table(): void
     {
         if (schema::has_table(self::TABLE)) {
@@ -23,7 +29,7 @@ final class repository
     }
 
     /**
-     * @return list<string>
+     * @return list<string> Migrations executadas, da mais antiga para a mais recente.
      */
     public function get_ran(): array
     {
@@ -37,7 +43,7 @@ final class repository
     }
 
     /**
-     * @return array<string, int> migration => batch
+     * @return array<string, int> Migration => lote.
      */
     public function get_migration_batches(): array
     {
@@ -56,6 +62,9 @@ final class repository
         return $map;
     }
 
+    /**
+     * Número do último lote (0 se nenhuma migration foi executada).
+     */
     public function get_last_batch_number(): int
     {
         $this->ensure_table();
@@ -68,7 +77,7 @@ final class repository
     }
 
     /**
-     * @return list<string>
+     * @return list<string> Migrations do lote, da mais recente para a mais antiga.
      */
     public function get_migrations_by_batch(int $batch): array
     {
@@ -82,6 +91,9 @@ final class repository
         return array_map(static fn (object $row): string => (string) $row->migration, $rows);
     }
 
+    /**
+     * Registra a migration como executada no lote informado.
+     */
     public function log(string $migration, int $batch): void
     {
         connection::get_instance()->statement(
@@ -90,6 +102,9 @@ final class repository
         );
     }
 
+    /**
+     * Remove o registro da migration (após o rollback).
+     */
     public function delete(string $migration): void
     {
         connection::get_instance()->statement(
@@ -98,6 +113,9 @@ final class repository
         );
     }
 
+    /**
+     * Exclui a tabela de registro (usado por migrate:fresh).
+     */
     public function delete_repository(): void
     {
         schema::drop_if_exists(self::TABLE);

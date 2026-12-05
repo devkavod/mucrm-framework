@@ -14,27 +14,25 @@ use MUCRM\engine\eloquent\builder;
  * e implementar os métodos abstratos que definem a sintaxe específica.
  *
  * ── Métodos implementados (compartilhados entre todos os bancos) ─────────────
- * - compileSelect(): Orquestra a compilação do SELECT completo.
- * - compileBaseSelect(): Monta SELECT + FROM + JOINs + WHERE + GROUP + ORDER.
+ * - compile_select(): Orquestra a compilação do SELECT completo.
+ * - compile_base_select(): Monta SELECT + FROM + JOINs + WHERE + GROUP + ORDER.
  * - compile_wheres() / compile_conditions() / compile_where(): cláusula WHERE
  *   (basic, null, in, between, column, date, date_part, like, raw, nested, EXISTS, sub).
  * - compile_date_part() / compile_like(): pontos sobrescritos por driver.
- * - compileOrderRaw(): Extrai a expressão ORDER BY pura para uso no ROW_NUMBER().
+ * - compile_order_raw(): Extrai a expressão ORDER BY pura para uso no ROW_NUMBER().
  *
  * ── Métodos abstratos (implementados por cada gramática) ─────────────────────
  * - wrap(): Escapa identificadores com o delimitador correto para cada banco.
- * - compileColumns(): Monta a lista de colunas do SELECT (com TOP N no SQL Server).
- * - compileLimitOffset(): Gera LIMIT/OFFSET para MySQL ou vazio para SQL Server.
- * - compileLock(): Gera a cláusula de lock pessímista (FOR UPDATE / WITH (UPDLOCK)).
- * - compileQueueNextJob(): SQL nativo para buscar o próximo job da fila.
- *
- * @package App\mucrm\engine\eloquent\query
+ * - compile_columns(): Monta a lista de colunas do SELECT (com TOP N no SQL Server).
+ * - compile_limit_offset(): Gera LIMIT/OFFSET para MySQL ou vazio para SQL Server.
+ * - compile_lock(): Gera a cláusula de lock pessímista (FOR UPDATE / WITH (UPDLOCK)).
+ * - compile_queue_next_job(): SQL nativo para buscar o próximo job da fila.
  */
 abstract class grammar
 {
     /**
      * Monta a query SELECT completa, delegando o comportamento de limit/offset
-     * para o método `compileLimitOffset` de cada gramática.
+     * para o método `compile_limit_offset` de cada gramática.
      */
     public function compile_select(builder $query): string
     {
@@ -70,7 +68,7 @@ abstract class grammar
 
     /**
      * Retorna apenas a expressão ORDER BY sem espaço inicial (ex.: "ORDER BY [id] ASC").
-     * Usado pelo SqlServerGrammar para compor o ROW_NUMBER() OVER (ORDER BY ...).
+     * Usado pelo sql_server_grammar para compor o ROW_NUMBER() OVER (ORDER BY ...).
      * Se não houver ORDER BY definido, retorna um fallback por (SELECT NULL) para
      * compatibilidade com SQL Server 2008 (ROW_NUMBER exige ORDER BY obrigatório).
      */
@@ -87,9 +85,18 @@ abstract class grammar
         return '(SELECT NULL)';
     }
 
+    /**
+     * Envolve um identificador com o delimitador do banco ('*' não é envolvido).
+     */
     abstract public function wrap(string $value): string;
 
-    abstract public function compile_queue_next_job(): string;
+    /**
+     * SELECT do próximo job disponível da tabela mucrm_jobs, com lock para que dois
+     * workers não peguem o mesmo job. Usa os parâmetros nomeados :expired e :now.
+     *
+     * @param bool $filterByQueue Restringe a uma fila (parâmetro nomeado :queue).
+     */
+    abstract public function compile_queue_next_job(bool $filterByQueue = false): string;
 
     abstract protected function compile_columns(builder $query): string;
 
@@ -98,7 +105,7 @@ abstract class grammar
     /**
      * Compila a cláusula de lock pessímista ao final de um SELECT.
      *
-     * É chamado pelo get() após compileSelect() e acrescenta ao SQL
+     * É chamado pelo get() após compile_select() e acrescenta ao SQL
      * a instrução de bloqueio específica de cada banco:
      *   - SQL Server: WITH (UPDLOCK, ROWLOCK)
      *   - MySQL:      FOR UPDATE
@@ -202,7 +209,8 @@ abstract class grammar
      * Extrai dia/mês/ano de uma coluna datetime.
      * Padrão (MySQL): DAY(col), MONTH(col), YEAR(col).
      *
-     * @param string $part day | month | year
+     * @param string $part   day | month | year
+     * @param string $column Coluna já tratada por resolve_where_column().
      */
     protected function compile_date_part(string $part, string $column): string
     {

@@ -2,6 +2,14 @@
 
 namespace MUCRM\engine\support;
 
+/**
+ * Funções utilitárias de texto e caminhos (também disponíveis pelos helpers e por
+ * str('texto'), que devolve um stringable).
+ *
+ *   str::slugfy('Espada Lendária');   // "espada-lendaria"
+ *   str::snake('NomeDoItem');         // "nome_do_item"
+ *   str::uuid();                      // UUID v4
+ */
 class str
 {
     /**
@@ -19,10 +27,10 @@ class str
     }
 
     /**
-     * Gera um slug a partir de um texto.
-     * * @param string $text O texto original (ex: título de um item).
-     * @param string $divider Caractere separador (padrão: '-').
-     * * @return string O texto convertido em slug.
+     * Gera um slug a partir de um texto: "Espada Lendária" → "espada-lendaria".
+     *
+     * @param string $text    Texto original.
+     * @param string $divider Separador.
      */
     public static function slugfy(string $text, string $divider = '-'): string
     {
@@ -59,7 +67,7 @@ class str
     }
 
     /**
-     * Gera uma URL absoluta para um arquivo estático em /public (API v3).
+     * Gera uma URL absoluta para um arquivo estático em /public.
      *
      * @param string $file Caminho relativo ao diretório public (ex: 'css/style.css').
      */
@@ -85,7 +93,7 @@ class str
     }
 
     /**
-     * URL de asset de um módulo (app/modules/{Module}/assets/...).
+     * URL de asset de um módulo (app/modules/{módulo}/views/assets/...).
      */
     public static function plugin_src(string $plugin, ?string $path = null): string
     {
@@ -101,11 +109,9 @@ class str
     }
 
     /**
-     * Gera uma URL absoluta para um arquivo dentro de resources/assets.
+     * Gera uma URL absoluta para um arquivo dentro de public/assets.
      *
-     * @param string $file Caminho relativo (ex: 'images/logo.png').
-     *
-     * @return string URL completa baseada no diretório de recursos.
+     * @param string $file Caminho relativo (ex.: 'images/logo.png').
      */
     public static function resource(string $file): string
     {

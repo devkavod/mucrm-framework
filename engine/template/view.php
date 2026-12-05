@@ -2,6 +2,18 @@
 
 namespace MUCRM\engine\template;
 
+/**
+ * Renderização de views .mucrm.php, com layouts e pilhas de conteúdo.
+ *
+ *   view::render('news.index', ['news' => $news]);                  // sem layout
+ *   view::render('news.index', ['news' => $news], '_layouts.app');  // com layout
+ *
+ * Uma view 'news.index' é procurada, nesta ordem, em: módulo (quando a view pertence a
+ * um módulo), themes/{tema ativo}/news/index.mucrm.php, themes/default/..., themes/...
+ * (pastas compartilhadas) e nas views internas do engine (interval/views).
+ *
+ * O layout recebe o HTML da view em $content.
+ */
 final class view
 {
     private static ?string $layoutPath = null;
@@ -16,13 +28,19 @@ final class view
 
     private static int $renderDepth = 0;
 
-    /** @param array<string, mixed> $data */
+    /**
+     * Define o layout da próxima renderização (pode ser chamado dentro da view).
+     *
+     * @param string               $path Nome do layout (ex.: '_layouts.app').
+     * @param array<string, mixed> $data Variáveis extras do layout.
+     */
     public static function layout(string $path, array $data = []): void
     {
         self::$layoutPath = self::resolve_layout($path);
         self::$layoutData = $data;
     }
 
+    /** Acrescenta conteúdo a uma pilha (ex.: 'styles', 'scripts') para o layout imprimir. */
     public static function push(string $stack, string $content): void
     {
         $content = trim($content);
@@ -32,17 +50,26 @@ final class view
         }
     }
 
+    /** Conteúdo acumulado na pilha, um item por linha. */
     public static function stack(string $name): string
     {
         return implode("\n", self::$stacks[$name] ?? []);
     }
 
+    /** Esvazia as pilhas (feito automaticamente ao fim da renderização). */
     public static function flush_stacks(): void
     {
         self::$stacks = ['styles' => [], 'scripts' => []];
     }
 
-    /** @param array<string, mixed>|string|null $data */
+    /**
+     * Renderiza a view e devolve o HTML.
+     *
+     * @param string                           $view   Nome com pontos ('news.index') ou caminho do arquivo.
+     * @param array<string, mixed>|string|null $data   Variáveis da view; uma string é tratada como $layout.
+     * @param string|null                      $layout Layout que envolve a view.
+     * @throws \RuntimeException Se a view ou o layout não forem encontrados.
+     */
     public static function render(string $view, array|string|null $data = [], ?string $layout = null): string
     {
         if (is_string($data)) {
@@ -100,6 +127,13 @@ final class view
         }
     }
 
+    /**
+     * Página de erro: usa interval/views/errors/{código}.mucrm.php do engine ou, se não
+     * existir, a view errors.{código} do tema. Se a renderização falhar, devolve um HTML simples.
+     *
+     * @param int                  $code Código HTTP (403, 404, 405, 419, 500).
+     * @param array<string, mixed> $data Variáveis da view (ex.: message).
+     */
     public static function render_error(int $code, array $data = []): string
     {
         $savedLayoutPath = self::$layoutPath;
@@ -276,7 +310,7 @@ final class view
     }
 
     /**
-     * Pasta compartilhada na raiz de themes/ (mails, panels, gates, abbbb, …).
+     * Pasta compartilhada na raiz de themes/ (mails, panels, gates, …).
      * Qualquer diretório em themes/{nome}/ que NÃO seja o tema ativo do config.
      */
     private static function is_shared_theme_view(string $view): bool
@@ -302,7 +336,9 @@ final class view
     }
 
     /**
-     * @param callable(?string): void $push
+     * @param callable(?string): void $push       Acrescenta um caminho candidato.
+     * @param string                  $moduleSlug Módulo.
+     * @param string                  $relative   View relativa ao módulo.
      */
     private static function push_module_view_candidates(callable $push, string $moduleSlug, string $relative): void
     {

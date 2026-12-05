@@ -3,21 +3,17 @@
 namespace MUCRM\engine\http;
 
 /**
- * Class Response
- *
  * Representa a resposta encapsulada de uma chamada HTTP realizada via cURL.
- *
- * @package App\mucrm\engine\http
  */
 class response
 {
-    /** @var string Corpo bruto (raw text) da resposta HTTP */
+    /** Corpo bruto (raw text) da resposta HTTP */
     protected string $body;
 
-    /** @var int Código de status HTTP retornado (ex: 200, 404, 500) */
+    /** Código de status HTTP retornado (ex: 200, 404, 500) */
     protected int $status;
 
-    /** @var string Cabeçalhos crus (raw headers) da resposta HTTP */
+    /** Cabeçalhos crus (raw headers) da resposta HTTP */
     protected string $headers;
 
     /**

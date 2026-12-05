@@ -7,19 +7,22 @@ use MUCRM\engine\auth\{new_access_token, personal_access_token, token_manager};
 use MUCRM\engine\eloquent\container;
 
 /**
- * Trait HasApiTokens
+ * Adiciona tokens de API (Bearer) a um model autenticável.
  *
- * Capacidade Sanctum-like fina: delega toda a lógica ao token_manager
- * registrado pelo AuthServiceProvider (`auth.tokens`).
+ * Toda a lógica fica no token_manager registrado pelo auth_service_provider
+ * (`auth.tokens`); o trait apenas expõe os métodos no model.
  *
- * Uso no model de domínio:
- *   use MUCRM\engine\auth\concerns\has_api_tokens;
+ *   class user extends schema
+ *   {
+ *       use \MUCRM\engine\auth\concerns\has_api_tokens;
+ *   }
  *
- * @package App\mucrm\engine\auth\concerns
+ *   $token = $user->create_token('mobile');   // new_access_token
+ *   $user->revoke_all_tokens();
  */
 trait has_api_tokens
 {
-    /** @var personal_access_token|null Token da requisição atual (Bearer). */
+    /** Token da requisição atual (Bearer). */
     protected ?personal_access_token $currentAccessToken = null;
 
     /**
