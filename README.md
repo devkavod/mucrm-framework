@@ -1,6 +1,49 @@
-# MUCRM Framework
+<p align="center">
+  <a href="https://mucrm.com.br">
+    <img src="https://mucrm.com.br/logo.png" alt="MUCRM" width="220">
+  </a>
+</p>
 
-Engine do MUCRM Game Framework, distribuída como pacote Composer.
+<h1 align="center">MUCRM Framework</h1>
+
+<p align="center">
+  Framework PHP para portais, painéis e serviços de servidores MMORPG.
+</p>
+
+<p align="center">
+  <a href="https://packagist.org/packages/devkavod/mucrm-framework"><img src="https://img.shields.io/packagist/v/devkavod/mucrm-framework" alt="Versão"></a>
+  <a href="https://packagist.org/packages/devkavod/mucrm-framework"><img src="https://img.shields.io/packagist/php-v/devkavod/mucrm-framework" alt="PHP"></a>
+  <a href="https://mucrm.com.br"><img src="https://img.shields.io/badge/licen%C3%A7a-propriet%C3%A1ria-blue" alt="Licença"></a>
+</p>
+
+---
+
+## Sobre
+
+O **MUCRM Framework** é o núcleo (engine) da plataforma MUCRM. Ele reúne roteamento, ORM, migrations,
+filas, agendador, templates e segurança em um único pacote, para que a sua aplicação se concentre
+apenas nas regras do negócio.
+
+## Recursos
+
+- **Roteamento** com parâmetros tipados, rotas nomeadas, grupos, prefixos e middlewares
+- **ORM** com relacionamentos (`has_one`, `has_many`, `belongs_to`, `belongs_to_many`), eager loading, casts, eventos e UUIDs
+- **Query Builder** para MySQL/MariaDB, SQL Server e PostgreSQL
+- **Migrations** e Schema Builder (MySQL/MariaDB e SQL Server)
+- **Templates** `.mucrm.php` com temas, layouts, stacks de CSS/JS e paginação
+- **Autenticação** por guards (usuário, administrador) e tokens de API
+- **Filas e agendador** com jobs assinados e expressões cron
+- **Segurança**: CSRF, rate limiting, criptografia, hashing e validação de uploads
+- **Cache** em arquivos, **logs** por canal e **e-mail** via SMTP
+- **CLI** com geradores de código, migrations e manutenção de cache
+
+## Requisitos
+
+- PHP **8.1** ou superior
+- Extensões: `curl`, `json`, `openssl`, `pdo`
+- Driver PDO do banco utilizado: `pdo_sqlsrv`, `pdo_dblib`, `pdo_mysql` ou `pdo_pgsql`
+- Recomendadas: `fileinfo`, `gd` e `mbstring`
+- Chave de licença MUCRM válida
 
 ## Instalação
 
@@ -8,50 +51,53 @@ Engine do MUCRM Game Framework, distribuída como pacote Composer.
 composer require devkavod/mucrm-framework
 ```
 
-As classes continuam no namespace `MUCRM\engine\...` (ex.: `use MUCRM\engine\core\kernel;`).
-O código da aplicação não muda: só o local de onde o engine é carregado (`vendor/` em vez de `app/engine/`).
+## Estrutura da aplicação
 
-## Requisitos
+O framework resolve todos os caminhos a partir da raiz da aplicação:
 
-- PHP 8.1 ou superior
-- Extensões: `curl`, `json`, `openssl`, `pdo`
-- Extensão PDO do banco usado: `pdo_mysql`, `pdo_sqlsrv`, `pdo_dblib` ou `pdo_pgsql`
-- Recomendadas: `fileinfo` e `gd` (upload de arquivos/imagens), `mbstring`
+```
+minha-aplicacao/
+├── app/
+│   ├── autoload.php            # Constantes de caminho da aplicação
+│   ├── http/                   # Handlers, middlewares e data objects
+│   ├── modules/                # Módulos (handlers, models e rotas)
+│   └── shared/                 # Jobs, models e serviços compartilhados
+├── bootstrap/
+│   ├── app.php                 # Inicialização do framework
+│   └── helpers.php             # Helpers globais da sua aplicação
+├── config/                     # Configurações (system.php, app.php, ...)
+├── database/migrations/
+├── routes/
+├── storage/                    # Cache, logs e arquivos gerados (requer escrita)
+├── themes/
+├── index.php
+└── mucrm                       # CLI
+```
 
-## Estrutura esperada na aplicação
-
-O engine resolve tudo a partir da raiz da aplicação (a pasta passada para `kernel::boot()`):
-
-| Pasta / arquivo            | Uso                                                        |
-|----------------------------|------------------------------------------------------------|
-| `config/`                  | Configurações (`system.php`, `app.php`, ...)               |
-| `routes/*.php`             | Rotas                                                      |
-| `app/modules/*/routes*.php`| Rotas dos módulos (`MUCRM\modules\...`)                    |
-| `app/http/middlewares/`    | Middlewares (`MUCRM\http\middlewares\...`)                 |
-| `app/shared/jobs/`         | Jobs agendados (`MUCRM\shared\jobs\...`)                   |
-| `database/migrations/`     | Migrations                                                 |
-| `themes/`                  | Temas e views                                              |
-| `storage/`                 | Cache, logs e arquivos gerados (precisa de escrita)        |
-
-O `composer.json` da aplicação deve manter o autoload do próprio código:
+No `composer.json` da aplicação, registre o autoload do seu código:
 
 ```json
 "autoload": {
-    "psr-4": { "MUCRM\\": "app/" },
-    "files": ["app/autoload.php", "bootstrap/helpers.php"]
+    "psr-4": {
+        "MUCRM\\": "app/"
+    },
+    "files": [
+        "app/autoload.php",
+        "bootstrap/helpers.php"
+    ]
 }
 ```
 
-`app/autoload.php` define `MUCRM_ROOT`, `MUCRM_BASE_PATH` e `MUCRM_APP_PATH` apontando para a
-raiz da aplicação (usado por comandos que rodam sem boot, como `php mucrm cache:clear`).
+O arquivo `bootstrap/helpers.php` é o local para as funções globais da sua aplicação. Elas ficam
+disponíveis em todo o projeto, inclusive nas views, junto com os helpers do framework.
 
-A autenticação usa o model `MUCRM\modules\account\models\user` da aplicação.
+## Início rápido
 
-## Boot
-
-`bootstrap/app.php`:
+**`bootstrap/app.php`**
 
 ```php
+<?php
+
 use MUCRM\engine\core\kernel;
 
 require dirname(__DIR__) . '/vendor/autoload.php';
@@ -61,12 +107,101 @@ kernel::boot(dirname(__DIR__));
 return kernel::class;
 ```
 
-CLI (`mucrm` na raiz da aplicação): `php mucrm cron:run`, `php mucrm jobs:run`, `php mucrm migrate`, etc.
-O agendador deve ser executado por `php mucrm cron:run` (cron do servidor a cada minuto).
+**`index.php`**
 
-## Migrando um projeto que usa `app/engine/`
+```php
+<?php
 
-1. `composer require devkavod/mucrm-framework`
-2. Apague a pasta `app/engine/` (senão o autoload do projeto continua usando a cópia antiga).
-3. `composer dump-autoload -o`
-4. Ajuste arquivos do projeto que apontem fisicamente para `app/engine/` (ex.: `tests/bootstrap.php`).
+ob_start();
+
+$app = require __DIR__ . '/bootstrap/app.php';
+
+$app::handle_request();
+```
+
+**`routes/web.php`**
+
+```php
+<?php
+
+use MUCRM\engine\support\facades\uri;
+use MUCRM\http\web\handlers\home_handler;
+
+uri::get('/', [home_handler::class, 'index'])->name('home');
+
+uri::group(['prefix' => 'admin', 'middleware' => ['admin']], function () {
+    // rotas protegidas
+});
+```
+
+**Model**
+
+```php
+<?php
+
+namespace MUCRM\modules\post\models;
+
+use MUCRM\engine\database\schema;
+
+class post extends schema
+{
+    protected string $table = 'posts';
+
+    protected $fillable = ['title', 'content', 'active'];
+
+    protected $casts = ['active' => 'boolean'];
+}
+```
+
+## Configuração
+
+As configurações ficam em `config/`. As principais chaves de `config/system.php`:
+
+| Chave                          | Descrição                                               |
+|--------------------------------|---------------------------------------------------------|
+| `license.master_key`           | Chave de licença MUCRM                                  |
+| `environment`                  | `local` ou `production`                                 |
+| `timestamp`                    | Fuso horário da aplicação (ex.: `America/Sao_Paulo`)    |
+| `database.default`             | Driver padrão: `sqlsrv`, `dblib`, `mysql` ou `pgsql`    |
+| `database.{driver}.connection` | Host, porta, banco, usuário e senha                     |
+
+Em produção, rode `php mucrm cache:compile` para compilar configurações e rotas.
+
+## Linha de comando
+
+```bash
+php mucrm                      # Lista os comandos disponíveis
+```
+
+| Comando                                         | Descrição                                   |
+|-------------------------------------------------|---------------------------------------------|
+| `make:model {nome} [-m]`                        | Cria um model (e a migration, com `-m`)     |
+| `make:handler {nome}`                           | Cria um handler                             |
+| `make:middleware {nome} [--alias=]`             | Cria um middleware                          |
+| `make:job {nome}`                               | Cria um job                                 |
+| `make:data {nome}`                              | Cria um data object                         |
+| `make:migration --create=tabela`                | Cria uma migration                          |
+| `migrate`                                       | Executa as migrations pendentes             |
+| `migrate:rollback` / `reset` / `refresh` / `fresh` / `status` | Gerencia as migrations        |
+| `cache:compile` / `cache:clear`                 | Compila ou limpa o cache                    |
+| `cron:run`                                      | Enfileira os jobs agendados para o momento  |
+| `jobs:run`                                      | Processa os jobs da fila                    |
+
+## Agendador e filas
+
+Configure o cron do servidor para executar o agendador e o processamento da fila a cada minuto:
+
+```cron
+* * * * * cd /caminho/da/aplicacao && php mucrm cron:run && php mucrm jobs:run
+```
+
+Os jobs ficam em `app/shared/jobs` e definem o próprio agendamento no método `schedule()`.
+
+## Documentação
+
+A documentação completa está disponível em [mucrm.com.br/docs](https://mucrm.com.br/docs).
+
+## Licença
+
+Software proprietário. O uso requer uma licença válida, adquirida em [mucrm.com.br](https://mucrm.com.br).
+Todos os direitos reservados.
