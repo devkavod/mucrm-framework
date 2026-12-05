@@ -5,19 +5,20 @@
     "license": "proprietary",
     "homepage": "https://mucrm.com.br",
     "keywords": [
+        "mucrm",
         "framework",
-        "crm",
-        "mu",
-        "muonline",
-        "ogocx",
-        "louis",
-        "muemu",
-        "origin",
-        "engine",
-        "games",
+        "php-framework",
+        "mvc",
+        "orm",
+        "query-builder",
+        "migrations",
+        "game-framework",
+        "game-server",
         "mmorpg",
-        "fps",
-        "source"
+        "mu-online",
+        "cms",
+        "web-panel",
+        "sql-server"
     ],
     "autoload": {
         "psr-4": {
@@ -26,8 +27,8 @@
     },
     "authors": [
         {
-            "name": "MUCRM Game Framework",
-            "email": "suporteoficial@mucrm.com.br",
+            "name": "André Junior de Souza",
+            "email": "ajdesigneroficial@gmail.com",
             "role": "Developer"
         }
     ],
