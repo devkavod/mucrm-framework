@@ -1,0 +1,254 @@
+<?php
+
+namespace MUCRM\engine\schema\grammars;
+
+use MUCRM\engine\schema\blueprint;
+use MUCRM\engine\schema\builder_exception;
+use MUCRM\engine\schema\column_definition;
+use MUCRM\engine\schema\foreign_key_definition;
+
+abstract class grammar
+{
+    abstract public function wrap(string $value): string;
+
+    /**
+     * @return list<string>
+     */
+    public function compile(blueprint $blueprint): array
+    {
+        return match ($blueprint->action) {
+            'create' => $this->compile_create($blueprint),
+            'table'  => $this->compile_table($blueprint),
+            'rename' => [$this->compile_rename($blueprint)],
+            'drop'   => [$this->compile_drop($blueprint, false)],
+            'dropIfExists' => [$this->compile_drop($blueprint, true)],
+            default  => throw new builder_exception("Ação de blueprint desconhecida: {$blueprint->action}"),
+        };
+    }
+
+    /**
+     * @return list<string>
+     */
+    abstract protected function compile_create(blueprint $blueprint): array;
+
+    /**
+     * @return list<string>
+     */
+    abstract protected function compile_table(blueprint $blueprint): array;
+
+    abstract protected function compile_rename(blueprint $blueprint): string;
+
+    abstract protected function compile_drop(blueprint $blueprint, bool $ifExists): string;
+
+    abstract protected function type_string(column_definition $column): string;
+
+    public function compile_column_type(column_definition $column): string
+    {
+        return match ($column->type) {
+            'id', 'bigIncrements' => $this->type_big_increments($column),
+            'increments' => $this->type_increments($column),
+            'tinyIncrements' => $this->type_tiny_increments($column),
+            'smallIncrements' => $this->type_small_increments($column),
+            'integer', 'foreignId' => $this->type_integer($column),
+            'tinyInteger' => $this->type_tiny_integer($column),
+            'smallInteger' => $this->type_small_integer($column),
+            'mediumInteger' => $this->type_medium_integer($column),
+            'bigInteger' => $this->type_big_integer($column),
+            'decimal' => $this->type_decimal($column),
+            'float' => $this->type_float($column),
+            'double' => $this->type_double($column),
+            'boolean' => $this->type_boolean($column),
+            'string' => $this->type_string($column),
+            'char' => $this->type_char($column),
+            'text' => $this->type_text($column),
+            'mediumText' => $this->type_medium_text($column),
+            'longText' => $this->type_long_text($column),
+            'binary' => $this->type_binary($column),
+            'date' => $this->type_date($column),
+            'dateTime' => $this->type_date_time($column),
+            'dateTimeTz' => $this->type_date_time_tz($column),
+            'time' => $this->type_time($column),
+            'timeTz' => $this->type_time_tz($column),
+            'timestamp' => $this->type_timestamp($column),
+            'timestampTz' => $this->type_timestamp_tz($column),
+            'year' => $this->type_year($column),
+            'json' => $this->type_json($column),
+            'jsonb' => $this->type_jsonb($column),
+            'uuid', 'ulid', 'foreignUuid' => $this->type_uuid($column),
+            'enum' => $this->type_enum($column),
+            'set' => $this->type_set($column),
+            default => throw new builder_exception("Tipo de coluna não suportado: {$column->type}"),
+        };
+    }
+
+    protected function type_increments(column_definition $column): string
+    {
+        return $this->type_integer($column);
+    }
+
+    protected function type_big_increments(column_definition $column): string
+    {
+        return $this->type_big_integer($column);
+    }
+
+    protected function type_tiny_increments(column_definition $column): string
+    {
+        return $this->type_tiny_integer($column);
+    }
+
+    protected function type_small_increments(column_definition $column): string
+    {
+        return $this->type_small_integer($column);
+    }
+
+    abstract protected function type_integer(column_definition $column): string;
+
+    abstract protected function type_tiny_integer(column_definition $column): string;
+
+    abstract protected function type_small_integer(column_definition $column): string;
+
+    abstract protected function type_medium_integer(column_definition $column): string;
+
+    abstract protected function type_big_integer(column_definition $column): string;
+
+    abstract protected function type_decimal(column_definition $column): string;
+
+    abstract protected function type_float(column_definition $column): string;
+
+    abstract protected function type_double(column_definition $column): string;
+
+    abstract protected function type_boolean(column_definition $column): string;
+
+    abstract protected function type_char(column_definition $column): string;
+
+    abstract protected function type_text(column_definition $column): string;
+
+    abstract protected function type_medium_text(column_definition $column): string;
+
+    abstract protected function type_long_text(column_definition $column): string;
+
+    abstract protected function type_binary(column_definition $column): string;
+
+    abstract protected function type_date(column_definition $column): string;
+
+    abstract protected function type_date_time(column_definition $column): string;
+
+    abstract protected function type_date_time_tz(column_definition $column): string;
+
+    abstract protected function type_time(column_definition $column): string;
+
+    abstract protected function type_time_tz(column_definition $column): string;
+
+    abstract protected function type_timestamp(column_definition $column): string;
+
+    abstract protected function type_timestamp_tz(column_definition $column): string;
+
+    abstract protected function type_year(column_definition $column): string;
+
+    abstract protected function type_json(column_definition $column): string;
+
+    abstract protected function type_jsonb(column_definition $column): string;
+
+    abstract protected function type_uuid(column_definition $column): string;
+
+    abstract protected function type_enum(column_definition $column): string;
+
+    abstract protected function type_set(column_definition $column): string;
+
+    protected function wrap_table(string $table): string
+    {
+        return $this->wrap($table);
+    }
+
+    /**
+     * @param list<string> $columns
+     */
+    protected function column_list(array $columns): string
+    {
+        return implode(', ', array_map(fn (string $column): string => $this->wrap($column), $columns));
+    }
+
+    protected function quote_string(string $value): string
+    {
+        return "'" . str_replace("'", "''", $value) . "'";
+    }
+
+    protected function format_default(mixed $value): string
+    {
+        if ($value === null) {
+            return 'NULL';
+        }
+
+        if (is_bool($value)) {
+            return $value ? '1' : '0';
+        }
+
+        if (is_int($value) || is_float($value)) {
+            return (string) $value;
+        }
+
+        return $this->quote_string((string) $value);
+    }
+
+    /**
+     * PK UUID: Engine escolhe NEWID() / (UUID()) — migrations não usam defaultRaw.
+     */
+    protected function auto_uuid_default(column_definition $column): ?string
+    {
+        return null;
+    }
+
+    protected function should_auto_uuid_default(column_definition $column): bool
+    {
+        if ($column->type !== 'uuid') {
+            return false;
+        }
+
+        if (empty($column->attributes['primary'])) {
+            return false;
+        }
+
+        if (!empty($column->attributes['defaultRaw'])) {
+            return false;
+        }
+
+        if (array_key_exists('default', $column->attributes)) {
+            return false;
+        }
+
+        if (!empty($column->attributes['useCurrent'])) {
+            return false;
+        }
+
+        return true;
+    }
+
+    protected function index_name(blueprint $blueprint, array $columns, string $type): string
+    {
+        $suffix = match ($type) {
+            'primary' => 'primary',
+            'unique' => 'unique',
+            'fullText' => 'fulltext',
+            'spatialIndex' => 'spatial',
+            default => 'index',
+        };
+
+        return $blueprint->table . '_' . implode('_', $columns) . '_' . $suffix;
+    }
+
+    protected function foreign_name(blueprint $blueprint, foreign_key_definition $foreign): string
+    {
+        if ($foreign->name !== null) {
+            return $foreign->name;
+        }
+
+        return $blueprint->table . '_' . implode('_', $foreign->columns) . '_foreign';
+    }
+
+    protected function unsupported(string $feature): never
+    {
+        throw new builder_exception(
+            "O recurso [{$feature}] não é suportado pelo driver de schema atual."
+        );
+    }
+}

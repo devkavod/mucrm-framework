@@ -1,0 +1,601 @@
+<?php
+
+namespace MUCRM\engine\support;
+
+/**
+ * Class Request
+ *
+ * Abstração das superglobais $_GET, $_POST e $_SERVER do PHP.
+ * Fornece métodos fluidos para captura de dados, redirecionamento e
+ * gerenciamento de mensagens de sessão (Flash Messages).
+ *
+ * @package App\mucrm\engine\support
+ */
+class request
+{
+    /**
+     * Coleção unificada de dados (GET + POST).
+     *
+     * @var array
+     */
+    protected $data;
+
+    /**
+     * Dados do ambiente do servidor ($_SERVER).
+     *
+     * @var array
+     */
+    protected $server;
+
+    /**
+     * Parâmetros dinâmicos capturados pela rota (ex: {name}).
+     * @var array
+     */
+    protected $params = [];
+
+    /**
+     * Entidade autenticada via API (Bearer) ou setada manualmente.
+     *
+     * @var object|null
+     */
+    protected $user = null;
+
+    /**
+     * Inicializa a requisição mesclando as entradas de dados.
+     *
+     * @return void
+     */
+    public function __construct()
+    {
+        $this->server = $_SERVER;
+        $contentType  = $this->server['CONTENT_TYPE'] ?? $this->server['HTTP_CONTENT_TYPE'] ?? '';
+
+        if (str_contains($contentType, 'application/json')) {
+            $input      = file_get_contents('php://input');
+            $json       = json_decode($input, true);
+            $this->data = array_merge($_GET, (json_last_error() === JSON_ERROR_NONE ? $json : []));
+        } else {
+            $this->data = array_merge($_GET, $_POST);
+        }
+    }
+
+    /**
+     * Injeta e mescla os parâmetros capturados pelas expressões regulares do router
+     * na requisição atual, permitindo acesso via `$request->id`.
+     *
+     * @param array $params Array associativo de parâmetros da uri.
+     * @return $this
+     */
+    public function set_params(array $params)
+    {
+        $this->params = $params;
+
+        if (isset($params['route'])) {
+            unset($params['route']);
+        }
+
+        $this->data = array_merge($this->data, $params);
+
+        return $this;
+    }
+
+    /**
+     * Obtém um parâmetro específico da rota, ou todos se nenhum for passado.
+     *
+     * @param string|null $key Nome do parâmetro definido na rota.
+     * @param mixed $default Valor de fallback caso não exista.
+     * @return mixed
+     */
+    public function route($key = null, $default = null)
+    {
+        if ($key === null) {
+            return $this->params;
+        }
+
+        return $this->params[$key] ?? $default;
+    }
+
+    /**
+     * Alias de route() — parâmetros capturados na URI (ex: {id}).
+     */
+    public function to(?string $key = null, mixed $default = null): mixed
+    {
+        return $this->route($key, $default);
+    }
+
+    /**
+     * Acesso dinâmico aos parâmetros da requisição.
+     * Exemplo: $request->username
+     *
+     * @param string $name Nome do campo enviado.
+     * @return mixed|null
+     */
+    public function __get(string $name)
+    {
+        return $this->input($name);
+    }
+
+    /**
+     * Obtém um valor da requisição através de chaves diretas ou notação por ponto.
+     *
+     * @param string $key A chave da requisição.
+     * @param mixed $default O valor padrão.
+     * @return mixed
+     */
+    public function input($key, $default = null)
+    {
+        $data = $this->data;
+
+        if (str_contains($key, '.')) {
+            foreach (explode('.', $key) as $segment) {
+                if (is_array($data) && array_key_exists($segment, $data)) {
+                    $data = $data[$segment];
+                } else {
+                    return $default;
+                }
+            }
+            $value = $data;
+        } else {
+            $value = $this->data[$key] ?? $default;
+        }
+
+        if (is_string($value)) {
+            return trim($value);
+        }
+
+        return $value;
+    }
+
+    /**
+     * Obtém todos os dados da requisição.
+     *
+     * @return array
+     */
+    public function all()
+    {
+        return $this->data;
+    }
+
+    /**
+     * Redireciona o usuário para uma URL externa, interna ou rota nomeada de forma segura.
+     *
+     * @param string $target Nome da rota ou URL completa.
+     * @param array $params Parâmetros dinâmicos para a URL.
+     * @return void
+     */
+    public function redirect(string $target, array $params = [])
+    {
+        $url         = url_manager::route('/');
+        $currentHost = parse_url(url_manager::get_base_url(), PHP_URL_HOST) ?? 'localhost';
+        $applyParams = true;
+
+        // Bloqueia protocol-relative (//evil.com) e esquemas não-http
+        if (str_starts_with($target, '//') || (preg_match('#^[a-z][a-z0-9+.-]*:#i', $target) && !preg_match('#^https?://#i', $target))) {
+            $applyParams = !empty($params);
+        } elseif (str_starts_with($target, '/') && !str_starts_with($target, '//')) {
+            $url = $target;
+        } elseif (preg_match('#^https?://#i', $target)) {
+            $host = parse_url($target, PHP_URL_HOST);
+
+            if ($host && strcasecmp((string) $host, (string) $currentHost) === 0) {
+                $url = $target;
+            }
+        } else {
+            $url         = url_manager::route($target, $params);
+            $applyParams = false;
+        }
+
+        if ($applyParams && !empty($params)) {
+            $query = http_build_query($params);
+            $url .= (str_contains($url, '?') ? '&' : '?') . $query;
+        }
+
+        $this->emit_redirect($url);
+    }
+
+    /**
+     * Redireciona de volta para a página anterior com segurança contra manipulação de Referer.
+     *
+     * @return void
+     */
+    public function back(?string $routeName = null, array $params = [])
+    {
+        if (!empty($routeName)) {
+            $referer = url_manager::route($routeName, $params);
+        } else {
+            $referer = $this->server['HTTP_REFERER'] ?? url_manager::route('/');
+
+            if (str_starts_with($referer, '//') || (preg_match('#^[a-z][a-z0-9+.-]*:#i', $referer) && !preg_match('#^https?://#i', $referer))) {
+                $referer = url_manager::route('/');
+            } else {
+                $host        = parse_url($referer, PHP_URL_HOST);
+                $currentHost = parse_url(url_manager::get_base_url(), PHP_URL_HOST) ?? 'localhost';
+
+                if ($host && strcasecmp((string) $host, (string) $currentHost) !== 0) {
+                    $referer = url_manager::route('/');
+                }
+            }
+        }
+
+        $this->emit_redirect($referer);
+    }
+
+    /**
+     * Redirect HTTP padrão.
+     *
+     * @return never
+     */
+    private function emit_redirect(string $url, int $status = 302): never
+    {
+        header('Location: ' . $url, true, $status);
+
+        exit;
+    }
+
+    /**
+     * Armazena um input antigo na sessão (flash data) e associa uma mensagem de erro a ele.
+     *
+     * @param string $name O nome do campo do formulário.
+     * @param string $message A mensagem de erro para o campo.
+     * @return $this
+     */
+    public function with_input(string $name, string $message)
+    {
+        $_SESSION['__flash_errors'][$name] = $message;
+        $_SESSION['__old_post'][$name]     = $_POST[$name] ?? '';
+
+        return $this;
+    }
+
+    /**
+     * Define uma mensagem flash de erro/sucesso na sessão.
+     *
+     * @param string $message Mensagem a ser exibida.
+     * @param string $type Tipo do alerta (success, error, info).
+     * @return $this
+     */
+    public function message(string $message, string $type = 'success')
+    {
+        $_SESSION['__flash_message'] = [
+            'message' => $message,
+            'type'    => $type,
+        ];
+
+        unset($_SESSION['__old_post']);
+        unset($_SESSION['__flash_errors']);
+
+        return $this;
+    }
+
+    /**
+     * Define rapidamente uma mensagem flash de Erro na sessão.
+     *
+     * @param string $message Mensagem de erro a ser exibida.
+     * @return $this
+     */
+    public function message_error(string $message)
+    {
+        return $this->message($message, 'error');
+    }
+
+    /**
+     * Obtém a mensagem flash atual da sessão e a destrói imediatamente.
+     * * @return array|null
+     */
+    public static function get_flash_message()
+    {
+        $flash = $_SESSION['__flash_message'] ?? null;
+        unset($_SESSION['__flash_message']);
+
+        return $flash;
+    }
+
+    /**
+     * Verifica se existe um upload para a chave informada.
+     * * @param string $key
+     * @return bool
+     */
+    public function has_file(string $key): bool
+    {
+        return uploaded_file::has($key);
+    }
+
+    /**
+     * Obtém a instância tratada do arquivo enviado.
+     * * @param string $key
+     * @return uploaded_file|null
+     */
+    public function file(string $key): ?uploaded_file
+    {
+        return uploaded_file::resolve($key);
+    }
+
+    /**
+     * Valida a requisição com base em regras predefinidas.
+     *
+     * Em falha: web → redirect back com flash; API/JSON → HTTP 422 com envelope Laravel-like.
+     * Em sucesso: retorna apenas as chaves validadas (mutável — pode acrescentar campos depois).
+     *
+     * Preferir check() na v3; validate() permanece como alias legado.
+     *
+     * @param array $rules Regras opcionais para validação manual.
+     * @param array $customMessages Mensagens customizadas de validação.
+     * @return array
+     */
+    public function validate(array $rules = [], array $customMessages = []): array
+    {
+        return $this->check($rules, $customMessages);
+    }
+
+    /**
+     * Valida a requisição (API oficial v3 — substitui validate()).
+     *
+     * Em falha: web → redirect back com flash; API/JSON → HTTP 422.
+     * Em sucesso: retorna array só com as chaves das regras (pode mutar depois).
+     *
+     * @param array $rules
+     * @param array $customMessages
+     * @return array
+     *
+     * @example
+     * $validate = $req->check(['name' => 'required']);
+     * $validate['extra'] = 'valor'; // ok — acrescenta chave no array
+     */
+    public function check(array $rules = [], array $customMessages = []): array
+    {
+        if (!$this->passes($rules, $customMessages)) {
+            $this->handle_validation_error();
+        }
+
+        unset($_SESSION['__old_post']);
+
+        return array_intersect_key($this->all(), $rules);
+    }
+
+    /**
+     * Executa as regras e acumula erros em sessão, sem abortar a request.
+     *
+     * @param array $rules
+     * @param array $customMessages
+     * @return bool true se todas as regras passaram
+     */
+    protected function passes(array $rules = [], array $customMessages = []): bool
+    {
+        $ok = true;
+
+        foreach ($rules as $field => $ruleString) {
+            if (!validator::make($this->data, $field, $ruleString, $customMessages)) {
+                $ok = false;
+            }
+        }
+
+        return $ok;
+    }
+
+    /**
+     * Indica se a client espera resposta JSON (API / Accept / Content-Type).
+     */
+    public function expects_json(): bool
+    {
+        $accept = strtolower((string) ($this->header('Accept') ?? ''));
+
+        if (str_contains($accept, 'application/json') || str_contains($accept, 'text/json')) {
+            return true;
+        }
+
+        $xhr = strtolower((string) ($this->header('X-Requested-With') ?? ''));
+
+        if ($xhr === 'xmlhttprequest') {
+            return true;
+        }
+
+        $contentType = strtolower((string) (
+            $this->server['CONTENT_TYPE']
+            ?? $this->server['HTTP_CONTENT_TYPE']
+            ?? ''
+        ));
+
+        if (str_contains($contentType, 'application/json')) {
+            return true;
+        }
+
+        // Rotas /api/* (query route do MUCRM)
+        $route = ltrim((string) ($_GET['route'] ?? ''), '/');
+
+        if ($route !== '' && (str_starts_with($route, 'api/') || $route === 'api')) {
+            return true;
+        }
+
+        // Bearer tipicamente = API
+        if ($this->bearer_token() !== null) {
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * Gerencia falha de validação: JSON 422 (API) ou redirect back (web).
+     *
+     * @return never
+     */
+    protected function handle_validation_error(): never
+    {
+        $raw = $_SESSION['__flash_errors'] ?? [];
+
+        if ($this->expects_json()) {
+            $errors = [];
+
+            foreach ($raw as $field => $message) {
+                // Uma mensagem por campo (string) — facilita errors.password no client
+                $errors[$field] = is_array($message)
+                    ? (string) ($message[0] ?? reset($message) ?: '')
+                    : (string) $message;
+            }
+
+            unset($_SESSION['__flash_errors'], $_SESSION['__old_post']);
+
+            $this->json([
+                'message' => 'The given data was invalid.',
+                'errors'  => $errors,
+            ], 422);
+        }
+
+        $_SESSION['__old_post'] = $this->data;
+        $this->back();
+
+        exit;
+    }
+
+    /**
+     * Retorna o endereço de IP real da requisição.
+     *
+     * @return string
+     */
+    public function ip(): string
+    {
+        return $this->server['REMOTE_ADDR'] ?? '127.0.0.1';
+    }
+
+    /**
+     * Grava temporariamente uma chave genérica de dados na sessão (Flash Data).
+     *
+     * @param string $key Chave de identificação.
+     * @param mixed $value Valor a armazenar.
+     * @return $this
+     */
+    public function with(string $key, mixed $value)
+    {
+        $_SESSION['__flash__with__data'][$key] = $value;
+
+        return $this;
+    }
+
+    /**
+     * Verifica se um determinado parâmetro/input foi enviado na requisição atual.
+     *
+     * @param string $key Chave de identificação do input.
+     * @return bool
+     */
+    public function has(string $key): bool
+    {
+        return $this->input($key) !== null && $this->input($key) !== '';
+    }
+
+    /**
+     * Obtém um cabeçalho HTTP específico da requisição.
+     *
+     * @param string $key Nome do header (ex: 'Authorization', 'Content-Type')
+     * @param mixed $default Valor padrão caso não exista
+     * @return mixed
+     */
+    public function header(string $key, mixed $default = null): mixed
+    {
+        // Normaliza o nome do header para o padrão do $_SERVER (ex: Authorization -> HTTP_AUTHORIZATION)
+        $normalizedKey = 'HTTP_' . strtoupper(str_replace('-', '_', $key));
+
+        // Checa no $_SERVER convencional ou na variável do Apache setada no .htaccess
+        if (isset($this->server[$normalizedKey])) {
+            return $this->server[$normalizedKey];
+        }
+
+        if (isset($this->server['REDIRECT_HTTP_AUTHORIZATION'])) {
+            return $this->server['REDIRECT_HTTP_AUTHORIZATION'];
+        }
+
+        // Fallback usando getallheaders() do PHP/Apache
+        if (function_exists('getallheaders')) {
+            $headers = getallheaders();
+
+            foreach ($headers as $headerKey => $headerValue) {
+                if (strcasecmp($headerKey, $key) === 0) {
+                    return $headerValue;
+                }
+            }
+        }
+
+        return $default;
+    }
+
+    /**
+     * Extrai o Bearer Token do cabeçalho Authorization.
+     *
+     * @return string|null
+     */
+    public function bearer_token(): ?string
+    {
+        $header = $this->header('Authorization');
+
+        if ($header && str_starts_with($header, 'Bearer ')) {
+            return trim(substr($header, 7));
+        }
+
+        return null;
+    }
+
+    /**
+     * Injeta a entidade autenticada (API Bearer / Sanctum leve).
+     *
+     * @param object|null $user
+     * @return $this
+     */
+    public function set_user(?object $user): self
+    {
+        $this->user = $user;
+
+        return $this;
+    }
+
+    /**
+     * Retorna a entidade autenticada via API.
+     * Em requests JSON/API não faz fallback para sessão web (evita misturar guards).
+     * Sessão: use user('user') / user('admin').
+     *
+     * @param string|null $guard Guard de sessão opcional (ex: 'user', 'admin').
+     * @return object|null
+     */
+    public function user(?string $guard = null): ?object
+    {
+        if ($this->user !== null && $guard === null) {
+            return $this->user;
+        }
+
+        if ($guard !== null) {
+            return \MUCRM\engine\support\auth\auth::user($guard);
+        }
+
+        // API / JSON: só o user injetado pelo auth:api (sem sessão web)
+        if ($this->expects_json()) {
+            return $this->user;
+        }
+
+        return $this->user ?? \MUCRM\engine\support\auth\auth::user('user');
+    }
+
+    /**
+     * Emite uma resposta HTTP em formato JSON e encerra a requisição.
+     *
+     * @param mixed $data Dados a serem retornados (Array, Objeto ou Collection).
+     * @param int $status Código de status HTTP (200, 201, 400, 404, etc).
+     * @param array $headers Cabeçalhos HTTP adicionais (ex: CORS).
+     * @return never
+     */
+    public function json(mixed $data, int $status = 200, array $headers = []): never
+    {
+        http_response_code($status);
+
+        header('Content-Type: application/json; charset=utf-8');
+
+        foreach ($headers as $key => $value) {
+            header("{$key}: {$value}");
+        }
+
+        if (is_string($data)) {
+            echo $data;
+        } else {
+            echo json_encode($data);
+        }
+
+        exit;
+    }
+}
