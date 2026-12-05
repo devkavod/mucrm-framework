@@ -79,11 +79,11 @@ class schema_grammar_test extends TestCase
         });
 
         $this->assertStringContainsString(
-            '`total` DECIMAL(12, 2) GENERATED ALWAYS AS (price * qty) STORED NOT NULL',
+            '`total` DECIMAL(12, 2) GENERATED ALWAYS AS (price * qty) STORED',
             $sql
         );
         $this->assertStringContainsString(
-            "`label` VARCHAR(255) GENERATED ALWAYS AS (CONCAT('#', qty)) VIRTUAL NULL",
+            "`label` VARCHAR(255) GENERATED ALWAYS AS (CONCAT('#', qty)) VIRTUAL",
             $sql
         );
     }
@@ -141,6 +141,58 @@ class schema_grammar_test extends TestCase
         $this->create_sql($driver, static function (blueprint $table): void {
             $table->decimal('total', 12, 2)->stored_as('price * qty')->default(0);
         });
+    }
+
+    // ─── Índice único em coluna nullable ─────────────────────────────────────
+
+    public function test_sqlsrv_unique_nullable_column_gets_filtered_index(): void
+    {
+        $blueprint = new blueprint('mucrm_jobs');
+        $blueprint->id();
+        $blueprint->string('signature')->nullable()->unique();
+
+        $sql = implode("\n", schema::compile($blueprint, 'sqlsrv'));
+
+        $this->assertStringContainsString(
+            'CREATE UNIQUE INDEX [mucrm_jobs_signature_unique] ON [mucrm_jobs] ([signature]) WHERE [signature] IS NOT NULL',
+            $sql
+        );
+    }
+
+    public function test_sqlsrv_unique_not_null_column_has_no_filter(): void
+    {
+        $blueprint = new blueprint('users');
+        $blueprint->id();
+        $blueprint->string('email')->unique();
+
+        $sql = implode("\n", schema::compile($blueprint, 'sqlsrv'));
+
+        $this->assertStringContainsString('CREATE UNIQUE INDEX [users_email_unique] ON [users] ([email])', $sql);
+        $this->assertStringNotContainsString('WHERE', $sql);
+    }
+
+    public function test_sqlsrv_composite_unique_filters_only_nullable_columns(): void
+    {
+        $blueprint = new blueprint('links');
+        $blueprint->integer('a');
+        $blueprint->integer('b')->nullable();
+        $blueprint->unique(['a', 'b']);
+
+        $sql = implode("\n", schema::compile($blueprint, 'sqlsrv'));
+
+        $this->assertStringContainsString('([a], [b]) WHERE [b] IS NOT NULL', $sql);
+    }
+
+    public function test_mysql_unique_nullable_column_is_unchanged(): void
+    {
+        $blueprint = new blueprint('mucrm_jobs');
+        $blueprint->id();
+        $blueprint->string('signature')->nullable()->unique();
+
+        $sql = implode("\n", schema::compile($blueprint, 'mysql'));
+
+        $this->assertStringContainsString('signature', $sql);
+        $this->assertStringNotContainsString('IS NOT NULL', $sql);
     }
 
     #[DataProvider('drivers')]

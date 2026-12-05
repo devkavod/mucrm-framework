@@ -176,6 +176,28 @@ final class sql_server_grammar extends grammar
     }
 
     /**
+     * Filtro WHERE ... IS NOT NULL para índice único com colunas nullable da própria
+     * blueprint. No SQL Server um índice único aceita um único NULL; com o filtro vale a
+     * regra do MySQL e do PostgreSQL (vários NULLs). Colunas que não estão na blueprint
+     * (índice criado depois, em schema::table) ficam sem filtro: a nulidade é desconhecida.
+     *
+     * @param blueprint    $blueprint Tabela do índice, com as colunas definidas nela.
+     * @param list<string> $columns   Colunas do índice.
+     */
+    private function nullable_filter(blueprint $blueprint, array $columns): string
+    {
+        $conditions = [];
+
+        foreach ($blueprint->columns as $column) {
+            if (in_array($column->name, $columns, true) && !empty($column->attributes['nullable'])) {
+                $conditions[] = $this->wrap($column->name) . ' IS NOT NULL';
+            }
+        }
+
+        return $conditions === [] ? '' : ' WHERE ' . implode(' AND ', $conditions);
+    }
+
+    /**
      * @param blueprint                                                   $blueprint Tabela do índice.
      * @param array{type: string, columns: list<string>, name: ?string} $index     Definição do índice.
      */
@@ -186,7 +208,8 @@ final class sql_server_grammar extends grammar
 
         return match ($index['type']) {
             'unique' => 'CREATE UNIQUE INDEX ' . $this->wrap($name)
-                . ' ON ' . $this->wrap_table($blueprint->table) . ' (' . $cols . ')',
+                . ' ON ' . $this->wrap_table($blueprint->table) . ' (' . $cols . ')'
+                . $this->nullable_filter($blueprint, $index['columns']),
             'fullText' => $this->unsupported('fullText no SQL Server (use FULLTEXT catalog externo)'),
             'spatialIndex' => $this->unsupported('spatialIndex no SQL Server via Schema Builder'),
             default => 'CREATE INDEX ' . $this->wrap($name)

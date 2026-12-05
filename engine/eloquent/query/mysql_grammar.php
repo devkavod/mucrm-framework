@@ -18,10 +18,43 @@ namespace MUCRM\engine\eloquent\query;
  *    SELECT `col` FROM `tabela` WHERE ... LIMIT 1 FOR UPDATE
  *    Deve ser utilizado dentro de uma transação (DB::transaction).
  *
- * 4) Busca de jobs na fila via FOR UPDATE SKIP LOCKED (MySQL 8+).
+ * 4) Busca de jobs na fila via FOR UPDATE SKIP LOCKED (MySQL 8.0.1+ e MariaDB 10.6+).
+ *    Em servidores mais antigos usa só FOR UPDATE: workers simultâneos esperam um pelo
+ *    outro em vez de pular o job reservado.
  */
 class mysql_grammar extends grammar
 {
+    /** Se a busca de jobs usa SKIP LOCKED. */
+    private bool $skipLocked = true;
+
+    /**
+     * @param bool $skipLocked Use false em servidores sem SKIP LOCKED
+     *                         (ver supports_skip_locked()).
+     */
+    public function __construct(bool $skipLocked = true)
+    {
+        $this->skipLocked = $skipLocked;
+    }
+
+    /**
+     * Indica se o servidor aceita SKIP LOCKED: MySQL 8.0.1+ ou MariaDB 10.6+.
+     *
+     * @param string $serverVersion Versão informada pelo servidor
+     *                              (PDO::ATTR_SERVER_VERSION), ex: "8.0.36" ou
+     *                              "10.4.32-MariaDB". Versão ilegível conta como suportada.
+     */
+    public static function supports_skip_locked(string $serverVersion): bool
+    {
+        if (preg_match('/(\d+\.\d+\.\d+)-MariaDB/i', $serverVersion, $m)) {
+            return version_compare($m[1], '10.6.0', '>=');
+        }
+
+        if (preg_match('/^(\d+\.\d+\.\d+)/', $serverVersion, $m)) {
+            return version_compare($m[1], '8.0.1', '>=');
+        }
+
+        return true;
+    }
     /**
      * Envolve o identificador com crases: `coluna`.
      */
@@ -60,7 +93,8 @@ class mysql_grammar extends grammar
     }
 
     /**
-     * Usa FOR UPDATE SKIP LOCKED (MySQL 8+).
+     * Usa FOR UPDATE SKIP LOCKED (MySQL 8.0.1+ e MariaDB 10.6+) ou, sem suporte,
+     * FOR UPDATE.
      */
     public function compile_queue_next_job(bool $filterByQueue = false): string
     {
@@ -81,7 +115,7 @@ class mysql_grammar extends grammar
 
         LIMIT 1
 
-        FOR UPDATE SKIP LOCKED
+        FOR UPDATE" . ($this->skipLocked ? ' SKIP LOCKED' : '') . "
     ";
     }
 

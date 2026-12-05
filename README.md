@@ -188,7 +188,7 @@ php mucrm                      # Lista os comandos disponíveis
 | `migrate:rollback` / `reset` / `refresh` / `fresh` / `status` | Gerencia as migrations        |
 | `cache:compile` / `cache:clear`                 | Compila ou limpa o cache                    |
 | `cron:run`                                      | Enfileira os jobs agendados para o momento  |
-| `jobs:run`                                      | Processa os jobs da fila                    |
+| `jobs:run [--queue=nome]`                       | Processa os jobs da fila (ou de uma fila)   |
 
 ## Agendador e filas
 
