@@ -4,6 +4,14 @@ namespace MUCRM\engine\support\config;
 
 use Exception;
 
+/**
+ * Grava valores nos arquivos de config/ (usado pelos painéis de configuração).
+ *
+ *   config_write::set('system.theme', 'muvoke');
+ *   config_write::set_many(['system.mail.host' => 'smtp.exemplo.com', 'system.mail.port' => 587]);
+ *
+ * O primeiro segmento da chave é o arquivo (system → config/system.php).
+ */
 class config_write
 {
     /**

@@ -3,13 +3,9 @@
 namespace MUCRM\engine\support;
 
 /**
- * Class Request
- *
  * Abstração das superglobais $_GET, $_POST e $_SERVER do PHP.
  * Fornece métodos fluidos para captura de dados, redirecionamento e
  * gerenciamento de mensagens de sessão (Flash Messages).
- *
- * @package App\mucrm\engine\support
  */
 class request
 {
@@ -42,8 +38,6 @@ class request
 
     /**
      * Inicializa a requisição mesclando as entradas de dados.
-     *
-     * @return void
      */
     public function __construct()
     {
@@ -161,7 +155,6 @@ class request
      *
      * @param string $target Nome da rota ou URL completa.
      * @param array $params Parâmetros dinâmicos para a URL.
-     * @return void
      */
     public function redirect(string $target, array $params = [])
     {
@@ -195,8 +188,6 @@ class request
 
     /**
      * Redireciona de volta para a página anterior com segurança contra manipulação de Referer.
-     *
-     * @return void
      */
     public function back(?string $routeName = null, array $params = [])
     {
@@ -279,8 +270,9 @@ class request
     }
 
     /**
-     * Obtém a mensagem flash atual da sessão e a destrói imediatamente.
-     * * @return array|null
+     * Obtém a mensagem flash atual da sessão e a remove.
+     *
+     * @return array|null
      */
     public static function get_flash_message()
     {
@@ -292,8 +284,8 @@ class request
 
     /**
      * Verifica se existe um upload para a chave informada.
-     * * @param string $key
-     * @return bool
+     *
+     * @param string $key Nome do campo em $_FILES.
      */
     public function has_file(string $key): bool
     {
@@ -301,9 +293,10 @@ class request
     }
 
     /**
-     * Obtém a instância tratada do arquivo enviado.
-     * * @param string $key
-     * @return uploaded_file|null
+     * Obtém o arquivo enviado.
+     *
+     * @param string $key Nome do campo em $_FILES.
+     * @return uploaded_file|null null se não houver upload válido.
      */
     public function file(string $key): ?uploaded_file
     {
@@ -313,10 +306,11 @@ class request
     /**
      * Valida a requisição com base em regras predefinidas.
      *
-     * Em falha: web → redirect back com flash; API/JSON → HTTP 422 com envelope Laravel-like.
+     * Em falha: web → redirect back com flash; API/JSON → HTTP 422 com
+     * { "message": ..., "errors": { campo: [mensagens] } }.
      * Em sucesso: retorna apenas as chaves validadas (mutável — pode acrescentar campos depois).
      *
-     * Preferir check() na v3; validate() permanece como alias legado.
+     * Alias legado de check(), que é o método recomendado.
      *
      * @param array $rules Regras opcionais para validação manual.
      * @param array $customMessages Mensagens customizadas de validação.
@@ -534,7 +528,7 @@ class request
     }
 
     /**
-     * Injeta a entidade autenticada (API Bearer / Sanctum leve).
+     * Define a entidade autenticada da requisição (usado pelo middleware de token Bearer da API).
      *
      * @param object|null $user
      * @return $this

@@ -5,8 +5,6 @@ namespace MUCRM\engine\eloquent;
 /**
  * Gerencia o registro e a recuperação de dependências globais (Service container).
  * Utilizado para armazenar instâncias de banco de dados, configurações e serviços.
- *
- * @package App\mucrm\engine\eloquent
  */
 class container
 {
@@ -22,7 +20,6 @@ class container
      *
      * @param string $id Identificador único (ex: 'db', 'config').
      * @param mixed $value A instância ou valor a ser armazenado.
-     * @return void
      */
     public static function set(string $id, $value)
     {

@@ -5,10 +5,21 @@ namespace MUCRM\engine\console;
 use MUCRM\engine\database\migrations\migration_creator;
 use MUCRM\engine\database\migrations\migrator_exception;
 
+/**
+ * make:model — cria um model.
+ *
+ *   php mucrm make:model user                   → app/shared/models/user.php (tabela users)
+ *   php mucrm make:model modules/finance entry  → app/modules/finance/models/entry.php
+ *
+ * Opções: -m / --migration também cria a migration da tabela; --table= define o nome
+ * da tabela; --prefix= acrescenta um prefixo a ela; --no-uuid gera o model sem has_uuids.
+ */
 final class make_model_command
 {
     /**
-     * @param list<string> $argv
+     * @param list<string> $argv Argumentos no formato do CLI: [0 => 'mucrm', 1 => comando, 2.. => argumentos].
+     * @param output       $out  Saída do comando (terminal ou buffer).
+     * @return int Código de saída: 0 em caso de sucesso.
      */
     public function handle(array $argv, output $out): int
     {
@@ -137,7 +148,7 @@ final class make_model_command
 <?php
 
 /**
- * Todos os direitos reservados. Licenciado pela MUCRM.
+ * Gerado pelo MUCRM Framework.
  * Em caso de dúvidas, acesse: https://mucrm.com.br/docs
  */
 

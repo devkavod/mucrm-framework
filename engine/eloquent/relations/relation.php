@@ -5,42 +5,30 @@ namespace MUCRM\engine\eloquent\relations;
 use MUCRM\engine\eloquent\{builder, model};
 
 /**
- * Class relation
- *
  * Classe base abstrata para todas as relações do ORM.
  * Define a interface e o comportamento comum para todas as relações do Eloquent
  * (has_one, has_many, belongs_to e belongs_to_many). Esta classe atua como um proxy
  * para o Query builder subjacente.
- *
- * @package App\mucrm\engine\eloquent\relations
  */
 abstract class relation
 {
     /**
      * Instância do builder para a tabela relacionada.
-     *
-     * @var builder
      */
     protected builder $query;
 
     /**
      * model pai que contém a relação.
-     *
-     * @var model
      */
     protected model $parent;
 
     /**
      * Nome da coluna de chave estrangeira.
-     *
-     * @var string
      */
     protected string $foreignKey;
 
     /**
      * Nome da coluna de chave local.
-     *
-     * @var string
      */
     protected string $localKey;
 
@@ -120,8 +108,6 @@ abstract class relation
      *
      * Este método deve injetar as regras na query de modo que ela busque apenas
      * os registros que pertençam à instância pai atual.
-     *
-     * @return void
      */
     abstract public function add_constraints(): void;
 
@@ -129,7 +115,6 @@ abstract class relation
      * Aplica as condições WHERE IN necessárias para o Eager Loading (uso do with).
      *
      * @param array $models Lista de instâncias de models pais (para buscar as FKs em lote).
-     * @return void
      */
     abstract public function add_eager_constraints(array $models): void;
 
@@ -235,7 +220,6 @@ abstract class relation
      * Executa o drop em cascata diretamente nos registros carregados desta relação.
      *
      * @param string|null $childRelation Nome da relação filha para efeito dominó (opcional).
-     * @return void
      */
     public function drop(?string $childRelation = null): void
     {

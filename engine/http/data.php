@@ -8,30 +8,56 @@ use MUCRM\engine\eloquent\relations\collection;
 use Traversable;
 
 /**
- * Transforma um model/array no JSON da API.
+ * Data object: transforma um model, objeto ou array no formato de resposta da API.
  *
- * Estenda em app/Http/Data (ex.: CharacterData) e implemente toArray().
+ * Crie com `php mucrm make:data character` (gera app/http/data/character_data.php)
+ * e implemente to_array():
  *
- * @package App\mucrm\engine\http
+ *   class character_data extends data
+ *   {
+ *       public function to_array(): array
+ *       {
+ *           return [
+ *               'name'  => $this->name,
+ *               'level' => $this->level,
+ *               ...$this->merge_relation('guild', guild_data::class),
+ *           ];
+ *       }
+ *   }
+ *
+ *   json(character_data::make($character)->to_array());
+ *   json(character_data::paginated($paginator));
  */
 abstract class data implements JsonSerializable
 {
+    /** Model, objeto ou array original que está sendo transformado. */
     protected mixed $source;
 
+    /**
+     * @param mixed $source Model, objeto ou array a transformar. Prefira data::make().
+     */
     public function __construct(mixed $source)
     {
         $this->source = $source;
     }
 
+    /**
+     * Define o formato de saída do item.
+     *
+     * @return array<string, mixed>
+     */
     abstract public function to_array(): array;
 
+    /**
+     * Cria a instância a partir do model, objeto ou array de origem.
+     */
     public static function make(mixed $source): static
     {
         return new static($source);
     }
 
     /**
-     * Transforma lista, Collection ou itens de um Pagination em array de arrays.
+     * Transforma uma lista, collection ou os itens de uma pagination em array de arrays.
      */
     public static function collection(mixed $items): array
     {
@@ -97,6 +123,9 @@ abstract class data implements JsonSerializable
         return null;
     }
 
+    /**
+     * Permite isset($this->campo) sobre o item original (atributos e relações carregadas).
+     */
     public function __isset(string $name): bool
     {
         if ($this->source instanceof model) {
@@ -124,7 +153,7 @@ abstract class data implements JsonSerializable
     }
 
     /**
-     * Mescla chaves no toArray() só se a condição for verdadeira.
+     * Mescla chaves no to_array() só se a condição for verdadeira.
      */
     protected function merge_when(bool $condition, array $data): array
     {
@@ -132,9 +161,11 @@ abstract class data implements JsonSerializable
     }
 
     /**
-     * Só lê a relação se já foi eager-loaded (não dispara lazy load).
+     * Só lê a relação se já foi carregada com with() (não dispara lazy loading).
      *
-     * @param callable|null $callback fn($related): mixed
+     * @param string        $relation Nome do método da relação no model.
+     * @param callable|null $callback fn($related): mixed — transforma o valor carregado.
+     * @param mixed         $default  Valor quando a relação não está carregada.
      */
     protected function when_loaded(string $relation, ?callable $callback = null, mixed $default = null): mixed
     {
@@ -150,7 +181,11 @@ abstract class data implements JsonSerializable
     /**
      * Mescla a relação transformada só se ela já estiver carregada.
      *
-     * @param class-string<Data> $dataClass
+     *   ...$this->merge_relation('guild', guild_data::class)   // ['guild' => [...]]
+     *
+     * @param string              $relation  Nome do método da relação no model.
+     * @param class-string<data>  $dataClass Data object usado para transformar a relação.
+     * @param string|null         $key       Chave no resultado (padrão: nome da relação).
      */
     protected function merge_relation(string $relation, string $dataClass, ?string $key = null): array
     {
@@ -173,22 +208,34 @@ abstract class data implements JsonSerializable
         return [$key => (new $dataClass($related))->to_array()];
     }
 
+    /**
+     * Indica se a origem é um model com a relação já carregada.
+     */
     protected function relation_loaded(string $relation): bool
     {
         return $this->source instanceof model
             && $this->source->relation_loaded($relation);
     }
 
+    /**
+     * Retorna o model, objeto ou array original, sem transformação.
+     */
     public function resolve(): mixed
     {
         return $this->source;
     }
 
+    /**
+     * Permite usar a instância direto em json_encode().
+     */
     public function jsonSerialize(): array
     {
         return $this->to_array();
     }
 
+    /**
+     * Converte o resultado de to_array() em JSON (UTF-8 sem escapes).
+     */
     public function to_json(int $flags = 0): string
     {
         return json_encode($this->to_array(), $flags | JSON_UNESCAPED_UNICODE);

@@ -3,13 +3,9 @@
 namespace MUCRM\engine\support;
 
 /**
- * Class asset_guard
- *
  * Responsável por proteger a aplicação contra o processamento indevido de arquivos estáticos.
  * Intercepta a requisição antes do roteamento para garantir que arquivos de assets
  * não sejam tratados como rotas dinâmicas.
- *
- * @package App\mucrm\engine\support
  */
 class asset_guard
 {
@@ -35,8 +31,6 @@ class asset_guard
      * tentando processar arquivos que não existem ou que são estáticos.
      *
      * @param string $path O caminho (uri) da requisição atual.
-     *
-     * @return void
      */
     public static function enforce(string $path): void
     {

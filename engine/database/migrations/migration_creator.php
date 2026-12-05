@@ -2,8 +2,23 @@
 
 namespace MUCRM\engine\database\migrations;
 
+/**
+ * Gera arquivos de migration (usado por make:migration e make:model -m).
+ */
 final class migration_creator
 {
+    /**
+     * Cria o arquivo {Y_m_d_His}_{nome}.php com o esqueleto adequado: criação de tabela,
+     * alteração de tabela ou vazio. A tabela é deduzida do nome quando não informada
+     * (create_x_table, add_y_to_x, remove_y_from_x, update_x_table).
+     *
+     * @param string      $name   Nome da migration (convertido para snake_case).
+     * @param string|null $path   Pasta de destino; padrão: database/migrations.
+     * @param string|null $table  Tabela da migration.
+     * @param bool        $create Gera o esqueleto de criação de tabela.
+     * @return string Caminho do arquivo criado.
+     * @throws migrator_exception Se a pasta ou o arquivo não puderem ser criados.
+     */
     public function create(string $name, ?string $path = null, ?string $table = null, bool $create = false): string
     {
         $path = $path ?? base_path('database/migrations');

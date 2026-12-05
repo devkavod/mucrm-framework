@@ -5,8 +5,11 @@ namespace MUCRM\engine\support;
 use MUCRM\engine\support\config\config;
 
 /**
- * Consulta flags já carregadas no boot (config runtime).
- * Não relê nem reprocessa o cache de sessão.
+ * Consulta flags de módulos/plugins definidas em config('license').
+ *
+ * Sem config('license') (padrão), todos os módulos ficam liberados.
+ * Definindo config('license') com 'expires' e 'plugins', a aplicação passa a
+ * restringir os módulos conforme essa lista.
  *
  * Formatos de plugins:
  *  - atual:  ['finance' => true, 'rankings' => false]
@@ -15,22 +18,37 @@ use MUCRM\engine\support\config\config;
  */
 class session_features
 {
+    /**
+     * Indica se as restrições configuradas estão válidas (data em 'expires').
+     * Sem config('license'), sempre true.
+     */
     public static function is_active(): bool
     {
         $data = self::payload();
 
+        // Sem restrições configuradas: framework livre, tudo ativo.
         if ($data === null) {
-            return false;
+            return true;
         }
 
         return self::date_is_valid($data['expires'] ?? null);
     }
 
+    /** Indica se o plugin está liberado. Sem config('license'), sempre true. */
     public static function has_plugin(string $plugin): bool
     {
         $plugin = trim($plugin);
 
-        if ($plugin === '' || !self::is_active()) {
+        if ($plugin === '') {
+            return false;
+        }
+
+        // Sem restrições configuradas: todos os módulos liberados.
+        if (self::payload() === null) {
+            return true;
+        }
+
+        if (!self::is_active()) {
             return false;
         }
 

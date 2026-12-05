@@ -7,8 +7,6 @@ namespace MUCRM\engine\router;
  *
  * Fornece funcionalidades de processamento de expressões regulares para o roteamento.
  * Permite a conversão de parâmetros amigáveis (ex: {id:number}) em padrões Regex válidos.
- *
- * @package App\mucrm\engine\router
  */
 trait router_regex_trait
 {

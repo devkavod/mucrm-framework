@@ -167,7 +167,7 @@ trait builds_queries
     }
 
     /**
-     * Atalho para orderBy($column, 'ASC').
+     * Atalho para order_by($column, 'ASC').
      *
      * @param string $column
      * @return builder
@@ -178,7 +178,7 @@ trait builds_queries
     }
 
     /**
-     * Atalho para orderBy($column, 'DESC').
+     * Atalho para order_by($column, 'DESC').
      *
      * @param string $column
      * @return builder

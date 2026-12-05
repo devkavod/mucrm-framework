@@ -39,7 +39,7 @@ final class application
 
     /**
      * Comandos que não precisam do engine (como no CLI original).
-     * cache:clear precisa funcionar mesmo com configuração ou licença indisponíveis.
+     * cache:clear precisa funcionar mesmo com configuração indisponível.
      */
     private const WITHOUT_BOOT = ['cache:clear'];
 
@@ -49,6 +49,7 @@ final class application
         return (string) ($argv[1] ?? 'help');
     }
 
+    /** Indica se o comando existe. */
     public function has(string $command): bool
     {
         return isset(self::COMMANDS[$command]);
@@ -100,7 +101,7 @@ final class application
         $out->line('  cache:compile');
         $out->line('  cache:clear');
         $out->line('  cron:run');
-        $out->line('  jobs:run');
+        $out->line('  jobs:run [--queue=nome]');
         $out->line();
         $out->line('Geradores (nomes viram snake_case: UserData → user_data)');
         $out->line('  make:model {nome} | modules/{mod} {nome}  [-m] [--prefix=] [--table=] [--no-uuid]');

@@ -2,10 +2,20 @@
 
 namespace MUCRM\engine\console;
 
+/**
+ * make:job — cria um job em app/shared/jobs.
+ *
+ *   php mucrm make:job send_report  → app/shared/jobs/send_report_job.php
+ *
+ * O nome é convertido para snake_case e recebe o sufixo _job. O stub já traz
+ * schedule() (cron opcional) e handle().
+ */
 final class make_job_command
 {
     /**
-     * @param list<string> $argv
+     * @param list<string> $argv Argumentos no formato do CLI: [0 => 'mucrm', 1 => comando, 2.. => argumentos].
+     * @param output       $out  Saída do comando (terminal ou buffer).
+     * @return int Código de saída: 0 em caso de sucesso.
      */
     public function handle(array $argv, output $out): int
     {
@@ -42,7 +52,7 @@ final class make_job_command
 <?php
 
 /**
- * Todos os direitos reservados. Licenciado pela MUCRM.
+ * Gerado pelo MUCRM Framework.
  * Em caso de dúvidas, acesse: https://mucrm.com.br/docs
  */
 

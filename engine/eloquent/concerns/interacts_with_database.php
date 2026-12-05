@@ -31,23 +31,23 @@ namespace MUCRM\engine\eloquent\concerns;
  * @property-static int   $cacheTTL      Tempo de vida do cache em segundos (padrão: 60).
  *
  * ── Métodos herdados de model ─────────────────────────────────────────────────
- * @method \MUCRM\engine\eloquent\builder newBaseQuery()      Retorna nova instância do Query builder para este model.
- * @method bool   getIncrementing()                           Retorna se a PK é auto-incremento.
- * @method string getTable()                                  Retorna o nome da tabela do model.
+ * @method \MUCRM\engine\eloquent\builder new_base_query()      Retorna nova instância do Query builder para este model.
+ * @method bool   get_incrementing()                           Retorna se a PK é auto-incremento.
+ * @method string get_table()                                  Retorna o nome da tabela do model.
  * @method static \MUCRM\engine\eloquent\builder query()      Inicia uma nova query estática.
  * @method static bool is_debug()                              Retorna se o modo debug/estrito está ativo.
  * @method static \MUCRM\engine\eloquent\model|null find(mixed $value) Busca pelo ID com cache.
  *
  * ── Métodos herdados de has_attributes ────────────────────────────────────────
- * @method array  getDirty()                                  Retorna atributos alterados desde o último sync.
- * @method void   syncOriginal()                              Sincroniza o snapshot de atributos originais.
- * @method void   fillAttributes(array $attributes)           Preenche atributos respeitando fillable/guarded.
- * @method mixed  castAttribute(string $key, mixed $value)    Aplica cast de tipo ao valor do atributo.
- * @method static void bootIfNotBooted()                      Inicializa o model se ainda não foi inicializado.
+ * @method array  get_dirty()                                  Retorna atributos alterados desde o último sync.
+ * @method void   sync_original()                              Sincroniza o snapshot de atributos originais.
+ * @method void   fill_attributes(array $attributes)           Preenche atributos respeitando fillable/guarded.
+ * @method mixed  cast_attribute(string $key, mixed $value)    Aplica cast de tipo ao valor do atributo.
+ * @method static void boot_if_not_booted()                      Inicializa o model se ainda não foi inicializado.
  * @method mixed  fill(array $attributes)                     Preenche com mass-assignment e retorna $this.
  *
  * ── Métodos herdados de has_events ────────────────────────────────────────────
- * @method bool|null fireEvent(string $event)                 Dispara um evento do model (criação, update, etc).
+ * @method bool|null fire_event(string $event)                 Dispara um evento do model (criação, update, etc).
  */
 trait interacts_with_database
 {
@@ -121,7 +121,7 @@ trait interacts_with_database
 
             if ($result) {
                 // Somente tenta obter o lastInsertId se o model usa auto-incremento.
-                // Quando has_uuids está ativo, getIncrementing() retorna false,
+                // Quando has_uuids está ativo, get_incrementing() retorna false,
                 // e o UUID já foi atribuído pelo evento 'creating'.
                 if ($this->get_incrementing()) {
                     $id = $this->db->lastInsertId();
@@ -247,7 +247,6 @@ trait interacts_with_database
      *
      * @param mixed $id ID primário do modelo.
      * @param static $model Instância do modelo.
-     * @return void
      */
     protected static function set_cache($id, $model): void
     {
@@ -292,7 +291,6 @@ trait interacts_with_database
      * Remove um modelo específico do cache de memória.
      *
      * @param mixed $id ID primário do modelo.
-     * @return void
      */
     protected static function forget_cache($id): void
     {

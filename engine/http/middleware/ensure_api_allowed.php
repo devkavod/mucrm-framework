@@ -5,14 +5,18 @@ namespace MUCRM\engine\http\middleware;
 use MUCRM\engine\auth\api_allowlist;
 
 /**
- * Garante que IP / domínio / Origin está na allowlist da API (auth.allowed).
- * Aplicado automaticamente pelo router em /api/* (não declarar na rota).
- * Lista: vários IPs/domínios; aberto: ['*'] (launcher).
+ * Libera /api/* apenas para os IPs e domínios de auth.allowed (config/auth.php).
  *
- * @package App\mucrm\engine\http\middleware
+ * Aplicado automaticamente pelo router em /api/* (não declare na rota). Aceita IPs,
+ * faixas CIDR, origens ('https://app.exemplo.com'), domínios (inclusive
+ * '*.exemplo.com') e ['*'] para liberar tudo.
+ * Origem não autorizada recebe 403 em JSON.
  */
 class ensure_api_allowed extends middleware
 {
+    /**
+     * @return bool true se a origem é permitida; caso contrário responde 403 e encerra.
+     */
     public function handle(): bool
     {
         /** @var array<int, string> $allowed */

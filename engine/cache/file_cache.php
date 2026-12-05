@@ -5,23 +5,19 @@ namespace MUCRM\engine\cache;
 use Closure;
 
 /**
- * Class file_cache
- *
  * Sistema de cache baseado em arquivos para o Framework MUCRM.
  * Permite o armazenamento temporário de dados serializados para reduzir a carga
  * no banco de dados e acelerar o tempo de resposta da aplicação.
  *
  * Namespaces isolam stores em subpastas:
  *   storage/framework/cache/{namespace}/
- *
- * @package App\mucrm\engine\cache
  */
 class file_cache
 {
     /** @var string Caminho absoluto para o diretório de armazenamento do cache. */
     protected $path;
 
-    /** @var string Namespace/contexto deste store. */
+    /** Namespace/contexto deste store. */
     protected string $namespace;
 
     /**
@@ -80,7 +76,6 @@ class file_cache
      * @param string $key Chave identificadora única.
      * @param mixed $value Dado a ser armazenado (deve ser serializável).
      * @param int $minutes Tempo de vida do cache em minutos.
-     * @return void
      */
     public function set(string $key, $value, int $minutes = 1)
     {
@@ -93,7 +88,6 @@ class file_cache
      * @param string $key
      * @param mixed  $value
      * @param int    $seconds
-     * @return void
      */
     public function set_seconds(string $key, $value, int $seconds = 1): void
     {
@@ -106,12 +100,11 @@ class file_cache
     }
 
     /**
-     * Alias de set() para DX (Laravel-like).
+     * Alias de set(): armazena um valor com TTL em minutos.
      *
      * @param string $key
      * @param mixed  $value
      * @param int    $minutes
-     * @return void
      */
     public function put(string $key, $value, int $minutes = 1): void
     {
@@ -247,7 +240,6 @@ class file_cache
      * Remove um item específico do cache.
      *
      * @param string $key Chave identificadora.
-     * @return void
      */
     public function forget($key)
     {

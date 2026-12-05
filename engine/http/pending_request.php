@@ -5,19 +5,15 @@ namespace MUCRM\engine\http;
 use Exception;
 
 /**
- * Class PendingRequest
- *
  * Classe responsável por preparar e executar requisições HTTP via cURL.
  * Retém headers, corpo e formatações antes da execução final.
- *
- * @package App\mucrm\engine\http
  */
 class pending_request
 {
-    /** @var array Cabeçalhos da requisição */
+    /** Cabeçalhos da requisição */
     protected array $headers = [];
 
-    /** @var string Formato do corpo da requisição ('json' ou 'form') */
+    /** Formato do corpo da requisição ('json' ou 'form') */
     protected string $bodyFormat = 'json';
 
     /**

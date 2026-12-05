@@ -7,12 +7,16 @@ use MUCRM\engine\schema\builder_exception;
 use MUCRM\engine\schema\column_definition;
 use MUCRM\engine\schema\foreign_key_definition;
 
+/**
+ * Base das gramáticas DDL: transforma um blueprint em comandos SQL.
+ */
 abstract class grammar
 {
+    /** Envolve um identificador com o delimitador do banco. */
     abstract public function wrap(string $value): string;
 
     /**
-     * @return list<string>
+     * @return list<string> Comandos SQL para a ação do blueprint.
      */
     public function compile(blueprint $blueprint): array
     {
@@ -42,6 +46,7 @@ abstract class grammar
 
     abstract protected function type_string(column_definition $column): string;
 
+    /** Tipo SQL da coluna. */
     public function compile_column_type(column_definition $column): string
     {
         return match ($column->type) {
@@ -49,11 +54,11 @@ abstract class grammar
             'increments' => $this->type_increments($column),
             'tinyIncrements' => $this->type_tiny_increments($column),
             'smallIncrements' => $this->type_small_increments($column),
-            'integer', 'foreignId' => $this->type_integer($column),
+            'integer' => $this->type_integer($column),
             'tinyInteger' => $this->type_tiny_integer($column),
             'smallInteger' => $this->type_small_integer($column),
             'mediumInteger' => $this->type_medium_integer($column),
-            'bigInteger' => $this->type_big_integer($column),
+            'bigInteger', 'foreignId' => $this->type_big_integer($column),
             'decimal' => $this->type_decimal($column),
             'float' => $this->type_float($column),
             'double' => $this->type_double($column),
@@ -221,6 +226,43 @@ abstract class grammar
         }
 
         return true;
+    }
+
+    /**
+     * Expressão de coluna calculada definida por stored_as() ou virtual_as().
+     *
+     * @return array{expression: string, stored: bool}|null null se a coluna não for calculada.
+     *
+     * @throws builder_exception Se a coluna calculada também tiver default, useCurrent,
+     *                           useCurrentOnUpdate ou autoIncrement.
+     */
+    protected function generated_expression(column_definition $column): ?array
+    {
+        foreach (['storedAs' => true, 'virtualAs' => false] as $attribute => $stored) {
+            $expression = trim((string) ($column->attributes[$attribute] ?? ''));
+
+            if ($expression === '') {
+                continue;
+            }
+
+            $conflicts = array_filter(
+                ['default', 'defaultRaw', 'useCurrent', 'useCurrentOnUpdate', 'autoIncrement'],
+                static fn (string $key): bool => $key === 'default'
+                    ? array_key_exists('default', $column->attributes)
+                    : !empty($column->attributes[$key])
+            );
+
+            if ($conflicts !== []) {
+                throw new builder_exception(
+                    "Coluna calculada [{$column->name}] não aceita " . implode(', ', $conflicts)
+                    . ': o valor vem da expressão.'
+                );
+            }
+
+            return ['expression' => $expression, 'stored' => $stored];
+        }
+
+        return null;
     }
 
     protected function index_name(blueprint $blueprint, array $columns, string $type): string

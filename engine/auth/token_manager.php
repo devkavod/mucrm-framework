@@ -8,10 +8,10 @@ use MUCRM\engine\eloquent\model;
 use MUCRM\engine\eloquent\relations\collection;
 
 /**
- * Gerenciador central de Personal Access Tokens (Sanctum leve).
- * Registrado no container como `auth.tokens` via AuthServiceProvider.
+ * Gerenciador central dos tokens de acesso pessoal da API: cria, valida,
+ * revoga e mantém em cache os tokens Bearer.
  *
- * @package App\mucrm\engine\auth
+ * Registrado no container como `auth.tokens` pelo auth_service_provider.
  */
 class token_manager
 {

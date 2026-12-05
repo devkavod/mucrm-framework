@@ -3,17 +3,13 @@
 namespace MUCRM\engine\support;
 
 /**
- * Class log_writer
- *
  * Writer de log isolado por canal. Grava em storage/logs/{channel}.log.
- *
- * @package App\mucrm\engine\support
  */
 class log_writer
 {
-    /** @var string */
     private string $channel;
 
+    /** @param string $channel Nome do canal (arquivo storage/logs/{canal}.log). */
     public function __construct(string $channel)
     {
         $this->channel = $channel;
@@ -42,7 +38,6 @@ class log_writer
      * @param string $level
      * @param string $message
      * @param array  $context
-     * @return void
      */
     public function write(string $level, string $message, array $context = []): void
     {
@@ -55,16 +50,19 @@ class log_writer
         file_put_contents($this->path(), $logEntry, FILE_APPEND | LOCK_EX);
     }
 
+    /** Registra uma mensagem INFO. */
     public function info(string $message, array $context = []): void
     {
         $this->write('info', $message, $context);
     }
 
+    /** Registra uma mensagem ERROR. */
     public function error(string $message, array $context = []): void
     {
         $this->write('error', $message, $context);
     }
 
+    /** Registra uma mensagem WARNING. */
     public function warning(string $message, array $context = []): void
     {
         $this->write('warning', $message, $context);

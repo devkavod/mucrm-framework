@@ -99,8 +99,8 @@ class responder
     /**
      * Emite JSON e encerra a requisição.
      *
-     * @param mixed $data
-     * @return never
+     * @param mixed    $data   Dados a serializar.
+     * @param int|null $status Status HTTP; null usa o definido no responder.
      */
     public function json(mixed $data, ?int $status = null): never
     {
@@ -126,6 +126,7 @@ class responder
         }
     }
 
+    /** Registra um erro de validação para o campo e guarda o valor enviado (old input). */
     public function with_input(string $name, string $message): self
     {
         request()->with_input($name, $message);

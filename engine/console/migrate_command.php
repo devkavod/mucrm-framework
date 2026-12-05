@@ -5,10 +5,21 @@ namespace MUCRM\engine\console;
 use MUCRM\engine\database\migrations\migrator;
 use MUCRM\engine\database\migrations\migrator_exception;
 
+/**
+ * migrate, migrate:rollback, migrate:reset, migrate:refresh, migrate:fresh e migrate:status.
+ *
+ * Opções: --path= (pasta das migrations), --step= (rollback), --pretend (mostra o SQL
+ * sem executar) e --force (obrigatório quando system.environment é production).
+ *
+ * Uma trava em storage/framework/migrate.lock impede duas execuções ao mesmo tempo
+ * (CLI e MUCRM Studio usam o mesmo comando); migrate:status não usa a trava.
+ */
 final class migrate_command
 {
     /**
-     * @param list<string> $argv
+     * @param list<string> $argv Argumentos no formato do CLI: [0 => 'mucrm', 1 => comando, 2.. => argumentos].
+     * @param output       $out  Saída do comando (terminal ou buffer).
+     * @return int Código de saída: 0 em caso de sucesso.
      */
     public function handle(array $argv, output $out): int
     {

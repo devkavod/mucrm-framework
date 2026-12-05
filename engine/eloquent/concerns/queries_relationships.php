@@ -12,12 +12,12 @@ use Exception;
  * em relacionamentos entre models:
  *
  * - with(): carregamento ávido de relações (has_one, has_many, belongs_to, belongs_to_many).
- * - withCount(): contagem de registros relacionados sem carregar os dados.
- * - whereHas(): filtra resultados que possuem uma relação satisfazendo condições.
- * - whereDoesntHave(): filtra resultados que NÃO possuem uma relação.
- * - whereRaw(): cláusula WHERE com SQL bruto (com proteção contra injeção).
- * - eagerLoadRelations(): resolve e injeta os relacionamentos nos models.
- * - applyCounts(): injeta as contagens nos models via GROUP BY otimizado.
+ * - with_count(): contagem de registros relacionados sem carregar os dados.
+ * - where_has(): filtra resultados que possuem uma relação satisfazendo condições.
+ * - where_doesnt_have(): filtra resultados que NÃO possuem uma relação.
+ * - where_raw(): cláusula WHERE com SQL bruto (com proteção contra injeção).
+ * - eager_load_relations(): resolve e injeta os relacionamentos nos models.
+ * - apply_counts(): injeta as contagens nos models via GROUP BY otimizado.
  *
  * Utilizado exclusivamente por {@see \MUCRM\engine\eloquent\builder}.
  *
@@ -31,13 +31,13 @@ use Exception;
  * @property string $modelClass  FQCN do model sendo consultado.
  *
  * ── Métodos herdados de builder / builds_queries ─────────────────────────────
- * @method \MUCRM\engine\eloquent\builder whereExists(\MUCRM\engine\eloquent\builder $sub, string $boolean, bool $not) Adiciona EXISTS.
- * @method \MUCRM\engine\eloquent\builder whereColumn(string $first, string $second, string $boolean) Compara duas colunas.
- * @method string sanitizeBoolean(string $boolean)            Valida e padroniza 'AND'/'OR'.
- * @method string sanitizeIdentifier(string $value)           Escapa um identificador SQL.
+ * @method \MUCRM\engine\eloquent\builder where_exists(\MUCRM\engine\eloquent\builder $sub, string $boolean, bool $not) Adiciona EXISTS.
+ * @method \MUCRM\engine\eloquent\builder where_column(string $first, string $second, string $boolean) Compara duas colunas.
+ * @method string sanitize_boolean(string $boolean)            Valida e padroniza 'AND'/'OR'.
+ * @method string sanitize_identifier(string $value)           Escapa um identificador SQL.
  *
  * ── Métodos herdados de builder ──────────────────────────────────────────────
- * @method \MUCRM\engine\eloquent\model getModel()            Retorna instância do model para introspecção.
+ * @method \MUCRM\engine\eloquent\model get_model()            Retorna instância do model para introspecção.
  */
 trait queries_relationships
 {

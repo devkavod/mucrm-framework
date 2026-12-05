@@ -5,51 +5,52 @@ namespace MUCRM\engine\router;
 use MUCRM\engine\support\{asset_guard, session};
 
 /**
- * Class dispatch
+ * Motor de roteamento do MUCRM: identifica a rota da requisição, aplica CSRF e
+ * middlewares e executa o handler correspondente.
  *
- * Motor principal de roteamento do Framework MUCRM.
- * Responsável por capturar a uri, processar middlewares, validar atributos de entrada
- * e despachar a execução para o Controller correspondente.
- *
- * @package App\mucrm\engine\router
+ * Formatos de handler aceitos:
+ *   [home_handler::class, 'index']   classe e método
+ *   'home_handler:index'             string "classe:método"
+ *   gate_handler::class              classe invocável (__invoke)
+ *   function () { ... }              closure
  */
 abstract class dispatch
 {
     use router_regex_trait;
 
-    /** @var string URL base do projeto usada para contextos de roteamento. */
+    /** URL base do projeto usada para contextos de roteamento. */
     protected string $projectUrl;
 
-    /** @var string O caminho (uri) da requisição atual sendo mapeado. */
+    /** O caminho (uri) da requisição atual sendo mapeado. */
     protected string $path;
 
-    /** @var string O método HTTP da requisição atual (ex: GET, POST). */
+    /** O método HTTP da requisição atual (ex: GET, POST). */
     protected string $httpMethod;
 
-    /** @var array Rotas registradas organizadas por método HTTP. */
+    /** Rotas registradas organizadas por método HTTP. */
     protected array $routes = [];
 
     /** @var array<string, string> Mapa O(1) nome da rota => uri template. */
     protected array $namedRoutes = [];
 
-    /** @var string|null O prefixo do grupo de rotas atualmente ativo. */
+    /** O prefixo do grupo de rotas atualmente ativo. */
     protected ?string $group = null;
 
-    /** @var int|null O código de erro HTTP se o roteamento falhar (ex: 404, 405). */
+    /** O código de erro HTTP se o roteamento falhar (ex: 404, 405). */
     protected ?int $error = null;
 
-    /** @var array Os dados da última rota registrada, usados para encadeamento de métodos. */
+    /** Os dados da última rota registrada, usados para encadeamento de métodos. */
     protected array $lastRoute;
 
-    /** @var array Pilha de middlewares a serem aplicados à rota atual. */
+    /** Pilha de middlewares a serem aplicados à rota atual. */
     protected array $currentMiddleware = [];
 
-    /** @var bool Controla se o grupo de rotas atual ignora CSRF */
+    /** Controla se o grupo de rotas atual ignora CSRF */
     protected bool $without_csrf = false;
 
     /**
-     * Gerencia o roteamento de requisições HTTP para os controladores apropriados.
-     * Responsável por analisar a URL, aplicar middlewares e executar os handlers.
+     * Lê o caminho (?route=) e o método HTTP da requisição atual.
+     * Em POST, aceita _method = PUT, PATCH ou DELETE (formulários HTML).
      *
      * @param string $projectUrl URL base do projeto.
      */
@@ -131,15 +132,17 @@ abstract class dispatch
     }
 
     /**
-     * Executa o processo de roteamento (Despacho).
+     * Executa o roteamento da requisição atual.
      *
-     * 1. Verifica integridade de assets (asset_guard).
-     * 2. Localiza a rota correspondente via Regex.
-     * 3. Processa a pilha de Middlewares.
-     * 4. Executa validações automáticas via Atributos #[Rule] se presentes no método.
-     * 5. Chama o método do Controller enviando parâmetros dinâmicos.
+     * 1. Valida o token CSRF em POST, PUT, PATCH e DELETE (exceto grupos sem CSRF) → 419.
+     * 2. Responde 404 a arquivos estáticos inexistentes (.css, .png...) sem processar rotas (asset_guard).
+     * 3. Localiza a rota pelo método HTTP e pelo padrão da URL → 405 / 404.
+     * 4. Em /api/*, aplica a allowlist da API (api.allow).
+     * 5. Executa os middlewares da rota; se algum retornar false, interrompe.
+     * 6. Executa o handler, injetando os parâmetros da URL e as dependências.
      *
-     * @return bool Retorna true se a rota foi executada, false em caso de erro (404, 405, 422).
+     * @return bool true se o handler foi executado; false em erro (consulte get_error()) ou
+     *              quando um middleware interrompeu a requisição.
      */
     public function dispatch(): bool
     {
@@ -196,7 +199,7 @@ abstract class dispatch
                         if (!class_exists($resolved)) {
                             throw new \RuntimeException(
                                 "middleware não encontrado: [{$middleware}] → [{$resolved}]. "
-                                . "Defina protected string \$alias na classe em app/Http/Middlewares."
+                                . "Defina protected string \$alias na classe em app/http/middlewares."
                             );
                         }
 
@@ -208,29 +211,7 @@ abstract class dispatch
                     }
                 }
 
-                /**
-                 * Resolve o controller e o método da rota.
-                 */
-                $handler = $data['handler'];
-
-                if ($handler instanceof \Closure) {
-                    return $this->execute($data, $matches);
-                }
-
-                $controller = is_array($handler) ? $handler[0] : explode(":", $handler)[0];
-                $method     = is_array($handler) ? ($handler[1] ?? 'index') : (explode(":", $handler)[1] ?? 'index');
-
-                if (!class_exists($controller)) {
-                    $candidate = "MUCRM\Http\\Controllers\\" . $controller;
-
-                    if (class_exists($candidate)) {
-                        $controller = $candidate;
-                    }
-                }
-
-                /**
-                 * Executa a rota diretamente sem perder tempo procurando Atributos.
-                 */
+                // Executa o handler da rota (a classe é resolvida em execute()).
                 return $this->execute($data, $matches);
             }
         }
@@ -241,17 +222,17 @@ abstract class dispatch
     }
 
     /**
-     * Resolve e executa fisicamente o Controller.
+     * Executa o handler da rota (closure ou classe/método) e envia o resultado.
      *
      * @param array $routeData Dados da rota (handler, middlewares, bindings, etc).
-     * @param array $params Parâmetros capturados via Regex na uri.
-     * @return bool
+     * @param array $params    Parâmetros capturados do padrão da URL.
+     * @return bool true se o handler foi encontrado e executado.
      */
     private function execute(array $routeData, array $params): bool
     {
         $handler = $routeData['handler'];
 
-        // Limpa e prepara os parâmetros (comum para os dois cenários)
+        // Mantém só os parâmetros nomeados da URL e os expõe em request()
         $cleanParams = array_filter($params, fn ($key) => is_string($key), ARRAY_FILTER_USE_KEY);
         unset($cleanParams['route']);
 
@@ -259,7 +240,7 @@ abstract class dispatch
             request()->set_params($cleanParams);
         }
 
-        // SE FOR CLOSURE: Resolve e executa imediatamente, saindo do método
+        // Closure: resolve as dependências e executa
         if ($handler instanceof \Closure) {
             $reflection   = new \ReflectionFunction($handler);
             $dependencies = $this->resolve(null, null, $cleanParams, $routeData, $reflection);
@@ -270,7 +251,7 @@ abstract class dispatch
             return true;
         }
 
-        // SE NÃO FOR CLOSURE: Trata como Controller (String ou Array)
+        // Classe: [classe, método], "classe:método" ou classe invocável
         $controller = null;
         $method     = null;
 
@@ -446,7 +427,7 @@ abstract class dispatch
     }
 
     /**
-     * Resolve aliases de middleware via MiddlewareRegistry.
+     * Resolve aliases de middleware via middleware_registry.
      * Classes FQCN e aliases (admin, user, auth:api) são aceitos.
      * Se o registry estiver vazio, tenta discover() sob demanda.
      *
@@ -483,7 +464,7 @@ abstract class dispatch
         if (!class_exists($resolved)) {
             throw new \RuntimeException(
                 "Allowlist da API não encontrada: [api.allow] → [{$resolved}]. "
-                . "Verifique app/Http/Middlewares/EnsureApiAllowed.php."
+                . "Verifique app/http/middlewares/ensure_api_allowed.php."
             );
         }
 

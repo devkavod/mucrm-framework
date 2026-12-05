@@ -5,8 +5,20 @@ namespace MUCRM\engine\queue;
 use MUCRM\engine\support\cron;
 use ReflectionClass;
 
+/**
+ * Agendador: enfileira os jobs cuja schedule() corresponde ao minuto atual.
+ *
+ * Executado por php mucrm cron:run, que deve rodar a cada minuto no cron do servidor:
+ *
+ *   * * * * * php /caminho/do/projeto/mucrm cron:run
+ *
+ * Procura jobs em app/shared/jobs e na pasta legada app/Jobs.
+ */
 class scheduler
 {
+    /**
+     * Enfileira os jobs agendados para agora.
+     */
     public function run(): void
     {
         foreach ($this->discover_jobs() as $jobClass) {
@@ -27,6 +39,9 @@ class scheduler
         }
     }
 
+    /**
+     * @return list<class-string<job>> Jobs concretos encontrados.
+     */
     protected function discover_jobs(): array
     {
         $jobs  = [];

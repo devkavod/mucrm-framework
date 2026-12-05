@@ -7,12 +7,26 @@ use MUCRM\engine\support\log;
 use PDO;
 use PDOException;
 
+/**
+ * Conexão única com o banco de dados, configurada em system.database.
+ *
+ * Drivers: mysql (padrão), sqlsrv, dblib e pgsql. get_instance() devolve o proxy
+ * usado pelo ORM e pela facade DB: oferece table(), select(), statement(),
+ * transaction() e repassa ao PDO os demais métodos.
+ *
+ *   DB::transaction(function () {
+ *       DB::table('accounts')->where('id', 1)->update(['zen' => 0]);
+ *   });
+ *
+ * As transações aplicam um lock timeout (system.database.lock_timeout_ms, padrão
+ * DEFAULT_LOCK_TIMEOUT_MS) para não esperar indefinidamente por um registro bloqueado.
+ */
 final class connection
 {
-    /** @var object|null Proxy PDO */
+    /** Proxy PDO */
     private static ?object $instance = null;
 
-    /** @var PDO|null PDO bruto (FETCH_ASSOC) para queries diretas */
+    /** PDO bruto (FETCH_ASSOC) para queries diretas */
     private static ?PDO $pdo = null;
 
     /**
@@ -25,7 +39,9 @@ final class connection
     public const DEFAULT_QUERY_TIMEOUT_SECONDS = 30;
 
     /**
-     * Retorna o proxy usado pelo Eloquent / facade DB.
+     * Proxy da conexão, criado na primeira chamada e reaproveitado depois.
+     *
+     * @throws \RuntimeException Se não for possível conectar (detalhes vão para o log).
      */
     public static function get_instance(): object
     {
@@ -84,16 +100,19 @@ final class connection
                 }
             }
 
+            // Proxy da conexão: métodos próprios + repasse ao PDO via __call().
             self::$instance = new class ($pdo) {
                 public function __construct(private readonly PDO $pdo)
                 {
                 }
 
+                /** PDO da conexão. */
                 public function getPdo(): PDO
                 {
                     return $this->pdo;
                 }
 
+                /** Gramática SQL do driver configurado. */
                 public function grammar(): object
                 {
                     $driver = (string) config('system.database.default');
@@ -106,13 +125,14 @@ final class connection
                     };
                 }
 
+                /** Query builder para a tabela; os resultados são objetos stdClass. */
                 public function table(string $table): builder
                 {
                     return new builder($this->pdo, $table, \stdClass::class);
                 }
 
                 /**
-                 * Cria uma expressão SQL bruta (equivalente ao DB::raw() do Laravel).
+                 * Cria uma expressão SQL bruta, inserida na query sem escape.
                  *
                  * @param string $value Expressão SQL (ex: "SUM(price) as total").
                  */
@@ -154,13 +174,15 @@ final class connection
                     return is_array($rows) ? $rows : [];
                 }
 
+                /** Indica se há uma transação aberta. */
                 public function inTransaction(): bool
                 {
                     return $this->pdo->inTransaction();
                 }
 
                 /**
-                 * Executa callback em transação com lock-timeout (não espera infinito).
+                 * Executa o callback em uma transação, com lock timeout. Em caso de exceção,
+                 * faz rollback, registra no log e relança a exceção.
                  *
                  * SQL Server: SET LOCK_TIMEOUT {ms}
                  * MySQL:      innodb_lock_wait_timeout {s}
@@ -283,6 +305,7 @@ final class connection
                         || str_contains($msg, 'deadlock');
                 }
 
+                /** Repassa ao PDO os métodos não definidos no proxy. */
                 public function __call(string $method, array $args): mixed
                 {
                     return $this->pdo->{$method}(...$args);
@@ -313,7 +336,7 @@ final class connection
             throw new \RuntimeException('PDO não inicializado.');
         }
 
-        self::$pdo->set_attribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+        self::$pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
 
         return self::$pdo;
     }

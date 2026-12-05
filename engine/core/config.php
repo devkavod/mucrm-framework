@@ -2,11 +2,28 @@
 
 namespace MUCRM\engine\core;
 
+/**
+ * Repositório de configuração lido pelo helper config().
+ *
+ * Cada arquivo de config/ vira uma chave em notação de ponto: config/system.php
+ * é 'system' e config/webshop/options.php é 'webshop.options'.
+ *
+ *   config('system.environment');
+ *   config('mail.port', 587);   // valor padrão quando a chave não existe
+ *
+ * O boot mantém este repositório sincronizado com support\config\config.
+ */
 final class config
 {
     /** @var array<string, mixed> */
     private static array $items = [];
 
+    /**
+     * Recarrega as configurações. Arquivos da raiz são lidos antes dos de subpastas,
+     * que são mesclados dentro deles.
+     *
+     * @param string $root Pasta config ou raiz do projeto que a contém.
+     */
     public static function load(string $root): void
     {
         self::$items = [];
@@ -60,6 +77,13 @@ final class config
         }
     }
 
+    /**
+     * Lê um valor pela notação de ponto. 'app.base_url' e 'app.domain' são
+     * calculados pelo url_manager.
+     *
+     * @param string|null $key     Chave; null ou '' devolve todas as configurações.
+     * @param mixed       $default Valor devolvido quando a chave não existe.
+     */
     public static function get(?string $key = null, mixed $default = null): mixed
     {
         if ($key === 'app.base_url') {
@@ -88,11 +112,20 @@ final class config
         return $current;
     }
 
+    /**
+     * Define um valor em memória, sem gravar no arquivo.
+     *
+     * @param string $key   Chave em notação de ponto.
+     * @param mixed  $value Valor.
+     */
     public static function set(string $key, mixed $value): void
     {
         self::dot_set($key, $value);
     }
 
+    /**
+     * @return array<string, mixed> Todas as configurações carregadas.
+     */
     public static function all(): array
     {
         return self::$items;
@@ -101,7 +134,6 @@ final class config
     /**
      * Grava com notação ponto aninhada:
      * webshop/excellent_options.php → $items['webshop']['excellent_options']
-     * (antes gravava a chave literal "webshop.excellent_options" e o get() nunca achava)
      */
     private static function dot_set(string $key, mixed $value): void
     {

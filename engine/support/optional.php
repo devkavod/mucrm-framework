@@ -16,10 +16,12 @@ use ArrayAccess;
  */
 class optional implements ArrayAccess
 {
+    /** @param mixed $value Valor envolvido (pode ser null). */
     public function __construct(private mixed $value)
     {
     }
 
+    /** Propriedade do objeto ou chave do array; null se não existir. */
     public function __get(string $key): mixed
     {
         if (is_object($this->value)) {
@@ -33,6 +35,7 @@ class optional implements ArrayAccess
         return null;
     }
 
+    /** Indica se a propriedade ou chave existe e não é null. */
     public function __isset(string $key): bool
     {
         if (is_object($this->value)) {
@@ -46,6 +49,7 @@ class optional implements ArrayAccess
         return false;
     }
 
+    /** Chama o método no objeto; null se o valor não for objeto. */
     public function __call(string $method, array $arguments): mixed
     {
         if (is_object($this->value)) {
@@ -55,6 +59,7 @@ class optional implements ArrayAccess
         return null;
     }
 
+    /** Indica se a chave existe (arrays e ArrayAccess). */
     public function offsetExists(mixed $offset): bool
     {
         return is_array($this->value) || $this->value instanceof ArrayAccess
@@ -62,6 +67,7 @@ class optional implements ArrayAccess
             : false;
     }
 
+    /** Valor da chave; null se não existir. */
     public function offsetGet(mixed $offset): mixed
     {
         return is_array($this->value) || $this->value instanceof ArrayAccess
@@ -69,6 +75,7 @@ class optional implements ArrayAccess
             : null;
     }
 
+    /** Define a chave (arrays e ArrayAccess). */
     public function offsetSet(mixed $offset, mixed $value): void
     {
         if (is_array($this->value) || $this->value instanceof ArrayAccess) {
@@ -76,6 +83,7 @@ class optional implements ArrayAccess
         }
     }
 
+    /** Remove a chave (arrays e ArrayAccess). */
     public function offsetUnset(mixed $offset): void
     {
         if (is_array($this->value) || $this->value instanceof ArrayAccess) {

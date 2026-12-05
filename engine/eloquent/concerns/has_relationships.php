@@ -30,7 +30,7 @@ trait has_relationships
     }
 
     /**
-     * Define uma relação "pertence a" (inverso de hasOne/hasMany).
+     * Define uma relação "pertence a" (inverso de has_one/has_many).
      *
      * @param string $related Classe do model pai.
      * @param string|null $foreignKey Chave estrangeira na tabela atual.
@@ -196,6 +196,13 @@ trait has_relationships
         return $this->batchHydrated;
     }
 
+    /**
+     * Define manualmente o valor de uma relação já carregada.
+     *
+     * @param string $name  Nome da relação.
+     * @param mixed  $value model, collection ou null.
+     * @return static
+     */
     public function set_relation(string $name, $value)
     {
         $this->relations[$name] = $value;
@@ -203,6 +210,11 @@ trait has_relationships
         return $this;
     }
 
+    /**
+     * Descarta uma relação carregada (o próximo acesso consulta o banco de novo).
+     *
+     * @return static
+     */
     public function unset_relation(string $name)
     {
         unset($this->relations[$name]);
@@ -210,11 +222,17 @@ trait has_relationships
         return $this;
     }
 
+    /**
+     * Indica se a relação já foi carregada (por with(), load() ou acesso anterior).
+     */
     public function relation_loaded(string $key): bool
     {
         return array_key_exists($key, $this->relations);
     }
 
+    /**
+     * @return array<string, mixed> Relações carregadas, por nome.
+     */
     public function get_relations(): array
     {
         return $this->relations;

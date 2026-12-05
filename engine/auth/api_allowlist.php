@@ -7,13 +7,14 @@ use MUCRM\engine\support\request;
 /**
  * Verifica se a requisição está liberada pela allowlist da API
  * (IP, domínio, Origin URL ou comodín `*`).
- *
- * @package App\mucrm\engine\auth
  */
 class api_allowlist
 {
     /**
-     * @param array<int, string> $allowed
+     * Indica se a requisição atende a alguma regra da lista.
+     *
+     * @param request            $request Requisição atual.
+     * @param array<int, string> $allowed Regras (IPs, CIDR, origens, domínios ou '*').
      */
     public function allows(request $request, array $allowed): bool
     {
@@ -111,7 +112,10 @@ class api_allowlist
     }
 
     /**
-     * @param list<string> $hosts
+     * Indica se algum dos hosts casa com o padrão ('*', '*.exemplo.com' ou host exato).
+     *
+     * @param list<string> $hosts   Hosts de Origin e Referer.
+     * @param string       $pattern Padrão configurado.
      */
     protected function hosts_match(array $hosts, string $pattern): bool
     {

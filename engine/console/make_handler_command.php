@@ -2,10 +2,22 @@
 
 namespace MUCRM\engine\console;
 
+/**
+ * make:handler — cria um handler (controller).
+ *
+ *   php mucrm make:handler user                         → app/http/user_handler.php
+ *   php mucrm make:handler web/user profile             → app/http/web/user/profile_handler.php
+ *   php mucrm make:handler modules/finance/admin entry  → app/modules/finance/handlers/admin/entry_handler.php
+ *
+ * O nome é convertido para snake_case e recebe o sufixo _handler; o namespace
+ * acompanha a pasta de destino.
+ */
 final class make_handler_command
 {
     /**
-     * @param list<string> $argv
+     * @param list<string> $argv Argumentos no formato do CLI: [0 => 'mucrm', 1 => comando, 2.. => argumentos].
+     * @param output       $out  Saída do comando (terminal ou buffer).
+     * @return int Código de saída: 0 em caso de sucesso.
      */
     public function handle(array $argv, output $out): int
     {
@@ -100,7 +112,7 @@ final class make_handler_command
 <?php
 
 /**
- * Todos os direitos reservados. Licenciado pela MUCRM.
+ * Gerado pelo MUCRM Framework.
  * Em caso de dúvidas, acesse: https://mucrm.com.br/docs
  */
 

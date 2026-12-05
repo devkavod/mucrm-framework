@@ -8,6 +8,16 @@ use IteratorAggregate;
 use MUCRM\engine\eloquent\relations\collection;
 use MUCRM\engine\template\view;
 
+/**
+ * Resultado paginado, devolvido por paginate().
+ *
+ *   $news = news::query()->order_by('id', 'desc')->paginate(10);
+ *
+ *   foreach ($news as $item) { ... }
+ *   echo $news->links();            // HTML da navegação entre páginas
+ *
+ * A página atual vem de ?page= quando não é informada.
+ */
 class pagination implements IteratorAggregate, Countable
 {
     public Collection $items;
@@ -21,11 +31,10 @@ class pagination implements IteratorAggregate, Countable
     public int $lastPage;
 
     /**
-     * Summary of __construct
-     * @param mixed $items
-     * @param int $total
-     * @param int $perPage
-     * @param int $currentPage
+     * @param mixed $items       Itens da página (collection ou array).
+     * @param int   $total       Total de registros em todas as páginas.
+     * @param int   $perPage     Itens por página.
+     * @param int   $currentPage Página atual (a partir de 1).
      */
     public function __construct(mixed $items, int $total, int $perPage, int $currentPage)
     {

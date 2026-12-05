@@ -5,6 +5,12 @@ namespace MUCRM\engine\queue;
 use MUCRM\engine\database\connection;
 use PDOException;
 
+/**
+ * Fila de jobs no banco (tabela mucrm_jobs).
+ *
+ * Cada job é gravado com uma assinatura HMAC-SHA256 (ver signing_key()); o worker
+ * recusa jobs com assinatura ausente ou inválida.
+ */
 class queue
 {
     /**
@@ -23,18 +29,28 @@ class queue
 
     /**
      * Chave usada para HMAC de integridade da fila.
+     *
+     * Projetos novos usam system.app_key. system.license.master_key continua aceito
+     * (e com prioridade) para não invalidar jobs já enfileirados em projetos antigos.
      */
     public static function signing_key(): string
     {
         $key = (string) (config('system.license.master_key') ?: config('system.app_key') ?: '');
 
         if ($key === '') {
-            throw new \RuntimeException('Chave de assinatura da fila ausente (system.license.master_key).');
+            throw new \RuntimeException('Chave de assinatura da fila ausente: defina system.app_key em config/system.php.');
         }
 
         return $key;
     }
 
+    /**
+     * Coloca o job na fila. Prefira job::dispatch().
+     *
+     * @param job $job   Job a enfileirar.
+     * @param int $delay Segundos até o job ficar disponível.
+     * @return bool false se o job for duplicado ($unique) ou a gravação falhar.
+     */
     public static function push(
         job $job,
         int $delay = 0
@@ -42,9 +58,7 @@ class queue
 
         $db = connection::get_instance();
 
-        /**
-         * Signature única (dedupe) — distinta do HMAC de integridade no payload.
-         */
+        // Chave de duplicidade ($unique), diferente do HMAC de integridade do payload
         $signature = null;
 
         if ($job->unique) {
@@ -60,22 +74,14 @@ class queue
 
         $body['mac'] = self::sign_payload($body);
 
-        /**
-         * Payload serializado
-         */
         $payload = json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
-        /**
-         * Delay
-         */
         $availableAt = date(
             'Y-m-d\TH:i:s',
             time() + $delay
         );
 
-        /**
-         * Verifica duplicidade
-         */
+        // Já existe um job com a mesma chave de duplicidade?
         if ($job->unique) {
 
             $check = $db->prepare("
@@ -93,9 +99,6 @@ class queue
             }
         }
 
-        /**
-         * Insert
-         */
         $stmt = $db->prepare("
             INSERT INTO mucrm_jobs (
                 queue,
@@ -127,9 +130,7 @@ class queue
 
         } catch (PDOException $e) {
 
-            /**
-             * Unique violation
-             */
+            // Ex.: violação do índice único de signature
             return false;
         }
     }

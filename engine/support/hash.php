@@ -2,6 +2,13 @@
 
 namespace MUCRM\engine\support;
 
+/**
+ * Hash de senhas (password_hash / password_verify).
+ *
+ *   $user->password = hash::make($password);
+ *
+ *   if (hash::check($password, $user->password)) { ... }
+ */
 class hash
 {
     /**
@@ -14,7 +21,7 @@ class hash
 
     /**
      * Cria um hash seguro a partir de uma string.
-     * Ex: Hash::make('senha123')
+     * Ex.: hash::make('senha123')
      *
      * @param string $value
      * @param array $options Opções extras como 'cost' (custo de processamento)
@@ -27,7 +34,7 @@ class hash
 
     /**
      * Verifica se a senha em texto plano corresponde ao hash.
-     * Ex: Hash::check('senha123', $hashSalvoNoBanco)
+     * Ex.: hash::check('senha123', $hashSalvoNoBanco)
      *
      * @param string $value A senha digitada pelo usuário
      * @param string $hashedValue O hash salvo no banco
@@ -41,7 +48,7 @@ class hash
     /**
      * Verifica se o hash precisa ser refeito.
      * Isso é útil caso você mude o algoritmo padrão do servidor ou aumente o custo (cost) no futuro.
-     * Ex: Hash::needs_rehash($hashSalvoNoBanco)
+     * Ex.: hash::needs_rehash($hashSalvoNoBanco)
      *
      * @param string $hashedValue
      * @param array $options

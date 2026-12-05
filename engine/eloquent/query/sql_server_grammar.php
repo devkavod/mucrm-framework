@@ -23,14 +23,10 @@ use MUCRM\engine\eloquent\builder;
  *    SELECT [col] FROM [tabela] WITH (UPDLOCK, ROWLOCK) WHERE ...
  *    O hint vai após o FROM, antes dos JOINs e WHERE.
  *    Não compatível com paginação via ROW_NUMBER() — lança \Exception.
- *
- * @package App\mucrm\engine\eloquent\query
  */
 class sql_server_grammar extends grammar
 {
-    // -------------------------------------------------------------------------
-    // wrap
-    // -------------------------------------------------------------------------
+    // ─── Identificadores ────────────────────────────────────────────────────
 
     /**
      * Envolve um identificador com colchetes para SQL Server.
@@ -70,7 +66,7 @@ class sql_server_grammar extends grammar
         // a mesma ORDER BY de formas diferentes e repetir/pular itens.
         if ($limit !== null && $limit > 0 && $offset !== null && $offset >= 0) {
 
-            // lockForUpdate() é incompatível com subquery ROW_NUMBER() no SQL Server 2008.
+            // lock_for_update() é incompatível com subquery ROW_NUMBER() no SQL Server 2008.
             // O hint WITH (UPDLOCK, ROWLOCK) não pode ser aplicado dentro de uma subquery.
             if ($query->useLock) {
                 throw new \Exception(
@@ -82,12 +78,12 @@ class sql_server_grammar extends grammar
             return $this->compile_row_number_select($query);
         }
 
-        // Cenários 1 e 2 — query normal (TOP N fica embutido em compileColumns)
+        // Cenários 1 e 2 — query normal (TOP N fica embutido em compile_columns)
         return $this->compile_base_select($query) . $this->compile_limit_offset($query);
     }
 
     /**
-     * Sobrescreve o compileBaseSelect da grammar base para injetar o lock hint
+     * Sobrescreve o compile_base_select da grammar base para injetar o lock hint
      * WITH (UPDLOCK, ROWLOCK) logo após o nome da tabela no FROM, que é a posição
      * correta no SQL Server. Fazer append ao final do SQL seria SQL inválido.
      *
@@ -157,7 +153,7 @@ class sql_server_grammar extends grammar
         $rowStart = $offset + 1;
         $rowEnd   = $offset + $limit;
 
-        // Colunas já sanitizadas/wrapadas pelo sanitizeIdentifier() — não chamar wrap() de novo.
+        // Colunas já sanitizadas/wrapadas pelo sanitize_identifier() — não chamar wrap() de novo.
         $outerColumns = implode(', ', $query->get_columns());
 
         // Colunas da subquery interna: mesmas + ROW_NUMBER() como coluna extra
@@ -193,13 +189,13 @@ class sql_server_grammar extends grammar
     /**
      * Monta a lista de colunas do SELECT.
      *
-     * As colunas em $query->get_columns() já foram processadas por sanitizeIdentifier()
+     * As colunas em $query->get_columns() já foram processadas por sanitize_identifier()
      * no momento da chamada ao select(), portanto já carregam o delimitador correto
      * ([coluna] para SQL Server). NÃO chamar wrap() novamente — causaria duplo wrapping.
      *
      * TOP N é emitido apenas no cenário 2 (limit sem offset).
      * No cenário 3 (limit + offset), este método nunca é chamado diretamente
-     * pelo compileSelect — a subquery em compileRowNumberSelect constrói
+     * pelo compile_select — a subquery em compile_row_number_select constrói
      * suas próprias colunas manualmente.
      */
     protected function compile_columns(builder $query): string
@@ -218,16 +214,19 @@ class sql_server_grammar extends grammar
      * Retorna sempre string vazia no SQL Server 2008:
      *
      * - Cenário 1 (sem limit): nada a acrescentar.
-     * - Cenário 2 (TOP N sem offset): o TOP já foi emitido em compileColumns().
-     * - Cenário 3 (paginação): toda a lógica está em compileRowNumberSelect()
-     *   e compileSelect() nunca chama compileLimitOffset() nesse caso.
+     * - Cenário 2 (TOP N sem offset): o TOP já foi emitido em compile_columns().
+     * - Cenário 3 (paginação): toda a lógica está em compile_row_number_select()
+     *   e compile_select() nunca chama compile_limit_offset() nesse caso.
      */
     protected function compile_limit_offset(builder $query): string
     {
         return '';
     }
 
-    public function compile_queue_next_job(): string
+    /**
+     * Usa TOP 1 com WITH (ROWLOCK, UPDLOCK, READPAST).
+     */
+    public function compile_queue_next_job(bool $filterByQueue = false): string
     {
         return "
         SELECT TOP 1 *
@@ -241,16 +240,17 @@ class sql_server_grammar extends grammar
         )
 
         AND available_at <= :now
+        " . ($filterByQueue ? 'AND queue = :queue' : '') . "
 
         ORDER BY id ASC
     ";
     }
 
     /**
-     * O lock hint do SQL Server é injetado diretamente após o FROM em compileBaseSelect().
+     * O lock hint do SQL Server é injetado diretamente após o FROM em compile_base_select().
      * Não fazer append ao final do SQL — isso seria SQL inválido no SQL Server.
      * Para paginação com ROW_NUMBER (offset > 0), o lock é bloqueado via exceção
-     * em compileSelect() antes de chegar aqui.
+     * em compile_select() antes de chegar aqui.
      */
     public function compile_lock(builder $query): string
     {

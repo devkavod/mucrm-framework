@@ -14,8 +14,6 @@ use stdClass;
  * fluente para construir consultas SQL complexas de forma segura e orientada a objetos.
  * Suporta junções (joins), carregamento antecipado (eager loading), paginação,
  * agregações e subqueries.
- *
- * @package App\mucrm\engine\eloquent
  */
 class builder
 {
@@ -62,7 +60,6 @@ class builder
 
     /**
      * Bindings de expressões SELECT (select_raw) — precedem os wheres no PDO.
-     * @var array
      */
     protected array $selectBindings = [];
 
@@ -86,13 +83,11 @@ class builder
 
     /**
      * Limite de registros
-     * @var int|null
      */
     protected ?int $limit = null;
 
     /**
      * Offset de registros
-     * @var int|null
      */
     protected ?int $offset = null;
 
@@ -122,7 +117,6 @@ class builder
 
     /**
      * Indica se a query deve aplicar lock pessimista (SELECT ... FOR UPDATE).
-     * @var bool
      */
     public bool $useLock = false;
 

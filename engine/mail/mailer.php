@@ -4,8 +4,19 @@ namespace MUCRM\engine\mail;
 
 use PHPMailer\PHPMailer\PHPMailer;
 
+/**
+ * Envio de e-mails por SMTP (PHPMailer), configurado em system.mail:
+ * host, port, username, password, scheme (ssl, tls ou vazio) e from.address/from.name.
+ */
 class mailer
 {
+    /**
+     * Envia o e-mail em HTML.
+     *
+     * @param string $to   Destinatário.
+     * @param mail   $mail E-mail a enviar.
+     * @throws \PHPMailer\PHPMailer\Exception Se o envio falhar.
+     */
     public static function send(
         string $to,
         mail $mail

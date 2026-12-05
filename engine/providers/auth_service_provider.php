@@ -7,16 +7,14 @@ use MUCRM\engine\eloquent\container;
 use MUCRM\engine\http\middleware\middleware_registry;
 
 /**
- * Provider de autenticação API (Sanctum leve).
+ * Registra os serviços de autenticação da API e descobre os middlewares da aplicação.
  *
- * Bindings:
+ * Registros no container:
  *   auth.tokens      → token_manager
  *   auth.token_model → personal_access_token::class
  *
- * Middlewares HTTP são auto-descobertos em app/Http/Middlewares
- * (não é necessário listá-los aqui — pasta Engine pode ser criptografada).
- *
- * @package App\mucrm\engine\providers
+ * Os middlewares são descobertos automaticamente em app/http/middlewares,
+ * sem precisar listá-los aqui.
  */
 class auth_service_provider extends service_provider
 {

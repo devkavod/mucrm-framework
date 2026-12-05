@@ -2,7 +2,7 @@
     "name": "devkavod/mucrm-framework",
     "description": "MUCRM Game Framework - Desenvolva de forma livre.",
     "type": "library",
-    "license": "proprietary",
+    "license": "MIT",
     "homepage": "https://mucrm.com.br",
     "keywords": [
         "mucrm",
@@ -38,7 +38,7 @@
         "ext-json": "*",
         "ext-openssl": "*",
         "ext-pdo": "*",
-        "phpmailer/phpmailer": "^7.1",
+        "phpmailer/phpmailer": "^7.4",
         "symfony/polyfill-mbstring": "^1.27",
         "symfony/var-dumper": "^6.4"
     },
@@ -46,6 +46,7 @@
         "ext-fileinfo": "Validação do tipo real de arquivos enviados (uploaded_file).",
         "ext-gd": "Redimensionamento e conversão de imagens enviadas (uploaded_file).",
         "ext-mbstring": "Versão nativa (mais rápida) das funções mb_* usadas por str/stringable/validator.",
+        "ext-pcntl": "Limite de tempo ($timeout) dos jobs da fila; disponível apenas em Linux/macOS.",
         "ext-pdo_mysql": "Conexão com MySQL/MariaDB (system.database.default = mysql).",
         "ext-pdo_sqlsrv": "Conexão com SQL Server (system.database.default = sqlsrv).",
         "ext-pdo_dblib": "Conexão com SQL Server via FreeTDS (system.database.default = dblib).",
@@ -58,5 +59,17 @@
     "require-dev": {
         "friendsofphp/php-cs-fixer": "3.93.1",
         "phpunit/phpunit": "^11.5.42"
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "MUCRM\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "test": "phpunit"
+    },
+    "support": {
+        "issues": "https://github.com/devkavod/mucrm-framework/issues",
+        "source": "https://github.com/devkavod/mucrm-framework"
     }
 }

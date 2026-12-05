@@ -51,7 +51,6 @@ trait has_events
      *
      * @param string $event Nome do evento.
      * @param callable $callback Callback a ser executado.
-     * @return void
      */
     protected static function register_event(string $event, callable $callback)
     {
@@ -64,7 +63,6 @@ trait has_events
      * Registra um evento 'creating'.
      *
      * @param callable $callback Função de callback.
-     * @return void
      */
     public static function creating($callback)
     {
@@ -75,7 +73,6 @@ trait has_events
      * Registra um evento 'created'.
      *
      * @param callable $callback Função de callback.
-     * @return void
      */
     public static function created($callback)
     {
@@ -86,7 +83,6 @@ trait has_events
      * Registra um evento 'updating'.
      *
      * @param callable $callback Função de callback.
-     * @return void
      */
     public static function updating($callback)
     {
@@ -97,7 +93,6 @@ trait has_events
      * Registra um evento 'updated'.
      *
      * @param callable $callback Função de callback.
-     * @return void
      */
     public static function updated($callback)
     {
@@ -108,7 +103,6 @@ trait has_events
      * Registra um evento 'saving'.
      *
      * @param callable $callback Função de callback.
-     * @return void
      */
     public static function saving($callback)
     {
@@ -119,7 +113,6 @@ trait has_events
      * Registra um evento 'saved'.
      *
      * @param callable $callback Função de callback.
-     * @return void
      */
     public static function saved($callback)
     {
@@ -130,7 +123,6 @@ trait has_events
      * Registra um evento 'deleting'.
      *
      * @param callable $callback Função de callback.
-     * @return void
      */
     public static function deleting($callback)
     {
@@ -141,7 +133,6 @@ trait has_events
      * Registra um evento 'deleted'.
      *
      * @param callable $callback Função de callback.
-     * @return void
      */
     public static function deleted($callback)
     {
@@ -153,8 +144,6 @@ trait has_events
      *
      * Detecta automaticamente métodos boot{TraitName}() em todas as traits
      * utilizadas pelo model e os executa uma única vez por classe.
-     *
-     * @return void
      */
     protected static function boot_if_not_booted()
     {
@@ -178,8 +167,6 @@ trait has_events
      *
      * Itera recursivamente sobre as traits da classe (incluindo traits de traits)
      * e chama qualquer método estático que siga a convenção boot{TraitName}.
-     *
-     * @return void
      */
     protected static function boot_traits(): void
     {

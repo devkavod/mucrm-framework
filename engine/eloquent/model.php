@@ -7,12 +7,10 @@ use MUCRM\engine\eloquent\concerns\{has_attributes, has_events, has_relationship
 use MUCRM\engine\eloquent\relations\relation;
 
 /**
- * Abstract model (Active Record).
+ * Classe base do ORM (padrão Active Record): cada instância representa uma linha da tabela.
  *
- * Classe base para todos os modelos do Eloquent no Engine.
- * Agrupa traits de atributos, relacionamentos e interação com banco de dados.
- *
- * @package App\mucrm\engine\eloquent
+ * Reúne os traits de atributos e casts, relacionamentos, persistência e eventos.
+ * Os models da aplicação estendem MUCRM\engine\database\schema, que estende esta classe.
  */
 abstract class model implements JsonSerializable
 {
@@ -23,31 +21,26 @@ abstract class model implements JsonSerializable
 
     /**
      * Define se o modo estrito global está ativado.
-     * @var bool
      */
     protected static bool $globalStrictMode = false;
 
     /**
      * Define se o lazy loading está desativado globalmente.
-     * @var bool
      */
     protected static bool $globalPreventLazyLoading = false;
 
     /**
      * Tempo de vida do cache em segundos.
-     * @var int
      */
     protected static int $cacheTTL = 60;
 
     /**
      * Indica se os eventos do modelo devem ser suprimidos durante as operações.
-     * @var bool
      */
     protected bool $suppressEvents = false;
 
     /**
      * Indica se o lazy loading está desativado para esta instância.
-     * @var bool
      */
     protected bool $preventLazyLoading = false;
 
@@ -55,43 +48,36 @@ abstract class model implements JsonSerializable
      * Indica se o model foi hidratado em uma consulta com mais de um resultado.
      * O bloqueio global de lazy loading (modo debug) só vale para esses models,
      * que são os que geram N+1 dentro de loops.
-     * @var bool
      */
     protected bool $batchHydrated = false;
 
     /**
      * Indica se a verificação estrita de atributos está ativada.
-     * @var bool
      */
     protected bool $strictAttributes = false;
 
     /**
      * Cache estático de modelos em memória.
-     * @var array
      */
     protected static array $modelCache = [];
 
     /**
      * Indica se o modelo deve gerenciar automaticamente os timestamps (created_at e updated_at).
-     * @var bool
      */
     protected bool $timestamps = true;
 
     /**
      * Nome da coluna de data de criação.
-     * @var string
      */
     protected string $createdAt = 'created_at';
 
     /**
      * Nome da coluna de data de atualização.
-     * @var string
      */
     protected string $updatedAt = 'updated_at';
 
     /**
      * Profundidade atual de serialização JSON.
-     * @var int
      */
     protected int $serializationDepth = 0;
 
@@ -100,61 +86,51 @@ abstract class model implements JsonSerializable
      * Ciclos (A → B → A) já são interrompidos pelo controle de visitados; este
      * limite é só uma salvaguarda. (Era 3, mas não chegava a ser aplicado às
      * relações por um bug — 10 preserva o que já era serializado.)
-     * @var int
      */
     protected int $maxDepth = 10;
 
     /**
      * Callbacks de eventos registrados para os modelos.
-     * @var array
      */
     protected static array $events = [];
 
     /**
      * Lista de classes de modelos que já foram inicializadas (booted).
-     * @var array
      */
     protected static array $bootedModels = [];
 
     /**
      * Atributos que não são atribuíveis em massa (mass assignment). O '*' bloqueia tudo por padrão.
-     * @var array
      */
     protected array $guarded = ['*'];
 
     /**
      * Indica se o modo estrito local está ativado para fillables.
-     * @var bool
      */
     protected bool $strict = false;
 
     /**
      * Atributos atuais do model.
-     * @var array
      */
     protected array $attributes = [];
 
     /**
      * Relações já carregadas (cache em memória).
-     * @var array
      */
     protected array $relations = [];
 
     /**
      * Snapshot dos atributos originais (para dirty tracking).
-     * @var array
      */
     protected array $original = [];
 
     /**
      * Nome da tabela no banco de dados.
-     * @var string
      */
     protected string $table;
 
     /**
      * O nome da coluna da chave primária.
-     * @var string
      */
     protected string $primaryKey = 'id';
 
@@ -166,7 +142,6 @@ abstract class model implements JsonSerializable
 
     /**
      * Indica se o model já existe no banco de dados.
-     * @var bool
      */
     public bool $exists = false;
 
@@ -183,7 +158,7 @@ abstract class model implements JsonSerializable
     protected $casts = [];
 
     /**
-     * Campos ocultos na serialização (toArray/JSON).
+     * Campos ocultos na serialização (to_array/JSON).
      * @var array
      */
     protected $hidden = [];
@@ -219,7 +194,6 @@ abstract class model implements JsonSerializable
      * Ativa ou desativa o modo estrito global (atributos e lazy loading).
      *
      * @param bool $enabled
-     * @return void
      */
     public static function strict_mode(bool $enabled = true): void
     {
@@ -264,7 +238,7 @@ abstract class model implements JsonSerializable
     }
 
     /**
-     * Alias para getPrimaryKey(). Retorna o nome da coluna da chave primária.
+     * Alias para get_primary_key(). Retorna o nome da coluna da chave primária.
      * Compatível com traits como has_uuids.
      *
      * @return string
@@ -520,7 +494,6 @@ abstract class model implements JsonSerializable
      *
      * @param string $key Nome do atributo.
      * @param mixed $value Valor a ser definido.
-     * @return void
      */
     public function __set(string $key, $value)
     {
@@ -760,8 +733,6 @@ abstract class model implements JsonSerializable
 
     /**
      * Carrega e aplica as configurações globais com base nas variáveis de ambiente.
-     *
-     * @return void
      */
     public static function boot_config(): void
     {

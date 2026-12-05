@@ -19,11 +19,12 @@ namespace MUCRM\engine\eloquent\query;
  *    Deve ser utilizado dentro de uma transação (DB::transaction).
  *
  * 4) Busca de jobs na fila via FOR UPDATE SKIP LOCKED (MySQL 8+).
- *
- * @package App\mucrm\engine\eloquent\query
  */
 class mysql_grammar extends grammar
 {
+    /**
+     * Envolve o identificador com crases: `coluna`.
+     */
     public function wrap(string $value): string
     {
         if ($value === '*') {
@@ -34,7 +35,7 @@ class mysql_grammar extends grammar
     }
 
     /**
-     * Monta o SELECT com as colunas já sanitizadas pelo sanitizeIdentifier().
+     * Monta o SELECT com as colunas já sanitizadas pelo sanitize_identifier().
      * NÃO chamar wrap() novamente — as colunas já carregam backticks ao chegar aqui.
      * MySQL não precisa de TOP N — paginação é feita via LIMIT/OFFSET.
      */
@@ -58,7 +59,10 @@ class mysql_grammar extends grammar
         return '';
     }
 
-    public function compile_queue_next_job(): string
+    /**
+     * Usa FOR UPDATE SKIP LOCKED (MySQL 8+).
+     */
+    public function compile_queue_next_job(bool $filterByQueue = false): string
     {
         return "
         SELECT *
@@ -71,6 +75,7 @@ class mysql_grammar extends grammar
         )
 
         AND available_at <= :now
+        " . ($filterByQueue ? 'AND queue = :queue' : '') . "
 
         ORDER BY id ASC
 

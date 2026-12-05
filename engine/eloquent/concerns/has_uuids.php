@@ -4,10 +4,21 @@ namespace MUCRM\engine\eloquent\concerns;
 
 use MUCRM\engine\support\str;
 
+/**
+ * Chave primária UUID gerada automaticamente na criação do model.
+ *
+ *   class order extends schema
+ *   {
+ *       use has_uuids;
+ *   }
+ *
+ * A chave passa a ser string e não incremental; um valor já preenchido é mantido.
+ */
 trait has_uuids
 {
     /**
-     * O PHP chama automaticamente métodos que começam com 'boot' + Nome da Trait
+     * Chamado pelo model na inicialização (convenção boot{nome_da_trait}): gera o UUID
+     * no evento creating, quando a chave estiver vazia.
      */
     public static function boothas_uuids()
     {
@@ -19,7 +30,7 @@ trait has_uuids
     }
 
     /**
-     * Desativa o incremento numérico para este model
+     * A chave não é autoincremento.
      */
     public function get_incrementing(): bool
     {
@@ -27,7 +38,7 @@ trait has_uuids
     }
 
     /**
-     * Define que o tipo da chave é string
+     * A chave é do tipo string.
      */
     public function get_key_type(): string
     {

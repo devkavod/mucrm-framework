@@ -6,11 +6,12 @@ namespace MUCRM\engine\eloquent\query;
  * Gramática PostgreSQL
  *
  * Implementa a compilação de queries SQL compatível com PostgreSQL.
- *
- * @package App\mucrm\engine\eloquent\query
  */
 class postgre_grammar extends grammar
 {
+    /**
+     * Envolve o identificador com aspas duplas: "coluna".
+     */
     public function wrap(string $value): string
     {
         if ($value === '*') {
@@ -21,7 +22,7 @@ class postgre_grammar extends grammar
     }
 
     /**
-     * Monta o SELECT com as colunas já sanitizadas pelo sanitizeIdentifier().
+     * Monta o SELECT com as colunas já sanitizadas pelo sanitize_identifier().
      * NÃO chamar wrap() novamente — as colunas já carregam aspas ao chegar aqui.
      * PostgreSQL não precisa de TOP N — paginação é feita via LIMIT/OFFSET.
      */
@@ -45,7 +46,10 @@ class postgre_grammar extends grammar
         return '';
     }
 
-    public function compile_queue_next_job(): string
+    /**
+     * Usa FOR UPDATE SKIP LOCKED.
+     */
+    public function compile_queue_next_job(bool $filterByQueue = false): string
     {
         return "
         SELECT *
@@ -58,6 +62,7 @@ class postgre_grammar extends grammar
         )
 
         AND available_at <= :now
+        " . ($filterByQueue ? 'AND queue = :queue' : '') . "
 
         ORDER BY id ASC
 

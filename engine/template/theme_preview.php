@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Todos os direitos reservados. Licenciado pela MUCRM.
+ * Parte do MUCRM Framework, distribuído sob a licença MIT.
  * Em caso de dúvidas, acesse: https://mucrm.com.br/docs
  */
 
@@ -25,6 +25,10 @@ final class theme_preview
 
     private static ?string $previewing = null;
 
+    /**
+     * Aplica a prévia de tema da sessão (somente com admin logado e fora do CLI).
+     * Chamado por kernel::boot() depois da inicialização do engine.
+     */
     public static function apply(): void
     {
         if (PHP_SAPI === 'cli') {

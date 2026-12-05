@@ -3,12 +3,17 @@
 namespace MUCRM\engine\auth;
 
 /**
- * DTO retornado por token_manager::create() — plain text só na criação.
+ * Token recém-criado, devolvido por token_manager::create().
  *
- * @package App\mucrm\engine\auth
+ * É o único momento em que o token em texto puro está disponível: no banco fica
+ * apenas o hash. Entregue $token->plainTextToken (ou to_array()) ao cliente.
  */
 class new_access_token
 {
+    /**
+     * @param personal_access_token $accessToken    Registro salvo no banco.
+     * @param string                $plainTextToken Token em texto puro.
+     */
     public function __construct(
         public readonly personal_access_token $accessToken,
         public readonly string $plainTextToken
@@ -16,7 +21,7 @@ class new_access_token
     }
 
     /**
-     * Serialização amigável para respostas JSON de API.
+     * Dados para a resposta JSON: token, name, abilities e expires_at.
      */
     public function to_array(): array
     {
@@ -30,6 +35,9 @@ class new_access_token
         ];
     }
 
+    /**
+     * O token em texto puro.
+     */
     public function __toString(): string
     {
         return $this->plainTextToken;
