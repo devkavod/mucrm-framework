@@ -61,7 +61,6 @@ O framework resolve todos os caminhos a partir da raiz da aplicação:
 ```
 minha-aplicacao/
 ├── app/
-│   ├── autoload.php            # Constantes de caminho da aplicação
 │   ├── http/                   # Handlers, middlewares e data objects
 │   ├── modules/                # Módulos (handlers, models e rotas)
 │   └── shared/                 # Jobs, models e serviços compartilhados
@@ -85,11 +84,13 @@ No `composer.json` da aplicação, registre o autoload do seu código:
         "MUCRM\\": "app/"
     },
     "files": [
-        "app/autoload.php",
         "bootstrap/helpers.php"
     ]
 }
 ```
+
+As constantes de caminho (`MUCRM_ROOT`, `MUCRM_BASE_PATH`, `MUCRM_APP_PATH`) vêm do próprio
+pacote: o Composer carrega `engine/autoload.php`, que acha a raiz da aplicação sozinho.
 
 O arquivo `bootstrap/helpers.php` é o local para as funções globais da sua aplicação. Elas ficam
 disponíveis em todo o projeto, inclusive nas views, junto com os helpers do framework.
@@ -221,6 +222,10 @@ composer test
 ```
 
 Os testes ficam em `tests/` e rodam no GitHub Actions a cada push e pull request.
+
+Os testes de banco real (`live_database`) só rodam com as variáveis de ambiente
+`MUCRM_TEST_MYSQL_DSN` / `MUCRM_TEST_SQLSRV_DSN` (e `_USER` / `_PASS`). Use um banco
+descartável: eles criam tabelas `mucrm_t_*`.
 
 ## Documentação
 

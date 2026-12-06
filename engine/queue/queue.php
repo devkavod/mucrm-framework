@@ -28,14 +28,11 @@ class queue
     }
 
     /**
-     * Chave usada para HMAC de integridade da fila.
-     *
-     * Projetos novos usam system.app_key. system.license.master_key continua aceito
-     * (e com prioridade) para não invalidar jobs já enfileirados em projetos antigos.
+     * Chave usada para HMAC de integridade da fila (system.app_key).
      */
     public static function signing_key(): string
     {
-        $key = (string) (config('system.license.master_key') ?: config('system.app_key') ?: '');
+        $key = (string) (config('system.app_key') ?: '');
 
         if ($key === '') {
             throw new \RuntimeException('Chave de assinatura da fila ausente: defina system.app_key em config/system.php.');

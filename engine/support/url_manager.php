@@ -44,7 +44,7 @@ class url_manager
     }
 
     /**
-     * Domínio completo do host (cookies, licença). Usa system.domain ou o host atual.
+     * Domínio completo do host (cookies). Usa system.domain ou o host atual.
      * Subdomínios contam como domínio separado (ex.: sub.dominio.com.br ≠ dominio.com.br).
      */
     public static function get_domain(): string
