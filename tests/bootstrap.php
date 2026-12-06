@@ -3,8 +3,11 @@
 /**
  * Bootstrap dos testes do framework.
  *
- * Usa uma raiz de projeto temporária (MUCRM_BASE_PATH) para que logs e arquivos
- * gerados durante os testes não caiam dentro do repositório.
+ * Usa uma raiz de projeto temporária para que logs e arquivos gerados durante os
+ * testes não caiam dentro do repositório. As constantes MUCRM_* já vêm do
+ * engine/autoload.php (o PHPUnit carrega o autoload do Composer antes deste
+ * arquivo), então a raiz temporária vai direto para o kernel, que a consulta
+ * antes das constantes.
  */
 
 $basePath = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'mucrm-framework-tests';
@@ -13,8 +16,9 @@ if (!is_dir($basePath . '/storage/logs')) {
     mkdir($basePath . '/storage/logs', 0777, true);
 }
 
-define('MUCRM_BASE_PATH', $basePath);
-
 require dirname(__DIR__) . '/vendor/autoload.php';
+
+(new ReflectionProperty(\MUCRM\engine\core\kernel::class, 'base_path'))
+    ->setValue(null, str_replace('\\', '/', $basePath));
 
 require_once dirname(__DIR__) . '/engine/core/helpers.php';

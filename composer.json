@@ -23,7 +23,10 @@
     "autoload": {
         "psr-4": {
             "MUCRM\\engine\\": "engine/"
-        }
+        },
+        "files": [
+            "engine/autoload.php"
+        ]
     },
     "authors": [
         {

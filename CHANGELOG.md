@@ -5,6 +5,37 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [2.0.0] - 2026-12-05
+
+### Removido
+
+- Camada de licença: `support\session_features`, `support\session_provider`, os helpers
+  `authorize_plugin()` e `has_plugin()` e a tela `interval/views/license.mucrm.php`. O
+  framework não tem mais módulos bloqueáveis por licença.
+- Fila: `system.license.master_key` deixa de ser aceita como chave de assinatura dos jobs;
+  a chave é sempre `system.app_key`.
+- Facade `support\facades\resource`, obsoleta desde a 1.0.0. O helper `resource()` (URL de
+  arquivos em `public/assets/`) continua.
+
+### Alterado
+
+- `engine/autoload.php` passa a ser carregado pelo próprio Composer (`files` do pacote) e
+  acha a raiz da aplicação pelo Composer, também com o engine em `vendor/`. As constantes
+  `MUCRM_ROOT`, `MUCRM_BASE_PATH` e `MUCRM_APP_PATH` ficam disponíveis sem nenhum arquivo no
+  projeto: o `app/autoload.php` da aplicação pode ser apagado (e retirado do `files` do
+  `composer.json` dela).
+
+### Adicionado
+
+- Testes do query builder, do ORM e dos helpers, que antes ficavam no MUCRM Core V5.
+
+### Atenção ao atualizar projetos existentes
+
+- **Chave da fila**: em `config/system.php`, troque `'license' => ['master_key' => '...']` por
+  `'app_key' => '...'` com o **mesmo valor** antes de atualizar. Sem `app_key`, `dispatch()`
+  lança exceção; com outro valor, os jobs já enfileirados são recusados pela assinatura.
+- **`authorize_plugin()` / `has_plugin()`**: remova as chamadas; todos os módulos ficam liberados.
+
 ## [1.0.1] - 2026-12-05
 
 ### Corrigido
@@ -80,5 +111,6 @@ funciona tanto instalado em `vendor/` quanto na pasta `app/engine` dos projetos 
   interrompido e conta como falha: aumente `$timeout` nos jobs mais demorados, mantendo-o
   abaixo de 90 s, tempo após o qual o worker considera a reserva abandonada.
 
+[2.0.0]: https://github.com/devkavod/mucrm-framework/releases/tag/2.0.0
 [1.0.1]: https://github.com/devkavod/mucrm-framework/releases/tag/1.0.1
 [1.0.0]: https://github.com/devkavod/mucrm-framework/releases/tag/1.0.0

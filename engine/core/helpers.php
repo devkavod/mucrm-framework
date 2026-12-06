@@ -717,41 +717,6 @@ if (!function_exists('module')) {
     }
 }
 
-if (!function_exists('authorize_plugin')) {
-    /**
-     * Bloqueia a request se o módulo não estiver habilitado no runtime.
-     */
-    function authorize_plugin(string $pluginName, array $messages = []): void
-    {
-        $title   = $messages['title'] ?? 'Módulo Bloqueado';
-        $message = $messages['message'] ?? 'Este recurso não está disponível na sua instalação atual.';
-
-        if (!\MUCRM\engine\support\session_features::has_plugin($pluginName)) {
-            while (ob_get_level() > 0) {
-                ob_end_clean();
-            }
-
-            http_response_code(403);
-
-            // View interna do engine (app/engine ou vendor/).
-            $licenseView = dirname(__DIR__) . '/interval/views/license.mucrm.php';
-
-            die(mucrm_view::render($licenseView, [
-                'title'   => $title,
-                'message' => $message,
-            ]));
-        }
-    }
-}
-
-if (!function_exists('has_plugin')) {
-    /** Indica se o plugin/módulo está liberado (ver session_features). */
-    function has_plugin(string $plugin): bool
-    {
-        return \MUCRM\engine\support\session_features::has_plugin($plugin);
-    }
-}
-
 // ─── Cache e collections ─────────────────────────────────────────────────────
 
 if (!function_exists('cache')) {
