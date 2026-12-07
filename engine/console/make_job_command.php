@@ -3,9 +3,10 @@
 namespace MUCRM\engine\console;
 
 /**
- * make:job — cria um job em app/shared/jobs.
+ * make:job — cria um job em app/shared/jobs (ou no módulo, com --module=).
  *
- *   php mucrm make:job send_report  → app/shared/jobs/send_report_job.php
+ *   php mucrm make:job send_report                → app/shared/jobs/send_report_job.php
+ *   php mucrm make:job send_report --module=blog  → app/modules/blog/jobs/send_report_job.php
  *
  * O nome é convertido para snake_case e recebe o sufixo _job. O stub já traz
  * schedule() (cron opcional) e handle().
@@ -20,7 +21,7 @@ final class make_job_command
     public function handle(array $argv, output $out): int
     {
         try {
-            [$positionals] = scaffolding::parse_argv($argv);
+            [$positionals, $flags] = scaffolding::parse_argv($argv);
 
             if ($positionals === []) {
                 $this->usage($out);
@@ -31,10 +32,10 @@ final class make_job_command
             $class = scaffolding::ensure_suffix(scaffolding::snake($positionals[0]), 'job');
             scaffolding::assert_identifier($class, 'Nome do job');
 
-            $dir      = base_path('app/shared/jobs');
-            $absolute = $dir . DIRECTORY_SEPARATOR . $class . '.php';
+            $target   = generator::place('jobs', $class, generator::module($flags['module'] ?? null));
+            $absolute = $target['path'];
 
-            scaffolding::write_file($absolute, $this->stub($class));
+            scaffolding::write_file($absolute, $this->stub($target['namespace'], $class));
             $out->line('Job criado: ' . scaffolding::relative($absolute));
 
             return 0;
@@ -43,7 +44,7 @@ final class make_job_command
         }
     }
 
-    private function stub(string $class): string
+    private function stub(string $namespace, string $class): string
     {
         return <<<PHP
 <?php
@@ -53,7 +54,7 @@ final class make_job_command
  * Em caso de dúvidas, acesse: https://mucrm.com.br/docs
  */
 
-namespace MUCRM\\shared\\jobs;
+namespace {$namespace};
 
 use MUCRM\\engine\\queue\\job;
 
@@ -82,5 +83,6 @@ PHP;
         $out->error("Uso:");
         $out->error("  php mucrm make:job send_report");
         $out->error("  php mucrm make:job FinanceRecurrenceJob");
+        $out->error("  php mucrm make:job send_report --module=blog");
     }
 }

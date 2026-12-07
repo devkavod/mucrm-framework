@@ -133,8 +133,9 @@ final class view
     }
 
     /**
-     * Página de erro: usa interval/views/errors/{código}.mucrm.php do engine ou, se não
-     * existir, a view errors.{código} do tema. Se a renderização falhar, devolve um HTML simples.
+     * Página de erro: a view errors.{código} do tema prevalece (themes/{tema}/php/errors/404...,
+     * criada com php mucrm publish:view errors.404); sem ela, ou se ela falhar, usa
+     * interval/views/errors/{código}.mucrm.php do engine. Se tudo falhar, devolve um HTML simples.
      *
      * @param int                  $code Código HTTP (403, 404, 405, 419, 500).
      * @param array<string, mixed> $data Variáveis da view (ex.: message).
@@ -151,15 +152,33 @@ final class view
         self::$contextModule = null;
         self::$renderDepth   = 0;
 
-        try {
-            $path = self::interval_view_path("errors.{$code}");
+        $level = ob_get_level();
 
-            if (is_file($path)) {
+        try {
+            try {
+                // A do tema prevalece (themes/{tema}/php/errors/404...); sem ela, a do engine.
+                return self::render("errors.{$code}", $data);
+            } catch (\Throwable $themeError) {
+                // A view do tema falhou (ex.: o layout dela usa o banco que caiu): usa a do engine.
+                while (ob_get_level() > $level) {
+                    ob_end_clean();
+                }
+
+                self::$layoutPath = null;
+                self::$layoutData = [];
+                $path             = self::interval_view_path("errors.{$code}");
+
+                if (!is_file($path)) {
+                    throw $themeError;
+                }
+
                 return self::render($path, $data);
             }
-
-            return self::render("errors.{$code}", $data);
         } catch (\Throwable) {
+            while (ob_get_level() > $level) {
+                ob_end_clean();
+            }
+
             $message = htmlspecialchars((string) ($data['message'] ?? 'Erro interno'), ENT_QUOTES, 'UTF-8');
             $file    = htmlspecialchars((string) ($data['file'] ?? ''), ENT_QUOTES, 'UTF-8');
             $line    = htmlspecialchars((string) ($data['line'] ?? ''), ENT_QUOTES, 'UTF-8');

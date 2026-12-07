@@ -271,15 +271,19 @@ php mucrm                      # Lista os comandos disponíveis
 |-------------------------------------------------|---------------------------------------------|
 | `publish:inertia {vue\|react}`                  | Publica o Inertia no tema ativo e grava a stack |
 | `publish:inertia --config`                      | Gera `config/inertia.php` (opcional)        |
-| `make:model {nome} [-m]`                        | Cria um model (e a migration, com `-m`)     |
+| `publish:view {view}`                           | Copia uma view (módulo, engine) para o tema |
+| `make:module {nome}`                            | Cria um módulo com rota, handler e view     |
+| `make:model {nome} [-m] [--module=]`            | Cria um model (e a migration, com `-m`)     |
 | `make:handler {Nome} [--module=]`               | Cria o handler e a view (ou página) da stack |
-| `make:middleware {nome} [--alias=]`             | Cria um middleware                          |
-| `make:job {nome}`                               | Cria um job                                 |
-| `make:data {nome}`                              | Cria um data object                         |
+| `make:middleware {nome} [--alias=] [--module=]` | Cria um middleware                          |
+| `make:job {nome} [--module=]`                   | Cria um job                                 |
+| `make:data {nome} [--module=]`                  | Cria um data object                         |
 | `make:page {Nome} [--module=]`                  | Cria a view (ou página) da stack            |
 | `make:migration --create=tabela`                | Cria uma migration                          |
 | `migrate`                                       | Executa as migrations pendentes             |
 | `migrate:rollback` / `reset` / `refresh` / `fresh` / `status` | Gerencia as migrations        |
+| `key:generate [--show]`                         | Gera a `app_key` (só se estiver vazia)      |
+| `route:list [--name=] [--method=] [--path=]`    | Lista as rotas                              |
 | `cache:compile` / `cache:clear`                 | Compila ou limpa o cache                    |
 | `cron:run`                                      | Enfileira os jobs agendados para o momento  |
 | `jobs:run [--queue=nome]`                       | Processa os jobs da fila (ou de uma fila)   |
@@ -292,7 +296,7 @@ Configure o cron do servidor para executar o agendador e o processamento da fila
 * * * * * cd /caminho/da/aplicacao && php mucrm cron:run && php mucrm jobs:run
 ```
 
-Os jobs ficam em `app/shared/jobs` e definem o próprio agendamento no método `schedule()`.
+Os jobs ficam em `app/shared/jobs` (ou em `app/modules/{modulo}/jobs`) e definem o próprio agendamento no método `schedule()`.
 
 Cada job controla a própria política de falha:
 

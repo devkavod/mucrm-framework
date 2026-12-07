@@ -9,6 +9,7 @@ use MUCRM\engine\database\migrations\migration_creator;
  *
  *   php mucrm make:model user                   → app/shared/models/user.php (tabela users)
  *   php mucrm make:model modules/finance entry  → app/modules/finance/models/entry.php
+ *   php mucrm make:model entry --module=finance → o mesmo
  *
  * Opções: -m / --migration também cria a migration da tabela; --table= define o nome
  * da tabela; --prefix= acrescenta um prefixo a ela; --no-uuid gera o model sem has_uuids.
@@ -61,7 +62,18 @@ final class make_model_command
                 $table = rtrim($prefix, '_') . '_' . $table;
             }
 
-            [$absolute, $namespace] = $this->resolve_target($pathArg, $class);
+            $module = generator::module($flags['module'] ?? null);
+
+            if ($module !== null && $pathArg !== null) {
+                throw new \InvalidArgumentException('Use --module= ou o caminho modules/{modulo}, não os dois.');
+            }
+
+            if ($module !== null) {
+                $target                 = generator::place('models', $class, $module);
+                [$absolute, $namespace] = [$target['path'], $target['namespace']];
+            } else {
+                [$absolute, $namespace] = $this->resolve_target($pathArg, $class);
+            }
             $contents = $this->stub($namespace, $class, $table, $useUuid);
 
             $files = [$absolute => $contents];

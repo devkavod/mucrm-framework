@@ -23,10 +23,13 @@ final class application
         'cache:clear'      => cache_clear_command::class,
         'cron:run'         => cron_run_command::class,
         'publish:inertia'  => publish_inertia_command::class,
+        'publish:view'     => publish_view_command::class,
+        'route:list'       => route_list_command::class,
         // Nomes anteriores à 2.3, mantidos para projetos e instaladores antigos.
         'inertia:install'  => publish_inertia_command::class,
         'inertia:publish'  => publish_inertia_command::class,
         'jobs:run'         => jobs_run_command::class,
+        'key:generate'     => key_generate_command::class,
         'make:migration'   => make_migration_command::class,
         'make:model'       => make_model_command::class,
         'make:handler'     => make_handler_command::class,
@@ -34,6 +37,7 @@ final class application
         'make:job'         => make_job_command::class,
         'make:data'        => make_data_command::class,
         'make:page'        => make_page_command::class,
+        'make:module'      => make_module_command::class,
         'migrate'          => migrate_command::class,
         'migrate:rollback' => migrate_command::class,
         'migrate:reset'    => migrate_command::class,
@@ -45,9 +49,12 @@ final class application
     /**
      * Comandos que não precisam do engine (como no CLI original).
      * cache:clear precisa funcionar mesmo com configuração indisponível;
-     * publish:inertia e make:page só geram arquivos, antes mesmo de o banco existir.
+     * publish:*, make:page, make:module e key:generate só geram arquivos, antes mesmo de o banco existir.
      */
-    private const WITHOUT_BOOT = ['cache:clear', 'publish:inertia', 'inertia:install', 'inertia:publish', 'make:page'];
+    private const WITHOUT_BOOT = [
+        'cache:clear', 'key:generate', 'publish:inertia', 'publish:view', 'inertia:install', 'inertia:publish',
+        'make:page', 'make:module',
+    ];
 
     /** Nome do comando em um argv no formato do CLI (padrão: help). */
     public static function command_name(array $argv): string
@@ -109,16 +116,22 @@ final class application
         $out->line('  cron:run');
         $out->line('  jobs:run [--queue=nome]');
         $out->line();
+        $out->line('Aplicação');
+        $out->line('  key:generate [--show]         gera a app_key em config/system.php (se estiver vazia)');
+        $out->line('  route:list [--name=admin.*] [--method=GET] [--path=/api*]');
+        $out->line();
         $out->line('Frontend');
         $out->line('  publish:inertia {vue|react}   Inertia no tema ativo; grava a stack no config/system.php');
         $out->line('  publish:inertia --config      config/inertia.php (opcional)');
+        $out->line('  publish:view {view}           copia uma view para o tema ativo (blog.home, blog::Home, errors.404)');
         $out->line();
         $out->line('Geradores (nunca sobrescrevem; a stack vem de config/system.php)');
-        $out->line('  make:model {nome} | modules/{mod} {nome}  [-m] [--prefix=] [--table=] [--no-uuid]');
+        $out->line('  make:module {nome}                                  módulo com rota, handler e view');
+        $out->line('  make:model {nome} [--module=]  [-m] [--prefix=] [--table=] [--no-uuid]');
         $out->line('  make:handler {Nome} | {Pasta/Nome}  [--module=]   handler + view/página da stack');
-        $out->line('  make:middleware {nome} [--alias=]');
-        $out->line('  make:job {nome}');
-        $out->line('  make:data {nome}');
+        $out->line('  make:middleware {nome} [--alias=] [--module=]');
+        $out->line('  make:job {nome} [--module=]');
+        $out->line('  make:data {nome} [--module=]');
         $out->line('  make:page {Nome} | {Pasta/Nome}  [--module=]      view (php) ou página (vue/react)');
         $out->line('  make:migration --create=tabela | add_x_to_users | --table=tabela');
         $out->line();
