@@ -102,7 +102,8 @@ final class response implements responsable
     public function to_page(?array $server = null): array
     {
         $server  = $server ?? $_SERVER;
-        $props   = array_merge($this->manager->get_shared(), $this->props);
+        $shared  = $this->manager->shared_props();
+        $props   = array_merge($shared, $this->props);
         $partial = $this->is_partial($server);
         $only    = $partial ? self::header_list($server, 'X-Inertia-Partial-Data') : [];
         $except  = $partial ? self::header_list($server, 'X-Inertia-Partial-Except') : [];
@@ -115,7 +116,7 @@ final class response implements responsable
             'clearHistory'   => $this->clear_history || $this->manager->pull_clear_history(),
             'encryptHistory' => $this->encrypt_history ?? (bool) self::config('inertia.history.encrypt', false),
             'flash'          => $this->manager->pull_flash(),
-            'sharedProps'    => array_values(array_map('strval', array_keys($this->manager->get_shared()))),
+            'sharedProps'    => array_values(array_map('strval', array_keys($shared))),
         ];
 
         $page += $this->merge_props($props, self::header_list($server, 'X-Inertia-Reset'), $only, $except);
@@ -139,6 +140,11 @@ final class response implements responsable
 
     public function send(): void
     {
+        // Assets novos desde que o cliente carregou: ele recarrega a página inteira.
+        if ($this->manager->version_conflict()) {
+            $this->manager->location(manager::full_url());
+        }
+
         $page = $this->to_page();
 
         if (!headers_sent()) {

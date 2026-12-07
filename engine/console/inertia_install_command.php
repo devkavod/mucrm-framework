@@ -11,9 +11,9 @@ use MUCRM\engine\core\{config, kernel};
  *   php mucrm inertia:install react --theme=default
  *   php mucrm inertia:install vue --force      (sobrescreve arquivos existentes)
  *
- * Cria a root view, o app JavaScript do tema, o middleware do Inertia, o
- * config/inertia.php e o vite.config.js; acrescenta as dependências ao
- * package.json e registra o middleware em bootstrap/app.php.
+ * Cria a root view, o app JavaScript do tema e o vite.config.js, e acrescenta as
+ * dependências ao package.json. Não registra nada nem cria configuração: o Inertia
+ * funciona sem middleware e com os padrões (config opcional: inertia:publish --config).
  *
  * Não inicializa o engine: funciona antes de o banco estar configurado.
  */
@@ -41,8 +41,6 @@ final class inertia_install_command
         ],
     ];
 
-    private const MIDDLEWARE = 'MUCRM\\http\\middlewares\\handle_inertia_requests';
-
     /**
      * @param list<string> $argv Argumentos no formato do CLI: [0 => 'mucrm', 1 => comando, 2.. => argumentos].
      */
@@ -58,8 +56,7 @@ final class inertia_install_command
         }
 
         $stack_path = "themes/{$theme}/{$stack}";
-        $entry      = $stack_path . ($stack === 'vue' ? '/app.js' : '/app.jsx');
-        $tokens     = ['__ENTRY__' => $entry, '__STACK_PATH__' => $stack_path, '__THEME__' => $theme];
+        $tokens     = ['__STACK_PATH__' => $stack_path, '__THEME__' => $theme];
 
         $out->line('Instalando Inertia + ' . self::STACKS[$stack] . " no tema {$theme}...");
         $out->line();
@@ -73,7 +70,6 @@ final class inertia_install_command
 
         $this->update_package_json($out, $stack);
         $this->update_gitignore($out);
-        $this->register_middleware($out);
         $this->update_home_handler($out);
 
         $out->line();
@@ -226,35 +222,6 @@ final class inertia_install_command
 
         file_put_contents($path, $current . $block);
         $out->line('  atualiz. .gitignore');
-    }
-
-    private function register_middleware(output $out): void
-    {
-        $path   = $this->path('bootstrap/app.php');
-        $source = is_file($path) ? (string) file_get_contents($path) : '';
-
-        if (str_contains($source, 'handle_inertia_requests')) {
-            return;
-        }
-
-        $boot = 'kernel::boot(dirname(__DIR__));';
-
-        if (substr_count($source, $boot) !== 1) {
-            $out->line('  ATENÇÃO  registre o middleware em bootstrap/app.php, depois do kernel::boot():');
-            $out->line('           kernel::middleware([\\' . self::MIDDLEWARE . '::class]);');
-
-            return;
-        }
-
-        $eol      = str_contains($source, "\r\n") ? "\r\n" : "\n";
-        $register = $boot . $eol . $eol
-            . '// Inertia: props compartilhadas e versão dos assets em toda rota.' . $eol
-            . 'kernel::middleware([' . $eol
-            . '    \\' . self::MIDDLEWARE . '::class,' . $eol
-            . ']);';
-
-        file_put_contents($path, str_replace($boot, $register, $source));
-        $out->line('  atualiz. bootstrap/app.php (kernel::middleware)');
     }
 
     /**

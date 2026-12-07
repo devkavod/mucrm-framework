@@ -1,5 +1,5 @@
 import { Link, usePage } from '@inertiajs/react'
-import { route } from '@mucrm/route'
+import { to } from '@mucrm/url'
 
 export default function AppLayout({ children }) {
     const { props, flash } = usePage()
@@ -8,7 +8,7 @@ export default function AppLayout({ children }) {
         <div className="min-h-screen bg-slate-950 text-slate-300 antialiased">
             <header className="border-b border-slate-800">
                 <nav className="mx-auto flex h-16 max-w-3xl items-center justify-between px-4">
-                    <Link href={route('home')} className="font-semibold text-slate-50">
+                    <Link href={to('home')} className="font-semibold text-slate-50">
                         {props.app.name}
                     </Link>
 

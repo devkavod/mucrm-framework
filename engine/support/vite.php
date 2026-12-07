@@ -5,7 +5,8 @@ namespace MUCRM\engine\support;
 /**
  * Tags <script>/<link> das entradas do Vite.
  *
- *   <?= vite('themes/default/vue/app.js') ?>
+ *   <?= vite() ?>                              // entrada do tema ativo (vue/app.js ou react/app.jsx)
+ *   <?= vite('themes/default/vue/extra.js') ?> // outra entrada
  *
  * Com o dev server rodando (npm run dev grava a URL dele em public/hot), aponta
  * para o dev server, com HMR. Sem ele, lê public/build/manifest.json (npm run build).
@@ -25,10 +26,14 @@ final class vite
     /** @var array<string, bool> Dev servers já testados nesta requisição, por URL. */
     private static array $alive = [];
 
+    /** Entradas procuradas em cada tema, nesta ordem. */
+    public const THEME_ENTRIES = ['vue/app.js', 'vue/app.ts', 'react/app.jsx', 'react/app.tsx', 'react/app.js'];
+
     /**
-     * @param string|list<string> $entries Caminhos relativos à raiz do projeto, como no input do vite.config.js.
+     * @param string|list<string>|null $entries Caminhos relativos à raiz do projeto, como no
+     *                                          input do vite.config.js. Vazio: a entrada do tema ativo.
      */
-    public static function tags(string|array $entries): string
+    public static function tags(string|array|null $entries = null): string
     {
         $entries = array_values(array_filter(array_map(
             static fn ($entry) => ltrim(str_replace('\\', '/', trim((string) $entry)), '/'),
@@ -36,12 +41,38 @@ final class vite
         )));
 
         if ($entries === []) {
-            return '';
+            $entries = [self::theme_entry()];
         }
 
         $hot = self::hot_url();
 
         return $hot !== null ? self::dev_tags($hot, $entries) : self::build_tags($entries);
+    }
+
+    /**
+     * Entrada JavaScript do tema ativo (config system.theme, inclusive na prévia de temas):
+     * themes/{tema}/vue/app.js ou themes/{tema}/react/app.jsx. Sem uma, usa a do tema default.
+     *
+     * @throws \RuntimeException Se nenhum dos temas tiver entrada.
+     */
+    public static function theme_entry(): string
+    {
+        $themes = \MUCRM\engine\template\view::theme_stack();
+
+        foreach ($themes as $theme) {
+            foreach (self::THEME_ENTRIES as $entry) {
+                $relative = 'themes/' . $theme . '/' . $entry;
+
+                if (is_file(\MUCRM\engine\core\kernel::base_path($relative))) {
+                    return $relative;
+                }
+            }
+        }
+
+        throw new \RuntimeException(
+            'Nenhuma entrada JavaScript no tema [' . $themes[0] . ']: crie themes/' . $themes[0] . '/vue/app.js '
+            . '(ou react/app.jsx), ou rode "php mucrm inertia:install vue --theme=' . $themes[0] . '".'
+        );
     }
 
     /** npm run dev está rodando (public/hot existe). */

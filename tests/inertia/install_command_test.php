@@ -2,7 +2,7 @@
 
 namespace MUCRM\Tests\inertia;
 
-use MUCRM\engine\console\{inertia_install_command, output};
+use MUCRM\engine\console\{inertia_install_command, inertia_publish_command, output};
 
 class install_command_test extends inertia_case
 {
@@ -55,8 +55,8 @@ class install_command_test extends inertia_case
         [$code, $output] = $this->run_install('vue');
 
         $this->assertSame(0, $code, $output);
-        $this->assertStringContainsString("vite('themes/default/vue/app.js')", (string) file_get_contents(base_path('themes/default/app.mucrm.php')));
-        $this->assertStringContainsString("mucrm({ input: 'themes/default/vue/app.js' })", (string) file_get_contents(base_path('vite.config.js')));
+        $this->assertStringContainsString("<?= vite() ?>", (string) file_get_contents(base_path('themes/default/app.mucrm.php')));
+        $this->assertStringContainsString("mucrm(), // entradas", (string) file_get_contents(base_path('vite.config.js')));
         $this->assertStringContainsString('"@/*": ["themes/default/vue/*"]', (string) file_get_contents(base_path('jsconfig.json')));
 
         $package = json_decode((string) file_get_contents(base_path('package.json')), true);
@@ -68,13 +68,18 @@ class install_command_test extends inertia_case
         $this->assertArrayNotHasKey('react', $package['devDependencies']);
 
         $this->assertSame("/vendor/\r\n\r\n# Frontend (Vite)\r\n/node_modules\r\n/public/build\r\n/public/hot\r\n", file_get_contents(base_path('.gitignore')));
-        $this->assertStringContainsString("kernel::middleware([\n    \MUCRM\http\middlewares\handle_inertia_requests::class,\n]);", (string) file_get_contents(base_path('bootstrap/app.php')));
+        $this->assertSame(
+            "<?php\n\nkernel::boot(dirname(__DIR__));\n\nreturn kernel::class;\n",
+            file_get_contents(base_path('bootstrap/app.php')),
+            'Nada para registrar: o Inertia funciona sem middleware.'
+        );
+        $this->assertFileDoesNotExist(base_path('app/http/middlewares/handle_inertia_requests.php'));
         $this->assertStringContainsString("return inertia('Welcome', [", (string) file_get_contents(base_path('app/http/web/handlers/home_handler.php')));
 
-        foreach (['themes/default/app.mucrm.php', 'app/http/middlewares/handle_inertia_requests.php', 'config/inertia.php'] as $php) {
-            exec('php -l ' . escapeshellarg(base_path($php)), $lint, $status);
-            $this->assertSame(0, $status, $php);
-        }
+        $this->assertFileDoesNotExist(base_path('config/inertia.php'), 'Config é opcional: só com inertia:publish --config.');
+
+        exec('php -l ' . escapeshellarg(base_path('themes/default/app.mucrm.php')), $lint, $status);
+        $this->assertSame(0, $status);
 
         // Segunda execução não duplica nada e não sobrescreve sem --force.
         $before = array_map(fn ($f) => (string) @file_get_contents(base_path($f)), self::FILES);
@@ -92,7 +97,7 @@ class install_command_test extends inertia_case
 
         $this->assertSame(0, $code);
         $this->assertFileExists(base_path('themes/default/react/pages/Welcome.jsx'));
-        $this->assertStringContainsString("vite('themes/default/react/app.jsx')", (string) file_get_contents(base_path('themes/default/app.mucrm.php')));
+        $this->assertStringContainsString("<?= vite() ?>", (string) file_get_contents(base_path('themes/default/app.mucrm.php')));
 
         $package = json_decode((string) file_get_contents(base_path('package.json')), true);
         $this->assertArrayHasKey('@vitejs/plugin-react', $package['devDependencies']);
@@ -105,6 +110,36 @@ class install_command_test extends inertia_case
         $this->assertSame(1, $this->run_install()[0]);
         $this->assertSame(1, $this->run_install('vue', '--theme=../x')[0]);
         $this->assertFileDoesNotExist(base_path('vite.config.js'));
+    }
+
+    public function test_publish_config(): void
+    {
+        $publish = function (string ...$args): array {
+            $out  = output::buffer();
+            $code = (new inertia_publish_command())->handle(['mucrm', 'inertia:publish', ...$args], $out);
+
+            return [$code, implode("\n", array_column($out->lines(), 'text'))];
+        };
+
+        $this->assertSame(1, $publish()[0], 'Sem opção não publica nada.');
+        $this->assertSame(1, $publish('--tudo')[0]);
+        $this->assertFileDoesNotExist(base_path('config/inertia.php'));
+
+        [$code, $output] = $publish('--config');
+        $this->assertSame(0, $code, $output);
+
+        $config = require base_path('config/inertia.php');
+        $this->assertSame('app', $config['root_view']);
+        $this->assertNull($config['version']);
+        $this->assertSame(['only' => [], 'except' => []], $config['routes']);
+
+        // Já existe: mantém, a não ser com --force.
+        file_put_contents(base_path('config/inertia.php'), "<?php return ['root_view' => 'loja'];");
+        $publish('--config');
+        $this->assertStringContainsString('loja', (string) file_get_contents(base_path('config/inertia.php')));
+
+        $publish('--config', '--force');
+        $this->assertStringNotContainsString('loja', (string) file_get_contents(base_path('config/inertia.php')));
     }
 
     private function write(string $relative, string $contents): void

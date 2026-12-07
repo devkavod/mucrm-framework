@@ -482,18 +482,18 @@ if (!function_exists('vite')) {
     /**
      * Tags das entradas do Vite: dev server (npm run dev) ou build (npm run build).
      *
-     *   <?= vite('themes/default/vue/app.js') ?>
+     *   <?= vite() ?>   // entrada do tema ativo: themes/{tema}/vue/app.js ou react/app.jsx
      *
-     * @param string|list<string> $entries Caminhos relativos à raiz do projeto.
+     * @param string|list<string>|null $entries Caminhos relativos à raiz do projeto; vazio = tema ativo.
      */
-    function vite(string|array $entries): string
+    function vite(string|array|null $entries = null): string
     {
         return \MUCRM\engine\support\vite::tags($entries);
     }
 }
 
 if (!function_exists('js_routes')) {
-    /** Rotas nomeadas e URLs de assets para o route()/src() do JavaScript. */
+    /** Rotas nomeadas e URLs de assets para o to()/src() do JavaScript. */
     function js_routes(): string
     {
         return \MUCRM\engine\support\js_routes::script();
@@ -597,7 +597,7 @@ if (!function_exists('to')) {
 
 if (!function_exists('route')) {
     /**
-     * URL de uma rota nomeada: route('profile', ['name' => 'Ana']).
+     * Apelido de to() já como string, mantido por compatibilidade com a 2.0. Use to().
      *
      * @param string               $name   Nome da rota.
      * @param array<string, mixed> $params Parâmetros da rota; os que sobram vão para a query string.

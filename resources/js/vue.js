@@ -1,16 +1,16 @@
-import { route } from './route.js'
+import { to } from './url.js'
 import { asset, plugin_src, resource, src, theme_asset, theme_src } from './asset.js'
 
 /**
- * Plugin Vue: route(), src() e os demais helpers direto no template.
+ * Plugin Vue: to(), src() e os demais helpers direto no template.
  *
  *   createApp(...).use(plugin).use(mucrm).mount(el)
- *   <Link :href="route('servers.show', { slug })">
+ *   <Link :href="to('servers.show', { slug })">
  */
 export const mucrm = {
     install(app) {
         Object.assign(app.config.globalProperties, {
-            route,
+            to,
             src,
             asset,
             resource,

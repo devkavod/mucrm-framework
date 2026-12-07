@@ -11,8 +11,16 @@ use MUCRM\engine\support\{request, url_manager, vite};
  *
  *   return inertia('users/Index', ['users' => user::all()]);
  *
- * O app configura tudo isso no próprio middleware (app/http/middlewares/
- * handle_inertia_requests.php), que estende inertia\middleware.
+ * Nada precisa ser registrado: toda página já recebe errors, auth (um item por
+ * guard logado, ex.: auth.user e auth.admin) e app.name. O resto o app compartilha
+ * de onde fizer sentido — bootstrap/app.php, routes.php de um módulo, um handler
+ * ou um middleware que ele já usa:
+ *
+ *   inertia()->share('cart', fn () => cart::summary());
+ *   inertia()->share('auth.permissions', fn () => auth('admin')?->permissions());
+ *
+ * Sem configuração: root view "app" e versão pelo hash do manifest.json. O
+ * config/inertia.php (php mucrm inertia:publish --config) só muda esses padrões.
  */
 final class manager
 {
@@ -25,7 +33,10 @@ final class manager
     /** @var array<string, mixed> */
     private array $shared = [];
 
-    private string $root_view = 'app';
+    /** @var array<string, true> Props padrão removidas com forget(). */
+    private array $forgotten = [];
+
+    private ?string $root_view = null;
 
     private \Closure|string|null $version = null;
 
@@ -92,26 +103,42 @@ final class manager
     // ─── Configuração ────────────────────────────────────────────────────────
 
     /**
-     * Props enviadas em toda resposta. Closures só rodam quando a prop entra na resposta.
+     * Props enviadas em toda resposta, de qualquer lugar do app. Closures só rodam
+     * quando a prop entra na resposta (depois do handler). Chave com ponto entra
+     * dentro de outra prop: share('auth.permissions', ...) vira auth.permissions.
      *
      * @param string|array<string, mixed> $key
      */
     public function share(string|array $key, mixed $value = null): self
     {
-        if (is_array($key)) {
-            foreach ($key as $name => $item) {
-                $this->shared[(string) $name] = $item;
-            }
+        foreach (is_array($key) ? $key : [$key => $value] as $name => $item) {
+            $name = (string) $name;
 
-            return $this;
+            $this->shared[$name] = $item;
+            unset($this->forgotten[$name]);
         }
-
-        $this->shared[$key] = $value;
 
         return $this;
     }
 
-    /** Uma prop compartilhada, ou todas sem chave. */
+    /**
+     * Tira uma prop compartilhada, inclusive as padrão (errors, auth, app).
+     *
+     *   inertia()->forget('auth');
+     */
+    public function forget(string ...$keys): self
+    {
+        foreach ($keys as $key) {
+            unset($this->shared[$key]);
+            $this->forgotten[$key] = true;
+        }
+
+        return $this;
+    }
+
+    /**
+     * Uma prop compartilhada pelo app, ou todas sem chave (sem as padrão; veja shared_props()).
+     */
     public function get_shared(?string $key = null, mixed $default = null): mixed
     {
         if ($key === null) {
@@ -123,12 +150,26 @@ final class manager
 
     public function flush_shared(): self
     {
-        $this->shared = [];
+        $this->shared    = [];
+        $this->forgotten = [];
 
         return $this;
     }
 
-    /** View .mucrm.php que monta o HTML da primeira visita (padrão: app). */
+    /**
+     * Props compartilhadas como a página recebe: as padrão, as do app por cima e
+     * as chaves com ponto dentro da prop de cima.
+     *
+     * @return array<string, mixed>
+     */
+    public function shared_props(): array
+    {
+        $props = array_diff_key(array_merge($this->defaults(), $this->shared), $this->forgotten);
+
+        return self::nest($props);
+    }
+
+    /** View .mucrm.php que monta o HTML da primeira visita (config inertia.root_view, padrão: app). */
     public function set_root_view(string $view): self
     {
         $this->root_view = $view;
@@ -138,12 +179,12 @@ final class manager
 
     public function get_root_view(): string
     {
-        return $this->root_view;
+        return $this->root_view ?? (string) (self::config('inertia.root_view') ?: 'app');
     }
 
     /**
-     * Versão dos assets. Quando a do cliente é outra, a próxima visita
-     * recarrega a página inteira. Padrão: hash do manifest do Vite.
+     * Versão dos assets. Quando a do cliente é outra, a próxima visita recarrega a
+     * página inteira. Padrão: config inertia.version ou, sem ela, o hash do manifest do Vite.
      */
     public function set_version(\Closure|string|null $version): self
     {
@@ -156,11 +197,161 @@ final class manager
     {
         $version = $this->version instanceof \Closure ? ($this->version)() : $this->version;
 
-        if ($version === null) {
+        $version ??= self::config('inertia.version');
+
+        if ($version === null || $version === '') {
             $version = vite::manifest_hash();
         }
 
         return (string) $version;
+    }
+
+    /**
+     * Numa visita Inertia por GET com versão de assets diferente, responde 409
+     * para o cliente recarregar a página inteira (assets novos).
+     *
+     * @param array<string, mixed>|null $server Padrão: $_SERVER.
+     */
+    public function version_conflict(?array $server = null): bool
+    {
+        $server ??= $_SERVER;
+
+        if (!self::is_inertia_request($server) || strtoupper((string) ($server['REQUEST_METHOD'] ?? 'GET')) !== 'GET') {
+            return false;
+        }
+
+        return (string) ($server['HTTP_X_INERTIA_VERSION'] ?? '') !== $this->get_version();
+    }
+
+    /** URL completa da requisição (para o 409 de versão). */
+    public static function full_url(?array $server = null): string
+    {
+        $server ??= $_SERVER;
+        $base   = parse_url(url_manager::get_base_url());
+        $scheme = $base['scheme'] ?? 'http';
+        $host   = ($base['host'] ?? 'localhost') . (isset($base['port']) ? ':' . $base['port'] : '');
+
+        return $scheme . '://' . $host . '/' . ltrim((string) ($server['REQUEST_URI'] ?? '/'), '/');
+    }
+
+    /**
+     * Props que toda página recebe sem configuração.
+     *
+     * @return array<string, mixed>
+     */
+    private function defaults(): array
+    {
+        return [
+            'errors' => $this->always(static fn () => self::validation_errors()),
+            'auth'   => static fn () => self::auth_props(),
+            'app'    => static fn () => ['name' => (string) (self::config('app.server.name') ?: 'MUCRM')],
+        ];
+    }
+
+    /**
+     * Erros de validação da sessão: uma mensagem por campo.
+     *
+     * @return array<string, string>|\stdClass
+     */
+    private static function validation_errors(): array|\stdClass
+    {
+        $raw = $_SESSION['__flash_errors'] ?? [];
+        unset($_SESSION['__flash_errors']);
+
+        if (!is_array($raw) || $raw === []) {
+            return new \stdClass();
+        }
+
+        $errors = [];
+
+        foreach ($raw as $field => $message) {
+            $errors[(string) $field] = is_array($message)
+                ? (string) ($message[0] ?? reset($message) ?: '')
+                : (string) $message;
+        }
+
+        return $errors;
+    }
+
+    /**
+     * { user: {id, name} | null, admin: {...}, ... }: um item por guard logado.
+     *
+     * @return array<string, array{id: mixed, name: mixed}|null>
+     */
+    private static function auth_props(): array
+    {
+        $props = ['user' => null];
+
+        foreach (\MUCRM\engine\support\auth\auth::guards() as $guard) {
+            $user = \MUCRM\engine\support\auth\auth::user($guard);
+
+            $props[$guard] = $user ? ['id' => $user->id ?? null, 'name' => $user->name ?? null] : null;
+        }
+
+        return $props;
+    }
+
+    /**
+     * 'auth.admin' => x entra em auth: ['admin' => x]. Se auth também existe, os dois
+     * se juntam (a de baixo é resolvida só quando a prop vai na resposta).
+     *
+     * @param array<string, mixed> $props
+     * @return array<string, mixed>
+     */
+    private static function nest(array $props): array
+    {
+        $nested = [];
+        $tree   = [];
+
+        foreach ($props as $key => $value) {
+            if (!str_contains($key, '.')) {
+                $nested[$key] = $value;
+                continue;
+            }
+
+            $node = &$tree;
+
+            foreach (explode('.', $key) as $segment) {
+                if (!isset($node[$segment]) || !is_array($node[$segment])) {
+                    $node[$segment] = [];
+                }
+
+                $node = &$node[$segment];
+            }
+
+            $node = $value;
+            unset($node);
+        }
+
+        foreach ($tree as $key => $children) {
+            if (!array_key_exists($key, $nested)) {
+                $nested[$key] = $children;
+                continue;
+            }
+
+            $base = $nested[$key];
+
+            $nested[$key] = static function () use ($base, $children) {
+                if ($base instanceof props\prop) {
+                    $base = $base->resolve();
+                } elseif ($base instanceof \Closure) {
+                    $base = $base();
+                }
+
+                if (is_object($base) && method_exists($base, 'to_array')) {
+                    $base = $base->to_array();
+                }
+
+                return array_replace_recursive(is_array($base) ? $base : (array) $base, $children);
+            };
+        }
+
+        return $nested;
+    }
+
+    private static function config(string $key): mixed
+    {
+        return function_exists('config') ? config($key) : null;
     }
 
     // ─── Respostas ───────────────────────────────────────────────────────────
@@ -174,7 +365,7 @@ final class manager
      */
     public function render(string $component, array $props = []): response
     {
-        return new response($this, $component, $props, $this->root_view);
+        return new response($this, $component, $props, $this->get_root_view());
     }
 
     /**

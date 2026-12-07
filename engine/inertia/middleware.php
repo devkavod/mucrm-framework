@@ -3,111 +3,70 @@
 namespace MUCRM\engine\inertia;
 
 use MUCRM\engine\http\middleware\middleware as base_middleware;
-use MUCRM\engine\support\url_manager;
 
 /**
- * Base do middleware Inertia do app. É nele que o app define o que toda página
- * recebe, a versão dos assets e a root view:
+ * Mantido para compatibilidade com apps da 2.1.0; projetos novos não precisam dele.
+ * O Inertia funciona sem middleware nenhum: errors, auth, app.name, a versão dos
+ * assets e a root view já vêm do framework, e props extras podem ser compartilhadas
+ * de qualquer lugar com inertia()->share().
  *
- *   // app/http/middlewares/handle_inertia_requests.php
- *   class handle_inertia_requests extends \MUCRM\engine\inertia\middleware
+ * Quem já usa continua funcionando. Use em todas as rotas ou só em um grupo:
+ *
+ *   class painel_inertia extends \MUCRM\engine\inertia\middleware
  *   {
+ *       protected string $alias = 'painel.inertia';
+ *       protected string $root_view = 'painel';
+ *
  *       public function share(): array
  *       {
- *           return array_merge(parent::share(), [
- *               'auth' => fn () => ['user' => auth()?->only('id', 'name')],
- *           ]);
+ *           return ['menu' => fn () => menu::for(auth('admin'))];
  *       }
  *   }
  *
- *   // bootstrap/app.php
- *   kernel::middleware([handle_inertia_requests::class]);
- *
- * Numa visita Inertia com versão de assets diferente, responde 409 para o
- * cliente recarregar a página inteira.
+ *   uri::group(['middleware' => ['admin', 'painel.inertia']], function () { ... });
+ *   // ou, em todas as rotas: kernel::middleware([painel_inertia::class]);
  */
 abstract class middleware extends base_middleware
 {
     protected string $alias = 'inertia';
 
-    /** View .mucrm.php da primeira visita, no tema ativo (themes/{tema}/app.mucrm.php). */
-    protected string $root_view = 'app';
+    /** View .mucrm.php da primeira visita; vazio mantém config('inertia.root_view'). */
+    protected string $root_view = '';
 
-    /**
-     * Versão dos assets. null usa o hash de public/build/manifest.json.
-     */
+    /** Versão dos assets; null mantém config('inertia.version') / hash do manifest. */
     public function version(): ?string
     {
         return null;
     }
 
     /**
-     * Props de toda página. Use closures para calcular só quando a prop é enviada.
+     * Props compartilhadas por este middleware (somam com as do framework e com
+     * as de inertia()->share() de outros lugares). Use closures para calcular só
+     * quando a prop é enviada.
      *
      * @return array<string, mixed>
      */
     public function share(): array
     {
-        return [
-            'errors' => manager::instance()->always(fn () => $this->validation_errors()),
-        ];
+        return [];
     }
 
     public function handle(): bool
     {
         $inertia = manager::instance();
 
-        $inertia->set_root_view($this->root_view)
-            ->set_version(fn () => $this->version())
-            ->share($this->share());
-
-        if ($this->version_changed($inertia)) {
-            $inertia->location($this->full_url());
+        if ($this->root_view !== '') {
+            $inertia->set_root_view($this->root_view);
         }
+
+        $version = $this->version();
+
+        if ($version !== null) {
+            $inertia->set_version($version);
+        }
+
+        $inertia->share($this->share());
 
         return true;
-    }
-
-    /**
-     * Erros de validação da sessão: uma mensagem por campo.
-     *
-     * @return array<string, string>|\stdClass
-     */
-    protected function validation_errors(): array|\stdClass
-    {
-        $raw = $_SESSION['__flash_errors'] ?? [];
-        unset($_SESSION['__flash_errors']);
-
-        if (!is_array($raw) || $raw === []) {
-            return new \stdClass();
-        }
-
-        $errors = [];
-
-        foreach ($raw as $field => $message) {
-            $errors[(string) $field] = is_array($message)
-                ? (string) ($message[0] ?? reset($message) ?: '')
-                : (string) $message;
-        }
-
-        return $errors;
-    }
-
-    private function version_changed(manager $inertia): bool
-    {
-        if (!manager::is_inertia_request() || strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'GET') {
-            return false;
-        }
-
-        return (string) ($_SERVER['HTTP_X_INERTIA_VERSION'] ?? '') !== $inertia->get_version();
-    }
-
-    private function full_url(): string
-    {
-        $base   = parse_url(url_manager::get_base_url());
-        $scheme = $base['scheme'] ?? 'http';
-        $host   = ($base['host'] ?? 'localhost') . (isset($base['port']) ? ':' . $base['port'] : '');
-
-        return $scheme . '://' . $host . '/' . ltrim((string) ($_SERVER['REQUEST_URI'] ?? '/'), '/');
     }
 }

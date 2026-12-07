@@ -23,6 +23,7 @@ final class application
         'cache:clear'      => cache_clear_command::class,
         'cron:run'         => cron_run_command::class,
         'inertia:install'  => inertia_install_command::class,
+        'inertia:publish'  => inertia_publish_command::class,
         'jobs:run'         => jobs_run_command::class,
         'make:migration'   => make_migration_command::class,
         'make:model'       => make_model_command::class,
@@ -41,9 +42,9 @@ final class application
     /**
      * Comandos que não precisam do engine (como no CLI original).
      * cache:clear precisa funcionar mesmo com configuração indisponível;
-     * inertia:install só gera arquivos, antes mesmo de o banco existir.
+     * inertia:install e inertia:publish só geram arquivos, antes mesmo de o banco existir.
      */
-    private const WITHOUT_BOOT = ['cache:clear', 'inertia:install'];
+    private const WITHOUT_BOOT = ['cache:clear', 'inertia:install', 'inertia:publish'];
 
     /** Nome do comando em um argv no formato do CLI (padrão: help). */
     public static function command_name(array $argv): string
@@ -107,6 +108,7 @@ final class application
         $out->line();
         $out->line('Frontend');
         $out->line('  inertia:install {vue|react} [--theme=default] [--force]');
+        $out->line('  inertia:publish --config [--force]   config/inertia.php (opcional)');
         $out->line();
         $out->line('Geradores (nomes viram snake_case: UserData → user_data)');
         $out->line('  make:model {nome} | modules/{mod} {nome}  [-m] [--prefix=] [--table=] [--no-uuid]');

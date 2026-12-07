@@ -35,7 +35,7 @@ comerciais.
 - **Query Builder** para MySQL/MariaDB, SQL Server e PostgreSQL
 - **Migrations** e Schema Builder (MySQL/MariaDB e SQL Server)
 - **Templates** `.mucrm.php` com temas, layouts, stacks de CSS/JS e paginação
-- **Inertia** com Vue ou React (protocolo v3), Vite e `route()` no JavaScript sem declarar rotas
+- **Inertia** com Vue ou React (protocolo v3), Vite e `to()` no JavaScript sem declarar rotas
 - **Autenticação** por guards (usuário, administrador) e tokens de API
 - **Filas e agendador** com jobs assinados e expressões cron
 - **Segurança**: CSRF, rate limiting, criptografia, hashing e validação de uploads
@@ -180,20 +180,39 @@ res()->success('Servidor salvo.')->to('servers.index');          // chega em pag
 inertia_location('https://pagamento.com/...');                    // sai do Inertia
 ```
 
-Como no Laravel, o que toda página recebe fica no middleware do app,
-`app/http/middlewares/handle_inertia_requests.php` (registrado em `bootstrap/app.php` com
-`kernel::middleware()`): `share()`, `version()` e a root view (`themes/{tema}/app.mucrm.php`,
-com `js_routes()`, `vite()` e `inertia_root()`).
+Não há middleware para registrar. Toda página já recebe `errors`, `auth` (um item por guard
+logado: `auth.user`, `auth.admin`...) e `app.name`. O resto se compartilha de onde fizer
+sentido — `bootstrap/app.php`, o `routes.php` de um módulo, um handler ou um middleware que
+o app já usa (assim, `auth.permissions` só existe nas rotas do painel):
 
-No JavaScript, `route('servers.show', { slug })`, `route.current('admin.*')`, `src()` e
-`theme_src()` vêm de `@mucrm/route` e `@mucrm/asset` (no Vue, também direto no template).
-As rotas nomeadas saem do router: nada é declarado à mão. Para esconder rotas, use
-`config/inertia.php` (`'routes' => ['except' => ['admin.*']]`).
+```php
+inertia()->share('cart', fn () => cart::summary());          // closure: só roda se for enviada
+inertia()->share('auth.permissions', fn () => [...]);         // ponto: entra dentro de auth
+inertia()->forget('app');                                     // tira uma prop padrão
+```
+
+Nada para configurar: a root view é `themes/{tema}/app.mucrm.php` (com `js_routes()`,
+`vite()` e `inertia_root()`), a versão dos assets é o hash do `manifest.json` e todas as
+rotas nomeadas vão para o JavaScript. Só para mudar algum padrão, `php mucrm inertia:publish
+--config` gera o `config/inertia.php`.
+
+`res()->success()` / `error()` / `warning()` chegam em `page.flash`. Para mostrar, leia
+`$page.flash` no template; para toasts, ouça `router.on('flash', ...)` uma vez no `app.js`.
+
+No JavaScript, `to('servers.show', { slug })`, `to.current('admin.*')`, `src()` e
+`theme_src()` vêm de `@mucrm/url` e `@mucrm/asset` (no Vue, também direto no template).
+As rotas nomeadas saem do router: nada é declarado à mão. Para esconder rotas, publique o
+config e use `'routes' => ['except' => ['admin.*']]`.
 
 O `vite.config.js` usa o plugin do framework
 (`vendor/devkavod/mucrm-framework/resources/js/vite.js`): `npm run dev` grava a URL do dev
 server em `public/hot` e `vite()` passa a apontar para ele, com HMR; `npm run build` gera
 `public/build`.
+
+Tema novo é só uma pasta. Crie `themes/minha_loja/vue/app.js` (ou `react/app.jsx`) e
+`pages/`, e troque `system.theme` para `minha_loja`. `mucrm()` sem `input` compila a
+entrada de cada tema, `<?= vite() ?>` carrega a do tema ativo, e `@/` aponta para a pasta
+do próprio tema. Sem `app.mucrm.php` no tema, vale a do tema default e, sem ela, a root view do framework.
 
 ## Configuração
 
@@ -218,6 +237,7 @@ php mucrm                      # Lista os comandos disponíveis
 | Comando                                         | Descrição                                   |
 |-------------------------------------------------|---------------------------------------------|
 | `inertia:install {vue\|react} [--theme=] [--force]` | Prepara o projeto para Inertia          |
+| `inertia:publish --config [--force]`                | Gera `config/inertia.php` (opcional)   |
 | `make:model {nome} [-m]`                        | Cria um model (e a migration, com `-m`)     |
 | `make:handler {nome}`                           | Cria um handler                             |
 | `make:middleware {nome} [--alias=]`             | Cria um middleware                          |
