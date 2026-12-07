@@ -5,6 +5,43 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [2.2.0] - 2026-12-07
+
+### Alterado
+
+- No JavaScript, `route()` passa a se chamar `to()`, igual ao PHP: `to('servers.show', { slug })`,
+  `to.current('admin.*')`, `to.has()`, `to.params()`. O módulo `@mucrm/route` vira `@mucrm/url`
+  e, no Vue, o helper global do template é `to`. Troque `route(` por `to(` e
+  `@mucrm/route` por `@mucrm/url`.
+- `to()` do PHP vira a URL em JSON (props do Inertia, respostas de API), não um objeto.
+- O `route()` do PHP continua como apelido de `to()`, só por compatibilidade.
+- Inertia sem middleware para registrar. Toda página já recebe `errors`, `auth` (um item
+  por guard logado: `auth.user`, `auth.admin`...) e `app.name`; root view e versão dos
+  assets vêm de `config/inertia.php` (`root_view`, `version`). A checagem de versão (409)
+  acontece ao enviar a página.
+- `inertia()->share()` funciona de qualquer lugar (bootstrap, `routes.php` de módulo,
+  handler, middleware de um grupo de rotas). Chave com ponto entra dentro de outra prop
+  (`share('auth.permissions', ...)`); `inertia()->forget()` tira uma prop, inclusive as padrão.
+- `inertia:install` não gera mais `handle_inertia_requests`, não altera `bootstrap/app.php`
+  e não cria `config/inertia.php`: sem o arquivo, valem os padrões (root view `app`, versão
+  pelo hash do manifest, todas as rotas no JavaScript).
+- `inertia\middleware` passa a ser opcional. Middlewares criados pela 2.1.0 continuam
+  funcionando sem mudança.
+- Tema novo é só uma pasta. `vite()` sem argumento carrega a entrada do tema ativo
+  (`themes/{tema}/vue/app.js` ou `react/app.jsx`, com o default como fallback), e o plugin
+  `mucrm()` sem `input` compila a entrada de cada pasta em `themes/`. O alias `@` aponta
+  para a pasta do tema de quem importa. Chamadas com o caminho explícito continuam valendo.
+- `inertia:install` gera a root view com `vite()` e o `vite.config.js` com `mucrm()`.
+
+### Adicionado
+
+- `auth::guards()`: guards com login na sessão.
+- `php mucrm inertia:publish --config`: gera o `config/inertia.php` para quem precisa mudar
+  algum padrão.
+- Root view padrão do framework: sem `app.mucrm.php` no tema ativo nem no default, vale a
+  do framework
+  (description, título, rotas, assets e `inertia_root()`).
+
 ## [2.1.0] - 2026-12-07
 
 ### Adicionado
@@ -147,6 +184,8 @@ funciona tanto instalado em `vendor/` quanto na pasta `app/engine` dos projetos 
   interrompido e conta como falha: aumente `$timeout` nos jobs mais demorados, mantendo-o
   abaixo de 90 s, tempo após o qual o worker considera a reserva abandonada.
 
+[2.2.0]: https://github.com/devkavod/mucrm-framework/releases/tag/2.2.0
+[2.1.0]: https://github.com/devkavod/mucrm-framework/releases/tag/2.1.0
 [2.0.0]: https://github.com/devkavod/mucrm-framework/releases/tag/2.0.0
 [1.0.1]: https://github.com/devkavod/mucrm-framework/releases/tag/1.0.1
 [1.0.0]: https://github.com/devkavod/mucrm-framework/releases/tag/1.0.0

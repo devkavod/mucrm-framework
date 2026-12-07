@@ -378,7 +378,7 @@
             <p class="prod-text">
                 O motor encontrou uma falha inesperada. Nossa equipe técnica já foi notificada para resolver o problema.
             </p>
-            <a href="<?= e(route('/')) ?>" class="btn btn-primary">
+            <a href="<?= e(to('/')) ?>" class="btn btn-primary">
                 ← Voltar para a Segurança
             </a>
         </div>

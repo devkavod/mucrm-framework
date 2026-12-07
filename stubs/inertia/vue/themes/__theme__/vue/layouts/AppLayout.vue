@@ -8,7 +8,7 @@ const page = usePage()
     <div class="min-h-screen bg-slate-950 text-slate-300 antialiased">
         <header class="border-b border-slate-800">
             <nav class="mx-auto flex h-16 max-w-3xl items-center justify-between px-4">
-                <Link :href="route('home')" class="font-semibold text-slate-50">
+                <Link :href="to('home')" class="font-semibold text-slate-50">
                     {{ page.props.app.name }}
                 </Link>
 

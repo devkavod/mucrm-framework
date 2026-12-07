@@ -10,7 +10,7 @@
     <title><?= title() ?></title>
 
     <?= js_routes() ?>
-    <?= vite('__ENTRY__') ?>
+    <?= vite() ?>
 </head>
 
 <body>

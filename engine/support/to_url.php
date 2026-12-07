@@ -7,7 +7,7 @@ namespace MUCRM\engine\support;
  *
  *   <a href="<?= to('shop') ?>" class="<?= to('shop')->is_route('*') ? 'active' : '' ?>">
  */
-final class to_url implements \Stringable
+final class to_url implements \Stringable, \JsonSerializable
 {
     private readonly string $url;
 
@@ -56,6 +56,12 @@ final class to_url implements \Stringable
 
     /** A URL completa. */
     public function __toString(): string
+    {
+        return $this->url;
+    }
+
+    /** Em JSON (props do Inertia, respostas de API) vira a URL, não um objeto. */
+    public function jsonSerialize(): string
     {
         return $this->url;
     }

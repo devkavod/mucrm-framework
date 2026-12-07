@@ -22,6 +22,9 @@ class auth
      */
     protected static array $cachedUsers = [];
 
+    /** Chave da sessão com os guards logados. */
+    private const GUARDS = '__auth_guards';
+
     /**
      * Inicializa a sessão com as mesmas flags de segurança de session::start().
      */
@@ -47,9 +50,33 @@ class auth
         // Não persistir to_array() completo (hash/tokens podem vazar no storage de sessão)
         unset($_SESSION[$guard . '_attributes']);
 
+        $guards = is_array($_SESSION[self::GUARDS] ?? null) ? $_SESSION[self::GUARDS] : [];
+        $_SESSION[self::GUARDS] = array_values(array_unique([...$guards, $guard]));
+
         session::regenerate();
 
         self::$cachedUsers[$guard] = $user;
+    }
+
+    /**
+     * Guards com login nesta sessão (ex.: ['user', 'admin']). O Inertia usa esta lista
+     * para enviar page.props.auth sem o app configurar nada.
+     *
+     * @return list<string>
+     */
+    public static function guards(): array
+    {
+        $guards = is_array($_SESSION[self::GUARDS] ?? null) ? $_SESSION[self::GUARDS] : [];
+
+        // Sessões abertas antes desta lista existir.
+        if (isset($_SESSION['user_id'])) {
+            $guards[] = 'user';
+        }
+
+        return array_values(array_filter(
+            array_unique(array_map('strval', $guards)),
+            static fn (string $guard) => isset($_SESSION[$guard . '_id'])
+        ));
     }
 
     /**
@@ -148,6 +175,10 @@ class auth
 
         unset($_SESSION[$guard . '_id']);
         unset($_SESSION[$guard . '_attributes']);
+
+        if (is_array($_SESSION[self::GUARDS] ?? null)) {
+            $_SESSION[self::GUARDS] = array_values(array_diff($_SESSION[self::GUARDS], [$guard]));
+        }
 
         session::regenerate();
 

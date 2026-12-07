@@ -8,15 +8,15 @@ const PATTERNS = {
 }
 
 /**
- * URL de uma rota nomeada, igual ao route() do PHP.
+ * URL de uma rota nomeada, igual ao to() do PHP.
  *
- *   route('home')                                  // http://site.com/
- *   route('servers.show', { slug: 'flame' })        // http://site.com/servidores/flame
- *   route('servers.show', 'flame')                  // parâmetro posicional
- *   route('servers.index', { page: 2 })             // sobra vira query: ?page=2
- *   route('servers.index', {}, false)               // só o caminho: /servidores
+ *   to('home')                                  // http://site.com/
+ *   to('servers.show', { slug: 'flame' })        // http://site.com/servidores/flame
+ *   to('servers.show', 'flame')                  // parâmetro posicional
+ *   to('servers.index', { page: 2 })             // sobra vira query: ?page=2
+ *   to('servers.index', {}, false)               // só o caminho: /servidores
  */
-export function route(name, params = {}, absolute = true) {
+export function to(name, params = {}, absolute = true) {
     const definition = find(name)
 
     if (!definition) {
@@ -44,16 +44,16 @@ export function route(name, params = {}, absolute = true) {
 }
 
 /** A rota existe (e foi exposta para o JavaScript)? */
-route.has = function has(name) {
+to.has = function has(name) {
     return find(name) !== null
 }
 
 /**
  * Sem argumentos: nome da rota da URL atual (ou null).
- * Com nome: a URL atual é dessa rota? Aceita curinga: route.current('admin.*').
+ * Com nome: a URL atual é dessa rota? Aceita curinga: to.current('admin.*').
  * Com params: compara também os parâmetros.
  */
-route.current = function current(name, params) {
+to.current = function current(name, params) {
     const found = currentRoute()
 
     if (name === undefined) {
@@ -72,7 +72,7 @@ route.current = function current(name, params) {
 }
 
 /** Parâmetros da rota atual ({ slug: 'flame' }). */
-route.params = function params() {
+to.params = function params() {
     const found = currentRoute()
 
     return found ? { ...found.params } : {}

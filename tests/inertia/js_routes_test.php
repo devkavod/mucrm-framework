@@ -54,6 +54,16 @@ class js_routes_test extends inertia_case
         $this->assertSame(['admin.servers.index', 'admin.servers.store'], array_keys(js_routes::routes()));
     }
 
+    public function test_to_url_is_a_string_in_json_and_props(): void
+    {
+        $url = 'http://127.0.0.1/app/servidores/flame';
+
+        $this->assertSame(json_encode(['url' => $url]), json_encode(['url' => to('servers.show', ['slug' => 'flame'])]));
+
+        $page = inertia('Home', ['link' => to('servers.show', ['slug' => 'flame'])])->to_page();
+        $this->assertSame($url, json_decode(json_encode($page), true)['props']['link']);
+    }
+
     public function test_script_is_safe_inside_html(): void
     {
         $script = js_routes();

@@ -20,7 +20,7 @@ createInertiaApp({
     // Layout das páginas que não definem o próprio (defineOptions({ layout: ... })).
     layout: () => AppLayout,
 
-    // route(), src(), theme_src()... nos templates.
+    // to(), src(), theme_src()... nos templates.
     withApp: (app) => app.use(mucrm),
 
     progress: {

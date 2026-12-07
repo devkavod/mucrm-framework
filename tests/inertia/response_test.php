@@ -6,6 +6,14 @@ use MUCRM\engine\inertia\{manager, response};
 
 class response_test extends inertia_case
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // Aqui só a mecânica da resposta; as props padrão estão em shared_props_test.
+        inertia()->forget('errors', 'auth', 'app');
+    }
+
     public function test_first_visit_page_object(): void
     {
         $this->request([], 'GET', '/app/users?page=2');

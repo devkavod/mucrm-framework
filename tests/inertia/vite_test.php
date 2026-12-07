@@ -2,6 +2,7 @@
 
 namespace MUCRM\Tests\inertia;
 
+use MUCRM\engine\core\config;
 use MUCRM\engine\support\vite;
 
 class vite_test extends inertia_case
@@ -110,6 +111,67 @@ class vite_test extends inertia_case
         $this->expectExceptionMessage('[themes/default/react/app.jsx]');
 
         vite('themes/default/react/app.jsx');
+    }
+
+    public function test_without_entries_uses_active_theme(): void
+    {
+        $this->project_file('themes/default/vue/app.js', '');
+        $this->project_file('themes/minha_loja/vue/app.js', '');
+        config::set('system.theme', 'minha_loja');
+
+        $this->assertSame('themes/minha_loja/vue/app.js', vite::theme_entry());
+
+        $server = $this->fake_dev_server();
+        $url    = 'http://localhost:' . $server['port'];
+        $this->project_file('public/hot', $url);
+
+        $this->assertStringEndsWith('<script type="module" src="' . $url . '/themes/minha_loja/vue/app.js"></script>', vite());
+
+        fclose($server['socket']);
+    }
+
+    public function test_theme_without_entry_falls_back_to_default(): void
+    {
+        $this->project_file('themes/default/vue/app.js', '');
+        $this->project_file('themes/so_views/home.mucrm.php', '');
+        config::set('system.theme', 'so_views');
+
+        $this->assertSame('themes/default/vue/app.js', vite::theme_entry());
+    }
+
+    public function test_react_theme_entry(): void
+    {
+        $this->project_file('themes/loja_react/react/app.jsx', '');
+        config::set('system.theme', 'loja_react');
+
+        $this->assertSame('themes/loja_react/react/app.jsx', vite::theme_entry());
+    }
+
+    public function test_theme_entry_missing_explains_what_to_create(): void
+    {
+        config::set('system.theme', 'tema_vazio');
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('themes/tema_vazio/vue/app.js');
+
+        vite();
+    }
+
+    public function test_framework_root_view_is_used_without_theme_root_view(): void
+    {
+        $this->project_file('themes/minha_loja/vue/app.js', '');
+        config::set('system.theme', 'minha_loja');
+        $this->project_file('public/build/manifest.json', json_encode([
+            'themes/minha_loja/vue/app.js' => ['file' => 'assets/loja-1.js', 'src' => 'themes/minha_loja/vue/app.js', 'isEntry' => true],
+        ]));
+
+        ob_start();
+        inertia('Home')->send();
+        $html = (string) ob_get_clean();
+
+        $this->assertStringContainsString('<script type="module" src="http://127.0.0.1/app/public/build/assets/loja-1.js"></script>', $html);
+        $this->assertStringContainsString('<div id="app"></div>', $html);
+        $this->assertStringContainsString('<script data-page="app" type="application/json">', $html);
     }
 
     /** @return array{socket: resource, port: int} */

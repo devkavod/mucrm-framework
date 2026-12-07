@@ -5,7 +5,7 @@ namespace MUCRM\engine\support;
 use MUCRM\engine\eloquent\container;
 
 /**
- * Rotas nomeadas e endereços de assets para o JavaScript (route(), src(), ...).
+ * Rotas nomeadas e endereços de assets para o JavaScript (to(), src(), ...).
  *
  *   <?= js_routes() ?>   →   <script>window.MUCRM = {url, routes, assets}</script>
  *
