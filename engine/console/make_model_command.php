@@ -79,8 +79,13 @@ final class make_model_command
             $files = [$absolute => $contents];
 
             if ($withMig) {
+                // Model de módulo: a migration vai para app/modules/{modulo}/migrations.
+                $segments  = $pathArg !== null ? scaffolding::path_segments($pathArg) : [];
+                $migModule = $module ?? (($segments[0] ?? '') === 'modules' ? ($segments[1] ?? null) : null);
+                $migPath   = $migModule !== null ? generator::migrations_path($migModule) : null;
+
                 // Model e migration: os dois ou nenhum.
-                [$migration, $stub] = (new migration_creator())->plan('create_' . $table . '_table', null, $table, true);
+                [$migration, $stub] = (new migration_creator())->plan('create_' . $table . '_table', $migPath, $table, true);
                 $files[$migration]  = $stub;
             }
 

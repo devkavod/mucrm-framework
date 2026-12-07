@@ -137,7 +137,7 @@ final class view
      * criada com php mucrm publish:view errors.404); sem ela, ou se ela falhar, usa
      * interval/views/errors/{código}.mucrm.php do engine. Se tudo falhar, devolve um HTML simples.
      *
-     * @param int                  $code Código HTTP (403, 404, 405, 419, 500).
+     * @param int                  $code Código HTTP (403, 404, 405, 419, 500, 503).
      * @param array<string, mixed> $data Variáveis da view (ex.: message).
      */
     public static function render_error(int $code, array $data = []): string

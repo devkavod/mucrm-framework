@@ -11,6 +11,7 @@ use MUCRM\engine\database\migrations\migration_creator;
  *   php mucrm make:migration add_score_to_users        → alteração (tabela deduzida do nome)
  *   php mucrm make:migration --table=users             → update_users_table (alteração)
  *
+ * --module=blog grava em app/modules/blog/migrations (o migrate lê essa pasta sozinho);
  * --path= grava em outra pasta.
  */
 final class make_migration_command
@@ -26,6 +27,7 @@ final class make_migration_command
         $create = null;
         $table  = null;
         $path   = null;
+        $module = null;
 
         foreach (array_slice($argv, 2) as $arg) {
             if (str_starts_with($arg, '--create=')) {
@@ -34,6 +36,8 @@ final class make_migration_command
                 $table = substr($arg, 8);
             } elseif (str_starts_with($arg, '--path=')) {
                 $path = substr($arg, 7);
+            } elseif (str_starts_with($arg, '--module=')) {
+                $module = substr($arg, 9);
             } elseif (!str_starts_with($arg, '--') && $name === null) {
                 $name = $arg;
             }
@@ -54,6 +58,7 @@ final class make_migration_command
             $out->error("  php mucrm make:migration add_score_to_users");
             $out->error("  php mucrm make:migration add_score_to_users --table=users");
             $out->error("  php mucrm make:migration --table=users");
+            $out->error("  php mucrm make:migration --create=posts --module=blog");
 
             return 1;
         }
@@ -62,6 +67,14 @@ final class make_migration_command
             || preg_match('/^create[_A-Z]/i', $name) === 1;
 
         try {
+            if ($module !== null) {
+                if ($path !== null) {
+                    throw new \InvalidArgumentException('Use --module= ou --path=, não os dois.');
+                }
+
+                $path = generator::migrations_path((string) generator::module($module));
+            }
+
             [$file, $stub] = (new migration_creator())->plan(
                 $name,
                 $path,

@@ -30,6 +30,8 @@ final class application
         'inertia:publish'  => publish_inertia_command::class,
         'jobs:run'         => jobs_run_command::class,
         'key:generate'     => key_generate_command::class,
+        'down'             => maintenance_command::class,
+        'up'               => maintenance_command::class,
         'make:migration'   => make_migration_command::class,
         'make:model'       => make_model_command::class,
         'make:handler'     => make_handler_command::class,
@@ -49,10 +51,11 @@ final class application
     /**
      * Comandos que não precisam do engine (como no CLI original).
      * cache:clear precisa funcionar mesmo com configuração indisponível;
-     * publish:*, make:page, make:module e key:generate só geram arquivos, antes mesmo de o banco existir.
+     * publish:*, make:page, make:module e key:generate só geram arquivos, antes mesmo de o banco existir;
+     * down e up só gravam ou apagam storage/framework/down.
      */
     private const WITHOUT_BOOT = [
-        'cache:clear', 'key:generate', 'publish:inertia', 'publish:view', 'inertia:install', 'inertia:publish',
+        'cache:clear', 'key:generate', 'down', 'up', 'publish:inertia', 'publish:view', 'inertia:install', 'inertia:publish',
         'make:page', 'make:module',
     ];
 
@@ -118,6 +121,8 @@ final class application
         $out->line();
         $out->line('Aplicação');
         $out->line('  key:generate [--show]         gera a app_key em config/system.php (se estiver vazia)');
+        $out->line('  down [--secret[=valor]] [--retry=60]   modo manutenção (o site responde 503)');
+        $out->line('  up                            sai do modo manutenção');
         $out->line('  route:list [--name=admin.*] [--method=GET] [--path=/api*]');
         $out->line();
         $out->line('Frontend');
@@ -133,7 +138,7 @@ final class application
         $out->line('  make:job {nome} [--module=]');
         $out->line('  make:data {nome} [--module=]');
         $out->line('  make:page {Nome} | {Pasta/Nome}  [--module=]      view (php) ou página (vue/react)');
-        $out->line('  make:migration --create=tabela | add_x_to_users | --table=tabela');
+        $out->line('  make:migration --create=tabela | add_x_to_users | --table=tabela  [--module=]');
         $out->line();
         $out->line('Migrations');
         $out->line('  migrate [--path=dir] [--pretend] [--force]');

@@ -28,6 +28,14 @@ final class jobs_run_command
             }
         }
 
+        // Em manutenção (php mucrm down), os jobs esperam na fila: o deploy pode estar
+        // trocando o código ou o banco.
+        if (\MUCRM\engine\foundation\maintenance::active()) {
+            $out->line('[' . date('Y-m-d H:i:s') . '] jobs:run: aplicação em manutenção, os jobs continuam na fila (php mucrm up para voltar)');
+
+            return 0;
+        }
+
         $out->line('[' . date('Y-m-d H:i:s') . '] jobs:run start' . ($queue !== null ? " (fila {$queue})" : ''));
 
         (new worker($queue))->run();

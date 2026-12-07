@@ -52,7 +52,7 @@ final class make_module_command
             $out->line();
             $out->line("Rota: {$url} (to('{$module}.home'))");
             $out->line("Mais arquivos no módulo: php mucrm make:handler Nome --module={$module}");
-            $out->line('  (também make:page, make:model, make:job, make:data e make:middleware)');
+            $out->line('  (também make:page, make:model, make:migration, make:job, make:data e make:middleware)');
 
             return 0;
         } catch (\Throwable $e) {

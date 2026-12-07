@@ -23,28 +23,57 @@ final class migrator
 
     private string $path;
 
+    /** Lê também app/modules/{modulo}/migrations (só com a pasta padrão). */
+    private bool $modules;
+
     private bool $pretend = false;
 
     /** @var list<string> */
     private array $notes = [];
 
     /**
-     * @param string|null $path Pasta das migrations; padrão: database/migrations.
+     * @param string|null $path Pasta das migrations; padrão: database/migrations mais as
+     *                          pastas migrations dos módulos (app/modules/{modulo}/migrations).
+     *                          Com uma pasta informada, só ela é lida.
      */
     public function __construct(?string $path = null)
     {
         $this->repository = new repository();
         $this->path       = $path ?? base_path('database/migrations');
+        $this->modules    = $path === null;
     }
 
     /**
-     * Altera a pasta das migrations.
+     * Altera a pasta das migrations (só ela passa a ser lida, sem as dos módulos).
      */
     public function set_path(string $path): self
     {
-        $this->path = $path;
+        $this->path    = $path;
+        $this->modules = false;
 
         return $this;
+    }
+
+    /**
+     * Pastas lidas, na ordem: a principal e as dos módulos.
+     *
+     * @return list<string>
+     */
+    public function paths(): array
+    {
+        $paths = [$this->path];
+
+        if ($this->modules) {
+            $modules = \MUCRM\engine\core\kernel::base_path('app/modules');
+            $dirs    = glob($modules . '/*/migrations', GLOB_ONLYDIR) ?: [];
+            sort($dirs);
+
+            foreach ($dirs as $dir) {
+                $paths[] = $dir;
+            }
+        }
+
+        return $paths;
     }
 
     /**
@@ -331,18 +360,37 @@ final class migrator
     }
 
     /**
-     * @return list<string> Arquivos .php da pasta de migrations, em ordem alfabética (cronológica).
+     * Arquivos .php de todas as pastas (ver paths()), em ordem do nome do arquivo, que começa
+     * pela data: as migrations do app e dos módulos rodam juntas, na ordem em que foram criadas.
+     *
+     * @return list<string>
+     * @throws migrator_exception Se duas pastas tiverem uma migration com o mesmo nome.
      */
     public function migration_files(): array
     {
-        if (!is_dir($this->path)) {
-            return [];
+        $files = [];
+
+        foreach ($this->paths() as $path) {
+            if (!is_dir($path)) {
+                continue;
+            }
+
+            foreach (glob(rtrim($path, '/\\') . DIRECTORY_SEPARATOR . '*.php') ?: [] as $file) {
+                $name = $this->migration_name($file);
+
+                if (isset($files[$name])) {
+                    throw new migrator_exception(
+                        "Duas migrations com o nome [{$name}]: {$files[$name]} e {$file}. Renomeie uma delas."
+                    );
+                }
+
+                $files[$name] = $file;
+            }
         }
 
-        $files = glob(rtrim($this->path, '/\\') . DIRECTORY_SEPARATOR . '*.php') ?: [];
-        sort($files);
+        ksort($files, SORT_STRING);
 
-        return $files;
+        return array_values($files);
     }
 
     /**

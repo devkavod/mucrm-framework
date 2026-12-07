@@ -132,10 +132,15 @@ final class kernel
 
     /**
      * Despacha a requisição atual pelo router e encerra o script. Se nenhuma rota
-     * atender, mostra a página de erro correspondente (404 por padrão).
+     * atender, mostra a página de erro correspondente (404 por padrão). Em modo
+     * manutenção (php mucrm down), responde 503 antes do roteador.
      */
     public static function handle_request(): void
     {
+        if (\MUCRM\engine\foundation\maintenance::intercept()) {
+            exit;
+        }
+
         $router = class_exists(\MUCRM\engine\eloquent\container::class)
             ? \MUCRM\engine\eloquent\container::get('router')
             : container::get('router');
