@@ -9,13 +9,18 @@ namespace MUCRM\engine\template;
  *   view::render('news.index', ['news' => $news], '_layouts.app');  // com layout
  *
  * Uma view 'news.index' é procurada, nesta ordem, em: módulo (quando a view pertence a
- * um módulo), themes/{tema ativo}/news/index.mucrm.php, themes/default/..., themes/...
- * (pastas compartilhadas) e nas views internas do engine (interval/views).
+ * um módulo: views/php/news/index.mucrm.php, depois views/news/index.mucrm.php),
+ * themes/{tema ativo}/php/news/index.mucrm.php, themes/{tema ativo}/news/index.mucrm.php,
+ * o mesmo no tema default, themes/... (pastas compartilhadas) e nas views internas do
+ * engine (interval/views). A pasta php/ é a da stack php; a raiz do tema continua valendo.
  *
  * O layout recebe o HTML da view em $content.
  */
 final class view
 {
+    /** Pasta das views .mucrm.php no tema e no módulo (stack php). */
+    public const PHP_FOLDER = 'php';
+
     private static ?string $layoutPath = null;
 
     /** @var array<string, mixed> */
@@ -293,7 +298,9 @@ final class view
             return array_values(array_unique($paths));
         }
 
+        // themes/{tema}/php/ (stack php) e, por compatibilidade, a raiz do tema.
         foreach (self::theme_candidates() as $theme) {
+            $push(self::theme_view_path($theme, self::PHP_FOLDER . '.' . $view));
             $push(self::theme_view_path($theme, $view));
         }
 
@@ -342,12 +349,18 @@ final class view
      */
     private static function push_module_view_candidates(callable $push, string $moduleSlug, string $relative): void
     {
+        // A view do módulo no tema prevalece: themes/{tema}/php/modules/{modulo}/ (stack php,
+        // como vue/modules/ no Inertia) e themes/{tema}/modules/{modulo}/.
         foreach (self::theme_candidates() as $theme) {
-            if (self::theme_has_modules_override($theme)) {
-                $push(self::theme_module_path($theme, $moduleSlug, $relative));
+            foreach ([self::PHP_FOLDER . '/modules', 'modules'] as $folder) {
+                if (self::theme_has_modules_override($theme, $folder)) {
+                    $push(self::theme_module_path($theme, $folder, $moduleSlug, $relative));
+                }
             }
         }
 
+        // Senão, a do próprio módulo: app/modules/{modulo}/views/php/ e, por compatibilidade, views/.
+        $push(self::module_view_path($moduleSlug, self::PHP_FOLDER . '.' . $relative));
         $push(self::module_view_path($moduleSlug, $relative));
     }
 
@@ -467,19 +480,19 @@ final class view
             . '/interval/views/' . str_replace('.', '/', $view) . '.mucrm.php';
     }
 
-    private static function theme_module_path(string $theme, string $moduleSlug, string $relative): string
+    private static function theme_module_path(string $theme, string $folder, string $moduleSlug, string $relative): string
     {
         $slug = strtolower($moduleSlug);
 
         return self::project_path(
-            'themes/' . $theme . '/modules/' . $slug . '/'
+            'themes/' . $theme . '/' . $folder . '/' . $slug . '/'
             . str_replace('.', '/', $relative) . '.mucrm.php'
         );
     }
 
-    private static function theme_has_modules_override(string $theme): bool
+    private static function theme_has_modules_override(string $theme, string $folder): bool
     {
-        return is_dir(self::project_path('themes/' . $theme . '/modules'));
+        return is_dir(self::project_path('themes/' . $theme . '/' . $folder));
     }
 
     /**

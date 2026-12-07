@@ -147,6 +147,21 @@ class vite_test extends inertia_case
         $this->assertSame('themes/loja_react/react/app.jsx', vite::theme_entry());
     }
 
+    public function test_configured_stack_picks_its_own_entry(): void
+    {
+        $this->project_file('themes/duas_stacks/vue/app.js', '');
+        $this->project_file('themes/duas_stacks/react/app.jsx', '');
+        config::set('system.theme', 'duas_stacks');
+
+        $this->assertSame('themes/duas_stacks/vue/app.js', vite::theme_entry(), 'Sem system.stack: a primeira entrada.');
+
+        config::set('system.stack', 'react');
+        $this->assertSame('themes/duas_stacks/react/app.jsx', vite::theme_entry());
+
+        config::set('system.stack', 'php');
+        $this->assertSame('themes/duas_stacks/vue/app.js', vite::theme_entry(), 'Stack php não filtra: vite() com entrada própria.');
+    }
+
     public function test_theme_entry_missing_explains_what_to_create(): void
     {
         config::set('system.theme', 'tema_vazio');

@@ -158,12 +158,40 @@ class post extends schema
 }
 ```
 
+## Stacks: PHP, Vue ou React
+
+A stack das views fica em `config/system.php`: `'stack' => 'php'` (padrão), `'vue'` ou
+`'react'`. Os geradores leem esse valor e nunca perguntam:
+
+```bash
+php mucrm make:handler Home                 # app/http/home_handler.php + a view da stack
+php mucrm make:handler Admin/Dashboard      # app/http/admin/dashboard_handler.php + view admin/dashboard
+php mucrm make:page Admin/UserProfile       # só a view (ou a página)
+php mucrm make:handler Home --module=blog   # app/modules/blog/handlers/ + app/modules/blog/views/{stack}/
+```
+
+| Stack   | View gerada para `Admin/UserProfile`                       | No handler                                  |
+|---------|------------------------------------------------------------|---------------------------------------------|
+| `php`   | `themes/{tema}/php/admin/user_profile.mucrm.php`           | `$this->view('admin.user_profile', [...])`  |
+| `vue`   | `themes/{tema}/vue/pages/admin/UserProfile.vue`            | `inertia('admin/UserProfile', [...])`       |
+| `react` | `themes/{tema}/react/pages/admin/UserProfile.jsx` (`.tsx`) | `inertia('admin/UserProfile', [...])`       |
+
+Pastas e arquivos PHP em `snake_case`; componentes Vue/React em `PascalCase`. As views
+`.mucrm.php` são procuradas em `themes/{tema}/php/` e, por compatibilidade, na raiz do tema
+(o mesmo vale para `app/modules/{modulo}/views/php/`). Nenhum gerador sobrescreve: se um dos
+arquivos já existir, nada é criado e o comando lista os que existem.
+
 ## Inertia (Vue ou React)
 
 ```bash
-php mucrm inertia:install vue        # ou react
+php mucrm publish:inertia vue        # ou react; grava 'stack' => 'vue' no config/system.php
 npm install && npm run dev           # produção: npm run build
 ```
+
+O `publish:inertia` funciona em projeto existente: publica no tema ativo a root view, a
+entrada JavaScript, o layout e a página `Welcome`, e na raiz o `vite.config.js` e o
+`jsconfig.json`. Não instala dependências: cria o `package.json` só se não houver um e, se
+houver, mostra o `npm install -D ...` com o que falta.
 
 O handler devolve a página e as props; a página fica em `themes/{tema}/vue/pages` (ou
 `react/pages`). Páginas de módulo usam `modulo::Pagina` e ficam em
@@ -193,7 +221,7 @@ inertia()->forget('app');                                     // tira uma prop p
 
 Nada para configurar: a root view é `themes/{tema}/app.mucrm.php` (com `js_routes()`,
 `vite()` e `inertia_root()`), a versão dos assets é o hash do `manifest.json` e todas as
-rotas nomeadas vão para o JavaScript. Só para mudar algum padrão, `php mucrm inertia:publish
+rotas nomeadas vão para o JavaScript. Só para mudar algum padrão, `php mucrm publish:inertia
 --config` gera o `config/inertia.php`.
 
 `res()->success()` / `error()` / `warning()` chegam em `page.flash`. Para mostrar, leia
@@ -203,6 +231,11 @@ No JavaScript, `to('servers.show', { slug })`, `to.current('admin.*')`, `src()` 
 `theme_src()` vêm de `@mucrm/url` e `@mucrm/asset` (no Vue, também direto no template).
 As rotas nomeadas saem do router: nada é declarado à mão. Para esconder rotas, publique o
 config e use `'routes' => ['except' => ['admin.*']]`.
+
+`php mucrm make:page servers/Show` cria a página no tema ativo, na stack do projeto. Com
+`app.ts` / `app.tsx` no tema, a página nasce em TypeScript, e os tipos de `@mucrm/*` já vêm
+no pacote. Para testar handlers, o trait `inertia_assertions` traz
+`assert_inertia($response, 'servers/Show', ['server.name' => 'Flame'])`.
 
 O `vite.config.js` usa o plugin do framework
 (`vendor/devkavod/mucrm-framework/resources/js/vite.js`): `npm run dev` grava a URL do dev
@@ -236,13 +269,14 @@ php mucrm                      # Lista os comandos disponíveis
 
 | Comando                                         | Descrição                                   |
 |-------------------------------------------------|---------------------------------------------|
-| `inertia:install {vue\|react} [--theme=] [--force]` | Prepara o projeto para Inertia          |
-| `inertia:publish --config [--force]`                | Gera `config/inertia.php` (opcional)   |
+| `publish:inertia {vue\|react}`                  | Publica o Inertia no tema ativo e grava a stack |
+| `publish:inertia --config`                      | Gera `config/inertia.php` (opcional)        |
 | `make:model {nome} [-m]`                        | Cria um model (e a migration, com `-m`)     |
-| `make:handler {nome}`                           | Cria um handler                             |
+| `make:handler {Nome} [--module=]`               | Cria o handler e a view (ou página) da stack |
 | `make:middleware {nome} [--alias=]`             | Cria um middleware                          |
 | `make:job {nome}`                               | Cria um job                                 |
 | `make:data {nome}`                              | Cria um data object                         |
+| `make:page {Nome} [--module=]`                  | Cria a view (ou página) da stack            |
 | `make:migration --create=tabela`                | Cria uma migration                          |
 | `migrate`                                       | Executa as migrations pendentes             |
 | `migrate:rollback` / `reset` / `refresh` / `fresh` / `status` | Gerencia as migrations        |

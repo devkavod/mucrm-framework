@@ -52,26 +52,25 @@ final class vite
     /**
      * Entrada JavaScript do tema ativo (config system.theme, inclusive na prévia de temas):
      * themes/{tema}/vue/app.js ou themes/{tema}/react/app.jsx. Sem uma, usa a do tema default.
+     * Com 'stack' => 'vue' (ou 'react') em config/system.php, só as entradas dessa stack contam.
      *
      * @throws \RuntimeException Se nenhum dos temas tiver entrada.
      */
     public static function theme_entry(): string
     {
         $themes = \MUCRM\engine\template\view::theme_stack();
+        $only   = stack::configured();
+        $found  = stack::entry_in($themes, $only === stack::PHP ? null : $only);
 
-        foreach ($themes as $theme) {
-            foreach (self::THEME_ENTRIES as $entry) {
-                $relative = 'themes/' . $theme . '/' . $entry;
-
-                if (is_file(\MUCRM\engine\core\kernel::base_path($relative))) {
-                    return $relative;
-                }
-            }
+        if ($found !== null) {
+            return $found[1];
         }
 
+        $hint = $only === stack::REACT ? 'react/app.jsx' : 'vue/app.js';
+
         throw new \RuntimeException(
-            'Nenhuma entrada JavaScript no tema [' . $themes[0] . ']: crie themes/' . $themes[0] . '/vue/app.js '
-            . '(ou react/app.jsx), ou rode "php mucrm inertia:install vue --theme=' . $themes[0] . '".'
+            'Nenhuma entrada JavaScript no tema [' . $themes[0] . ']: crie themes/' . $themes[0] . '/' . $hint
+            . ' ou rode "php mucrm publish:inertia ' . ($only === stack::REACT ? 'react' : 'vue') . '".'
         );
     }
 

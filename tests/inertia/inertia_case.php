@@ -52,6 +52,7 @@ abstract class inertia_case extends TestCase
 
         config::set('system.url', null);
         config::set('system.theme', null);
+        config::set('system.stack', null);
         config::set('inertia', null);
         url_manager::reset_cache();
         manager::flush();

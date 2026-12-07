@@ -1,0 +1,298 @@
+<?php
+
+namespace MUCRM\engine\console;
+
+use MUCRM\engine\core\{config, kernel};
+use MUCRM\engine\support\stack;
+use MUCRM\engine\template\view;
+
+/**
+ * Generator: decide onde nascem handlers, views e páginas e com que nome.
+ *
+ * A stack vem de config/system.php ('stack' => 'php' | 'vue' | 'react'); os comandos
+ * nunca perguntam. Toda a conversão de nomes fica aqui:
+ *
+ *   pastas             snake_case      Admin/UserProfile → admin/
+ *   handler            snake_case      user_profile_handler.php
+ *   view (php)         snake_case      themes/{tema}/php/admin/user_profile.mucrm.php
+ *   página (vue/react) PascalCase      themes/{tema}/vue/pages/admin/UserProfile.vue
+ *
+ * Com módulo, o handler vai para app/modules/{modulo}/handlers/ e a view para
+ * app/modules/{modulo}/views/{stack}/.
+ */
+final class generator
+{
+    /** Carrega config/ quando o comando roda sem inicializar o engine. */
+    public static function load_config(): void
+    {
+        if (config::get('system') === null) {
+            config::load(kernel::base_path('config'));
+        }
+    }
+
+    /** Stack do projeto (config system.stack ou deduzida do tema). */
+    public static function stack(): string
+    {
+        self::load_config();
+
+        return stack::current();
+    }
+
+    /** Tema ativo (system.theme). */
+    public static function theme(): string
+    {
+        self::load_config();
+
+        return view::theme_stack()[0];
+    }
+
+    /**
+     * --module=blog → 'blog' (snake_case validado); sem a opção, null.
+     */
+    public static function module(?string $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $module = scaffolding::snake($value);
+        scaffolding::assert_identifier($module, 'Nome do módulo');
+
+        return $module;
+    }
+
+    /**
+     * Handler: Admin/Dashboard → app/http/admin/dashboard_handler.php.
+     *
+     * @return array{path: string, namespace: string, class: string, page: string}
+     *         page é o nome sem o sufixo, com as pastas (admin/Dashboard), para a view.
+     */
+    public static function handler(string $name, ?string $module = null): array
+    {
+        [$dirs, $base] = scaffolding::split_name($name, 'Nome do handler');
+
+        $class = scaffolding::ensure_suffix(scaffolding::snake($base), 'handler');
+        scaffolding::assert_identifier($class, 'Nome do handler');
+
+        $page = preg_replace('/_handler$/', '', $class);
+
+        if ($page === '' || $page === 'handler') {
+            throw new \InvalidArgumentException('Nome do handler inválido: informe um nome (ex.: Home).');
+        }
+
+        $relative = $module === null
+            ? array_merge(['app', 'http'], $dirs)
+            : array_merge(['app', 'modules', $module, 'handlers'], $dirs);
+
+        $namespace = $module === null
+            ? array_merge(['MUCRM', 'http'], $dirs)
+            : array_merge(['MUCRM', 'modules', $module, 'handlers'], $dirs);
+
+        return [
+            'path'      => kernel::base_path(implode('/', $relative) . '/' . $class . '.php'),
+            'namespace' => implode('\\', $namespace),
+            'class'     => $class,
+            'page'      => implode('/', array_merge($dirs, [$page])),
+        ];
+    }
+
+    /**
+     * View (stack php) ou página Inertia (vue/react).
+     *
+     * @return array{path: string, name: string, stack: string, contents: string}
+     *         name: o que o handler passa para $this->view() ou inertia().
+     */
+    public static function page(string $name, ?string $module, string $stack): array
+    {
+        [$dirs, $base] = scaffolding::split_name($name, 'Nome da página');
+
+        foreach ($dirs as $dir) {
+            scaffolding::assert_identifier($dir, 'Nome da pasta');
+        }
+
+        return $stack === stack::PHP
+            ? self::php_view($dirs, $base, $module)
+            : self::inertia_page($dirs, $base, $module, $stack);
+    }
+
+    /** Conteúdo do handler. */
+    public static function handler_stub(array $handler, array $page): string
+    {
+        $namespace = $handler['namespace'];
+        $class     = $handler['class'];
+        $layout    = '';
+
+        if ($page['stack'] === stack::PHP) {
+            $title  = self::title($page['name']);
+            $return = "return \$this->view('{$page['name']}', [])->title('{$title}');";
+
+            // Handlers do painel (admin) usam o layout do painel, quando o projeto tem um.
+            if (str_contains($namespace, '\\admin') && is_dir(kernel::base_path('themes/panels/admin/_layouts'))) {
+                $layout = "\n    protected string \$layout = 'panels.admin._layouts.app';\n";
+            }
+        } else {
+            $return = "return inertia('{$page['name']}', []);";
+        }
+
+        return <<<PHP
+<?php
+
+/**
+ * Gerado pelo MUCRM Framework.
+ * Em caso de dúvidas, acesse: https://mucrm.com.br/docs
+ */
+
+namespace {$namespace};
+
+use MUCRM\\engine\\support\\{request, responder};
+use MUCRM\\http\\handler;
+
+class {$class} extends handler
+{{$layout}
+    public function __invoke(request \$req, responder \$res)
+    {
+        {$return}
+    }
+}
+
+PHP;
+    }
+
+    /**
+     * @param list<string> $dirs
+     * @return array{path: string, name: string, stack: string, contents: string}
+     */
+    private static function php_view(array $dirs, string $base, ?string $module): array
+    {
+        $file = scaffolding::snake($base);
+        scaffolding::assert_identifier($file, 'Nome da view');
+
+        $path = implode('/', array_merge($dirs, [$file]));
+        $dots = implode('.', array_merge($dirs, [$file]));
+
+        if ($module !== null) {
+            $relative = "app/modules/{$module}/views/php/{$path}.mucrm.php";
+            $name     = "{$module}.{$dots}";
+        } elseif (self::is_shared_folder($dirs)) {
+            // themes/panels/admin/...: pasta compartilhada, fora dos temas (como no view::render)
+            $relative = "themes/{$path}.mucrm.php";
+            $name     = $dots;
+        } else {
+            $relative = 'themes/' . self::theme() . "/php/{$path}.mucrm.php";
+            $name     = $dots;
+        }
+
+        $title = self::title($file);
+
+        $contents = <<<PHP
+<?php // No handler: return \$this->view('{$name}', [...]); ?>
+
+<main>
+    <h1>{$title}</h1>
+</main>
+
+PHP;
+
+        return ['path' => kernel::base_path($relative), 'name' => $name, 'stack' => stack::PHP, 'contents' => $contents];
+    }
+
+    /**
+     * @param list<string> $dirs
+     * @return array{path: string, name: string, stack: string, contents: string}
+     */
+    private static function inertia_page(array $dirs, string $base, ?string $module, string $stack): array
+    {
+        $component = scaffolding::pascal($base);
+
+        if (!preg_match('/^[A-Z][A-Za-z0-9]*$/', $component)) {
+            throw new \InvalidArgumentException("Nome de componente inválido: {$base}.");
+        }
+
+        // As páginas ficam no tema da entrada JavaScript (o ativo ou, como fallback, o default).
+        $entry      = stack::entry_in(view::theme_stack(), $stack);
+        $theme      = $entry !== null ? explode('/', $entry[1])[1] : self::theme();
+        $typescript = stack::typescript($stack, $theme);
+        $file       = implode('/', array_merge($dirs, [$component])) . stack::extension($stack, $typescript);
+        $page       = implode('/', array_merge($dirs, [$component]));
+
+        if ($module !== null) {
+            $relative = "app/modules/{$module}/views/{$stack}/{$file}";
+            $name     = "{$module}::{$page}";
+        } else {
+            $relative = "themes/{$theme}/{$stack}/pages/{$file}";
+            $name     = $page;
+        }
+
+        $contents = $stack === stack::VUE
+            ? self::vue($name, $component, $typescript)
+            : self::react($name, $component, $typescript);
+
+        return ['path' => kernel::base_path($relative), 'name' => $name, 'stack' => $stack, 'contents' => $contents];
+    }
+
+    /**
+     * Pasta de themes/ que não é tema (panels, mails, gates...), como em view::render.
+     *
+     * @param list<string> $dirs
+     */
+    private static function is_shared_folder(array $dirs): bool
+    {
+        if ($dirs === [] || !is_dir(kernel::base_path('themes/' . $dirs[0]))) {
+            return false;
+        }
+
+        return !in_array($dirs[0], view::theme_stack(), true);
+    }
+
+    /** admin.user_profile → User profile */
+    private static function title(string $name): string
+    {
+        $last = (string) preg_replace('/^.*[.\/:]/', '', $name);
+
+        return ucfirst(str_replace('_', ' ', scaffolding::snake($last)));
+    }
+
+    private static function vue(string $name, string $component, bool $typescript): string
+    {
+        $script = $typescript ? '<script setup lang="ts">' : '<script setup>';
+        $props  = $typescript ? "defineProps<{\n    // server: { name: string }\n}>()" : "defineProps({\n    // server: Object,\n})";
+
+        return <<<VUE
+{$script}
+import { Head } from '@inertiajs/vue3'
+
+// Props do handler: return inertia('{$name}', ['server' => \$server]);
+{$props}
+</script>
+
+<template>
+    <Head title="{$component}" />
+
+    <h1>{$component}</h1>
+</template>
+
+VUE;
+    }
+
+    private static function react(string $name, string $component, bool $typescript): string
+    {
+        $types     = $typescript ? "type Props = {\n    // server: { name: string }\n}\n\n" : '';
+        $signature = $typescript ? 'props: Props' : 'props';
+
+        return <<<JSX
+import { Head } from '@inertiajs/react'
+
+{$types}// Props do handler: return inertia('{$name}', ['server' => \$server]);
+export default function {$component}({$signature}) {
+    return (
+        <>
+            <Head title="{$component}" />
+
+            <h1>{$component}</h1>
+        </>
+    )
+}
+
+JSX;
+    }
+}
