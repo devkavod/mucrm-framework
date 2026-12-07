@@ -55,10 +55,40 @@ final class generator
             return null;
         }
 
+        if (!preg_match('/^[A-Za-z][A-Za-z0-9_\-]*$/', trim($value))) {
+            throw new \InvalidArgumentException('Nome do módulo inválido: use letras, números e _ (ex.: blog, hall_fame).');
+        }
+
         $module = scaffolding::snake($value);
         scaffolding::assert_identifier($module, 'Nome do módulo');
 
         return $module;
+    }
+
+    /** @var array<string, array{0: string, 1: string}> tipo => [pasta no app, namespace no app] */
+    private const PLACES = [
+        'models'      => ['app/shared/models', 'MUCRM\\shared\\models'],
+        'jobs'        => ['app/shared/jobs', 'MUCRM\\shared\\jobs'],
+        'data'        => ['app/http/data', 'MUCRM\\http\\data'],
+        'middlewares' => ['app/http/middlewares', 'MUCRM\\http\\middlewares'],
+    ];
+
+    /**
+     * Onde nasce uma classe de um tipo (models, jobs, data, middlewares): no app ou,
+     * com módulo, em app/modules/{modulo}/{tipo}.
+     *
+     * @return array{path: string, namespace: string}
+     */
+    public static function place(string $kind, string $class, ?string $module = null): array
+    {
+        [$dir, $namespace] = self::PLACES[$kind] ?? throw new \InvalidArgumentException("Tipo desconhecido: {$kind}");
+
+        if ($module !== null) {
+            $dir       = "app/modules/{$module}/{$kind}";
+            $namespace = "MUCRM\\modules\\{$module}\\{$kind}";
+        }
+
+        return ['path' => kernel::base_path("{$dir}/{$class}.php"), 'namespace' => $namespace];
     }
 
     /**

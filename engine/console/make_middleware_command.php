@@ -3,10 +3,11 @@
 namespace MUCRM\engine\console;
 
 /**
- * make:middleware — cria um middleware em app/http/middlewares.
+ * make:middleware — cria um middleware em app/http/middlewares (ou no módulo, com --module=).
  *
  *   php mucrm make:middleware ensure_active
  *   php mucrm make:middleware ensure_active --alias=active
+ *   php mucrm make:middleware ensure_author --module=blog  → app/modules/blog/middlewares/
  *
  * --alias define o nome usado nas rotas (padrão: o próprio nome da classe).
  */
@@ -39,10 +40,10 @@ final class make_middleware_command
                 throw new \InvalidArgumentException('Alias inválido.');
             }
 
-            $dir      = base_path('app/http/middlewares');
-            $absolute = $dir . DIRECTORY_SEPARATOR . $class . '.php';
+            $target   = generator::place('middlewares', $class, generator::module($flags['module'] ?? null));
+            $absolute = $target['path'];
 
-            scaffolding::write_file($absolute, $this->stub($class, $alias));
+            scaffolding::write_file($absolute, $this->stub($target['namespace'], $class, $alias));
             $out->line('Middleware criado: ' . scaffolding::relative($absolute));
             $out->line("Alias: {$alias}");
 
@@ -52,7 +53,7 @@ final class make_middleware_command
         }
     }
 
-    private function stub(string $class, string $alias): string
+    private function stub(string $namespace, string $class, string $alias): string
     {
         $aliasExport = var_export($alias, true);
 
@@ -64,7 +65,7 @@ final class make_middleware_command
  * Em caso de dúvidas, acesse: https://mucrm.com.br/docs
  */
 
-namespace MUCRM\\http\\middlewares;
+namespace {$namespace};
 
 use MUCRM\\engine\\http\\middleware\\middleware;
 use MUCRM\\engine\\support\\auth\\auth;
@@ -73,7 +74,7 @@ use MUCRM\\engine\\support\\auth\\auth;
  * Middleware gerado via CLI.
  *
  * Uso nas rotas: middleware => [{$aliasExport}]
- * ou: middleware => [\\MUCRM\\http\\middlewares\\{$class}::class]
+ * ou: middleware => [\\{$namespace}\\{$class}::class]
  */
 class {$class} extends middleware
 {
@@ -100,5 +101,6 @@ PHP;
         $out->error("Uso:");
         $out->error("  php mucrm make:middleware ensure_active");
         $out->error("  php mucrm make:middleware EnsureActive --alias=auth:active");
+        $out->error("  php mucrm make:middleware ensure_author --module=blog");
     }
 }

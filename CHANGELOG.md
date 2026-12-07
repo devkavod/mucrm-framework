@@ -5,6 +5,34 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [2.4.0] - 2026-12-07
+
+### Adicionado
+
+- `php mucrm key:generate`: grava uma `app_key` aleatória em `config/system.php` quando ela
+  está vazia. Uma chave já definida nunca é trocada (ela assina os jobs da fila); para gerar
+  outra, apague o valor e rode de novo. `key:generate --show` só mostra uma chave. Não precisa
+  do banco.
+- `php mucrm make:module blog`: cria o módulo em `app/modules/blog` com `routes.php`, o
+  handler `home_handler` e a view (ou página Inertia) da stack. A rota `/blog` já responde,
+  com o nome `blog.home`. Não sobrescreve nada.
+- `php mucrm publish:view blog.home`: copia uma view para o tema ativo, onde ela prevalece
+  sobre a original. Aceita views de módulo (`blog.home`), páginas Inertia de módulo
+  (`blog::posts/Show`), páginas do engine (`errors.404`, `pagination.default`) e views do tema
+  `default` quando outro tema está ativo. Nunca sobrescreve uma cópia existente.
+- `php mucrm route:list [--name=] [--method=] [--path=]`: lista as rotas com método, URI, nome,
+  handler e middlewares. Os filtros aceitam `*`.
+- `--module=` em `make:model`, `make:job`, `make:data` e `make:middleware`: o arquivo vai para
+  `app/modules/{modulo}/models`, `jobs`, `data` ou `middlewares`, com o namespace do módulo.
+- Jobs de `app/modules/*/jobs` entram no agendador e middlewares de
+  `app/modules/*/middlewares` ganham alias automático, como os de `app/shared/jobs` e
+  `app/http/middlewares`.
+
+### Alterado
+
+- As páginas de erro do tema (`themes/{tema}/php/errors/404.mucrm.php`) prevalecem sobre as do
+  engine. Se a view do tema falhar, o engine usa a página padrão.
+
 ## [2.3.0] - 2026-12-07
 
 ### Adicionado
@@ -226,6 +254,7 @@ funciona tanto instalado em `vendor/` quanto na pasta `app/engine` dos projetos 
   interrompido e conta como falha: aumente `$timeout` nos jobs mais demorados, mantendo-o
   abaixo de 90 s, tempo após o qual o worker considera a reserva abandonada.
 
+[2.4.0]: https://github.com/devkavod/mucrm-framework/releases/tag/2.4.0
 [2.3.0]: https://github.com/devkavod/mucrm-framework/releases/tag/2.3.0
 [2.2.0]: https://github.com/devkavod/mucrm-framework/releases/tag/2.2.0
 [2.1.0]: https://github.com/devkavod/mucrm-framework/releases/tag/2.1.0

@@ -3,10 +3,12 @@
 namespace MUCRM\engine\console;
 
 /**
- * make:data — cria uma classe data (formata models para resposta) em app/http/data.
+ * make:data — cria uma classe data (formata models para resposta) em app/http/data
+ * (ou no módulo, com --module=).
  *
- *   php mucrm make:data user      → app/http/data/user_data.php
- *   php mucrm make:data UserData  → app/http/data/user_data.php
+ *   php mucrm make:data user                → app/http/data/user_data.php
+ *   php mucrm make:data UserData            → app/http/data/user_data.php
+ *   php mucrm make:data post --module=blog  → app/modules/blog/data/post_data.php
  *
  * O nome é convertido para snake_case e recebe o sufixo _data.
  */
@@ -20,7 +22,7 @@ final class make_data_command
     public function handle(array $argv, output $out): int
     {
         try {
-            [$positionals] = scaffolding::parse_argv($argv);
+            [$positionals, $flags] = scaffolding::parse_argv($argv);
 
             if ($positionals === []) {
                 $this->usage($out);
@@ -31,10 +33,10 @@ final class make_data_command
             $class = scaffolding::ensure_suffix(scaffolding::snake($positionals[0]), 'data');
             scaffolding::assert_identifier($class, 'Nome do data');
 
-            $dir      = base_path('app/http/data');
-            $absolute = $dir . DIRECTORY_SEPARATOR . $class . '.php';
+            $target   = generator::place('data', $class, generator::module($flags['module'] ?? null));
+            $absolute = $target['path'];
 
-            scaffolding::write_file($absolute, $this->stub($class));
+            scaffolding::write_file($absolute, $this->stub($target['namespace'], $class));
             $out->line('Data criado: ' . scaffolding::relative($absolute));
 
             return 0;
@@ -43,7 +45,7 @@ final class make_data_command
         }
     }
 
-    private function stub(string $class): string
+    private function stub(string $namespace, string $class): string
     {
         return <<<PHP
 <?php
@@ -53,7 +55,7 @@ final class make_data_command
  * Em caso de dúvidas, acesse: https://mucrm.com.br/docs
  */
 
-namespace MUCRM\\http\\data;
+namespace {$namespace};
 
 use MUCRM\\engine\\http\\data;
 
@@ -77,5 +79,6 @@ PHP;
         $out->error("Uso:");
         $out->error("  php mucrm make:data user");
         $out->error("  php mucrm make:data UserData");
+        $out->error("  php mucrm make:data post --module=blog");
     }
 }

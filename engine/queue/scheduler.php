@@ -12,7 +12,7 @@ use ReflectionClass;
  *
  *   * * * * * php /caminho/do/projeto/mucrm cron:run
  *
- * Procura jobs em app/shared/jobs e na pasta legada app/Jobs.
+ * Procura jobs em app/shared/jobs, em app/modules/{modulo}/jobs e na pasta legada app/Jobs.
  */
 class scheduler
 {
@@ -49,6 +49,11 @@ class scheduler
             base_path('app/shared/jobs') => 'MUCRM\\shared\\jobs\\',
             base_path('app/Jobs')        => 'MUCRM\\Jobs\\',
         ];
+
+        // Jobs dos módulos: app/modules/{modulo}/jobs
+        foreach (glob(base_path('app/modules') . '/*/jobs', GLOB_ONLYDIR) ?: [] as $dir) {
+            $roots[$dir] = 'MUCRM\\modules\\' . basename(dirname($dir)) . '\\jobs\\';
+        }
 
         foreach ($roots as $dir => $namespace) {
             if (!is_dir($dir)) {

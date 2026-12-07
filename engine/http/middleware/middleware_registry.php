@@ -12,17 +12,35 @@ class middleware_registry
 
     /**
      * Registra os middlewares encontrados na pasta (namespace MUCRM\http\middlewares).
+     * Sem pasta informada: app/http/middlewares e app/modules/{modulo}/middlewares.
      *
-     * @param string|null $directory Pasta; padrão: app/http/middlewares.
+     * @param string|null $directory Pasta; padrão: app/http/middlewares e as dos módulos.
      */
     public static function discover(?string $directory = null): void
     {
-        $directory = $directory ?? (defined('MUCRM_APP_PATH')
-            ? MUCRM_APP_PATH . DIRECTORY_SEPARATOR . 'http' . DIRECTORY_SEPARATOR . 'middlewares'
-            : \MUCRM\engine\core\kernel::base_path('app/http/middlewares'));
+        if ($directory !== null) {
+            self::register(self::classes_in($directory, 'MUCRM\\http\\middlewares\\'));
 
-        if (!is_dir($directory)) {
             return;
+        }
+
+        $app = rtrim(str_replace('\\', '/', \MUCRM\engine\core\kernel::base_path('app')), '/');
+
+        $classes = self::classes_in($app . '/http/middlewares', 'MUCRM\\http\\middlewares\\');
+
+        foreach (glob($app . '/modules/*/middlewares', GLOB_ONLYDIR) ?: [] as $dir) {
+            $module  = basename(dirname($dir));
+            $classes = array_merge($classes, self::classes_in($dir, "MUCRM\\modules\\{$module}\\middlewares\\"));
+        }
+
+        self::register($classes);
+    }
+
+    /** @return list<class-string> */
+    private static function classes_in(string $directory, string $namespace): array
+    {
+        if (!is_dir($directory)) {
+            return [];
         }
 
         $classes = [];
@@ -32,15 +50,14 @@ class middleware_registry
                 continue;
             }
 
-            $base  = pathinfo($file, PATHINFO_FILENAME);
-            $class = 'MUCRM\\http\\middlewares\\' . $base;
+            $class = $namespace . pathinfo($file, PATHINFO_FILENAME);
 
             if (class_exists($class)) {
                 $classes[] = $class;
             }
         }
 
-        self::register($classes);
+        return $classes;
     }
 
     /**

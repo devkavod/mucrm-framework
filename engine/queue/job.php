@@ -86,8 +86,8 @@ abstract class job
 
     /**
      * Expressão cron para o agendamento automático pelo cron:run (ex.: '0 3 * * *',
-     * '@daily'); null = executa só quando despachado. Apenas jobs de app/shared/jobs
-     * (e da pasta legada app/Jobs) são agendados.
+     * '@daily'); null = executa só quando despachado. Apenas jobs de app/shared/jobs,
+     * de app/modules/{modulo}/jobs (e da pasta legada app/Jobs) são agendados.
      */
     public function schedule(): ?string
     {
