@@ -14,11 +14,11 @@ use MUCRM\engine\template\view;
  *
  *   pastas             snake_case      Admin/UserProfile → admin/
  *   handler            snake_case      user_profile_handler.php
- *   view (php)         snake_case      themes/{tema}/php/admin/user_profile.mucrm.php
+ *   view (php)         snake_case      themes/{tema}/admin/user_profile.mucrm.php
  *   página (vue/react) PascalCase      themes/{tema}/vue/pages/admin/UserProfile.vue
  *
- * Com módulo, o handler vai para app/modules/{modulo}/handlers/ e a view para
- * app/modules/{modulo}/views/{stack}/.
+ * Com módulo, o handler vai para app/modules/{modulo}/handlers/, a view (php) para
+ * app/modules/{modulo}/views/ e a página (vue/react) para app/modules/{modulo}/views/{stack}/.
  */
 final class generator
 {
@@ -135,8 +135,9 @@ final class generator
     /**
      * View (stack php) ou página Inertia (vue/react).
      *
-     * @return array{path: string, name: string, stack: string, contents: string}
+     * @return array{path: string, name: string, stack: string, contents: string, legacy?: string|null}
      *         name: o que o handler passa para $this->view() ou inertia().
+     *         legacy: o mesmo arquivo na pasta php/ (projetos 2.3 a 2.5); se existir, bloqueia.
      */
     public static function page(string $name, ?string $module, string $stack): array
     {
@@ -206,15 +207,20 @@ PHP;
         $path = implode('/', array_merge($dirs, [$file]));
         $dots = implode('.', array_merge($dirs, [$file]));
 
+        // legacy: o mesmo arquivo na pasta php/ (projetos 2.3 a 2.5), que também é lida. Se ele
+        // existir, nada é gerado: a view nova na raiz esconderia a que o projeto já tem.
         if ($module !== null) {
-            $relative = "app/modules/{$module}/views/php/{$path}.mucrm.php";
+            $relative = "app/modules/{$module}/views/{$path}.mucrm.php";
+            $legacy   = "app/modules/{$module}/views/php/{$path}.mucrm.php";
             $name     = "{$module}.{$dots}";
         } elseif (self::is_shared_folder($dirs)) {
             // themes/panels/admin/...: pasta compartilhada, fora dos temas (como no view::render)
             $relative = "themes/{$path}.mucrm.php";
+            $legacy   = null;
             $name     = $dots;
         } else {
-            $relative = 'themes/' . self::theme() . "/php/{$path}.mucrm.php";
+            $relative = 'themes/' . self::theme() . "/{$path}.mucrm.php";
+            $legacy   = 'themes/' . self::theme() . "/php/{$path}.mucrm.php";
             $name     = $dots;
         }
 
@@ -229,7 +235,13 @@ PHP;
 
 PHP;
 
-        return ['path' => kernel::base_path($relative), 'name' => $name, 'stack' => stack::PHP, 'contents' => $contents];
+        return [
+            'path'     => kernel::base_path($relative),
+            'name'     => $name,
+            'stack'    => stack::PHP,
+            'contents' => $contents,
+            'legacy'   => $legacy !== null ? kernel::base_path($legacy) : null,
+        ];
     }
 
     /**

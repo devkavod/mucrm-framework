@@ -5,6 +5,19 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [2.5.1] - 2026-12-07
+
+### Corrigido
+
+- Na stack php, as views voltam para a raiz do tema: `make:handler`, `make:page`,
+  `make:module` e `publish:view` criam `themes/{tema}/home.mucrm.php`,
+  `themes/{tema}/modules/blog/home.mucrm.php`, `themes/{tema}/errors/404.mucrm.php` e, nos
+  módulos, `app/modules/blog/views/home.mucrm.php`. Só as stacks vue e react usam pasta
+  própria (`vue/`, `react/`).
+- A raiz do tema e `views/` do módulo são procuradas antes da pasta `php/`. As pastas `php/`
+  das versões 2.3 a 2.5 continuam sendo lidas, e os geradores não criam uma view na raiz se a
+  mesma view já existir na pasta `php/`.
+
 ## [2.5.0] - 2026-12-07
 
 ### Adicionado
@@ -277,6 +290,7 @@ funciona tanto instalado em `vendor/` quanto na pasta `app/engine` dos projetos 
   interrompido e conta como falha: aumente `$timeout` nos jobs mais demorados, mantendo-o
   abaixo de 90 s, tempo após o qual o worker considera a reserva abandonada.
 
+[2.5.1]: https://github.com/devkavod/mucrm-framework/releases/tag/2.5.1
 [2.5.0]: https://github.com/devkavod/mucrm-framework/releases/tag/2.5.0
 [2.4.0]: https://github.com/devkavod/mucrm-framework/releases/tag/2.4.0
 [2.3.0]: https://github.com/devkavod/mucrm-framework/releases/tag/2.3.0

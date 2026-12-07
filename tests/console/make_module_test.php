@@ -23,7 +23,7 @@ class make_module_test extends console_case
 
         $routes  = $this->read('app/modules/blog/routes.php');
         $handler = $this->read('app/modules/blog/handlers/home_handler.php');
-        $this->read('app/modules/blog/views/php/home.mucrm.php');
+        $this->read('app/modules/blog/views/home.mucrm.php');
 
         $this->assertStringContainsString("use MUCRM\\engine\\support\\facades\\uri;\nuse MUCRM\\modules\\blog\\handlers\\home_handler;", $routes);
         $this->assertStringContainsString("uri::get('/blog', home_handler::class)->name('blog.home');", $routes);
@@ -31,7 +31,7 @@ class make_module_test extends console_case
         $this->assertStringContainsString("return \$this->view('blog.home', [])->title('Home');", $handler);
         $this->assertStringContainsString("Rota: /blog (to('blog.home'))", $output);
 
-        foreach (['routes.php', 'handlers/home_handler.php', 'views/php/home.mucrm.php'] as $file) {
+        foreach (['routes.php', 'handlers/home_handler.php', 'views/home.mucrm.php'] as $file) {
             exec('php -l ' . escapeshellarg(base_path('app/modules/blog/' . $file)), $lint, $status);
             $this->assertSame(0, $status, $file);
         }
