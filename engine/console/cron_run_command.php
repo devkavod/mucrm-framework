@@ -17,6 +17,12 @@ final class cron_run_command
      */
     public function handle(array $argv, output $out): int
     {
+        if (\MUCRM\engine\foundation\maintenance::active()) {
+            $out->line('[' . date('Y-m-d H:i:s') . '] cron:run: aplicação em manutenção, nada foi agendado (php mucrm up para voltar)');
+
+            return 0;
+        }
+
         $out->line('[' . date('Y-m-d H:i:s') . '] cron:run start');
 
         (new scheduler())->run();

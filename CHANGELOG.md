@@ -5,6 +5,29 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [2.5.0] - 2026-12-07
+
+### Adicionado
+
+- Migrations de módulo: o `migrate` (e `rollback`, `status`, `refresh`, `fresh`) lê
+  `database/migrations` e `app/modules/*/migrations` juntos, na ordem da data do nome do
+  arquivo. Com `--path=`, só a pasta informada. Duas migrations com o mesmo nome em pastas
+  diferentes são um erro.
+- `php mucrm make:migration --create=posts --module=blog` grava em
+  `app/modules/blog/migrations`.
+- Modo manutenção: `php mucrm down` faz o site responder 503 antes do roteador (JSON em
+  `/api` e com `Accept: application/json`) e `php mucrm up` volta ao ar. `down --secret`
+  (ou `--secret=valor`) libera o acesso a quem abrir `/{segredo}`, por um cookie de 12 horas;
+  `down --retry=60` manda `Retry-After`. Em manutenção, `cron:run` e `jobs:run` não executam
+  nada e os jobs esperam na fila.
+- Página `errors.503` do engine, que o tema pode sobrescrever
+  (`php mucrm publish:view errors.503`).
+
+### Alterado
+
+- `make:model --module=blog -m` (e `make:model modules/blog post -m`) grava a migration em
+  `app/modules/blog/migrations`, não mais em `database/migrations`.
+
 ## [2.4.0] - 2026-12-07
 
 ### Adicionado
@@ -254,6 +277,7 @@ funciona tanto instalado em `vendor/` quanto na pasta `app/engine` dos projetos 
   interrompido e conta como falha: aumente `$timeout` nos jobs mais demorados, mantendo-o
   abaixo de 90 s, tempo após o qual o worker considera a reserva abandonada.
 
+[2.5.0]: https://github.com/devkavod/mucrm-framework/releases/tag/2.5.0
 [2.4.0]: https://github.com/devkavod/mucrm-framework/releases/tag/2.4.0
 [2.3.0]: https://github.com/devkavod/mucrm-framework/releases/tag/2.3.0
 [2.2.0]: https://github.com/devkavod/mucrm-framework/releases/tag/2.2.0

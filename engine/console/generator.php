@@ -65,6 +65,12 @@ final class generator
         return $module;
     }
 
+    /** Pasta das migrations de um módulo: app/modules/{modulo}/migrations. */
+    public static function migrations_path(string $module): string
+    {
+        return kernel::base_path("app/modules/{$module}/migrations");
+    }
+
     /** @var array<string, array{0: string, 1: string}> tipo => [pasta no app, namespace no app] */
     private const PLACES = [
         'models'      => ['app/shared/models', 'MUCRM\\shared\\models'],

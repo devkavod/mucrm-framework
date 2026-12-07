@@ -279,14 +279,26 @@ php mucrm                      # Lista os comandos disponíveis
 | `make:job {nome} [--module=]`                   | Cria um job                                 |
 | `make:data {nome} [--module=]`                  | Cria um data object                         |
 | `make:page {Nome} [--module=]`                  | Cria a view (ou página) da stack            |
-| `make:migration --create=tabela`                | Cria uma migration                          |
-| `migrate`                                       | Executa as migrations pendentes             |
+| `make:migration --create=tabela [--module=]`    | Cria uma migration                          |
+| `migrate`                                       | Executa as migrations pendentes (app e módulos) |
 | `migrate:rollback` / `reset` / `refresh` / `fresh` / `status` | Gerencia as migrations        |
 | `key:generate [--show]`                         | Gera a `app_key` (só se estiver vazia)      |
 | `route:list [--name=] [--method=] [--path=]`    | Lista as rotas                              |
+| `down [--secret] [--retry=]` / `up`             | Liga e desliga o modo manutenção (503)      |
 | `cache:compile` / `cache:clear`                 | Compila ou limpa o cache                    |
 | `cron:run`                                      | Enfileira os jobs agendados para o momento  |
 | `jobs:run [--queue=nome]`                       | Processa os jobs da fila (ou de uma fila)   |
+
+## Modo manutenção
+
+```bash
+php mucrm down --secret=deploy-42   # o site responde 503; /deploy-42 libera o seu navegador
+php mucrm migrate
+php mucrm up                        # volta ao ar
+```
+
+Em manutenção, `cron:run` e `jobs:run` não executam nada e os jobs esperam na fila. A página
+é a `errors.503` do engine; para personalizar, `php mucrm publish:view errors.503`.
 
 ## Agendador e filas
 
