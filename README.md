@@ -167,18 +167,18 @@ A stack das views fica em `config/system.php`: `'stack' => 'php'` (padrão), `'v
 php mucrm make:handler Home                 # app/http/home_handler.php + a view da stack
 php mucrm make:handler Admin/Dashboard      # app/http/admin/dashboard_handler.php + view admin/dashboard
 php mucrm make:page Admin/UserProfile       # só a view (ou a página)
-php mucrm make:handler Home --module=blog   # app/modules/blog/handlers/ + app/modules/blog/views/{stack}/
+php mucrm make:handler Home --module=blog   # app/modules/blog/handlers/ + app/modules/blog/views/ (vue/react: views/{stack}/)
 ```
 
 | Stack   | View gerada para `Admin/UserProfile`                       | No handler                                  |
 |---------|------------------------------------------------------------|---------------------------------------------|
-| `php`   | `themes/{tema}/php/admin/user_profile.mucrm.php`           | `$this->view('admin.user_profile', [...])`  |
+| `php`   | `themes/{tema}/admin/user_profile.mucrm.php`               | `$this->view('admin.user_profile', [...])`  |
 | `vue`   | `themes/{tema}/vue/pages/admin/UserProfile.vue`            | `inertia('admin/UserProfile', [...])`       |
 | `react` | `themes/{tema}/react/pages/admin/UserProfile.jsx` (`.tsx`) | `inertia('admin/UserProfile', [...])`       |
 
-Pastas e arquivos PHP em `snake_case`; componentes Vue/React em `PascalCase`. As views
-`.mucrm.php` são procuradas em `themes/{tema}/php/` e, por compatibilidade, na raiz do tema
-(o mesmo vale para `app/modules/{modulo}/views/php/`). Nenhum gerador sobrescreve: se um dos
+Pastas e arquivos PHP em `snake_case`; componentes Vue/React em `PascalCase`. Na stack php, as
+views `.mucrm.php` ficam na raiz do tema (e em `app/modules/{modulo}/views/` nos módulos); só
+vue e react usam pasta própria. A pasta `php/` das versões 2.3 a 2.5 continua sendo lida. Nenhum gerador sobrescreve: se um dos
 arquivos já existir, nada é criado e o comando lista os que existem.
 
 ## Inertia (Vue ou React)

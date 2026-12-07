@@ -5,10 +5,10 @@ namespace MUCRM\engine\console;
 /**
  * make:page — cria a view (ou página) na stack do projeto, sem handler.
  *
- *   php mucrm make:page Home                  → themes/default/php/home.mucrm.php     (stack php)
+ *   php mucrm make:page Home                  → themes/default/home.mucrm.php         (stack php)
  *                                               themes/default/vue/pages/Home.vue     (stack vue)
  *                                               themes/default/react/pages/Home.jsx   (stack react)
- *   php mucrm make:page Admin/UserProfile     → .../php/admin/user_profile.mucrm.php ou .../pages/admin/UserProfile.vue
+ *   php mucrm make:page Admin/UserProfile     → themes/default/admin/user_profile.mucrm.php ou .../pages/admin/UserProfile.vue
  *   php mucrm make:page Home --module=blog    → app/modules/blog/views/{stack}/...
  *
  * A stack vem de config/system.php ('stack'); o comando nunca pergunta. Com app.ts /
@@ -36,7 +36,7 @@ final class make_page_command
             $module = generator::module($flags['module'] ?? null);
             $page   = generator::page($positionals[0], $module, $stack);
 
-            scaffolding::write_files([$page['path'] => $page['contents']]);
+            scaffolding::write_files([$page['path'] => $page['contents']], array_filter([$page['legacy'] ?? null]));
 
             if ($stack === 'php') {
                 $out->line('View criada: ' . scaffolding::relative($page['path']));

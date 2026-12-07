@@ -6,7 +6,7 @@ namespace MUCRM\engine\console;
  * make:handler — cria um handler e a view (ou página) dele, na stack do projeto.
  *
  *   php mucrm make:handler Home                  → app/http/home_handler.php
- *                                                  + themes/default/php/home.mucrm.php     (stack php)
+ *                                                  + themes/default/home.mucrm.php         (stack php)
  *                                                  + themes/default/vue/pages/Home.vue     (stack vue)
  *                                                  + themes/default/react/pages/Home.jsx   (stack react)
  *   php mucrm make:handler Admin/Dashboard       → app/http/admin/dashboard_handler.php + view admin/dashboard
@@ -46,7 +46,7 @@ final class make_handler_command
             scaffolding::write_files([
                 $handler['path'] => generator::handler_stub($handler, $page),
                 $page['path']    => $page['contents'],
-            ]);
+            ], array_filter([$page['legacy'] ?? null]));
 
             $out->line('Handler criado: ' . scaffolding::relative($handler['path']));
             $out->line(($stack === 'php' ? 'View criada:    ' : 'Página criada:  ') . scaffolding::relative($page['path']));

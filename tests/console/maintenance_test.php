@@ -116,7 +116,7 @@ class maintenance_test extends console_case
 
     public function test_theme_503_page_wins(): void
     {
-        $this->put('themes/default/php/errors/503.mucrm.php', 'volto já: <?= (int) ($retry ?? 0) ?>');
+        $this->put('themes/default/errors/503.mucrm.php', 'volto já: <?= (int) ($retry ?? 0) ?>');
         maintenance::enable(null, 30);
 
         $this->assertSame('volto já: 30', maintenance::page('/')[1]);

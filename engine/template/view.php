@@ -9,16 +9,17 @@ namespace MUCRM\engine\template;
  *   view::render('news.index', ['news' => $news], '_layouts.app');  // com layout
  *
  * Uma view 'news.index' é procurada, nesta ordem, em: módulo (quando a view pertence a
- * um módulo: views/php/news/index.mucrm.php, depois views/news/index.mucrm.php),
- * themes/{tema ativo}/php/news/index.mucrm.php, themes/{tema ativo}/news/index.mucrm.php,
+ * um módulo: views/news/index.mucrm.php, depois views/php/news/index.mucrm.php),
+ * themes/{tema ativo}/news/index.mucrm.php, themes/{tema ativo}/php/news/index.mucrm.php,
  * o mesmo no tema default, themes/... (pastas compartilhadas) e nas views internas do
- * engine (interval/views). A pasta php/ é a da stack php; a raiz do tema continua valendo.
+ * engine (interval/views). As views .mucrm.php ficam na raiz do tema (e em views/ no módulo);
+ * a pasta php/ é lida por compatibilidade com projetos criados nas versões 2.3 a 2.5.
  *
  * O layout recebe o HTML da view em $content.
  */
 final class view
 {
-    /** Pasta das views .mucrm.php no tema e no módulo (stack php). */
+    /** Pasta lida por compatibilidade (2.3 a 2.5); as views ficam na raiz do tema e em views/ no módulo. */
     public const PHP_FOLDER = 'php';
 
     private static ?string $layoutPath = null;
@@ -133,7 +134,7 @@ final class view
     }
 
     /**
-     * Página de erro: a view errors.{código} do tema prevalece (themes/{tema}/php/errors/404...,
+     * Página de erro: a view errors.{código} do tema prevalece (themes/{tema}/errors/404...,
      * criada com php mucrm publish:view errors.404); sem ela, ou se ela falhar, usa
      * interval/views/errors/{código}.mucrm.php do engine. Se tudo falhar, devolve um HTML simples.
      *
@@ -156,7 +157,7 @@ final class view
 
         try {
             try {
-                // A do tema prevalece (themes/{tema}/php/errors/404...); sem ela, a do engine.
+                // A do tema prevalece (themes/{tema}/errors/404...); sem ela, a do engine.
                 return self::render("errors.{$code}", $data);
             } catch (\Throwable $themeError) {
                 // A view do tema falhou (ex.: o layout dela usa o banco que caiu): usa a do engine.
@@ -317,10 +318,10 @@ final class view
             return array_values(array_unique($paths));
         }
 
-        // themes/{tema}/php/ (stack php) e, por compatibilidade, a raiz do tema.
+        // A raiz do tema e, por compatibilidade (2.3 a 2.5), themes/{tema}/php/.
         foreach (self::theme_candidates() as $theme) {
-            $push(self::theme_view_path($theme, self::PHP_FOLDER . '.' . $view));
             $push(self::theme_view_path($theme, $view));
+            $push(self::theme_view_path($theme, self::PHP_FOLDER . '.' . $view));
         }
 
         $push(self::shared_theme_path($view));
@@ -368,19 +369,19 @@ final class view
      */
     private static function push_module_view_candidates(callable $push, string $moduleSlug, string $relative): void
     {
-        // A view do módulo no tema prevalece: themes/{tema}/php/modules/{modulo}/ (stack php,
-        // como vue/modules/ no Inertia) e themes/{tema}/modules/{modulo}/.
+        // A view do módulo no tema prevalece: themes/{tema}/modules/{modulo}/ e, por
+        // compatibilidade (2.3 a 2.5), themes/{tema}/php/modules/{modulo}/.
         foreach (self::theme_candidates() as $theme) {
-            foreach ([self::PHP_FOLDER . '/modules', 'modules'] as $folder) {
+            foreach (['modules', self::PHP_FOLDER . '/modules'] as $folder) {
                 if (self::theme_has_modules_override($theme, $folder)) {
                     $push(self::theme_module_path($theme, $folder, $moduleSlug, $relative));
                 }
             }
         }
 
-        // Senão, a do próprio módulo: app/modules/{modulo}/views/php/ e, por compatibilidade, views/.
-        $push(self::module_view_path($moduleSlug, self::PHP_FOLDER . '.' . $relative));
+        // Senão, a do próprio módulo: app/modules/{modulo}/views/ e, por compatibilidade, views/php/.
         $push(self::module_view_path($moduleSlug, $relative));
+        $push(self::module_view_path($moduleSlug, self::PHP_FOLDER . '.' . $relative));
     }
 
     private static function normalize_view_path(string $view): string

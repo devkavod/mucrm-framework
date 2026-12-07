@@ -16,7 +16,7 @@ use MUCRM\engine\template\view;
  * O estado fica em storage/framework/down (JSON). Enquanto ele existe, toda requisição
  * HTTP recebe 503 antes do roteador, e cron:run e jobs:run não executam nada. Quem abre
  * /{segredo} recebe o cookie mucrm_maintenance e navega normalmente. O tema pode
- * personalizar a página em themes/{tema}/php/errors/503.mucrm.php
+ * personalizar a página em themes/{tema}/errors/503.mucrm.php
  * (php mucrm publish:view errors.503).
  */
 final class maintenance

@@ -20,7 +20,7 @@ class make_page_test extends console_case
         [$code, $output] = $this->make('Admin/UserProfile');
 
         $this->assertSame(0, $code, $output);
-        $view = $this->read('themes/default/php/admin/user_profile.mucrm.php');
+        $view = $this->read('themes/default/admin/user_profile.mucrm.php');
 
         $this->assertStringContainsString("return \$this->view('admin.user_profile', [...]);", $view);
         $this->assertStringContainsString('<h1>User profile</h1>', $view);
@@ -30,7 +30,7 @@ class make_page_test extends console_case
     public function test_default_stack_is_php(): void
     {
         $this->assertSame(0, $this->make('home')[0]);
-        $this->read('themes/default/php/home.mucrm.php');
+        $this->read('themes/default/home.mucrm.php');
     }
 
     public function test_view_goes_to_active_theme(): void
@@ -39,7 +39,7 @@ class make_page_test extends console_case
         config::set('system.theme', 'loja');
 
         $this->assertSame(0, $this->make('Home')[0]);
-        $this->read('themes/loja/php/home.mucrm.php');
+        $this->read('themes/loja/home.mucrm.php');
     }
 
     public function test_shared_theme_folder_is_respected(): void
@@ -99,7 +99,7 @@ class make_page_test extends console_case
     {
         config::set('system.stack', 'php');
         $this->assertSame(0, $this->make('Home', '--module=blog')[0]);
-        $this->read('app/modules/blog/views/php/home.mucrm.php');
+        $this->read('app/modules/blog/views/home.mucrm.php');
 
         config::set('system.stack', 'react');
         [$code, $output] = $this->make('Home', '--module=blog');
@@ -111,14 +111,14 @@ class make_page_test extends console_case
     public function test_never_overwrites(): void
     {
         config::set('system.stack', 'php');
-        $this->put('themes/default/php/about.mucrm.php', 'minha');
+        $this->put('themes/default/about.mucrm.php', 'minha');
 
         [$code, $output] = $this->make('About');
 
         $this->assertSame(1, $code);
-        $this->assertStringContainsString('- themes/default/php/about.mucrm.php', $output);
+        $this->assertStringContainsString('- themes/default/about.mucrm.php', $output);
         $this->assertStringEndsWith('Nenhum arquivo foi alterado.', $output);
-        $this->assertSame('minha', $this->read('themes/default/php/about.mucrm.php'));
+        $this->assertSame('minha', $this->read('themes/default/about.mucrm.php'));
     }
 
     public function test_invalid_names(): void

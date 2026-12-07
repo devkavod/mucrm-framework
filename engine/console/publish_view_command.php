@@ -9,16 +9,17 @@ use MUCRM\engine\template\view;
 /**
  * publish:view — copia uma view para o tema ativo, para personalizar sem mexer na origem.
  *
- *   php mucrm publish:view blog.home         view do módulo blog  → themes/{tema}/php/modules/blog/home.mucrm.php
+ *   php mucrm publish:view blog.home         view do módulo blog  → themes/{tema}/modules/blog/home.mucrm.php
  *   php mucrm publish:view blog::posts/Show  página Inertia do módulo (stack vue/react)
  *                                            → themes/{tema}/vue/modules/blog/posts/Show.vue
  *   php mucrm publish:view errors.404        view do framework (errors.*, pagination.default, app...)
- *                                            → themes/{tema}/php/errors/404.mucrm.php
+ *                                            → themes/{tema}/errors/404.mucrm.php
  *   php mucrm publish:view home              view do tema default → tema ativo (quando são diferentes)
  *
  * O nome é o mesmo usado no handler: $this->view('blog.home') ou inertia('blog::posts/Show').
- * A cópia no tema prevalece sobre a origem. Em tema sem a pasta php/ (layout anterior à 2.3),
- * a cópia vai para a raiz do tema (themes/{tema}/modules/...). Nunca sobrescreve.
+ * A cópia no tema prevalece sobre a origem. As views .mucrm.php vão para a raiz do tema; só as
+ * páginas Vue e React vão para a pasta da stack. Nunca sobrescreve, nem quando a cópia já existe
+ * na pasta php/ do tema (projetos 2.3 a 2.5).
  */
 final class publish_view_command
 {
@@ -40,11 +41,11 @@ final class publish_view_command
 
             $name = trim($positionals[0]);
 
-            [$source, $target] = str_contains($name, '::')
-                ? $this->inertia_page($name)
+            [$source, $target, $also] = str_contains($name, '::')
+                ? [...$this->inertia_page($name), []]
                 : $this->php_view($name);
 
-            scaffolding::write_files([$target => (string) file_get_contents($source)]);
+            scaffolding::write_files([$target => (string) file_get_contents($source)], $also);
 
             $out->line('Copiada: ' . scaffolding::relative($source));
             $out->line('Para:    ' . scaffolding::relative($target));
@@ -56,7 +57,10 @@ final class publish_view_command
         }
     }
 
-    /** @return array{0: string, 1: string} [origem, destino] */
+    /**
+     * @return array{0: string, 1: string, 2: list<string>} [origem, destino, a mesma cópia na
+     *         pasta php/ do tema (2.3 a 2.5), que também impede a cópia]
+     */
     private function php_view(string $name): array
     {
         $name = str_replace('/', '.', preg_replace('/\.mucrm\.php$/', '', $name) ?? $name);
@@ -66,43 +70,48 @@ final class publish_view_command
         }
 
         $theme = generator::theme();
-        $base  = $this->theme_php_dir($theme);
+        $base  = "themes/{$theme}";
         $parts = explode('.', $name);
         $path  = str_replace('.', '/', $name);
 
-        // 1. View de módulo: blog.home → app/modules/blog/views/(php/)home.mucrm.php
+        $target = fn (string $relative): array => [
+            kernel::base_path("{$base}/{$relative}.mucrm.php"),
+            [kernel::base_path("{$base}/" . view::PHP_FOLDER . "/{$relative}.mucrm.php")],
+        ];
+
+        // 1. View de módulo: blog.home → app/modules/blog/views/home.mucrm.php (ou views/php/)
         $module = strtolower($parts[0]);
 
         if (count($parts) > 1 && is_dir(kernel::base_path("app/modules/{$module}/views"))) {
             $relative = implode('/', array_slice($parts, 1));
             $source   = $this->first_file([
-                "app/modules/{$module}/views/" . view::PHP_FOLDER . "/{$relative}.mucrm.php",
                 "app/modules/{$module}/views/{$relative}.mucrm.php",
+                "app/modules/{$module}/views/" . view::PHP_FOLDER . "/{$relative}.mucrm.php",
             ]);
 
             if ($source === null) {
                 throw new \InvalidArgumentException("O módulo {$module} não tem a view [{$relative}].");
             }
 
-            return [$source, kernel::base_path("{$base}/modules/{$module}/{$relative}.mucrm.php")];
+            return [$source, ...$target("modules/{$module}/{$relative}")];
         }
 
         // 2. View do framework: errors.404, pagination.default, app, layout-default
         $engine = dirname(__DIR__) . "/interval/views/{$path}.mucrm.php";
 
         if (is_file($engine)) {
-            return [$engine, kernel::base_path("{$base}/{$path}.mucrm.php")];
+            return [$engine, ...$target($path)];
         }
 
         // 3. View do tema default, para o tema ativo
         if ($theme !== 'default') {
             $source = $this->first_file([
-                'themes/default/' . view::PHP_FOLDER . "/{$path}.mucrm.php",
                 "themes/default/{$path}.mucrm.php",
+                'themes/default/' . view::PHP_FOLDER . "/{$path}.mucrm.php",
             ]);
 
             if ($source !== null) {
-                return [$source, kernel::base_path("{$base}/{$path}.mucrm.php")];
+                return [$source, ...$target($path)];
             }
         }
 
@@ -144,21 +153,6 @@ final class publish_view_command
         }
 
         throw new \InvalidArgumentException("O módulo {$module} não tem a página [{$page}] em views/{$stack}/.");
-    }
-
-    /**
-     * Pasta das views .mucrm.php do tema: php/ ou, num tema que ainda guarda as views na
-     * raiz (sem php/), a própria raiz.
-     */
-    private function theme_php_dir(string $theme): string
-    {
-        $root = "themes/{$theme}";
-
-        if (is_dir(kernel::base_path($root)) && !is_dir(kernel::base_path("{$root}/" . view::PHP_FOLDER))) {
-            return $root;
-        }
-
-        return "{$root}/" . view::PHP_FOLDER;
     }
 
     /** @param list<string> $candidates Caminhos relativos à raiz. */

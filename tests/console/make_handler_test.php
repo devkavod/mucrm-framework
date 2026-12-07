@@ -21,7 +21,7 @@ class make_handler_test extends console_case
 
         $this->assertSame(0, $code, $output);
         $handler = $this->read('app/http/home_handler.php');
-        $view    = $this->read('themes/default/php/home.mucrm.php');
+        $view    = $this->read('themes/default/home.mucrm.php');
 
         $this->assertStringContainsString("namespace MUCRM\\http;\n", $handler);
         $this->assertStringContainsString('class home_handler extends handler', $handler);
@@ -29,9 +29,9 @@ class make_handler_test extends console_case
         $this->assertStringNotContainsString('protected string $layout', $handler, 'O layout padrão vem do handler base.');
         $this->assertStringContainsString('<h1>Home</h1>', $view);
         $this->assertStringContainsString('Handler criado: app/http/home_handler.php', $output);
-        $this->assertStringContainsString('View criada:    themes/default/php/home.mucrm.php', $output);
+        $this->assertStringContainsString('View criada:    themes/default/home.mucrm.php', $output);
 
-        foreach (['app/http/home_handler.php', 'themes/default/php/home.mucrm.php'] as $file) {
+        foreach (['app/http/home_handler.php', 'themes/default/home.mucrm.php'] as $file) {
             exec('php -l ' . escapeshellarg(base_path($file)), $lint, $status);
             $this->assertSame(0, $status, $file);
         }
@@ -45,7 +45,7 @@ class make_handler_test extends console_case
 
         $this->assertSame(0, $code, $output);
         $handler = $this->read('app/http/admin/user_profile_handler.php');
-        $this->read('themes/default/php/admin/user_profile.mucrm.php');
+        $this->read('themes/default/admin/user_profile.mucrm.php');
 
         $this->assertStringContainsString("namespace MUCRM\\http\\admin;", $handler);
         $this->assertStringContainsString("return \$this->view('admin.user_profile', [])->title('User profile');", $handler);
@@ -57,7 +57,7 @@ class make_handler_test extends console_case
 
         $this->assertSame(0, $this->make('report_handler')[0]);
         $this->read('app/http/report_handler.php');
-        $this->read('themes/default/php/report.mucrm.php');
+        $this->read('themes/default/report.mucrm.php');
     }
 
     public function test_vue_stack_creates_inertia_page(): void
@@ -104,7 +104,7 @@ class make_handler_test extends console_case
 
         $this->assertSame(0, $code, $output);
         $handler = $this->read('app/modules/blog/handlers/home_handler.php');
-        $this->read('app/modules/blog/views/php/home.mucrm.php');
+        $this->read('app/modules/blog/views/home.mucrm.php');
 
         $this->assertStringContainsString("namespace MUCRM\\modules\\blog\\handlers;", $handler);
         $this->assertStringContainsString("return \$this->view('blog.home', [])", $handler);
@@ -133,38 +133,52 @@ class make_handler_test extends console_case
             "namespace MUCRM\\modules\\finance\\handlers\\admin;",
             $this->read('app/modules/finance/handlers/admin/entry_handler.php')
         );
-        $this->read('app/modules/finance/views/php/admin/entry.mucrm.php');
+        $this->read('app/modules/finance/views/admin/entry.mucrm.php');
     }
 
     public function test_nothing_is_written_when_any_target_exists(): void
     {
         config::set('system.stack', 'php');
-        $this->put('themes/default/php/contact.mucrm.php', 'minha view');
+        $this->put('themes/default/contact.mucrm.php', 'minha view');
 
         [$code, $output] = $this->make('Contact');
 
         $this->assertSame(1, $code);
         $this->assertFileDoesNotExist(base_path('app/http/contact_handler.php'), 'Sem geração parcial.');
-        $this->assertSame('minha view', $this->read('themes/default/php/contact.mucrm.php'));
+        $this->assertSame('minha view', $this->read('themes/default/contact.mucrm.php'));
         $this->assertSame(
             "Não foi possível gerar os arquivos.\n\n"
             . "Os seguintes arquivos já existem:\n\n"
-            . "- themes/default/php/contact.mucrm.php\n\n"
+            . "- themes/default/contact.mucrm.php\n\n"
             . 'Nenhum arquivo foi alterado.',
             $output
         );
+    }
+
+    public function test_view_in_legacy_php_folder_blocks_generation(): void
+    {
+        // Projeto 2.3 a 2.5: a view já está em themes/default/php/; uma nova na raiz a esconderia.
+        config::set('system.stack', 'php');
+        $this->put('themes/default/php/legacy_page.mucrm.php', 'antiga');
+
+        [$code, $output] = $this->make('LegacyPage');
+
+        $this->assertSame(1, $code);
+        $this->assertStringContainsString('- themes/default/php/legacy_page.mucrm.php', $output);
+        $this->assertFileDoesNotExist(base_path('themes/default/legacy_page.mucrm.php'));
+        $this->assertFileDoesNotExist(base_path('app/http/legacy_page_handler.php'));
     }
 
     public function test_lists_every_existing_file(): void
     {
         config::set('system.stack', 'php');
         $this->put('app/http/about_handler.php', '<?php // meu');
-        $this->put('themes/default/php/about.mucrm.php', 'minha');
+        $this->put('themes/default/about.mucrm.php', 'minha');
 
         [$code, $output] = $this->make('About');
 
         $this->assertSame(1, $code);
-        $this->assertStringContainsString("- app/http/about_handler.php\n- themes/default/php/about.mucrm.php", $output);
+        $this->assertStringContainsString("- app/http/about_handler.php\n- themes/default/about.mucrm.php", $output);
         $this->assertSame('<?php // meu', $this->read('app/http/about_handler.php'));
     }
 

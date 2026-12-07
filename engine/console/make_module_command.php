@@ -8,7 +8,7 @@ namespace MUCRM\engine\console;
  *   php mucrm make:module blog
  *     → app/modules/blog/routes.php                 rota /blog (blog.home)
  *     → app/modules/blog/handlers/home_handler.php
- *     → app/modules/blog/views/php/home.mucrm.php   (stack vue: views/vue/Home.vue; react: views/react/Home.jsx)
+ *     → app/modules/blog/views/home.mucrm.php       (stack vue: views/vue/Home.vue; react: views/react/Home.jsx)
  *
  * As rotas do módulo são carregadas sozinhas (app/modules/{modulo}/routes*.php). Para
  * acrescentar handlers, páginas, models, jobs... ao módulo, use --module= nos outros make:*.
@@ -41,7 +41,7 @@ final class make_module_command
                 $routes          => $this->routes_stub($module, $url, $handler),
                 $handler['path'] => generator::handler_stub($handler, $page),
                 $page['path']    => $page['contents'],
-            ]);
+            ], array_filter([$page['legacy'] ?? null]));
 
             $out->line("Módulo {$module} criado:");
 

@@ -5,17 +5,24 @@ namespace MUCRM\Tests\console;
 use MUCRM\engine\template\view;
 
 /**
- * Resolução de views com a pasta da stack php: themes/{tema}/php/ e
- * app/modules/{modulo}/views/php/ vêm antes da raiz, que continua valendo.
+ * Resolução de views da stack php: a raiz do tema e views/ do módulo vêm primeiro; as pastas
+ * php/ (themes/{tema}/php/, app/modules/{modulo}/views/php/, projetos 2.3 a 2.5) continuam valendo.
  */
 class view_stack_test extends console_case
 {
-    public function test_php_folder_comes_first(): void
+    public function test_theme_root_comes_first(): void
     {
         $this->put('themes/default/php/vs_home.mucrm.php', 'php folder');
         $this->put('themes/default/vs_home.mucrm.php', 'theme root');
 
-        $this->assertSame('php folder', view::render('vs_home'));
+        $this->assertSame('theme root', view::render('vs_home'));
+    }
+
+    public function test_php_folder_still_works(): void
+    {
+        $this->put('themes/default/php/vs_old.mucrm.php', 'php folder');
+
+        $this->assertSame('php folder', view::render('vs_old'));
     }
 
     public function test_theme_root_still_works(): void
@@ -42,13 +49,14 @@ class view_stack_test extends console_case
         $this->assertSame('[corpo]', view::render('vs_body', [], '_layouts.vs_app'));
     }
 
-    public function test_module_views_php_folder(): void
+    public function test_module_views_root_first_php_folder_still_works(): void
     {
         $this->put('app/modules/vs_blog/views/php/home.mucrm.php', 'module php');
-        $this->put('app/modules/vs_blog/views/list.mucrm.php', 'module root');
+        $this->put('app/modules/vs_blog/views/home.mucrm.php', 'module root');
+        $this->put('app/modules/vs_blog/views/php/list.mucrm.php', 'module php');
 
-        $this->assertSame('module php', view::render('vs_blog.home'));
-        $this->assertSame('module root', view::render('vs_blog.list'));
+        $this->assertSame('module root', view::render('vs_blog.home'));
+        $this->assertSame('module php', view::render('vs_blog.list'));
     }
 
     public function test_theme_override_wins_over_module(): void
