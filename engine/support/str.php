@@ -12,6 +12,19 @@ namespace MUCRM\engine\support;
  */
 class str
 {
+    /** Acentos latinos → ASCII, usado pelo slugfy() quando a extensão intl não existe. */
+    private const LATIN_ASCII = [
+        'À' => 'A', 'Á' => 'A', 'Â' => 'A', 'Ã' => 'A', 'Ä' => 'A', 'Å' => 'A', 'Æ' => 'AE', 'Ç' => 'C',
+        'È' => 'E', 'É' => 'E', 'Ê' => 'E', 'Ë' => 'E', 'Ì' => 'I', 'Í' => 'I', 'Î' => 'I', 'Ï' => 'I',
+        'Ð' => 'D', 'Ñ' => 'N', 'Ò' => 'O', 'Ó' => 'O', 'Ô' => 'O', 'Õ' => 'O', 'Ö' => 'O', 'Ø' => 'O',
+        'Ù' => 'U', 'Ú' => 'U', 'Û' => 'U', 'Ü' => 'U', 'Ý' => 'Y', 'Þ' => 'TH', 'ß' => 'ss',
+        'à' => 'a', 'á' => 'a', 'â' => 'a', 'ã' => 'a', 'ä' => 'a', 'å' => 'a', 'æ' => 'ae', 'ç' => 'c',
+        'è' => 'e', 'é' => 'e', 'ê' => 'e', 'ë' => 'e', 'ì' => 'i', 'í' => 'i', 'î' => 'i', 'ï' => 'i',
+        'ð' => 'd', 'ñ' => 'n', 'ò' => 'o', 'ó' => 'o', 'ô' => 'o', 'õ' => 'o', 'ö' => 'o', 'ø' => 'o',
+        'ù' => 'u', 'ú' => 'u', 'û' => 'u', 'ü' => 'u', 'ý' => 'y', 'þ' => 'th', 'ÿ' => 'y',
+        'Œ' => 'OE', 'œ' => 'oe', 'Š' => 'S', 'š' => 's', 'Ž' => 'Z', 'ž' => 'z', 'Ÿ' => 'Y',
+    ];
+
     /**
      * Gera um UUID (version 4)
      */
@@ -35,8 +48,11 @@ class str
     public static function slugfy(string $text, string $divider = '-'): string
     {
         // Converte acentos para ASCII e passa para minúsculo
-        // Ex: "Água" -> "agua"
-        $text = \transliterator_transliterate('Any-Latin; Latin-ASCII; Lower()', $text);
+        // Ex: "Água" -> "agua". Sem a extensão intl (comum em hospedagem compartilhada),
+        // usa a tabela de acentos latinos.
+        $text = function_exists('transliterator_transliterate')
+            ? (string) \transliterator_transliterate('Any-Latin; Latin-ASCII; Lower()', $text)
+            : strtolower(strtr($text, self::LATIN_ASCII));
 
         // Remove qualquer caractere que não seja letra, número ou espaço
         $text = preg_replace('~[^\\pL\d\s]+~u', '', $text);

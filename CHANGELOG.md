@@ -5,6 +5,13 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [2.5.2] - 2026-12-07
+
+### Corrigido
+
+- `slug()` e `str::slugfy()` funcionam sem a extensão intl (comum em hospedagem
+  compartilhada): os acentos latinos viram ASCII por uma tabela própria. Com intl, nada muda.
+
 ## [2.5.1] - 2026-12-07
 
 ### Corrigido
@@ -290,6 +297,7 @@ funciona tanto instalado em `vendor/` quanto na pasta `app/engine` dos projetos 
   interrompido e conta como falha: aumente `$timeout` nos jobs mais demorados, mantendo-o
   abaixo de 90 s, tempo após o qual o worker considera a reserva abandonada.
 
+[2.5.2]: https://github.com/devkavod/mucrm-framework/releases/tag/2.5.2
 [2.5.1]: https://github.com/devkavod/mucrm-framework/releases/tag/2.5.1
 [2.5.0]: https://github.com/devkavod/mucrm-framework/releases/tag/2.5.0
 [2.4.0]: https://github.com/devkavod/mucrm-framework/releases/tag/2.4.0
