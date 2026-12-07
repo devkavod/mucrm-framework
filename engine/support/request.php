@@ -212,12 +212,15 @@ class request
     }
 
     /**
-     * Redirect HTTP padrão.
+     * Redirect HTTP. Numa visita Inertia, URL de outro host vira 409 +
+     * X-Inertia-Location e 302 depois de PUT/PATCH/DELETE vira 303.
      *
      * @return never
      */
     private function emit_redirect(string $url, int $status = 302): never
     {
+        $status = \MUCRM\engine\inertia\manager::redirect_status($url, $status);
+
         header('Location: ' . $url, true, $status);
 
         exit;
@@ -371,6 +374,12 @@ class request
      */
     public function expects_json(): bool
     {
+        // O cliente Inertia manda X-Requested-With, mas espera redirect com os
+        // erros na sessão (props.errors), não um JSON 422.
+        if (\MUCRM\engine\inertia\manager::is_inertia_request($this->server)) {
+            return false;
+        }
+
         $accept = strtolower((string) ($this->header('Accept') ?? ''));
 
         if (str_contains($accept, 'application/json') || str_contains($accept, 'text/json')) {
@@ -576,7 +585,7 @@ class request
      */
     public function json(mixed $data, int $status = 200, array $headers = []): never
     {
-        http_response_code($status);
+        \MUCRM\engine\http\status::send($status);
 
         header('Content-Type: application/json; charset=utf-8');
 

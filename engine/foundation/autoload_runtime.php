@@ -147,7 +147,9 @@ class autoload_runtime
 
         $baseUrl = \MUCRM\engine\support\url_manager::get_base_url();
 
-        container::set('db', connection::get_instance());
+        // A conexão só abre no primeiro uso do banco: páginas que não consultam o banco
+        // (ou o Welcome de um projeto novo) funcionam mesmo com o banco fora do ar.
+        container::factory('db', static fn () => connection::get_instance());
         container::set('router', new router($baseUrl));
 
         self::register_providers([
@@ -345,7 +347,7 @@ class autoload_runtime
             }
 
             if (!headers_sent()) {
-                http_response_code(500);
+                \MUCRM\engine\http\status::send(500);
             }
 
             log::error('Fatal Exception', [
@@ -382,7 +384,7 @@ class autoload_runtime
                 }
 
                 if (!headers_sent()) {
-                    http_response_code(500);
+                    \MUCRM\engine\http\status::send(500);
                 }
 
                 log::error('Fatal Shutdown Error', [
