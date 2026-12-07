@@ -104,7 +104,7 @@ class autoload_runtime
     /**
      * Carrega as configurações do framework na memória ou recupera do cache.
      *
-     * Suporta arquivos em subpastas (ex: bootstrap/config/api/auth.php → api.auth.*).
+     * Suporta arquivos em subpastas (ex: config/api/auth.php → api.auth.*).
      * Em produção, prioriza storage/framework/cache/config.php quando existir.
      */
     private static function load_configurations(): void

@@ -45,7 +45,8 @@ final class publish_view_command
                 ? [...$this->inertia_page($name), []]
                 : $this->php_view($name);
 
-            scaffolding::write_files([$target => (string) file_get_contents($source)], $also);
+            // Cópia fiel do original, sem mexer nas quebras de linha.
+            scaffolding::write_files([$target => (string) file_get_contents($source)], $also, false);
 
             $out->line('Copiada: ' . scaffolding::relative($source));
             $out->line('Para:    ' . scaffolding::relative($target));

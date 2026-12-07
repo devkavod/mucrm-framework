@@ -83,11 +83,12 @@ class array_helpers_test extends TestCase
         $this->assertNull(array_first([]));
         $this->assertNull(array_last([]));
 
-        if (PHP_VERSION_ID < 80500) {
-            $this->assertSame(30, array_first($values, fn ($value) => $value > 25));
-            $this->assertSame(20, array_last($values, fn ($value) => $value < 25));
-            $this->assertSame('nenhum', array_first($values, fn ($value) => $value > 99, 'nenhum'));
-            $this->assertSame('nenhum', array_last([], null, 'nenhum'));
-        }
+        // Chaves não numéricas: o primeiro e o último na ordem do array (como o nativo do PHP 8.5).
+        $this->assertSame('a', array_first(['x' => 'a', 'y' => 'b']));
+        $this->assertSame('b', array_last(['x' => 'a', 'y' => 'b']));
+
+        // Com callback, pela collection.
+        $this->assertSame(30, collect($values)->first(fn ($value) => $value > 25));
+        $this->assertSame(20, collect($values)->last(fn ($value) => $value < 25));
     }
 }

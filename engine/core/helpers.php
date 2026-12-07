@@ -1161,33 +1161,22 @@ if (!function_exists('array_flatten')) {
     }
 }
 
-// PHP 8.5+ traz array_first()/array_last() nativas (somente com o array).
-// Nesse caso a versão nativa é mantida; use só o 1º argumento para portabilidade.
+// array_first()/array_last() são nativas no PHP 8.5+ (e chegam antes pelo
+// symfony/polyfill-php85). Aqui, a mesma assinatura para o PHP 8.1 a 8.4, para o resultado
+// ser igual em qualquer versão. Para filtrar com callback: collect($itens)->first(fn ...).
 if (!function_exists('array_first')) {
-    /** Primeiro item (ou o primeiro que satisfaz o callback). */
-    function array_first(iterable $array, ?callable $callback = null, mixed $default = null): mixed
+    /** Primeiro valor do array, ou null se ele estiver vazio. */
+    function array_first(array $array): mixed
     {
-        foreach ($array as $key => $item) {
-            if ($callback === null || $callback($item, $key)) {
-                return $item;
-            }
-        }
-
-        return value($default);
+        return $array === [] ? null : $array[array_key_first($array)];
     }
 }
 
 if (!function_exists('array_last')) {
-    /** Último item (ou o último que satisfaz o callback). */
-    function array_last(iterable $array, ?callable $callback = null, mixed $default = null): mixed
+    /** Último valor do array, ou null se ele estiver vazio. */
+    function array_last(array $array): mixed
     {
-        $items = is_array($array) ? $array : iterator_to_array($array);
-
-        if ($callback === null) {
-            return $items === [] ? value($default) : end($items);
-        }
-
-        return array_first(array_reverse($items, true), $callback, $default);
+        return $array === [] ? null : $array[array_key_last($array)];
     }
 }
 
