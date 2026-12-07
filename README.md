@@ -35,6 +35,7 @@ comerciais.
 - **Query Builder** para MySQL/MariaDB, SQL Server e PostgreSQL
 - **Migrations** e Schema Builder (MySQL/MariaDB e SQL Server)
 - **Templates** `.mucrm.php` com temas, layouts, stacks de CSS/JS e paginação
+- **Inertia** com Vue ou React (protocolo v3), Vite e `route()` no JavaScript sem declarar rotas
 - **Autenticação** por guards (usuário, administrador) e tokens de API
 - **Filas e agendador** com jobs assinados e expressões cron
 - **Segurança**: CSRF, rate limiting, criptografia, hashing e validação de uploads
@@ -157,6 +158,43 @@ class post extends schema
 }
 ```
 
+## Inertia (Vue ou React)
+
+```bash
+php mucrm inertia:install vue        # ou react
+npm install && npm run dev           # produção: npm run build
+```
+
+O handler devolve a página e as props; a página fica em `themes/{tema}/vue/pages` (ou
+`react/pages`). Páginas de módulo usam `modulo::Pagina` e ficam em
+`app/modules/{modulo}/views/{vue|react}/`.
+
+```php
+return inertia('servers/Show', [
+    'server' => $server,
+    'stats'  => inertia()->defer(fn () => server::stats($id)),   // carregada depois
+    'logs'   => inertia()->optional(fn () => $server->logs()),   // só em partial reload
+]);
+
+res()->success('Servidor salvo.')->to('servers.index');          // chega em page.flash
+inertia_location('https://pagamento.com/...');                    // sai do Inertia
+```
+
+Como no Laravel, o que toda página recebe fica no middleware do app,
+`app/http/middlewares/handle_inertia_requests.php` (registrado em `bootstrap/app.php` com
+`kernel::middleware()`): `share()`, `version()` e a root view (`themes/{tema}/app.mucrm.php`,
+com `js_routes()`, `vite()` e `inertia_root()`).
+
+No JavaScript, `route('servers.show', { slug })`, `route.current('admin.*')`, `src()` e
+`theme_src()` vêm de `@mucrm/route` e `@mucrm/asset` (no Vue, também direto no template).
+As rotas nomeadas saem do router: nada é declarado à mão. Para esconder rotas, use
+`config/inertia.php` (`'routes' => ['except' => ['admin.*']]`).
+
+O `vite.config.js` usa o plugin do framework
+(`vendor/devkavod/mucrm-framework/resources/js/vite.js`): `npm run dev` grava a URL do dev
+server em `public/hot` e `vite()` passa a apontar para ele, com HMR; `npm run build` gera
+`public/build`.
+
 ## Configuração
 
 As configurações ficam em `config/`. As principais chaves de `config/system.php`:
@@ -179,6 +217,7 @@ php mucrm                      # Lista os comandos disponíveis
 
 | Comando                                         | Descrição                                   |
 |-------------------------------------------------|---------------------------------------------|
+| `inertia:install {vue\|react} [--theme=] [--force]` | Prepara o projeto para Inertia          |
 | `make:model {nome} [-m]`                        | Cria um model (e a migration, com `-m`)     |
 | `make:handler {nome}`                           | Cria um handler                             |
 | `make:middleware {nome} [--alias=]`             | Cria um middleware                          |

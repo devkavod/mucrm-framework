@@ -441,6 +441,65 @@ if (!function_exists('view')) {
     }
 }
 
+// ─── Inertia e Vite ──────────────────────────────────────────────────────────
+
+if (!function_exists('inertia')) {
+    /**
+     * Sem argumentos: o inertia\manager (share, defer, optional, location...).
+     * Com componente: a resposta Inertia, que o handler devolve.
+     *
+     *   return inertia('users/Index', ['users' => user::all()]);
+     *   return inertia('shop::admin/Index');        // página do módulo shop
+     *   inertia()->share('app', ['name' => 'MUCRM']);
+     *
+     * @param array<string, mixed> $props
+     */
+    function inertia(?string $component = null, array $props = []): \MUCRM\engine\inertia\manager|\MUCRM\engine\inertia\response
+    {
+        $manager = \MUCRM\engine\inertia\manager::instance();
+
+        return $component === null || $component === '' ? $manager : $manager->render($component, $props);
+    }
+}
+
+if (!function_exists('inertia_location')) {
+    /** Visita completa para a URL (sai do Inertia: outro site, download...). */
+    function inertia_location(string $url): never
+    {
+        \MUCRM\engine\inertia\manager::instance()->location($url);
+    }
+}
+
+if (!function_exists('inertia_root')) {
+    /** Na root view: <div id="app" data-page="..."> onde o app Inertia monta. */
+    function inertia_root(string $id = 'app'): string
+    {
+        return \MUCRM\engine\inertia\manager::instance()->root($id);
+    }
+}
+
+if (!function_exists('vite')) {
+    /**
+     * Tags das entradas do Vite: dev server (npm run dev) ou build (npm run build).
+     *
+     *   <?= vite('themes/default/vue/app.js') ?>
+     *
+     * @param string|list<string> $entries Caminhos relativos à raiz do projeto.
+     */
+    function vite(string|array $entries): string
+    {
+        return \MUCRM\engine\support\vite::tags($entries);
+    }
+}
+
+if (!function_exists('js_routes')) {
+    /** Rotas nomeadas e URLs de assets para o route()/src() do JavaScript. */
+    function js_routes(): string
+    {
+        return \MUCRM\engine\support\js_routes::script();
+    }
+}
+
 if (!function_exists('stack_styles')) {
     /** Estilos acumulados por push_style() (use no <head> do layout). */
     function stack_styles(): string
@@ -553,6 +612,8 @@ if (!function_exists('redirect')) {
     /** Redireciona para a URL e encerra a requisição. */
     function redirect(string $url, int $status = 302): never
     {
+        $status = \MUCRM\engine\inertia\manager::redirect_status($url, $status);
+
         header('Location: ' . $url, true, $status);
 
         exit;

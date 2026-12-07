@@ -138,7 +138,7 @@ abstract class dispatch
      * 2. Responde 404 a arquivos estáticos inexistentes (.css, .png...) sem processar rotas (asset_guard).
      * 3. Localiza a rota pelo método HTTP e pelo padrão da URL → 405 / 404.
      * 4. Em /api/*, aplica a allowlist da API (api.allow).
-     * 5. Executa os middlewares da rota; se algum retornar false, interrompe.
+     * 5. Executa os middlewares globais e os da rota; se algum retornar false, interrompe.
      * 6. Executa o handler, injetando os parâmetros da URL e as dependências.
      *
      * @return bool true se o handler foi executado; false em erro (consulte get_error()) ou
@@ -154,7 +154,7 @@ abstract class dispatch
                     ?? null;
 
                 if (!session::validate_token(is_string($token) ? $token : null)) {
-                    http_response_code(419);
+                    \MUCRM\engine\http\status::send(419);
                     $this->error = 419;
 
                     return false;
@@ -190,10 +190,15 @@ abstract class dispatch
                 }
 
                 /**
-                 * Executa os middlewares da rota.
+                 * Executa os middlewares globais (kernel::middleware) e depois os da rota.
                  */
-                if (!empty($data['middlewares'])) {
-                    foreach ($data['middlewares'] as $middleware) {
+                $middlewares = array_values(array_unique(array_merge(
+                    \MUCRM\engine\core\kernel::global_middleware(),
+                    $data['middlewares'] ?? []
+                )));
+
+                if ($middlewares !== []) {
+                    foreach ($middlewares as $middleware) {
                         $resolved = $this->resolve_middleware((string) $middleware);
 
                         if (!class_exists($resolved)) {
@@ -296,6 +301,12 @@ abstract class dispatch
 
     private function emit_result(mixed $result): void
     {
+        if ($result instanceof \MUCRM\engine\http\responsable) {
+            $result->send();
+
+            return;
+        }
+
         if (is_string($result) && $result !== '') {
             echo $result;
         }

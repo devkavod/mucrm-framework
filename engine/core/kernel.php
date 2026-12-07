@@ -18,6 +18,34 @@ final class kernel
 {
     private static string $base_path = '';
 
+    /** @var list<string> */
+    private static array $middleware = [];
+
+    /**
+     * Middlewares de todas as rotas, executados antes dos middlewares da própria rota.
+     *
+     *   // bootstrap/app.php
+     *   kernel::middleware([handle_inertia_requests::class]);
+     *
+     * @param list<string> $middleware Classes ou aliases.
+     */
+    public static function middleware(array $middleware): void
+    {
+        foreach ($middleware as $item) {
+            $item = trim((string) $item);
+
+            if ($item !== '' && !in_array($item, self::$middleware, true)) {
+                self::$middleware[] = $item;
+            }
+        }
+    }
+
+    /** @return list<string> */
+    public static function global_middleware(): array
+    {
+        return self::$middleware;
+    }
+
     /**
      * Inicializa a aplicação: define MUCRM_BASE_PATH e MUCRM_APP_PATH, registra a página
      * de erro 500, carrega helpers e configurações, inicia a sessão, inicializa o engine
@@ -121,7 +149,7 @@ final class kernel
 
             self::flush_output_buffers();
 
-            http_response_code($errorCode);
+            \MUCRM\engine\http\status::send($errorCode);
             echo view::render_error($errorCode, ['error' => $errorCode]);
 
             exit;
@@ -148,7 +176,7 @@ final class kernel
 
         set_exception_handler(static function (\Throwable $e): void {
             kernel::flush_output_buffers();
-            http_response_code(500);
+            \MUCRM\engine\http\status::send(500);
             echo view::render_error(500, [
                 'message' => $e->getMessage(),
                 'file'    => $e->getFile(),

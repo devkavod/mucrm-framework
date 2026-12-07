@@ -5,6 +5,42 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [2.1.0] - 2026-12-07
+
+### Adicionado
+
+- Inertia no servidor (protocolo v3, para `@inertiajs/vue3` e `@inertiajs/react` 3.x):
+  `inertia('Pagina', $props)`, props `defer`, `optional`, `always`, `merge` e `deep_merge`,
+  partial reloads, error bags, `page.flash` (inclui `res()->success()/error()`),
+  `clear_history()`, `encrypt_history` e `inertia_location()`.
+- `inertia\middleware`: base do middleware do app, com `share()`, `version()` e
+  `$root_view`; numa versão de assets diferente responde 409 para o cliente recarregar.
+- `kernel::middleware([...])`: middlewares globais, executados antes dos da rota.
+- `http\responsable`: o router envia qualquer objeto `responsable` devolvido pelo handler.
+- `vite()`: tags do dev server (`public/hot`, com React Refresh para `.jsx/.tsx`) ou do
+  `public/build/manifest.json`, com CSS dos chunks importados e `modulepreload`.
+- `js_routes()`: rotas nomeadas e URLs de assets para o JavaScript, filtráveis em
+  `config/inertia.php` (`routes.only` / `routes.except`).
+- Runtime JavaScript em `resources/js`: `route()` (com `route.current()` e `route.has()`),
+  `src()`, `theme_src()`, `plugin_src()`, `resolvePage()`, plugin Vue e o plugin do Vite.
+- `php mucrm inertia:install vue|react`: root view, app do tema, layout, página `Welcome`,
+  middleware, `config/inertia.php`, `vite.config.js` e `package.json`. Não precisa de banco.
+
+### Alterado
+
+- Numa visita Inertia, `request::expects_json()` é falso (erros de validação voltam por
+  redirect, em `props.errors`), e redirects depois de PUT/PATCH/DELETE saem com 303.
+- A conexão com o banco abre no primeiro uso (`container::factory('db', ...)`), e não mais
+  no boot: páginas e comandos que não consultam o banco funcionam com o banco fora do ar.
+- `eloquent\container::factory()`: serviço criado só no primeiro `get()`.
+
+### Corrigido
+
+- Status HTTP enviados com a descrição (`http\status::send()`): no Apache o 419 do CSRF
+  chegava como 500, porque ele troca por 500 os códigos que não conhece.
+- `vite()`: um `public/hot` deixado por um dev server encerrado à força é descartado (se a
+  porta local não responde), e as páginas voltam a usar o build.
+
 ## [2.0.0] - 2026-12-05
 
 ### Removido

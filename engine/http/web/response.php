@@ -59,7 +59,7 @@ final class response
     private function send(string $body, string $contentType, int $status): never
     {
         if (!headers_sent()) {
-            http_response_code($status);
+            \MUCRM\engine\http\status::send($status);
             header('Content-Type: ' . $contentType);
 
             foreach ($this->headers as $name => $value) {

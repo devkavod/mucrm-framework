@@ -113,7 +113,7 @@ class responder
     protected function prepare_redirect(): void
     {
         $this->apply_headers();
-        http_response_code($this->status === 200 ? 302 : $this->status);
+        \MUCRM\engine\http\status::send($this->status === 200 ? 302 : $this->status);
     }
 
     /**
