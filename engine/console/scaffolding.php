@@ -152,9 +152,10 @@ final class scaffolding
      *
      * @param array<string, string> $files caminho absoluto => conteúdo
      * @param list<string>          $also  Outros caminhos que, se existirem, também impedem a geração.
+     * @param bool                  $lf    Grava as quebras de linha em LF (moldes gerados); false copia como veio.
      * @throws files_exist_exception
      */
-    public static function write_files(array $files, array $also = []): void
+    public static function write_files(array $files, array $also = [], bool $lf = true): void
     {
         $existing = [];
 
@@ -173,6 +174,12 @@ final class scaffolding
 
             if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
                 throw new \RuntimeException("Não foi possível criar o diretório: {$dir}");
+            }
+
+            // Sempre LF: os moldes vivem no código do framework e, num checkout com
+            // core.autocrlf, chegariam em CRLF (ou misturados com os \n dos geradores).
+            if ($lf) {
+                $contents = str_replace("\r\n", "\n", $contents);
             }
 
             // x: falha se o arquivo surgir entre a conferência e a gravação.

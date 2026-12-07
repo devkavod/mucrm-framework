@@ -30,6 +30,16 @@ class publish_view_test extends console_case
         $this->assertSame('personalizada', view::render('pv_blog.posts.show'));
     }
 
+    public function test_copy_keeps_line_endings_as_they_are(): void
+    {
+        config::set('system.stack', 'php');
+        $this->put('app/modules/pv_crlf/views/home.mucrm.php', "<h1>\r\nOi\r\n</h1>\r\n");
+        $this->put('themes/default/.keep', '');
+
+        $this->assertSame(0, $this->publish('pv_crlf.home')[0]);
+        $this->assertSame("<h1>\r\nOi\r\n</h1>\r\n", $this->read('themes/default/modules/pv_crlf/home.mucrm.php'));
+    }
+
     public function test_legacy_theme_without_php_folder_uses_theme_root(): void
     {
         config::set('system.theme', 'pv_castle');

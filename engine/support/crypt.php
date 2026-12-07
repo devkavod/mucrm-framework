@@ -7,7 +7,7 @@ use RuntimeException;
 /**
  * Criptografia simétrica AES (MUCRM v3).
  *
- * Cipher e chave ficam internos à Engine — não expostos em bootstrap/config.
+ * Cipher e chave ficam internos à Engine — não expostos em config.
  *
  * Uso:
  *   Crypt::encrypt('texto');

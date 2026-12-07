@@ -13,6 +13,16 @@ class make_handler_test extends console_case
         return $this->run_command(make_handler_command::class, 'make:handler', ...$args);
     }
 
+    public function test_generated_files_are_always_lf(): void
+    {
+        // Os moldes vivem no código do framework: num checkout com core.autocrlf
+        // eles chegam em CRLF, e o arquivo gerado tem de sair em LF mesmo assim.
+        $path = base_path('app/http/lf_probe.php');
+        \MUCRM\engine\console\scaffolding::write_files([$path => "<?php\r\n\r\necho 1;\n"]);
+
+        $this->assertSame("<?php\n\necho 1;\n", $this->read('app/http/lf_probe.php'));
+    }
+
     public function test_php_stack_creates_handler_and_view(): void
     {
         config::set('system.stack', 'php');

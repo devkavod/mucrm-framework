@@ -5,6 +5,18 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [2.5.3] - 2026-12-07
+
+### Corrigido
+
+- `array_first()` e `array_last()` têm a assinatura das funções nativas do PHP 8.5 (só o
+  array) e dão o mesmo resultado em qualquer versão. Antes, com o PHP 8.5 ou com o
+  `symfony/polyfill-php85` (que o Composer instala no PHP 8.4) o callback era ignorado sem
+  aviso. Para filtrar com callback: `collect($itens)->first($callback)`.
+- Os geradores `make:*` gravam sempre com quebras de linha LF, mesmo com o framework num
+  checkout em CRLF. O `publish:view` continua copiando a view exatamente como ela é.
+- CI verde no Windows e no PHP 8.4.
+
 ## [2.5.2] - 2026-12-07
 
 ### Corrigido
@@ -297,6 +309,7 @@ funciona tanto instalado em `vendor/` quanto na pasta `app/engine` dos projetos 
   interrompido e conta como falha: aumente `$timeout` nos jobs mais demorados, mantendo-o
   abaixo de 90 s, tempo após o qual o worker considera a reserva abandonada.
 
+[2.5.3]: https://github.com/devkavod/mucrm-framework/releases/tag/2.5.3
 [2.5.2]: https://github.com/devkavod/mucrm-framework/releases/tag/2.5.2
 [2.5.1]: https://github.com/devkavod/mucrm-framework/releases/tag/2.5.1
 [2.5.0]: https://github.com/devkavod/mucrm-framework/releases/tag/2.5.0
