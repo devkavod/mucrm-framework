@@ -3,7 +3,6 @@
 namespace MUCRM\engine\console;
 
 use MUCRM\engine\database\migrations\migration_creator;
-use MUCRM\engine\database\migrations\migrator_exception;
 
 /**
  * make:migration — cria um arquivo de migration em database/migrations.
@@ -63,19 +62,19 @@ final class make_migration_command
             || preg_match('/^create[_A-Z]/i', $name) === 1;
 
         try {
-            $file = (new migration_creator())->create(
+            [$file, $stub] = (new migration_creator())->plan(
                 $name,
                 $path,
                 $create ?? $table,
                 $isCreate && $table === null
             );
-        } catch (migrator_exception $e) {
-            $out->error('ERRO: ' . $e->getMessage());
 
-            return 1;
+            scaffolding::write_files([$file => $stub]);
+        } catch (\Throwable $e) {
+            return scaffolding::fail($out, $e, static fn () => null);
         }
 
-        $out->line("Migration criada: {$file}");
+        $out->line('Migration criada: ' . scaffolding::relative($file));
 
         return 0;
     }

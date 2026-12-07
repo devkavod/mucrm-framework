@@ -21,18 +21,35 @@ final class migration_creator
      */
     public function create(string $name, ?string $path = null, ?string $table = null, bool $create = false): string
     {
-        $path = $path ?? base_path('database/migrations');
+        [$file, $stub] = $this->plan($name, $path, $table, $create);
+        $path          = dirname($file);
 
         if (!is_dir($path) && !mkdir($path, 0775, true) && !is_dir($path)) {
             throw new migrator_exception("Não foi possível criar o diretório [{$path}].");
         }
 
-        $slug = $this->snake($name);
-        $file = $path . DIRECTORY_SEPARATOR . date('Y_m_d_His') . '_' . $slug . '.php';
-
         if (is_file($file)) {
             throw new migrator_exception("A migration [{$file}] já existe.");
         }
+
+        if (file_put_contents($file, $stub) === false) {
+            throw new migrator_exception("Não foi possível gravar [{$file}].");
+        }
+
+        return $file;
+    }
+
+    /**
+     * Caminho e conteúdo da migration, sem gravar nada (usado por make:model -m, que
+     * confere todos os arquivos antes de criar qualquer um).
+     *
+     * @return array{0: string, 1: string} [caminho absoluto, conteúdo]
+     */
+    public function plan(string $name, ?string $path = null, ?string $table = null, bool $create = false): array
+    {
+        $path = $path ?? base_path('database/migrations');
+        $slug = $this->snake($name);
+        $file = $path . DIRECTORY_SEPARATOR . date('Y_m_d_His') . '_' . $slug . '.php';
 
         $table ??= $this->guess_table($slug);
 
@@ -48,11 +65,7 @@ final class migration_creator
             $stub = $this->stub_blank();
         }
 
-        if (file_put_contents($file, $stub) === false) {
-            throw new migrator_exception("Não foi possível gravar [{$file}].");
-        }
-
-        return $file;
+        return [$file, $stub];
     }
 
     private function snake(string $value): string

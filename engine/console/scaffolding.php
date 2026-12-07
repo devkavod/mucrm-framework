@@ -2,6 +2,8 @@
 
 namespace MUCRM\engine\console;
 
+use MUCRM\engine\core\kernel;
+
 /**
  * Utilitários compartilhados pelos comandos make:*.
  */
@@ -100,23 +102,108 @@ final class scaffolding
     }
 
     /**
-     * Escreve arquivo se não existir. Cria diretórios.
+     * UserProfile / user_profile / user-profile / userProfile → UserProfile
+     * (nome de componente Vue/React).
+     */
+    public static function pascal(string $name): string
+    {
+        return str_replace(' ', '', ucwords(str_replace('_', ' ', self::snake($name))));
+    }
+
+    /**
+     * Separa um nome com caminho: Admin/UserProfile → [['admin'], 'UserProfile'].
+     * As pastas saem em snake_case; o nome final volta como foi digitado, para o
+     * chamador converter (snake_case no PHP, PascalCase no Vue/React).
+     *
+     * @return array{0: list<string>, 1: string}
+     */
+    public static function split_name(string $name, string $label = 'Nome'): array
+    {
+        $name = trim(str_replace('\\', '/', $name), '/');
+
+        if ($name === '' || !preg_match('#^[A-Za-z][A-Za-z0-9_\-]*(/[A-Za-z][A-Za-z0-9_\-]*)*$#', $name)) {
+            throw new \InvalidArgumentException(
+                "{$label} inválido: use letras, números, _ e / para pastas (ex.: Admin/Dashboard)."
+            );
+        }
+
+        $parts = explode('/', $name);
+        $base  = (string) array_pop($parts);
+
+        return [array_map(self::snake(...), $parts), $base];
+    }
+
+    /**
+     * Escreve um arquivo novo. Cria diretórios. Nunca sobrescreve.
+     *
+     * @throws files_exist_exception Se o arquivo já existir.
      */
     public static function write_file(string $absolutePath, string $contents): void
     {
-        $dir = dirname($absolutePath);
+        self::write_files([$absolutePath => $contents]);
+    }
 
-        if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
-            throw new \RuntimeException("Não foi possível criar o diretório: {$dir}");
+    /**
+     * Escreve um conjunto de arquivos novos: tudo ou nada.
+     *
+     * Confere todos os destinos antes de gravar o primeiro. Se algum já existir, nenhum
+     * arquivo é criado nem alterado e a exceção lista os que existem. Não há --force:
+     * um arquivo existente pode ter sido personalizado e nunca é sobrescrito.
+     *
+     * @param array<string, string> $files caminho absoluto => conteúdo
+     * @param list<string>          $also  Outros caminhos que, se existirem, também impedem a geração.
+     * @throws files_exist_exception
+     */
+    public static function write_files(array $files, array $also = []): void
+    {
+        $existing = [];
+
+        foreach (array_merge(array_keys($files), $also) as $path) {
+            if (file_exists($path)) {
+                $existing[] = self::relative($path);
+            }
         }
 
-        if (is_file($absolutePath)) {
-            throw new \RuntimeException("Arquivo já existe: {$absolutePath}");
+        if ($existing !== []) {
+            throw new files_exist_exception(array_values(array_unique($existing)));
         }
 
-        if (file_put_contents($absolutePath, $contents) === false) {
-            throw new \RuntimeException("Falha ao escrever: {$absolutePath}");
+        foreach ($files as $path => $contents) {
+            $dir = dirname($path);
+
+            if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
+                throw new \RuntimeException("Não foi possível criar o diretório: {$dir}");
+            }
+
+            // x: falha se o arquivo surgir entre a conferência e a gravação.
+            $handle = @fopen($path, 'x');
+
+            if ($handle === false || fwrite($handle, $contents) === false) {
+                throw new \RuntimeException('Falha ao escrever: ' . self::relative($path));
+            }
+
+            fclose($handle);
         }
+    }
+
+    /**
+     * Mostra o erro de um comando make:*. Arquivos existentes não são erro de uso:
+     * a mensagem sai sozinha, sem o "Uso:".
+     */
+    public static function fail(output $out, \Throwable $e, callable $usage): int
+    {
+        if ($e instanceof files_exist_exception) {
+            foreach (explode("\n", $e->getMessage()) as $line) {
+                $out->error($line);
+            }
+
+            return 1;
+        }
+
+        $out->error('ERRO: ' . $e->getMessage());
+        $usage($out);
+
+        return 1;
     }
 
     /**
@@ -124,7 +211,7 @@ final class scaffolding
      */
     public static function relative(string $absolutePath): string
     {
-        $base = str_replace('\\', '/', base_path());
+        $base = str_replace('\\', '/', kernel::base_path());
         $path = str_replace('\\', '/', $absolutePath);
 
         if (str_starts_with($path, $base . '/')) {
@@ -173,6 +260,11 @@ final class scaffolding
 
             if (str_starts_with($arg, '--alias=')) {
                 $flags['alias'] = substr($arg, 8);
+                continue;
+            }
+
+            if (str_starts_with($arg, '--module=')) {
+                $flags['module'] = substr($arg, 9);
                 continue;
             }
 

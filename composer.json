@@ -69,7 +69,8 @@
         }
     },
     "scripts": {
-        "test": "phpunit"
+        "test": "phpunit",
+        "test:js": "node --test tests/js/*.test.mjs"
     },
     "support": {
         "issues": "https://github.com/devkavod/mucrm-framework/issues",

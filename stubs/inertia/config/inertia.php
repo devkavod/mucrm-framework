@@ -2,7 +2,7 @@
 
 /**
  * Inertia (Vue ou React). Arquivo opcional: sem ele, valem exatamente os valores abaixo.
- * Gerado por "php mucrm inertia:publish --config". Apague o que não mudar.
+ * Gerado por "php mucrm publish:inertia --config". Apague o que não mudar.
  *
  * Não há middleware para registrar. Toda página já recebe errors, auth (um item
  * por guard logado: auth.user, auth.admin...) e app.name. Para compartilhar mais,

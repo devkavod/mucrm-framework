@@ -20,7 +20,7 @@ use MUCRM\engine\support\{request, url_manager, vite};
  *   inertia()->share('auth.permissions', fn () => auth('admin')?->permissions());
  *
  * Sem configuração: root view "app" e versão pelo hash do manifest.json. O
- * config/inertia.php (php mucrm inertia:publish --config) só muda esses padrões.
+ * config/inertia.php (php mucrm publish:inertia --config) só muda esses padrões.
  */
 final class manager
 {

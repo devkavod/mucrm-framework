@@ -57,3 +57,21 @@ jobs:
 
       - name: PHPUnit
         run: composer test
+
+  javascript:
+    name: Runtime JS (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Mesmas versões que o Vite 8 aceita.
+        node: ['20.19', '22', '24']
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: node --test
+        run: node --test tests/js/*.test.mjs

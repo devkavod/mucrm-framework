@@ -39,10 +39,7 @@ final class make_data_command
 
             return 0;
         } catch (\Throwable $e) {
-            $out->error('ERRO: ' . $e->getMessage());
-            $this->usage($out);
-
-            return 1;
+            return scaffolding::fail($out, $e, $this->usage(...));
         }
     }
 

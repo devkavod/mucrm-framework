@@ -3,7 +3,6 @@
 namespace MUCRM\engine\console;
 
 use MUCRM\engine\database\migrations\migration_creator;
-use MUCRM\engine\database\migrations\migrator_exception;
 
 /**
  * make:model — cria um model.
@@ -65,28 +64,24 @@ final class make_model_command
             [$absolute, $namespace] = $this->resolve_target($pathArg, $class);
             $contents = $this->stub($namespace, $class, $table, $useUuid);
 
-            scaffolding::write_file($absolute, $contents);
+            $files = [$absolute => $contents];
+
+            if ($withMig) {
+                // Model e migration: os dois ou nenhum.
+                [$migration, $stub] = (new migration_creator())->plan('create_' . $table . '_table', null, $table, true);
+                $files[$migration]  = $stub;
+            }
+
+            scaffolding::write_files($files);
             $out->line('Model criado: ' . scaffolding::relative($absolute));
 
             if ($withMig) {
-                $migrationName = 'create_' . $table . '_table';
-
-                try {
-                    $file = (new migration_creator())->create($migrationName, null, $table, true);
-                    $out->line("Migration criada: {$file}");
-                } catch (migrator_exception $e) {
-                    $out->error('ERRO migration: ' . $e->getMessage());
-
-                    return 1;
-                }
+                $out->line('Migration criada: ' . scaffolding::relative($migration));
             }
 
             return 0;
         } catch (\Throwable $e) {
-            $out->error('ERRO: ' . $e->getMessage());
-            $this->usage($out);
-
-            return 1;
+            return scaffolding::fail($out, $e, $this->usage(...));
         }
     }
 

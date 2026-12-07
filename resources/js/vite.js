@@ -162,7 +162,7 @@ function resolveOptions(options) {
     if (input.length === 0) {
         throw new Error(
             'mucrm(): nenhum tema com vue/app.js ou react/app.jsx em themes/. '
-            + 'Crie a entrada ou rode "php mucrm inertia:install vue".'
+            + 'Crie a entrada ou rode "php mucrm publish:inertia vue".'
         )
     }
 

@@ -3,14 +3,21 @@
 namespace MUCRM\engine\console;
 
 /**
- * make:handler — cria um handler (controller).
+ * make:handler — cria um handler e a view (ou página) dele, na stack do projeto.
  *
- *   php mucrm make:handler user                         → app/http/user_handler.php
- *   php mucrm make:handler web/user profile             → app/http/web/user/profile_handler.php
- *   php mucrm make:handler modules/finance/admin entry  → app/modules/finance/handlers/admin/entry_handler.php
+ *   php mucrm make:handler Home                  → app/http/home_handler.php
+ *                                                  + themes/default/php/home.mucrm.php     (stack php)
+ *                                                  + themes/default/vue/pages/Home.vue     (stack vue)
+ *                                                  + themes/default/react/pages/Home.jsx   (stack react)
+ *   php mucrm make:handler Admin/Dashboard       → app/http/admin/dashboard_handler.php + view admin/dashboard
+ *   php mucrm make:handler Home --module=blog    → app/modules/blog/handlers/home_handler.php
+ *                                                  + app/modules/blog/views/{stack}/...
  *
- * O nome é convertido para snake_case e recebe o sufixo _handler; o namespace
- * acompanha a pasta de destino.
+ * A stack vem de config/system.php ('stack'). O sufixo _handler é automático e as pastas
+ * saem em snake_case. Se algum dos arquivos já existir, nada é criado.
+ *
+ * Formas anteriores continuam valendo: make:handler web/user profile e
+ * make:handler modules/finance/admin entry.
  */
 final class make_handler_command
 {
@@ -22,123 +29,57 @@ final class make_handler_command
     public function handle(array $argv, output $out): int
     {
         try {
-            [$positionals] = scaffolding::parse_argv($argv);
+            [$positionals, $flags] = scaffolding::parse_argv($argv);
 
-            if ($positionals === []) {
+            if ($positionals === [] || count($positionals) > 2) {
                 $this->usage($out);
 
                 return 1;
             }
 
-            if (count($positionals) >= 2) {
-                $pathArg = $positionals[0];
-                $nameArg = $positionals[1];
-            } else {
-                $pathArg = null;
-                $nameArg = $positionals[0];
-            }
+            [$name, $module] = $this->target(implode('/', $positionals), $flags['module'] ?? null);
 
-            $class = scaffolding::ensure_suffix(scaffolding::snake($nameArg), 'handler');
-            scaffolding::assert_identifier($class, 'Nome do handler');
+            $stack   = generator::stack();
+            $handler = generator::handler($name, $module);
+            $page    = generator::page($handler['page'], $module, $stack);
 
-            [$absolute, $namespace] = $this->resolve_target($pathArg, $class);
-            scaffolding::write_file($absolute, $this->stub($namespace, $class));
+            scaffolding::write_files([
+                $handler['path'] => generator::handler_stub($handler, $page),
+                $page['path']    => $page['contents'],
+            ]);
 
-            $out->line('Handler criado: ' . scaffolding::relative($absolute));
+            $out->line('Handler criado: ' . scaffolding::relative($handler['path']));
+            $out->line(($stack === 'php' ? 'View criada:    ' : 'Página criada:  ') . scaffolding::relative($page['path']));
 
             return 0;
         } catch (\Throwable $e) {
-            $out->error('ERRO: ' . $e->getMessage());
-            $this->usage($out);
-
-            return 1;
+            return scaffolding::fail($out, $e, $this->usage(...));
         }
     }
 
     /**
-     * @return array{0: string, 1: string}
+     * modules/blog/admin/entry (forma anterior) → ['admin/entry', 'blog'].
+     *
+     * @return array{0: string, 1: ?string}
      */
-    private function resolve_target(?string $pathArg, string $class): array
+    private function target(string $name, ?string $module): array
     {
-        if ($pathArg === null || trim($pathArg) === '') {
-            $dir = base_path('app/http');
+        $name  = trim(str_replace('\\', '/', $name), '/');
+        $parts = explode('/', $name);
 
-            return [
-                $dir . DIRECTORY_SEPARATOR . $class . '.php',
-                'MUCRM\\http',
-            ];
+        if ($module === null && count($parts) >= 3 && strtolower($parts[0]) === 'modules') {
+            $module = $parts[1];
+            $name   = implode('/', array_slice($parts, 2));
         }
 
-        $segments = scaffolding::path_segments($pathArg);
-
-        if ($segments === []) {
-            throw new \InvalidArgumentException('Caminho inválido.');
-        }
-
-        // modules/finance/admin → app/modules/finance/handlers/admin
-        if (($segments[0] ?? '') === 'modules') {
-            if (count($segments) < 2) {
-                throw new \InvalidArgumentException('Use: make:handler modules/{modulo}/... {nome}');
-            }
-
-            $module = $segments[1];
-            $rest   = array_slice($segments, 2);
-            $parts  = array_merge([$module, 'handlers'], $rest);
-            $dir    = base_path('app/modules/' . implode('/', $parts));
-            $ns     = array_merge(['MUCRM', 'modules', $module, 'handlers'], $rest);
-
-            return [
-                $dir . DIRECTORY_SEPARATOR . $class . '.php',
-                implode('\\', $ns),
-            ];
-        }
-
-        // web/user → app/http/web/user
-        $dir = base_path('app/http/' . implode('/', $segments));
-        $ns  = array_merge(['MUCRM', 'http'], $segments);
-
-        return [
-            $dir . DIRECTORY_SEPARATOR . $class . '.php',
-            implode('\\', $ns),
-        ];
-    }
-
-    private function stub(string $namespace, string $class): string
-    {
-        $isAdmin = str_contains($namespace, '\\admin') || str_contains($namespace, 'panels');
-        $layout  = $isAdmin ? 'panels.admin._layouts.app' : '_layouts.app';
-
-        return <<<PHP
-<?php
-
-/**
- * Gerado pelo MUCRM Framework.
- * Em caso de dúvidas, acesse: https://mucrm.com.br/docs
- */
-
-namespace {$namespace};
-
-use MUCRM\\engine\\support\\{request, responder};
-use MUCRM\\http\\handler;
-
-class {$class} extends handler
-{
-    protected string \$layout = '{$layout}';
-
-    public function __invoke(request \$req, responder \$res)
-    {
-        return \$this->view('home', [])->title('Título');
-    }
-}
-
-PHP;
+        return [$name, generator::module($module)];
     }
 
     private function usage(output $out): void
     {
-        $out->error("Uso:");
-        $out->error("  php mucrm make:handler user_handler");
-        $out->error("  php mucrm make:handler web/user home_handler");
-        $out->error("  php mucrm make:handler modules/finance/admin finance_handler");
+        $out->error('Uso:');
+        $out->error('  php mucrm make:handler Home');
+        $out->error('  php mucrm make:handler Admin/Dashboard');
+        $out->error('  php mucrm make:handler Home --module=blog');
     }
 }

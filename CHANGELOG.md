@@ -5,6 +5,48 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [2.3.0] - 2026-12-07
+
+### Adicionado
+
+- Stacks: `'stack' => 'php'` (padrão), `'vue'` ou `'react'` em `config/system.php`. Sem a
+  chave, a stack é deduzida da entrada JavaScript do tema (`vue/app.js`, `react/app.jsx`) e,
+  sem entrada, é `php`. Com `vue` ou `react`, `vite()` só considera a entrada dessa stack.
+- Views da stack php em `themes/{tema}/php/` e `app/modules/{modulo}/views/php/`, procuradas
+  antes da raiz do tema e de `views/`, que continuam valendo. A view de módulo no tema
+  (`themes/{tema}/php/modules/{modulo}/` ou `themes/{tema}/modules/{modulo}/`) continua
+  prevalecendo sobre a do módulo.
+- `php mucrm publish:inertia vue|react`: publica o Inertia no tema ativo (root view, entrada,
+  layout, página `Welcome`, `vite.config.js`, `jsconfig.json`) e grava a stack no
+  `config/system.php`. Funciona em projeto existente. `publish:inertia --config` gera o
+  `config/inertia.php`.
+- `php mucrm make:page Admin/UserProfile [--module=blog]`: cria a view (stack php,
+  `admin/user_profile.mucrm.php`) ou a página Inertia (`admin/UserProfile.vue` / `.jsx`, ou
+  `.tsx` com `app.tsx`) na stack do projeto.
+- Tipos TypeScript (`.d.ts`) de `@mucrm/url`, `@mucrm/asset`, `@mucrm/inertia`, `@mucrm/vue`
+  e do plugin do Vite. No Vue, `to()`, `src()` e os outros helpers ganham autocomplete e
+  checagem nos templates.
+- Trait `inertia_assertions` para testes: `assert_inertia($response, 'servers/Show',
+  ['server.name' => 'Flame'])`, `assert_inertia_has()`, `assert_inertia_missing()` e
+  `inertia_page()` (simula partial reloads).
+- Testes do runtime JavaScript com `node:test` (`composer test:js`), também no CI.
+
+### Alterado
+
+- `make:handler Home` cria o handler e também a view (ou página) da stack:
+  `app/http/home_handler.php` + `themes/default/php/home.mucrm.php`. `make:handler
+  Admin/Dashboard` mantém as pastas (`app/http/admin/dashboard_handler.php`, antes
+  `admin_dashboard_handler.php`) e `--module=blog` gera em `app/modules/blog/`. As formas
+  `make:handler web/user profile` e `make:handler modules/finance/admin entry` continuam.
+- O handler gerado só declara o layout do painel (`panels.admin._layouts.app`) quando o
+  projeto tem `themes/panels/admin/_layouts`; os demais usam o layout do handler base.
+- Os geradores (`make:*`) e o `publish:inertia` conferem todos os arquivos antes de gravar:
+  se algum já existir, nada é criado nem alterado e o comando lista os que existem.
+  `make:model -m` cria o model e a migration juntos ou nenhum dos dois.
+- `inertia:install` e `inertia:publish` viram apelidos de `publish:inertia`. Sem `--force`
+  e sem `--theme=` (o tema é o ativo); o `package.json`, o `.gitignore` e o handler da home
+  não são mais alterados: o comando mostra o que falta.
+
 ## [2.2.0] - 2026-12-07
 
 ### Alterado
@@ -184,6 +226,7 @@ funciona tanto instalado em `vendor/` quanto na pasta `app/engine` dos projetos 
   interrompido e conta como falha: aumente `$timeout` nos jobs mais demorados, mantendo-o
   abaixo de 90 s, tempo após o qual o worker considera a reserva abandonada.
 
+[2.3.0]: https://github.com/devkavod/mucrm-framework/releases/tag/2.3.0
 [2.2.0]: https://github.com/devkavod/mucrm-framework/releases/tag/2.2.0
 [2.1.0]: https://github.com/devkavod/mucrm-framework/releases/tag/2.1.0
 [2.0.0]: https://github.com/devkavod/mucrm-framework/releases/tag/2.0.0
