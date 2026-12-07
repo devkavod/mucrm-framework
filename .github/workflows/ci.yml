@@ -45,8 +45,10 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
-          # pcntl não existe no Windows: lá o teste de timeout é pulado.
-          extensions: ${{ matrix.os == 'windows-latest' && 'curl, mbstring, openssl, pdo' || 'curl, mbstring, openssl, pdo, pcntl' }}
+          # pdo_sqlite: os testes do Query builder rodam num SQLite em memória (no
+          # Windows ele não vem ligado). pcntl não existe no Windows: lá o teste de
+          # timeout é pulado.
+          extensions: ${{ matrix.os == 'windows-latest' && 'curl, mbstring, openssl, pdo, pdo_sqlite' || 'curl, mbstring, openssl, pdo, pdo_sqlite, pcntl' }}
           coverage: none
 
       - name: Validar composer.json
