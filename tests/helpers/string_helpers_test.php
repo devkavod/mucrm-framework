@@ -66,7 +66,14 @@ class string_helpers_test extends TestCase
         $this->assertNotSame(uuid(), uuid());
 
         $first = ulid();
-        usleep(2000);
+
+        // Espera o relógio avançar de fato: no Windows o usleep() pode voltar antes
+        // de o milissegundo mudar, e duas ULIDs no mesmo ms têm o mesmo prefixo.
+        $ms = (int) floor(microtime(true) * 1000);
+        while ((int) floor(microtime(true) * 1000) <= $ms + 1) {
+            usleep(500);
+        }
+
         $second = ulid();
 
         $this->assertMatchesRegularExpression('/^[0-9A-HJKMNP-TV-Z]{26}$/', $first);
