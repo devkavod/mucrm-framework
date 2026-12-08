@@ -334,6 +334,9 @@ php mucrm                      # Lista os comandos disponíveis
 | `publish:inertia --config`                      | Gera só o `config/inertia.php`              |
 | `publish:view {view}`                           | Copia uma view (módulo, engine) para o tema |
 | `publish:view errors`                           | Copia todas as páginas de erro para o tema  |
+| `publish:storage`                               | Gera o `config/storage.php` (local, privado, S3) |
+| `publish:auth`                                  | Gera o `config/auth.php` (model do login, tokens da API) |
+| `publish:permissions`                           | Gera o `app/permissions.php` com exemplos   |
 | `make:module {nome}`                            | Cria um módulo com rota, handler e view     |
 | `make:model {nome} [-m] [--module=]`            | Cria um model (e a migration, com `-m`)     |
 | `make:handler {Nome} [--module=]`               | Cria o handler e a view (ou página) da stack |

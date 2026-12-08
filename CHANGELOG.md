@@ -5,6 +5,15 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [3.2.0] - 2026-12-08
+
+### Adicionado
+
+- `php mucrm publish:storage`, `publish:auth` e `publish:permissions`: criam o
+  `config/storage.php`, o `config/auth.php` e o `app/permissions.php` com os valores padrão
+  e comentários explicando cada opção. Sem esses arquivos tudo funciona igual; publicar
+  não muda o comportamento. Nunca sobrescrevem um arquivo existente.
+
 ## [3.1.1] - 2026-12-08
 
 ### Corrigido

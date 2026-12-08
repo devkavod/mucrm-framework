@@ -1,0 +1,93 @@
+<?php
+
+namespace MUCRM\Tests\console;
+
+use MUCRM\engine\console\{application, publish_file_command};
+
+class publish_file_test extends console_case
+{
+    /** @return array{0: int, 1: string} */
+    private function publish(string $command): array
+    {
+        return $this->run_command(publish_file_command::class, $command);
+    }
+
+    /** O arquivo publicado é PHP válido e devolve um array. */
+    private function load(string $relative): array
+    {
+        exec('php -l ' . escapeshellarg(base_path($relative)), $lint, $status);
+        $this->assertSame(0, $status, implode("\n", $lint));
+
+        $values = require base_path($relative);
+        $this->assertIsArray($values);
+
+        return $values;
+    }
+
+    public function test_storage_publishes_the_default_disk(): void
+    {
+        [$code, $output] = $this->publish('publish:storage');
+
+        $this->assertSame(0, $code, $output);
+        $this->assertStringContainsString('criado   config/storage.php', $output);
+
+        // Os mesmos valores do padrão do engine: publicar não muda nada.
+        $storage = $this->load('config/storage.php');
+        $this->assertSame('public', $storage['default']);
+        $this->assertSame(['driver' => 'local', 'root' => 'public/uploads', 'url' => '/uploads'], $storage['disks']['public']);
+
+        // S3 e disco privado vêm comentados, prontos para ativar.
+        $this->assertStringContainsString("// 's3' => [", $this->read('config/storage.php'));
+        $this->assertStringContainsString("// 'private' => [", $this->read('config/storage.php'));
+    }
+
+    public function test_auth_publishes_the_engine_defaults(): void
+    {
+        [$code, $output] = $this->publish('publish:auth');
+
+        $this->assertSame(0, $code, $output);
+
+        $this->assertSame([
+            'model'                      => \MUCRM\shared\models\user::class,
+            'allowed'                    => ['*'],
+            'token_prefix'               => 'mcrm_',
+            'token_bytes'                => 40,
+            'login_token_name'           => 'login',
+            'login_token_ttl_days'       => null,
+            'cache_store'                => 'api_tokens',
+            'cache_ttl_minutes'          => 5,
+            'last_used_throttle_minutes' => 5,
+        ], $this->load('config/auth.php'));
+    }
+
+    public function test_permissions_starts_empty_with_examples(): void
+    {
+        [$code, $output] = $this->publish('publish:permissions');
+
+        $this->assertSame(0, $code, $output);
+        $this->assertSame([], $this->load('app/permissions.php'));
+        $this->assertStringContainsString("// 'admin.access' => fn (user \$user)", $this->read('app/permissions.php'));
+    }
+
+    public function test_never_overwrites(): void
+    {
+        $this->put('config/storage.php', "<?php return ['default' => 's3'];\n");
+
+        [$code, $output] = $this->publish('publish:storage');
+
+        $this->assertSame(1, $code);
+        $this->assertStringContainsString('config/storage.php', $output);
+        $this->assertStringContainsString('Nenhum arquivo foi alterado.', $output);
+        $this->assertSame("<?php return ['default' => 's3'];\n", $this->read('config/storage.php'));
+    }
+
+    public function test_commands_are_registered_and_do_not_boot(): void
+    {
+        $app = new application();
+
+        foreach (array_keys(publish_file_command::FILES) as $command) {
+            $this->assertTrue($app->has($command), $command);
+            $this->assertFalse($app->requires_boot($command), $command);
+        }
+    }
+}
