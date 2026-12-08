@@ -1,6 +1,6 @@
 import { beforeEach, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { asset, plugin_src, resource, src, theme_asset, theme_src } from '../../resources/js/asset.js'
+import { asset, plugin_src, resource, src, storage_url, theme_asset, theme_src } from '../../resources/js/asset.js'
 
 beforeEach(() => {
     globalThis.MUCRM = {
@@ -11,8 +11,17 @@ beforeEach(() => {
             resource: 'http://127.0.0.1/app/assets',
             theme: 'http://127.0.0.1/app/themes/default/assets',
             modules: 'http://127.0.0.1/app/modules',
+            storage: 'https://img.loja.com',
         },
     }
+})
+
+test('storage_url: arquivo enviado, no disco padrão (R2, S3 ou public/uploads)', () => {
+    assert.equal(storage_url('products/a.webp'), 'https://img.loja.com/products/a.webp')
+    assert.equal(storage_url('/products/a.webp'), 'https://img.loja.com/products/a.webp')
+    assert.equal(storage_url('https://exemplo.com/foto.jpg'), 'https://exemplo.com/foto.jpg')
+    assert.equal(storage_url(''), '')
+    assert.equal(storage_url(null), '')
 })
 
 test('URLs de public (raiz do site), public/assets e do tema', () => {

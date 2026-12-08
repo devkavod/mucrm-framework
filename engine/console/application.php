@@ -19,6 +19,7 @@ final class application
 {
     /** @var array<string, class-string> */
     private const COMMANDS = [
+        'about'            => about_command::class,
         'assets:publish'   => assets_publish_command::class,
         'assets:clear'     => assets_clear_command::class,
         'cache:compile'    => cache_compile_command::class,
@@ -30,6 +31,7 @@ final class application
         'publish:auth'        => publish_file_command::class,
         'publish:permissions' => publish_file_command::class,
         'route:list'       => route_list_command::class,
+        'permission:list'  => permission_list_command::class,
         'serve'            => serve_command::class,
         // Nomes anteriores à 2.3, mantidos para projetos e instaladores antigos.
         'inertia:install'  => publish_inertia_command::class,
@@ -132,7 +134,8 @@ final class application
         $out->line('  jobs:run [--queue=nome]');
         $out->line();
         $out->line('Aplicação');
-        $out->line('  key:generate [--show]         gera a app_key em config/system.php (se estiver vazia)');
+        $out->line('  about                         versão, ambiente, banco, cache, pastas e .env: o que precisa de atenção');
+        $out->line('  key:generate [--show]         gera a APP_KEY no .env (ou a app_key do config/system.php), se estiver vazia');
         $out->line('  serve [--host=] [--port=8000] servidor de desenvolvimento (public/ em http://127.0.0.1:8000)');
         $out->line('  storage:prepare               cria as pastas de storage e aplica 775 (pastas) e 664 (arquivos)');
         $out->line('  assets:publish                copia os assets de temas e módulos para public/ (deploy)');
@@ -140,11 +143,12 @@ final class application
         $out->line('  down [--secret[=valor]] [--retry=60]   modo manutenção (o site responde 503)');
         $out->line('  up                            sai do modo manutenção');
         $out->line('  route:list [--name=admin.*] [--method=GET] [--path=/api*]');
+        $out->line('  permission:list [--name=blog.*]  permissões, o que recebem e o arquivo de cada uma');
         $out->line();
         $out->line('Personalizar (cria o arquivo com os valores padrão; sem ele tudo funciona igual)');
-        $out->line('  publish:storage               config/storage.php (uploads: pasta local, privado, S3)');
         $out->line('  publish:auth                  config/auth.php (model do login, tokens e IPs da API)');
-        $out->line('  publish:permissions           app/permissions.php (quem pode o quê)');
+        $out->line('  publish:storage               config/storage.php, se o projeto não tiver (o skeleton já traz)');
+        $out->line('  publish:permissions           app/permissions.php, se o projeto não tiver (o skeleton já traz)');
         $out->line();
         $out->line('Frontend');
         $out->line('  publish:inertia {vue|react}   Inertia no tema ativo e config/inertia.php; grava a stack');
@@ -152,7 +156,7 @@ final class application
         $out->line('  publish:view {view}           copia uma view para o tema ativo (blog.home, blog::Home, errors.404, errors)');
         $out->line();
         $out->line('Geradores (nunca sobrescrevem; a stack vem de config/system.php)');
-        $out->line('  make:module {nome}                                  módulo com rota, handler e view');
+        $out->line('  make:module {nome}                                  módulo com rota, handler, view e permissions.php');
         $out->line('  make:model {nome} [--module=]  [-m] [--prefix=] [--table=] [--no-uuid]');
         $out->line('  make:handler {Nome} | {Pasta/Nome}  [--module=]   handler + view/página da stack');
         $out->line('  make:handler {Pasta/Nome} --resource            cadastro: index/create/edit, uma página por tela');

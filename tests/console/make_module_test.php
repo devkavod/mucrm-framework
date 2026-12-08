@@ -30,8 +30,11 @@ class make_module_test extends console_case
         $this->assertStringContainsString("namespace MUCRM\\modules\\blog\\handlers;", $handler);
         $this->assertStringContainsString("return \$this->view('blog.home', [])->title('Home');", $handler);
         $this->assertStringContainsString("Rota: /blog (to('blog.home'))", $output);
+        $this->assertStringContainsString('  criado   app/modules/blog/permissions.php', $output);
+        $this->assertStringContainsString("'post.edit' aqui é 'blog.post.edit'", $this->read('app/modules/blog/permissions.php'));
+        $this->assertSame([], require base_path('app/modules/blog/permissions.php'), 'só exemplos comentados.');
 
-        foreach (['routes.php', 'handlers/home_handler.php', 'views/home.mucrm.php'] as $file) {
+        foreach (['routes.php', 'handlers/home_handler.php', 'views/home.mucrm.php', 'permissions.php'] as $file) {
             exec('php -l ' . escapeshellarg(base_path('app/modules/blog/' . $file)), $lint, $status);
             $this->assertSame(0, $status, $file);
         }

@@ -139,7 +139,8 @@ final class kernel
     /**
      * Despacha a requisição atual pelo router e encerra o script. Se nenhuma rota
      * atender, mostra a página de erro correspondente (404 por padrão). Em modo
-     * manutenção (php mucrm down), responde 503 antes do roteador.
+     * manutenção (php mucrm down), responde 503 antes do roteador. GET /up responde a
+     * rota de saúde (foundation\health), a menos que o projeto tenha a própria /up.
      */
     public static function handle_request(): void
     {
@@ -153,6 +154,11 @@ final class kernel
 
         if (!method_exists($router, 'dispatch')) {
             throw new \RuntimeException('router não registrado no container.');
+        }
+
+        // GET /up: o site e o banco estão no ar? (para o monitor de uptime e o deploy)
+        if (\MUCRM\engine\foundation\health::intercept($router)) {
+            exit;
         }
 
         if (!$router->dispatch()) {

@@ -161,15 +161,37 @@ final class storage
 
         $path   = self::clean($path);
         $config = self::disk($disk);
-        $url    = (string) ($config['url'] ?? '');
 
-        if ($config['driver'] === 's3' && $url === '') {
+        if ($config['driver'] === 's3' && (string) ($config['url'] ?? '') === '') {
             return self::s3($disk, $config)->url($path);
         }
 
+        $base = self::base_url($disk);
+
         // Disco local sem 'url' (ex.: arquivos privados em storage/app) não é público.
-        if ($url === '') {
+        if ($base === '') {
             throw new \LogicException('O disco [' . ($disk ?? self::default_disk()) . "] não tem URL pública ('url' em config/storage.php).");
+        }
+
+        return $base . '/' . self::encode_path($path);
+    }
+
+    /**
+     * Endereço público da raiz do disco, sem barra no fim: 'https://loja.com/uploads',
+     * 'https://img.loja.com' (R2/CDN) ou o endereço do bucket. '' quando o disco não é
+     * público (ex.: private). É o que o storage_url() do JavaScript usa.
+     */
+    public static function base_url(?string $disk = null): string
+    {
+        $config = self::disk($disk);
+        $url    = (string) ($config['url'] ?? '');
+
+        if ($config['driver'] === 's3' && $url === '') {
+            return rtrim(self::s3($disk, $config)->url(''), '/');
+        }
+
+        if ($url === '') {
+            return '';
         }
 
         // URL relativa ('/uploads') fica com o endereço do site na frente.
@@ -177,7 +199,7 @@ final class storage
             $url = rtrim(url_manager::get_base_url(), '/') . '/' . ltrim($url, '/');
         }
 
-        return rtrim($url, '/') . '/' . self::encode_path($path);
+        return rtrim($url, '/');
     }
 
     /**

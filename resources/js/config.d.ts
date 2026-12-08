@@ -10,6 +10,8 @@ export interface MucrmRuntime {
         resource: string
         theme: string
         modules: string
+        /** Raiz pública do disco padrão de uploads (storage_url). */
+        storage: string
     }
 }
 
