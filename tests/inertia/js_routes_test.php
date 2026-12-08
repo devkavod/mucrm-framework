@@ -41,6 +41,7 @@ class js_routes_test extends inertia_case
             'resource' => 'http://127.0.0.1/app/assets',
             'theme'    => 'http://127.0.0.1/app/themes/default/assets',
             'modules'  => 'http://127.0.0.1/app/modules',
+            'storage'  => 'http://127.0.0.1/app/uploads',
         ], $payload['assets']);
     }
 

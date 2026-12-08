@@ -1,5 +1,5 @@
 import { to } from './url.js'
-import { asset, plugin_src, resource, src, theme_asset, theme_src } from './asset.js'
+import { asset, plugin_src, resource, src, storage_url, theme_asset, theme_src } from './asset.js'
 
 /**
  * Plugin Vue: to(), src() e os demais helpers direto no template.
@@ -17,6 +17,7 @@ export const mucrm = {
             theme_src,
             theme_asset,
             plugin_src,
+            storage_url,
         })
     },
 }

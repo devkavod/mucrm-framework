@@ -361,7 +361,7 @@ php mucrm                      # Lista os comandos disponíveis
 | `publish:storage`                               | Cria o `config/storage.php`, se o projeto não tiver (o skeleton já traz) |
 | `publish:auth`                                  | Gera o `config/auth.php` (model do login, tokens da API) |
 | `publish:permissions`                           | Cria o `app/permissions.php`, se o projeto não tiver (o skeleton já traz) |
-| `make:module {nome}`                            | Cria um módulo com rota, handler e view     |
+| `make:module {nome}`                            | Cria um módulo com rota, handler, view e `permissions.php` |
 | `make:model {nome} [-m] [--module=]`            | Cria um model (e a migration, com `-m`)     |
 | `make:handler {Nome} [--module=]`               | Cria o handler e a view (ou página) da stack |
 | `make:handler {Pasta/Nome} --resource`          | Cadastro: handler + Index, Create e Edit    |
@@ -375,11 +375,13 @@ php mucrm                      # Lista os comandos disponíveis
 | `migrate [--seed]`                              | Executa as migrations pendentes (app e módulos) |
 | `migrate:rollback` / `reset` / `refresh` / `fresh` / `status` | Gerencia as migrations        |
 | `db:seed [--class=]`                            | Grava os dados dos seeders (`database_seeder`) |
-| `key:generate [--show]`                         | Gera a `app_key` (só se estiver vazia)      |
+| `about`                                         | Versão, ambiente, banco, cache, pastas e `.env`: o que precisa de atenção |
+| `key:generate [--show]`                         | Gera a `APP_KEY` no `.env` (só se estiver vazia) |
 | `serve [--host=] [--port=]`                     | Servidor de desenvolvimento (`public/` em http://127.0.0.1:8000) |
 | `storage:prepare`                               | Pastas da `storage` com 775 e arquivos com 664 |
 | `assets:publish` / `assets:clear`               | Copia (ou apaga) os assets de temas e módulos em `public/` |
 | `route:list [--name=] [--method=] [--path=]`    | Lista as rotas                              |
+| `permission:list [--name=]`                     | Lista as permissões e o arquivo de cada uma |
 | `down [--secret] [--retry=]` / `up`             | Liga e desliga o modo manutenção (503)      |
 | `cache:compile` / `cache:clear`                 | Compila ou limpa o cache                    |
 | `cron:run`                                      | Enfileira os jobs agendados para o momento  |
@@ -395,6 +397,35 @@ php mucrm up                        # volta ao ar
 
 Em manutenção, `cron:run` e `jobs:run` não executam nada e os jobs esperam na fila. A página
 é a `errors.503` do engine; para personalizar, `php mucrm publish:view errors.503`.
+
+## Servidor: about e /up
+
+```bash
+php mucrm about    # versão, ambiente, banco (conecta?), cache, pastas graváveis e o .env
+```
+
+O `about` termina com o que precisa de atenção: banco que não conecta, `APP_KEY` vazia,
+debug ligado em produção, chaves do `.env.example` que faltam no `.env`, site em manutenção.
+
+`GET /up` responde `200 {"status":"ok","database":"ok"}` quando o site e o banco estão no ar,
+e `503` quando o banco não responde. Use no monitor de uptime e no painel de deploy. Não
+precisa registrar nada; uma rota `/up` do próprio projeto vale no lugar dela.
+
+## Permissões por módulo
+
+```php
+// app/modules/loja/permissions.php
+return [
+    'product.edit' => fn (user $user, product $product) => $product->user_id === $user->id,
+    '*'            => fn (user $user) => $user->role === 'gerente_loja' ? true : null,
+];
+
+can('loja.product.edit', $product);   // o nome ganha o prefixo do módulo
+```
+
+O `'*'` de um módulo roda só antes das permissões dele (`loja.*`). O `app/permissions.php`
+vence: para trocar a regra de um módulo, escreva lá o nome completo. `php mucrm
+permission:list` mostra todas, com o arquivo de cada uma.
 
 ## Páginas de erro
 

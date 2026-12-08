@@ -42,8 +42,22 @@ final class js_routes
                 'resource' => $base . '/assets',
                 'theme'    => self::theme_base($base),
                 'modules'  => $base . '/modules',
+                'storage'  => self::storage_base(),
             ],
         ];
+    }
+
+    /**
+     * Raiz pública do disco padrão (public/uploads, R2, S3...), para o storage_url() do JS.
+     * Um disco mal configurado não derruba a página: os uploads mostram o erro.
+     */
+    private static function storage_base(): string
+    {
+        try {
+            return storage::base_url();
+        } catch (\Throwable) {
+            return '';
+        }
     }
 
     /**

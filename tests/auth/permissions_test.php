@@ -33,12 +33,23 @@ return [
 ];
 PHP);
 
+        // Os nomes ganham o prefixo do módulo: pm_blog.post.publish, pm_blog.post.delete...
         $this->write('app/modules/pm_blog/permissions.php', <<<'PHP'
 <?php
 return [
-    'post.publish' => fn (object $user) => $user->role === 'editor',
-    // O app/permissions.php vence o do módulo.
-    'reports.view' => fn (object $user) => true,
+    '*'                    => fn (object $user) => $user->role === 'chefe_blog' ? true : null,
+    'post.publish'         => fn (object $user) => $user->role === 'editor',
+    'pm_blog.post.delete'  => fn (object $user) => $user->role === 'editor',
+    'post.archive'         => fn (object $user) => $user->role === 'editor',
+    'reports.view'         => fn (object $user) => true,
+];
+PHP);
+
+        // Outro módulo com o mesmo nome curto: não troca a regra do pm_blog.
+        $this->write('app/modules/pm_shop/permissions.php', <<<'PHP'
+<?php
+return [
+    'post.publish' => fn (object $user) => $user->role === 'vendedor',
 ];
 PHP);
 
@@ -83,13 +94,72 @@ PHP);
         $this->assertTrue(can('product.edit', (object) ['user_id' => 50]));
     }
 
-    public function test_module_files_are_loaded_and_app_wins(): void
+    public function test_module_names_get_the_module_prefix(): void
     {
         $editor = (object) ['id' => 3, 'role' => 'editor'];
+        $seller = (object) ['id' => 4, 'role' => 'vendedor'];
 
-        $this->assertTrue(permissions::check($editor, 'post.publish'));
-        $this->assertFalse(permissions::check($editor, 'reports.view'), 'app/permissions.php vence o módulo.');
-        $this->assertContains('post.publish', permissions::names());
+        $this->assertTrue(permissions::check($editor, 'pm_blog.post.publish'));
+        $this->assertFalse(permissions::check($editor, 'post.publish'), 'sem o prefixo a permissão não existe.');
+        $this->assertTrue(permissions::check($seller, 'pm_shop.post.publish'));
+        $this->assertFalse(permissions::check($seller, 'pm_blog.post.publish'), 'um módulo não troca a regra do outro.');
+
+        $this->assertTrue(permissions::check($editor, 'pm_blog.post.delete'), 'nome que já tem o prefixo fica como está.');
+        $this->assertNotContains('pm_blog.pm_blog.post.delete', permissions::names());
+
+        // reports.view do app e pm_blog.reports.view do módulo são permissões diferentes.
+        $this->assertFalse(permissions::check($editor, 'reports.view'));
+        $this->assertTrue(permissions::check($editor, 'pm_blog.reports.view'));
+    }
+
+    public function test_app_replaces_a_module_permission_by_the_full_name(): void
+    {
+        $this->write('app/permissions.php', <<<'PHP'
+<?php
+return [
+    'pm_blog.post.archive' => fn (object $user) => $user->role === 'admin',
+];
+PHP);
+        permissions::flush();
+
+        $this->assertFalse(permissions::check((object) ['id' => 3, 'role' => 'editor'], 'pm_blog.post.archive'));
+        $this->assertTrue(permissions::check((object) ['id' => 1, 'role' => 'admin'], 'pm_blog.post.archive'));
+
+        $definition = permissions::definitions()['pm_blog.post.archive'];
+
+        $this->assertSame('app/permissions.php', $definition['file']);
+        $this->assertSame('app/modules/pm_blog/permissions.php', $definition['replaces']);
+    }
+
+    public function test_module_star_runs_only_before_the_module_permissions(): void
+    {
+        $boss = (object) ['id' => 5, 'role' => 'chefe_blog'];
+
+        $this->assertTrue(permissions::check($boss, 'pm_blog.post.publish'), 'o * do módulo libera as dele.');
+        $this->assertFalse(permissions::check($boss, 'pm_shop.post.publish'), 'e só as dele.');
+        $this->assertFalse(permissions::check($boss, 'admin.access'));
+
+        $this->assertNotContains('pm_blog.*', permissions::names());
+        $this->assertFalse(permissions::check($boss, 'pm_blog.*'), 'um * não é pedido com can().');
+    }
+
+    public function test_app_star_runs_before_the_module_star(): void
+    {
+        permissions::define([
+            '*' => fn ($user, string $ability) => $user->role === 'chefe_blog' ? false : null,
+        ]);
+
+        $this->assertFalse(permissions::check((object) ['id' => 5, 'role' => 'chefe_blog'], 'pm_blog.post.publish'));
+    }
+
+    public function test_definitions_tell_where_each_permission_comes_from(): void
+    {
+        $definitions = permissions::definitions();
+
+        $this->assertSame('app/permissions.php', $definitions['admin.access']['file']);
+        $this->assertSame('app/modules/pm_blog/permissions.php', $definitions['pm_blog.post.publish']['file']);
+        $this->assertSame('app/modules/pm_blog/permissions.php', $definitions['pm_blog.*']['file']);
+        $this->assertNull($definitions['pm_blog.post.publish']['replaces']);
     }
 
     public function test_unknown_permission_is_denied(): void
@@ -119,8 +189,9 @@ PHP);
 
         $this->assertTrue($can['admin.access']);
         $this->assertTrue($can['catalog.view']);
-        $this->assertFalse($can['post.publish']);
+        $this->assertFalse($can['pm_blog.post.publish']);
         $this->assertArrayNotHasKey('product.edit', $can);
+        $this->assertArrayNotHasKey('pm_blog.*', $can);
     }
 
     public function test_inertia_page_receives_can(): void

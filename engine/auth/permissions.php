@@ -22,10 +22,15 @@ use ReflectionFunction;
  *   can('product.edit', $product);
  *   ->middleware('can:admin.access');  // na rota
  *
- * Cada módulo pode ter o seu app/modules/{modulo}/permissions.php; os arquivos se somam.
+ * Cada módulo pode ter o seu app/modules/{modulo}/permissions.php, e os nomes dele ganham
+ * o prefixo do módulo: 'post.edit' em app/modules/blog/permissions.php vira
+ * 'blog.post.edit' (um nome que já começa com 'blog.' fica como está). Assim um módulo
+ * nunca troca a regra de outro sem querer. O app/permissions.php não tem prefixo e vence:
+ * para substituir a regra de um módulo, escreva lá o nome completo ('blog.post.edit').
  *
  * A chave '*' roda antes de todas: devolva true para liberar tudo (ex.: super admin),
- * false para negar tudo, ou null para seguir para a permissão pedida.
+ * false para negar tudo, ou null para seguir para a permissão pedida. O '*' de um módulo
+ * vira 'blog.*' e roda só antes das permissões 'blog.' (depois do '*' do app).
  *
  * Sem usuário logado a resposta é false, sem chamar a closure. Para liberar visitantes,
  * deixe o usuário anulável: fn (?user $user) => true.
@@ -34,6 +39,12 @@ final class permissions
 {
     /** @var array<string, Closure>|null Permissões carregadas (null = ainda não leu os arquivos). */
     private static ?array $abilities = null;
+
+    /** @var array<string, string> Nome => arquivo que definiu a permissão (relativo à raiz). */
+    private static array $files = [];
+
+    /** @var array<string, string> Nome => arquivo do módulo que o app/permissions.php substituiu. */
+    private static array $replaced = [];
 
     /**
      * O usuário atual pode? Confere a permissão para o usuário da API (token) e para
@@ -65,17 +76,22 @@ final class permissions
     {
         $abilities = self::abilities();
 
-        if (!isset($abilities[$ability])) {
-            log::warning("Permissão não definida: [{$ability}]. Defina em app/permissions.php.");
+        if (self::runs_before($ability) || !isset($abilities[$ability])) {
+            log::warning("Permissão não definida: [{$ability}]. Defina em app/permissions.php ou no permissions.php do módulo.");
 
             return false;
         }
 
-        if (isset($abilities['*']) && self::accepts($abilities['*'], $user)) {
-            $before = ($abilities['*'])($user, $ability, ...$arguments);
+        // Primeiro o '*' do app, depois o do módulo ('blog.*' para 'blog.post.edit').
+        foreach (self::before_names($ability) as $before) {
+            if (!isset($abilities[$before]) || !self::accepts($abilities[$before], $user)) {
+                continue;
+            }
 
-            if ($before !== null) {
-                return $before === true;
+            $answer = ($abilities[$before])($user, $ability, ...$arguments);
+
+            if ($answer !== null) {
+                return $answer === true;
             }
         }
 
@@ -97,7 +113,7 @@ final class permissions
         $result = [];
 
         foreach (self::abilities() as $ability => $callback) {
-            if ($ability === '*' || self::required_arguments($callback) > 1) {
+            if (self::runs_before($ability) || self::required_arguments($callback) > 1) {
                 continue;
             }
 
@@ -121,13 +137,35 @@ final class permissions
     }
 
     /**
-     * Nomes das permissões definidas.
+     * Nomes das permissões definidas (sem os '*', que rodam antes das outras).
      *
      * @return list<string>
      */
     public static function names(): array
     {
-        return array_values(array_filter(array_keys(self::abilities()), static fn ($name) => $name !== '*'));
+        return array_values(array_filter(array_keys(self::abilities()), static fn ($name) => !self::runs_before($name)));
+    }
+
+    /**
+     * Todas as permissões, com o arquivo de onde vieram. Usado pelo permission:list.
+     *
+     * @return array<string, array{callback: Closure, file: string, replaces: string|null}>
+     */
+    public static function definitions(): array
+    {
+        $definitions = [];
+
+        foreach (self::abilities() as $name => $callback) {
+            $definitions[$name] = [
+                'callback' => $callback,
+                'file'     => self::$files[$name] ?? 'permissions::define()',
+                'replaces' => self::$replaced[$name] ?? null,
+            ];
+        }
+
+        ksort($definitions);
+
+        return $definitions;
     }
 
     /**
@@ -146,10 +184,13 @@ final class permissions
     public static function flush(): void
     {
         self::$abilities = null;
+        self::$files     = [];
+        self::$replaced  = [];
     }
 
     /**
-     * Lê app/permissions.php e os permissions.php dos módulos (uma vez por requisição).
+     * Lê os permissions.php dos módulos (com o prefixo de cada módulo) e, por último,
+     * app/permissions.php, que vence. Uma vez por requisição.
      *
      * @return array<string, Closure>
      */
@@ -159,35 +200,99 @@ final class permissions
             return self::$abilities;
         }
 
-        $app   = rtrim(str_replace('\\', '/', kernel::base_path('app')), '/');
-        $files = array_merge(
-            glob($app . '/modules/*/permissions.php') ?: [],
-            [$app . '/permissions.php'] // o do app vem por último: vence o dos módulos
-        );
+        $app = rtrim(str_replace('\\', '/', kernel::base_path('app')), '/');
 
-        $abilities = [];
+        self::$abilities = [];
 
-        foreach ($files as $file) {
-            if (!is_file($file)) {
-                continue;
-            }
+        foreach (glob($app . '/modules/*/permissions.php') ?: [] as $file) {
+            $module = basename(dirname($file));
 
-            $defined = require $file;
-
-            if (!is_array($defined)) {
-                throw new \UnexpectedValueException("{$file} precisa devolver um array de permissões.");
-            }
-
-            foreach ($defined as $name => $callback) {
-                if (!$callback instanceof Closure) {
-                    throw new \UnexpectedValueException("A permissão [{$name}] em {$file} precisa ser uma closure.");
-                }
-
-                $abilities[(string) $name] = $callback;
+            foreach (self::read($file) as $name => $callback) {
+                self::add(self::module_name($module, $name), $callback, $file);
             }
         }
 
-        return self::$abilities = $abilities;
+        if (is_file($app . '/permissions.php')) {
+            foreach (self::read($app . '/permissions.php') as $name => $callback) {
+                self::add($name, $callback, $app . '/permissions.php');
+            }
+        }
+
+        return self::$abilities;
+    }
+
+    /**
+     * Nome com o prefixo do módulo: 'post.edit' → 'blog.post.edit', '*' → 'blog.*'.
+     * Um nome que já começa com o módulo ('blog.post.edit') fica como está.
+     */
+    private static function module_name(string $module, string $name): string
+    {
+        if ($name === '*') {
+            return $module . '.*';
+        }
+
+        return str_starts_with($name, $module . '.') ? $name : $module . '.' . $name;
+    }
+
+    /**
+     * Lê um arquivo de permissões.
+     *
+     * @return array<string, Closure>
+     */
+    private static function read(string $file): array
+    {
+        $defined = require $file;
+
+        if (!is_array($defined)) {
+            throw new \UnexpectedValueException("{$file} precisa devolver um array de permissões.");
+        }
+
+        foreach ($defined as $name => $callback) {
+            if (!$callback instanceof Closure) {
+                throw new \UnexpectedValueException("A permissão [{$name}] em {$file} precisa ser uma closure.");
+            }
+        }
+
+        return $defined;
+    }
+
+    /** Registra uma permissão e o arquivo dela (e qual arquivo ela substituiu, se for o caso). */
+    private static function add(string $name, Closure $callback, string $file): void
+    {
+        $file = self::relative($file);
+
+        if (isset(self::$files[$name]) && self::$files[$name] !== $file) {
+            self::$replaced[$name] = self::$files[$name];
+        }
+
+        self::$abilities[$name] = $callback;
+        self::$files[$name]     = $file;
+    }
+
+    /** '*' e 'blog.*' rodam antes das outras permissões; não são pedidas com can(). */
+    private static function runs_before(string $name): bool
+    {
+        return $name === '*' || str_ends_with($name, '.*');
+    }
+
+    /**
+     * Quem roda antes de uma permissão: '*' e, se ela tem prefixo, '{prefixo}.*'.
+     *
+     * @return list<string>
+     */
+    private static function before_names(string $ability): array
+    {
+        $dot = strpos($ability, '.');
+
+        return $dot === false ? ['*'] : ['*', substr($ability, 0, $dot) . '.*'];
+    }
+
+    private static function relative(string $file): string
+    {
+        $base = rtrim(str_replace('\\', '/', kernel::base_path()), '/') . '/';
+        $file = str_replace('\\', '/', $file);
+
+        return str_starts_with($file, $base) ? substr($file, strlen($base)) : $file;
     }
 
     /**

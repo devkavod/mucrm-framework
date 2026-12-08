@@ -234,6 +234,26 @@ class storage_image_test extends TestCase
         $this->assertSame('https://cdn.loja.com/products/a.webp', storage_url('products/a.webp'));
     }
 
+    public function test_base_url_of_each_disk(): void
+    {
+        // Sem config/storage.php: public/uploads.
+        $this->assertSame('http://127.0.0.1/loja/uploads', storage::base_url());
+
+        // Cloudflare R2 com domínio público (AWS_URL).
+        config::set('storage', ['default' => 's3', 'disks' => [
+            's3'      => ['driver' => 's3', 'key' => 'k', 'secret' => 's', 'region' => 'auto', 'bucket' => 'loja',
+                          'endpoint' => 'https://conta.r2.cloudflarestorage.com', 'url' => 'https://img.loja.com/'],
+            'private' => ['driver' => 'local', 'root' => $this->temp . '/private'],
+        ]]);
+        $this->assertSame('https://img.loja.com', storage::base_url());
+        $this->assertSame(storage::base_url() . '/products/a.webp', storage::url('products/a.webp'));
+        $this->assertSame('', storage::base_url('private'), 'disco sem URL não é público.');
+
+        // S3 sem domínio: o endereço do bucket.
+        config::set('storage', ['default' => 's3', 'disks' => ['s3' => ['driver' => 's3', 'key' => 'k', 'secret' => 's', 'bucket' => 'loja', 'endpoint' => 'http://127.0.0.1:9000']]]);
+        $this->assertSame('http://127.0.0.1:9000/loja', storage::base_url());
+    }
+
     public function test_s3_signature_matches_aws_examples(): void
     {
         // Exemplos "GET Object" e "PUT Object" da documentação da AWS (Signature V4).

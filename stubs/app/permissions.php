@@ -11,8 +11,12 @@
  *   props.can['admin.access']                  no Vue/React (só as que recebem apenas o usuário)
  *
  * Sem usuário logado a resposta é false, sem chamar a closure. Para liberar visitantes,
- * deixe o usuário anulável: fn (?user $user) => ... Cada módulo pode ter o próprio
- * app/modules/{módulo}/permissions.php; em nome repetido, este arquivo vence.
+ * deixe o usuário anulável: fn (?user $user) => ...
+ *
+ * Cada módulo pode ter o próprio app/modules/{módulo}/permissions.php, e os nomes de lá
+ * ganham o prefixo do módulo ('post.edit' no módulo blog é 'blog.post.edit'). Para trocar
+ * a regra de um módulo, escreva aqui o nome completo: este arquivo vence.
+ * Todas as permissões: php mucrm permission:list
  *
  * Documentação: https://mucrm.com.br/docs/core/permissions
  */

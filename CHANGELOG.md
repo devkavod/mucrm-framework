@@ -5,6 +5,33 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [3.4.0] - 2026-12-08
+
+### Adicionado
+
+- `php mucrm about`: versão, ambiente, debug, tema, stack, banco (e se ele conecta), cache,
+  modo manutenção, disco de upload, pastas graváveis e o `.env` (`APP_KEY` e as chaves do
+  `.env.example` que faltam). Termina com a lista do que precisa de atenção.
+- Rota de saúde `GET /up`: `200` com o site e o banco no ar, `503` quando o banco não
+  responde. Não deixa sessão. Uma rota `/up` do projeto vale no lugar dela.
+- `php mucrm permission:list [--name=loja.*]`: as permissões com o nome completo, o que
+  cada uma recebe e o arquivo que a define (e qual regra de módulo o app substituiu).
+- `make:module` cria também o `permissions.php` do módulo, com exemplos comentados.
+- `storage_url()` no JavaScript (`@mucrm/asset` e no template Vue): a URL de um arquivo
+  enviado sai do disco padrão (`public/uploads`, Cloudflare R2, S3), como o `storage_url()` do
+  PHP. A página recebe só o caminho do banco; trocar de disco não muda nenhuma página.
+  `window.MUCRM.assets.storage` traz a raiz pública do disco.
+- `storage::base_url()`: a raiz pública de um disco ('' quando ele não é público).
+- O `about` mostra a URL dos uploads e avisa quando um bucket do R2 está sem `AWS_URL`.
+
+### Alterado
+
+- As permissões de `app/modules/{módulo}/permissions.php` ganham o prefixo do módulo:
+  `'product.edit'` no módulo `loja` é `loja.product.edit` em `can()`, no `can:` da rota e no
+  `props.can`. Um nome que já começa com o módulo fica como está. Dois módulos não trocam mais
+  a regra um do outro; o `app/permissions.php` substitui a de um módulo pelo nome completo.
+- O `'*'` de um módulo roda só antes das permissões dele (depois do `'*'` do app).
+
 ## [3.3.0] - 2026-12-08
 
 ### Adicionado
