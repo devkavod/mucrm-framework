@@ -56,8 +56,10 @@ class url_manager
     {
         $server ??= $_SERVER;
 
-        $base = str_replace('\\', '/', dirname((string) ($server['SCRIPT_NAME'] ?? '/index.php')));
-        $base = rtrim($base, '/');
+        // Barras invertidas viram '/' antes do dirname (no Linux ele não as reconhece) e
+        // depois também (no Windows, dirname('/index.php') devolve '\').
+        $script = str_replace('\\', '/', (string) ($server['SCRIPT_NAME'] ?? '/index.php'));
+        $base   = rtrim(str_replace('\\', '/', dirname($script)), '/');
 
         if ($base === '.') {
             $base = '';

@@ -5,6 +5,18 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [3.1.1] - 2026-12-08
+
+### Corrigido
+
+- `make:auth` em `routes/web.php` com quebra de linha do Windows (CRLF): o `use` do
+  `auth_handler` agora entra depois do último `use`, e não logo após o `<?php`, e as rotas
+  novas não ganham mais `\r\r\n`.
+- Base da URL no Linux quando o `SCRIPT_NAME` vem com barras invertidas
+  (`\loja\index.php` agora resulta em `/loja`).
+- CI: as extensões `gd`, `exif` e `fileinfo` foram instaladas, e os testes de upload deixam
+  de acessar propriedade não inicializada quando o GD está ausente.
+
 ## [3.1.0] - 2026-12-08
 
 ### Adicionado

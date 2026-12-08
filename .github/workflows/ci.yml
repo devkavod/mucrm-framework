@@ -48,7 +48,7 @@ jobs:
           # pdo_sqlite: os testes do Query builder rodam num SQLite em memória (no
           # Windows ele não vem ligado). pcntl não existe no Windows: lá o teste de
           # timeout é pulado.
-          extensions: ${{ matrix.os == 'windows-latest' && 'curl, mbstring, openssl, pdo, pdo_sqlite' || 'curl, mbstring, openssl, pdo, pdo_sqlite, pcntl' }}
+          extensions: ${{ matrix.os == 'windows-latest' && 'curl, mbstring, openssl, pdo, pdo_sqlite, gd, exif, fileinfo' || 'curl, mbstring, openssl, pdo, pdo_sqlite, pcntl, gd, exif, fileinfo' }}
           coverage: none
 
       - name: Validar composer.json

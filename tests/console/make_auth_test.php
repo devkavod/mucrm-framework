@@ -53,15 +53,33 @@ PHP;
         $this->assertSame(0, $this->make()[0]);
         $routes = $this->read('routes/web.php');
 
-        $this->assertStringContainsString("use MUCRM\\http\\web\\handlers\\home_handler;\nuse MUCRM\\http\\web\\handlers\\auth_handler;", $routes);
-        $this->assertStringContainsString("uri::get('/entrar', [auth_handler::class, 'login'])->name('login');", $routes);
-        $this->assertStringContainsString("uri::post('/sair', [auth_handler::class, 'logout'])->name('logout');", $routes);
+        // Num checkout do Windows o ROUTES deste teste vem com CRLF: compara sem o \r.
+        $normalized = str_replace("\r\n", "\n", $routes);
+
+        $this->assertStringContainsString("use MUCRM\\http\\web\\handlers\\home_handler;\nuse MUCRM\\http\\web\\handlers\\auth_handler;", $normalized);
+        $this->assertStringContainsString("uri::get('/entrar', [auth_handler::class, 'login'])->name('login');", $normalized);
+        $this->assertStringContainsString("uri::post('/sair', [auth_handler::class, 'logout'])->name('logout');", $normalized);
         $this->assert_php_lint('routes/web.php');
 
         // Segunda vez: os arquivos já existem, nada muda.
         [$code] = $this->make();
         $this->assertSame(1, $code);
         $this->assertSame($routes, $this->read('routes/web.php'));
+    }
+
+    public function test_routes_keep_crlf_line_endings(): void
+    {
+        config::set('system.stack', 'php');
+        $this->put('routes/web.php', str_replace("\n", "\r\n", str_replace("\r\n", "\n", self::ROUTES)));
+
+        $this->assertSame(0, $this->make()[0]);
+        $routes = $this->read('routes/web.php');
+
+        // O use entra depois do último use, e nenhuma linha fica com \r\r\n ou só \n.
+        $this->assertStringContainsString("use MUCRM\\http\\web\\handlers\\home_handler;\r\nuse MUCRM\\http\\web\\handlers\\auth_handler;\r\n", $routes);
+        $this->assertStringNotContainsString("\r\r", $routes);
+        $this->assertSame(0, preg_match('/(?<!\r)\n/', $routes));
+        $this->assert_php_lint('routes/web.php');
     }
 
     public function test_vue_stack(): void
