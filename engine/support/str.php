@@ -54,14 +54,18 @@ class str
             ? (string) \transliterator_transliterate('Any-Latin; Latin-ASCII; Lower()', $text)
             : strtolower(strtr($text, self::LATIN_ASCII));
 
+        // Hífen, sublinhado e o próprio divisor separam palavras, como o espaço: viram espaço
+        // antes da limpeza, para "galaxy-s24" continuar "galaxy-s24" e não virar "galaxys24".
+        $text = str_replace(['-', '_', $divider], ' ', $text);
+
         // Remove qualquer caractere que não seja letra, número ou espaço
         $text = preg_replace('~[^\\pL\d\s]+~u', '', $text);
 
         // Trim (limpa espaços nas pontas)
         $text = trim($text);
 
-        // Troca espaços e hífens múltiplos por um único divisor
-        $text = preg_replace('~[\\s-]+~', $divider, $text);
+        // Troca espaços seguidos por um único divisor
+        $text = preg_replace('~\\s+~', $divider, $text);
 
         // Remove divisores que sobraram nas pontas (ex: "-texto-")
         $text = trim($text, $divider);

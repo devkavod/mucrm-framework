@@ -28,6 +28,13 @@ class string_helpers_test extends TestCase
         $this->assertSame('espada-do-dragao-1', slug('Espada do Dragão +1'));
         $this->assertSame('espada_do_dragao', slug('Espada do Dragão', '_'));
         $this->assertSame('n-a', slug('!!!'));
+
+        // Hífen e sublinhado separam palavras: um slug pronto passa sem mudar.
+        $this->assertSame('galaxy-s24-256gb', slug('galaxy-s24-256gb'));
+        $this->assertSame('galaxy-s24', slug('Galaxy - S24'));
+        $this->assertSame('nome-do-item', slug('nome_do_item'));
+        $this->assertSame('nome_do_item', slug('nome-do-item', '_'));
+        $this->assertSame('a-b', slug('--a--b--'));
     }
 
     public function test_case_conversions(): void

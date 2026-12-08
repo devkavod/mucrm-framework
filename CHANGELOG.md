@@ -5,6 +5,14 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [2.6.1] - 2026-12-08
+
+### Corrigido
+
+- `slug()` (e `str::slugfy()`, `str()->slug()`) apagava os hífens e sublinhados em vez de
+  tratá-los como separador: `slug('galaxy-s24')` virava `galaxys24`. Agora um slug pronto passa
+  sem mudar, e `slug('nome_do_item')` dá `nome-do-item`, como no Laravel.
+
 ## [2.6.0] - 2026-12-07
 
 ### Adicionado
