@@ -512,6 +512,15 @@ descartável: eles criam tabelas `mucrm_t_*`.
 
 A documentação completa está disponível em [mucrm.com.br/docs](https://mucrm.com.br/docs).
 
+## Versões e segurança
+
+O framework segue o [versionamento semântico](https://semver.org/lang/pt-BR/): `3.3 → 3.4`
+nunca quebra o projeto, e mudanças que quebram só entram em versão maior (4.0). Quando
+sair uma versão maior, a anterior recebe correções de segurança por 12 meses.
+
+Achou uma falha de segurança? Não abra issue pública: veja como reportar no
+[SECURITY.md](SECURITY.md).
+
 ## Licença
 
 O MUCRM Framework é um software de código aberto distribuído sob a [licença MIT](LICENSE).
