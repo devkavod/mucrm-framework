@@ -47,33 +47,10 @@ final class request
         return strtoupper((string) ($this->server['REQUEST_METHOD'] ?? 'GET'));
     }
 
-    /**
-     * Caminho da requisição, sem query string e sem a pasta do script ('/' na raiz).
-     * ?route= tem prioridade sobre a URL.
-     */
+    /** Caminho da requisição, sem query string e sem a pasta do site ('/' na raiz). */
     public function path(): string
     {
-        if (isset($this->query['route'])) {
-            $route = '/' . trim((string) $this->query['route'], '/');
-
-            return $route === '/' ? '/' : $route;
-        }
-
-        $uri = (string) parse_url((string) ($this->server['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
-        $uri = '/' . trim($uri, '/');
-
-        // Remove prefix do script quando servido via public/index.php
-        $script = (string) ($this->server['SCRIPT_NAME'] ?? '');
-        $base   = rtrim(str_replace('\\', '/', dirname($script)), '/');
-
-        if ($base !== '' && $base !== '/' && str_starts_with($uri, $base)) {
-            $uri = substr($uri, strlen($base));
-            $uri = $uri === '' ? '/' : $uri;
-        }
-
-        $uri = '/' . trim((string) $uri, '/');
-
-        return $uri === '/' ? '/' : $uri;
+        return \MUCRM\engine\support\url_manager::request_path($this->server);
     }
 
     /** Valor do POST ou, na falta dele, da query string. */

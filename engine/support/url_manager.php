@@ -37,10 +37,83 @@ class url_manager
             || (($_SERVER['SERVER_PORT'] ?? 80) == 443)
             ? 'https'
             : 'http';
-        $host       = $_SERVER['HTTP_HOST'] ?? 'localhost';
-        $scriptPath = rtrim(dirname($_SERVER['SCRIPT_NAME'] ?? ''), '/\\');
+        $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
 
-        return self::$cachedBaseUrl = rtrim("{$protocol}://{$host}{$scriptPath}", '/') . '/';
+        return self::$cachedBaseUrl = "{$protocol}://{$host}" . self::base_path() . '/';
+    }
+
+    /**
+     * Pasta do site na URL, sem barra no fim: '' na raiz do domínio, '/loja' em
+     * site.com.br/loja. Vem da pasta do public/index.php (SCRIPT_NAME).
+     *
+     * Quando o .htaccess da raiz do projeto desvia tudo para public/ (hospedagem que não
+     * deixa apontar o domínio para public/), o script é /loja/public/index.php mas a URL
+     * continua /loja/produtos: nesse caso o /public sai da pasta.
+     *
+     * @param array<string, mixed>|null $server $_SERVER (padrão) ou outro, para testes.
+     */
+    public static function base_path(?array $server = null): string
+    {
+        $server ??= $_SERVER;
+
+        $base = str_replace('\\', '/', dirname((string) ($server['SCRIPT_NAME'] ?? '/index.php')));
+        $base = rtrim($base, '/');
+
+        if ($base === '.') {
+            $base = '';
+        }
+
+        if (str_ends_with($base, '/public') && !self::path_starts_with(self::uri_path($server), $base)) {
+            $base = substr($base, 0, -strlen('/public'));
+        }
+
+        return $base;
+    }
+
+    /**
+     * Caminho da requisição atual, sem a pasta do site e sem query string:
+     * '/', '/produtos', '/admin/entrar'. É o caminho que o roteador procura.
+     *
+     * @param array<string, mixed>|null $server $_SERVER (padrão) ou outro, para testes.
+     */
+    public static function request_path(?array $server = null): string
+    {
+        $server ??= $_SERVER;
+
+        $path = self::uri_path($server);
+        $base = self::base_path($server);
+
+        if ($base !== '' && self::path_starts_with($path, $base)) {
+            $path = substr($path, strlen($base));
+        }
+
+        // Servidor sem reescrita de URL: site.com.br/index.php/produtos
+        if (self::path_starts_with($path, '/index.php')) {
+            $path = substr($path, strlen('/index.php'));
+        }
+
+        return '/' . trim($path, '/');
+    }
+
+    /** Caminho do REQUEST_URI, decodificado e sem query string. */
+    private static function uri_path(array $server): string
+    {
+        $uri = (string) ($server['REQUEST_URI'] ?? '/');
+
+        // Forma absoluta (http://host/caminho), usada por alguns proxies.
+        if (preg_match('#^[a-z][a-z0-9+.\-]*://#i', $uri)) {
+            $uri = (string) (parse_url($uri, PHP_URL_PATH) ?? '/');
+        }
+
+        $uri = explode('?', $uri, 2)[0];
+
+        return rawurldecode($uri === '' ? '/' : $uri);
+    }
+
+    /** $path é $prefix ou fica dentro dele ('/loja/x' está em '/loja'; '/lojas' não). */
+    private static function path_starts_with(string $path, string $prefix): bool
+    {
+        return $path === $prefix || str_starts_with($path, $prefix . '/');
     }
 
     /**

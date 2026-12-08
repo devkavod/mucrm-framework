@@ -3,6 +3,7 @@
 namespace MUCRM\engine\foundation;
 
 use MUCRM\engine\core\kernel;
+use MUCRM\engine\support\url_manager;
 use MUCRM\engine\template\view;
 
 /**
@@ -165,8 +166,7 @@ final class maintenance
      */
     public static function intercept(): bool
     {
-        $route = $_GET['route'] ?? '/';
-        $path  = '/' . trim(is_string($route) ? $route : '/', '/');
+        $path = url_manager::request_path();
 
         $decision = self::decide($path, $_COOKIE);
 
@@ -238,9 +238,7 @@ final class maintenance
     /** Pasta do index.php na URL ('/' na raiz do domínio). */
     private static function base_url_path(): string
     {
-        $base = rtrim(str_replace('\\', '/', dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '/'))), '/');
-
-        return $base . '/';
+        return url_manager::base_path() . '/';
     }
 
     private static function is_https(): bool

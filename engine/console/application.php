@@ -19,12 +19,15 @@ final class application
 {
     /** @var array<string, class-string> */
     private const COMMANDS = [
+        'assets:publish'   => assets_publish_command::class,
+        'assets:clear'     => assets_clear_command::class,
         'cache:compile'    => cache_compile_command::class,
         'cache:clear'      => cache_clear_command::class,
         'cron:run'         => cron_run_command::class,
         'publish:inertia'  => publish_inertia_command::class,
         'publish:view'     => publish_view_command::class,
         'route:list'       => route_list_command::class,
+        'serve'            => serve_command::class,
         // Nomes anteriores à 2.3, mantidos para projetos e instaladores antigos.
         'inertia:install'  => publish_inertia_command::class,
         'inertia:publish'  => publish_inertia_command::class,
@@ -55,10 +58,11 @@ final class application
      * Comandos que não precisam do engine (como no CLI original).
      * cache:clear precisa funcionar mesmo com configuração indisponível;
      * publish:*, make:page, make:module e key:generate só geram arquivos, antes mesmo de o banco existir;
-     * down e up só gravam ou apagam storage/framework/down; storage:prepare só mexe em storage.
+     * down e up só gravam ou apagam storage/framework/down; storage:prepare só mexe em storage;
+     * assets:* só copiam ou apagam arquivos; serve só abre o servidor embutido.
      */
     private const WITHOUT_BOOT = [
-        'cache:clear', 'key:generate', 'storage:prepare', 'down', 'up', 'publish:inertia', 'publish:view', 'inertia:install', 'inertia:publish',
+        'cache:clear', 'key:generate', 'storage:prepare', 'assets:publish', 'assets:clear', 'serve', 'down', 'up', 'publish:inertia', 'publish:view', 'inertia:install', 'inertia:publish',
         'make:page', 'make:module',
     ];
 
@@ -124,7 +128,10 @@ final class application
         $out->line();
         $out->line('Aplicação');
         $out->line('  key:generate [--show]         gera a app_key em config/system.php (se estiver vazia)');
+        $out->line('  serve [--host=] [--port=8000] servidor de desenvolvimento (public/ em http://127.0.0.1:8000)');
         $out->line('  storage:prepare               cria as pastas de storage e aplica 775 (pastas) e 664 (arquivos)');
+        $out->line('  assets:publish                copia os assets de temas e módulos para public/ (deploy)');
+        $out->line('  assets:clear                  apaga as cópias do assets:publish');
         $out->line('  down [--secret[=valor]] [--retry=60]   modo manutenção (o site responde 503)');
         $out->line('  up                            sai do modo manutenção');
         $out->line('  route:list [--name=admin.*] [--method=GET] [--path=/api*]');

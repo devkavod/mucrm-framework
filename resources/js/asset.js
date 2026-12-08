@@ -25,13 +25,13 @@ export function theme_asset(file = '') {
     return theme_src(file)
 }
 
-/** URL de um arquivo em app/modules/{módulo}/views/assets/. */
+/** URL de um arquivo em app/modules/{módulo}/views/assets/ (/modules/{módulo}/assets/...). */
 export function plugin_src(plugin, file = '') {
     if (!/^[A-Za-z0-9_]+$/.test(String(plugin || ''))) {
         throw new Error('Nome de módulo inválido para plugin_src().')
     }
 
-    return join(`${config().assets.modules}/${plugin}/views/assets`, file)
+    return join(`${config().assets.modules}/${plugin}/assets`, file)
 }
 
 function join(dir, file) {

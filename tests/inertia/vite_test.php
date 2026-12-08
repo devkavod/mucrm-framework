@@ -32,16 +32,16 @@ class vite_test extends inertia_case
         $html = vite(['themes/default/vue/app.js', 'themes/default/vue/extra.css']);
 
         $this->assertSame(implode("\n", [
-            '<link rel="stylesheet" href="http://127.0.0.1/app/public/build/assets/app-abc.css">',
-            '<link rel="stylesheet" href="http://127.0.0.1/app/public/build/assets/vendor-1.css">',
-            '<link rel="stylesheet" href="http://127.0.0.1/app/public/build/assets/extra-9.css">',
-            '<link rel="modulepreload" href="http://127.0.0.1/app/public/build/assets/vendor-1.js">',
-            '<script type="module" src="http://127.0.0.1/app/public/build/assets/app-abc.js"></script>',
+            '<link rel="stylesheet" href="http://127.0.0.1/app/build/assets/app-abc.css">',
+            '<link rel="stylesheet" href="http://127.0.0.1/app/build/assets/vendor-1.css">',
+            '<link rel="stylesheet" href="http://127.0.0.1/app/build/assets/extra-9.css">',
+            '<link rel="modulepreload" href="http://127.0.0.1/app/build/assets/vendor-1.js">',
+            '<script type="module" src="http://127.0.0.1/app/build/assets/app-abc.js"></script>',
         ]), $html);
 
         $this->assertSame(md5_file(base_path('public/build/manifest.json')), vite::manifest_hash());
         $this->assertSame(vite::manifest_hash(), inertia()->get_version());
-        $this->assertSame('http://127.0.0.1/app/public/build/assets/app-abc.js', vite::asset('themes/default/vue/app.js'));
+        $this->assertSame('http://127.0.0.1/app/build/assets/app-abc.js', vite::asset('themes/default/vue/app.js'));
     }
 
     public function test_dev_server_tags(): void
@@ -184,7 +184,7 @@ class vite_test extends inertia_case
         inertia('Home')->send();
         $html = (string) ob_get_clean();
 
-        $this->assertStringContainsString('<script type="module" src="http://127.0.0.1/app/public/build/assets/loja-1.js"></script>', $html);
+        $this->assertStringContainsString('<script type="module" src="http://127.0.0.1/app/build/assets/loja-1.js"></script>', $html);
         $this->assertStringContainsString('<div id="app"></div>', $html);
         $this->assertStringContainsString('<script data-page="app" type="application/json">', $html);
     }

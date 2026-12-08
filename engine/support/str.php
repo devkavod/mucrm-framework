@@ -87,17 +87,19 @@ class str
     }
 
     /**
-     * Gera uma URL absoluta para um arquivo estático em /public.
+     * Gera uma URL absoluta para um arquivo estático em public/ (a raiz do site):
+     * src('images/logo.png') → https://site.com.br/images/logo.png.
      *
      * @param string $file Caminho relativo ao diretório public (ex: 'css/style.css').
      */
     public static function src(string $file): string
     {
-        return rtrim(url_manager::get_base_url(), '/') . '/public/' . ltrim($file, '/');
+        return rtrim(url_manager::get_base_url(), '/') . '/' . ltrim($file, '/');
     }
 
     /**
-     * URL de asset do tema ativo (themes/{theme}/assets/...).
+     * URL de asset do tema ativo (themes/{theme}/assets/...): /themes/{theme}/assets/...
+     * Quem entrega é o asset_server (ou o servidor web, depois do assets:publish).
      */
     public static function theme_src(?string $path = null): string
     {
@@ -113,7 +115,8 @@ class str
     }
 
     /**
-     * URL de asset de um módulo (app/modules/{módulo}/views/assets/...).
+     * URL de asset de um módulo (app/modules/{módulo}/views/assets/...): /modules/{módulo}/assets/...
+     * Quem entrega é o asset_server (ou o servidor web, depois do assets:publish).
      */
     public static function plugin_src(string $plugin, ?string $path = null): string
     {
@@ -124,7 +127,7 @@ class str
         }
 
         return rtrim(url_manager::get_base_url(), '/')
-            . '/app/modules/' . $plugin . '/views/assets/'
+            . '/modules/' . $plugin . '/assets/'
             . ltrim((string) $path, '/');
     }
 
@@ -135,7 +138,7 @@ class str
      */
     public static function resource(string $file): string
     {
-        return rtrim(url_manager::get_base_url(), '/') . '/public/assets/' . ltrim($file, '/');
+        return rtrim(url_manager::get_base_url(), '/') . '/assets/' . ltrim($file, '/');
     }
 
     /**

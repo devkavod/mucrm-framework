@@ -2,7 +2,7 @@
 
 namespace MUCRM\engine\router;
 
-use MUCRM\engine\support\{asset_guard, session};
+use MUCRM\engine\support\{asset_guard, session, url_manager};
 
 /**
  * Motor de roteamento do MUCRM: identifica a rota da requisição, aplica CSRF e
@@ -52,7 +52,7 @@ abstract class dispatch
     protected ?string $currentRouteName = null;
 
     /**
-     * Lê o caminho (?route=) e o método HTTP da requisição atual.
+     * Lê o caminho da URL e o método HTTP da requisição atual.
      * Em POST, aceita _method = PUT, PATCH ou DELETE (formulários HTML).
      *
      * @param string $projectUrl URL base do projeto.
@@ -61,9 +61,7 @@ abstract class dispatch
     {
         $this->projectUrl = rtrim($projectUrl, "/");
 
-        $uri = filter_input(INPUT_GET, "route", FILTER_DEFAULT) ?? "/";
-
-        $this->path = ($uri === "/" || $uri === "") ? "/" : "/" . ltrim(rtrim($uri, "/"), "/");
+        $this->path = url_manager::request_path();
 
         $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
@@ -253,7 +251,6 @@ abstract class dispatch
 
         // Mantém só os parâmetros nomeados da URL e os expõe em request()
         $cleanParams = array_filter($params, fn ($key) => is_string($key), ARRAY_FILTER_USE_KEY);
-        unset($cleanParams['route']);
 
         if (function_exists('request')) {
             request()->set_params($cleanParams);
@@ -399,7 +396,6 @@ abstract class dispatch
         $dependencies = [];
 
         $urlParams = array_filter($params, fn ($k) => is_string($k), ARRAY_FILTER_USE_KEY);
-        unset($urlParams['route']);
 
         foreach ($parameters as $parameter) {
             $type = $parameter->getType();

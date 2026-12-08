@@ -64,10 +64,6 @@ class request
     {
         $this->params = $params;
 
-        if (isset($params['route'])) {
-            unset($params['route']);
-        }
-
         $this->data = array_merge($this->data, $params);
 
         return $this;
@@ -402,10 +398,10 @@ class request
             return true;
         }
 
-        // Rotas /api/* (query route do MUCRM)
-        $route = ltrim((string) ($_GET['route'] ?? ''), '/');
+        // Rotas /api/*
+        $route = url_manager::request_path($this->server);
 
-        if ($route !== '' && (str_starts_with($route, 'api/') || $route === 'api')) {
+        if ($route === '/api' || str_starts_with($route, '/api/')) {
             return true;
         }
 

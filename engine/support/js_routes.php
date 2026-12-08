@@ -38,10 +38,10 @@ final class js_routes
             'url'    => $base,
             'routes' => (object) self::routes(),
             'assets' => [
-                'public'   => $base . '/public',
-                'resource' => $base . '/public/assets',
+                'public'   => $base,
+                'resource' => $base . '/assets',
                 'theme'    => self::theme_base($base),
-                'modules'  => $base . '/app/modules',
+                'modules'  => $base . '/modules',
             ],
         ];
     }

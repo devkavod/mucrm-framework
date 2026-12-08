@@ -2,6 +2,7 @@
 
 namespace MUCRM\engine\core;
 
+use MUCRM\engine\foundation\asset_server;
 use MUCRM\engine\template\{theme_preview, view};
 
 /**
@@ -10,8 +11,8 @@ use MUCRM\engine\template\{theme_preview, view};
  *   // bootstrap/app.php
  *   kernel::boot(dirname(__DIR__));
  *
- *   // index.php
- *   $app = require __DIR__ . '/bootstrap/app.php';
+ *   // public/index.php
+ *   $app = require __DIR__ . '/../bootstrap/app.php';
  *   $app::handle_request();
  */
 final class kernel
@@ -63,6 +64,11 @@ final class kernel
 
         if (!defined('MUCRM_APP_PATH')) {
             define('MUCRM_APP_PATH', self::$base_path . '/app');
+        }
+
+        // CSS/JS/imagens de temas e módulos: entregues antes de sessão, config e rotas.
+        if (asset_server::serve(self::$base_path)) {
+            exit;
         }
 
         if (php_sapi_name() !== 'cli' && ob_get_level() === 0) {
