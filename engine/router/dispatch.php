@@ -211,7 +211,7 @@ abstract class dispatch
 
                 if ($middlewares !== []) {
                     foreach ($middlewares as $middleware) {
-                        $resolved = $this->resolve_middleware((string) $middleware);
+                        [$resolved, $parameters] = $this->resolve_middleware((string) $middleware);
 
                         if (!class_exists($resolved)) {
                             throw new \RuntimeException(
@@ -222,7 +222,8 @@ abstract class dispatch
 
                         $mw = new $resolved();
 
-                        if (!method_exists($mw, 'handle') || !$mw->handle()) {
+                        // 'can:product.edit' → handle('product.edit')
+                        if (!method_exists($mw, 'handle') || !$mw->handle(...$parameters)) {
                             return false;
                         }
                     }
@@ -449,13 +450,14 @@ abstract class dispatch
 
     /**
      * Resolve aliases de middleware via middleware_registry.
-     * Classes FQCN e aliases (admin, user, auth:api) são aceitos.
+     * Classes FQCN, aliases (admin, user, auth:api) e alias com parâmetros
+     * (can:product.edit) são aceitos.
      * Se o registry estiver vazio, tenta discover() sob demanda.
      *
      * @param string $middleware
-     * @return string
+     * @return array{0: string, 1: list<string>} Classe e parâmetros do handle().
      */
-    protected function resolve_middleware(string $middleware): string
+    protected function resolve_middleware(string $middleware): array
     {
         $registry = \MUCRM\engine\http\middleware\middleware_registry::class;
 
@@ -463,7 +465,7 @@ abstract class dispatch
             $registry::discover();
         }
 
-        return $registry::resolve($middleware);
+        return $registry::parse($middleware);
     }
 
     /**
@@ -480,7 +482,7 @@ abstract class dispatch
      */
     protected function run_api_allowlist(): bool
     {
-        $resolved = $this->resolve_middleware('api.allow');
+        [$resolved] = $this->resolve_middleware('api.allow');
 
         if (!class_exists($resolved)) {
             throw new \RuntimeException(

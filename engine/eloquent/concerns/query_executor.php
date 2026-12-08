@@ -23,8 +23,11 @@ namespace MUCRM\engine\eloquent\concerns;
  * @property array        $with        Relações para Eager Loading.
  * @property array        $withCounts  Relações para contagem via with_count().
  * @property \MUCRM\engine\eloquent\query\grammar $grammar Gramática SQL ativa.
+ * @property ?string      $softDeleteColumn Coluna de soft delete (null = sem soft delete).
+ * @property bool         $forceDeleting    true durante force_delete().
  *
  * ── Métodos herdados de builder / builds_queries ─────────────────────────────
+ * @method bool uses_soft_deletes()                              Indica se a query usa soft delete.
  * @method \MUCRM\engine\eloquent\builder where(mixed $col, mixed $op, mixed $val)  Adiciona WHERE.
  * @method \MUCRM\engine\eloquent\builder clone_query()         Clona o builder preservando o estado.
  * @method array get_final_bindings()                            Retorna todos os bindings.
@@ -397,6 +400,11 @@ trait query_executor
 
         if (empty($this->wheres)) {
             throw new \Exception("Delete sem WHERE!");
+        }
+
+        // Tabela com soft delete: marca deleted_at em vez de apagar (force_delete() apaga).
+        if ($this->uses_soft_deletes() && !$this->forceDeleting) {
+            return $this->update([$this->softDeleteColumn => date('Y-m-d\TH:i:s')]);
         }
 
         $table = $this->sanitize_identifier($this->table);

@@ -121,6 +121,23 @@ class builder
     public bool $useLock = false;
 
     /**
+     * Coluna de soft delete (ex.: 'deleted_at') quando o model usa soft_deletes.
+     * null = a tabela não tem soft delete.
+     */
+    protected ?string $softDeleteColumn = null;
+
+    /**
+     * Quais registros a query enxerga: 'active' (só os não excluídos),
+     * 'with' (todos) ou 'only' (só os excluídos).
+     */
+    protected string $softDeleteMode = 'active';
+
+    /**
+     * true durante force_delete(): destroy() faz DELETE mesmo com soft delete.
+     */
+    protected bool $forceDeleting = false;
+
+    /**
      * Gramática SQL
      * @var \MUCRM\engine\eloquent\query\grammar
      */
@@ -167,6 +184,11 @@ class builder
      */
     public function table(string $table): builder
     {
+        // Outra tabela (ex.: a pivô de um belongs_to_many) não tem a coluna de soft delete.
+        if ($table !== $this->table) {
+            $this->softDeleteColumn = null;
+        }
+
         $this->table = $table;
 
         return $this;
@@ -314,6 +336,107 @@ class builder
         $this->selectBindings = [];
 
         return $this;
+    }
+
+    /**
+     * Liga o soft delete nesta query. Chamado pelo model que usa a trait soft_deletes;
+     * a partir daqui SELECT, COUNT, UPDATE e DELETE ignoram os registros excluídos.
+     */
+    public function use_soft_deletes(string $column = 'deleted_at'): static
+    {
+        $this->softDeleteColumn = $column;
+
+        return $this;
+    }
+
+    /**
+     * Inclui os registros excluídos (soft delete) no resultado.
+     *
+     *   product::with_deleted()->where('name', 'Mesa')->get();
+     */
+    public function with_deleted(): static
+    {
+        $this->softDeleteMode = 'with';
+
+        return $this;
+    }
+
+    /**
+     * Retorna apenas os registros excluídos (soft delete): a "lixeira".
+     *
+     *   product::only_deleted()->order_by('deleted_at', 'DESC')->get();
+     */
+    public function only_deleted(): static
+    {
+        $this->softDeleteMode = 'only';
+
+        return $this;
+    }
+
+    /**
+     * Condição SQL do soft delete que entra no WHERE (sem bindings), ou '' quando
+     * a query não usa soft delete ou pediu with_deleted().
+     */
+    public function soft_delete_condition(): string
+    {
+        if ($this->softDeleteColumn === null || $this->softDeleteMode === 'with') {
+            return '';
+        }
+
+        // Qualificada com a tabela: continua certa quando a query tem JOIN.
+        $column = $this->sanitize_identifier($this->table . '.' . $this->softDeleteColumn);
+
+        return $this->softDeleteMode === 'only' ? "{$column} IS NOT NULL" : "{$column} IS NULL";
+    }
+
+    /**
+     * Desfaz o soft delete dos registros da query (deleted_at volta a NULL).
+     *
+     *   product::only_deleted()->where('category_id', 3)->restore();
+     */
+    public function restore(): bool
+    {
+        $this->require_soft_deletes('restore');
+
+        if ($this->softDeleteMode === 'active') {
+            $this->softDeleteMode = 'with';
+        }
+
+        return $this->update([$this->softDeleteColumn => null]);
+    }
+
+    /**
+     * Apaga de verdade (DELETE), mesmo em tabela com soft delete.
+     *
+     *   product::only_deleted()->where('deleted_at', '<', '2026-01-01')->force_delete();
+     */
+    public function force_delete($id = null): bool
+    {
+        $this->forceDeleting = true;
+
+        try {
+            return $this->destroy($id);
+        } finally {
+            $this->forceDeleting = false;
+        }
+    }
+
+    /**
+     * Indica se esta query está ligada ao soft delete.
+     */
+    public function uses_soft_deletes(): bool
+    {
+        return $this->softDeleteColumn !== null;
+    }
+
+    /**
+     * Garante que o método só é usado em model com soft delete.
+     */
+    protected function require_soft_deletes(string $method): void
+    {
+        if ($this->softDeleteColumn === null) {
+            throw new \LogicException("{$method}() exige um model com a trait soft_deletes ({$this->modelClass}).");
+        }
     }
 
 }

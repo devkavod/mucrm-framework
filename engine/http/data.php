@@ -3,15 +3,20 @@
 namespace MUCRM\engine\http;
 
 use JsonSerializable;
+use MUCRM\engine\auth\permissions;
 use MUCRM\engine\eloquent\{model, pagination};
 use MUCRM\engine\eloquent\relations\collection;
 use Traversable;
 
 /**
- * Data object: transforma um model, objeto ou array no formato de resposta da API.
+ * Data object: descreve um item do app nos dois sentidos.
  *
- * Crie com `php mucrm make:data character` (gera app/http/data/character_data.php)
- * e implemente to_array():
+ *   - Saída: to_array() formata o model, objeto ou array para a resposta (API ou Inertia).
+ *   - Entrada: rules() e authorize() validam o que chega do formulário.
+ *
+ * Crie com `php mucrm make:data character` (gera app/http/data/character_data.php).
+ *
+ * Saída:
  *
  *   class character_data extends data
  *   {
@@ -27,6 +32,27 @@ use Traversable;
  *
  *   json(character_data::make($character)->to_array());
  *   json(character_data::paginated($paginator));
+ *
+ * Entrada:
+ *
+ *   class product_data extends data
+ *   {
+ *       public function rules(): array
+ *       {
+ *           return [
+ *               'name' => 'required|max:120',
+ *               'slug' => "required|unique:products,slug,{$this->id}", // na edição ignora o próprio
+ *           ];
+ *       }
+ *
+ *       public function authorize(): bool
+ *       {
+ *           return can('product.edit', $this->resolve());
+ *       }
+ *   }
+ *
+ *   product::create(product_data::validate());          // criar
+ *   $product->update(product_data::validate($product)); // editar: $this->id é o do produto
  */
 abstract class data implements JsonSerializable
 {
@@ -42,11 +68,77 @@ abstract class data implements JsonSerializable
     }
 
     /**
-     * Define o formato de saída do item.
+     * Define o formato de saída do item. Sem sobrescrever, devolve o item como array.
      *
      * @return array<string, mixed>
      */
-    abstract public function to_array(): array;
+    public function to_array(): array
+    {
+        if ($this->source instanceof model) {
+            return $this->source->to_array();
+        }
+
+        if (is_object($this->source)) {
+            return get_object_vars($this->source);
+        }
+
+        return is_array($this->source) ? $this->source : [];
+    }
+
+    /**
+     * Regras de validação da entrada, no formato do validator:
+     * ['email' => 'required|email', 'price' => 'required|numeric'].
+     *
+     * Dentro dela, $this->campo lê o item que está sendo editado (null ao criar).
+     *
+     * @return array<string, string>
+     */
+    public function rules(): array
+    {
+        return [];
+    }
+
+    /**
+     * Mensagens próprias por campo ou regra: ['email.required' => 'Informe o e-mail.'].
+     *
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [];
+    }
+
+    /**
+     * Quem pode enviar? false encerra com 403 antes de validar.
+     * Use as permissões de app/permissions.php: return can('product.create');
+     */
+    public function authorize(): bool
+    {
+        return true;
+    }
+
+    /**
+     * Confere authorize() e valida a requisição atual com rules().
+     *
+     * Devolve só os campos das regras, prontos para create()/update(). Com erro, volta
+     * para o formulário com os erros (no Inertia, em props.errors) ou responde 422 em JSON.
+     *
+     *   product::create(product_data::validate());
+     *   $product->update(product_data::validate($product));
+     *
+     * @param mixed $source Item que está sendo editado (null ao criar).
+     * @return array<string, mixed>
+     */
+    public static function validate(mixed $source = null): array
+    {
+        $data = new static($source);
+
+        if (!$data->authorize()) {
+            permissions::deny();
+        }
+
+        return request()->check($data->rules(), $data->messages());
+    }
 
     /**
      * Cria a instância a partir do model, objeto ou array de origem.

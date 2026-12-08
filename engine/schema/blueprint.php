@@ -242,6 +242,18 @@ final class blueprint
         $this->timestampTz('updated_at', $precision)->nullable();
     }
 
+    /** Coluna deleted_at anulável, usada pela trait soft_deletes do model. */
+    public function softDeletes(string $column = 'deleted_at', int $precision = 0): column_definition
+    {
+        return $this->timestamp($column, $precision)->nullable();
+    }
+
+    /** Remove a coluna de soft delete. */
+    public function dropSoftDeletes(string $column = 'deleted_at'): self
+    {
+        return $this->dropColumn($column);
+    }
+
     /** Coluna de ano. */
     public function year(string $column): column_definition
     {
@@ -594,6 +606,18 @@ final class blueprint
     public function timestamps_tz(int $precision = 0): void
     {
         $this->timestampsTz($precision);
+    }
+
+    /** Alias de softDeletes(). */
+    public function soft_deletes(string $column = 'deleted_at', int $precision = 0): column_definition
+    {
+        return $this->softDeletes($column, $precision);
+    }
+
+    /** Alias de dropSoftDeletes(). */
+    public function drop_soft_deletes(string $column = 'deleted_at'): self
+    {
+        return $this->dropSoftDeletes($column);
     }
 
     /** Alias de foreignId(). */

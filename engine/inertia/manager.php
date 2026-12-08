@@ -259,7 +259,22 @@ final class manager
             'errors' => $this->always(static fn () => self::validation_errors()),
             'auth'   => static fn () => self::auth_props(),
             'app'    => static fn () => ['name' => (string) (self::config('app.server.name') ?: 'MUCRM')],
+            'can'    => static fn () => self::permission_props(),
         ];
+    }
+
+    /**
+     * { 'admin.access': true, 'product.create': false, ... }: as permissões de
+     * app/permissions.php que dependem só do usuário, já respondidas. As que recebem
+     * um model (product.edit, $product) ficam fora: mande-as junto do item.
+     *
+     * @return array<string, bool>|\stdClass
+     */
+    private static function permission_props(): array|\stdClass
+    {
+        $can = \MUCRM\engine\auth\permissions::for_current_user();
+
+        return $can === [] ? new \stdClass() : $can;
     }
 
     /**

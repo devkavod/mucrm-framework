@@ -121,6 +121,14 @@ abstract class grammar
     {
         $conditions = $this->compile_conditions($query);
 
+        // Soft delete: as condições do usuário vão entre parênteses para que um
+        // OR dentro delas não "escape" do filtro deleted_at IS NULL.
+        $softDelete = $query->soft_delete_condition();
+
+        if ($softDelete !== '') {
+            $conditions = $conditions === '' ? $softDelete : "({$conditions}) AND {$softDelete}";
+        }
+
         return $conditions === '' ? '' : ' WHERE ' . $conditions;
     }
 
