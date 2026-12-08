@@ -1,0 +1,41 @@
+name: Bug
+description: Algo não funciona como a documentação diz.
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Versão do framework
+      description: "`php mucrm about` mostra (linha MUCRM)."
+      placeholder: "3.4.0"
+    validations:
+      required: true
+  - type: input
+    id: php
+    attributes:
+      label: Versão do PHP e banco
+      placeholder: "PHP 8.4, MySQL 8.0"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Passos para reproduzir
+      description: O código ou os comandos, do começo, para a gente ver o mesmo erro.
+      placeholder: |
+        1. php mucrm make:module loja
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: O que você esperava e o que aconteceu
+    validations:
+      required: true
+  - type: textarea
+    id: error
+    attributes:
+      label: Mensagem de erro
+      description: O erro da tela ou do storage/logs. Tire senhas e chaves antes de colar.
+      render: text

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Falha de segurança
+    url: https://github.com/devkavod/mucrm-framework/security/advisories/new
+    about: Reporte em privado. Não abra issue pública.
+  - name: Documentação
+    url: https://mucrm.com.br/docs
+    about: Antes de abrir uma issue, veja se a resposta está na documentação.
