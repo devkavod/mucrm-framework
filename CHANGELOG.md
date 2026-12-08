@@ -5,6 +5,13 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [3.2.1] - 2026-12-08
+
+### Corrigido
+
+- `php mucrm serve` entrega pastas de `public/` que têm `index.php` (ex.: `public/install`),
+  como o `.htaccess` faz no Apache. Antes elas iam para o app e davam 404.
+
 ## [3.2.0] - 2026-12-08
 
 ### Adicionado
