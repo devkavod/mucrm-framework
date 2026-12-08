@@ -99,6 +99,19 @@ class publish_inertia_test extends console_case
         $this->assertSame("<?php\nreturn [\n    'theme' => 'default',\n    'stack' => 'react',\n];\n", $this->read('config/system.php'));
     }
 
+    public function test_stack_is_written_in_a_config_that_reads_the_env(): void
+    {
+        $this->put('config/system.php', "<?php\nreturn [\n    'theme' => env('APP_THEME', 'default'),\n    'stack' => 'php',\n];\n");
+        $this->put('.env', "APP_THEME=default\r\nDB_HOST=127.0.0.1\r\n");
+
+        [$code, $output] = $this->publish('vue');
+
+        $this->assertSame(0, $code, $output);
+        $this->assertSame("<?php\nreturn [\n    'theme' => env('APP_THEME', 'default'),\n    'stack' => 'vue',\n];\n", $this->read('config/system.php'));
+        $this->assertSame("APP_THEME=default\r\nDB_HOST=127.0.0.1\r\n", $this->read('.env'));
+        $this->assertSame('vue', config::get('system.stack'));
+    }
+
     public function test_nothing_changes_when_a_file_exists(): void
     {
         $this->put('config/system.php', self::SYSTEM);

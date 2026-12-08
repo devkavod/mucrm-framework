@@ -322,6 +322,30 @@ As configurações ficam em `config/`. As principais chaves de `config/system.ph
 
 Em produção, rode `php mucrm cache:compile` para compilar configurações e rotas.
 
+### Arquivo .env
+
+O que muda de uma máquina para outra (banco, senhas, debug) pode ficar no `.env` da raiz,
+fora do Git, e os arquivos de `config/` leem com `env()`:
+
+```php
+// config/system.php
+'debug'    => env('APP_DEBUG', false),
+'host'     => env('DB_HOST', '127.0.0.1'),
+'password' => env('DB_PASSWORD', ''),
+```
+
+```ini
+# .env
+APP_DEBUG=true
+DB_HOST=127.0.0.1
+DB_PASSWORD="senha com espaço"
+```
+
+Uma variável do ambiente do servidor vale mais que a do `.env`. `true`, `false`, `null` e
+`empty` viram os valores do PHP. Com o config compilado (`cache:compile`), depois de mudar o
+`.env` rode `php mucrm cache:clear`. No deploy por releases, marque o `.env` como arquivo
+compartilhado.
+
 ## Linha de comando
 
 ```bash
@@ -334,9 +358,9 @@ php mucrm                      # Lista os comandos disponíveis
 | `publish:inertia --config`                      | Gera só o `config/inertia.php`              |
 | `publish:view {view}`                           | Copia uma view (módulo, engine) para o tema |
 | `publish:view errors`                           | Copia todas as páginas de erro para o tema  |
-| `publish:storage`                               | Gera o `config/storage.php` (local, privado, S3) |
+| `publish:storage`                               | Cria o `config/storage.php`, se o projeto não tiver (o skeleton já traz) |
 | `publish:auth`                                  | Gera o `config/auth.php` (model do login, tokens da API) |
-| `publish:permissions`                           | Gera o `app/permissions.php` com exemplos   |
+| `publish:permissions`                           | Cria o `app/permissions.php`, se o projeto não tiver (o skeleton já traz) |
 | `make:module {nome}`                            | Cria um módulo com rota, handler e view     |
 | `make:model {nome} [-m] [--module=]`            | Cria um model (e a migration, com `-m`)     |
 | `make:handler {Nome} [--module=]`               | Cria o handler e a view (ou página) da stack |

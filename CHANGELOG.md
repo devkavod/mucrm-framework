@@ -5,6 +5,28 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [3.3.0] - 2026-12-08
+
+### Adicionado
+
+- Arquivo `.env` e o helper `env()`: `'host' => env('DB_HOST', '127.0.0.1')` nos arquivos de
+  `config/`. O `.env` fica na raiz, fora do Git, e guarda o que muda de uma máquina para
+  outra (banco, senhas, debug). No deploy por releases ele é compartilhado, então um release
+  novo já sobe configurado. Uma variável do ambiente do servidor vale mais que a do `.env`;
+  `true`, `false`, `null` e `empty` viram os valores do PHP. Sem `.env`, `env()` devolve o
+  padrão e tudo funciona como antes.
+- `key:generate` grava a `APP_KEY` no `.env` quando o `config/system.php` lê a chave de lá
+  (`'app_key' => env('APP_KEY', '')`). Uma chave já preenchida continua intocada.
+- O `config/storage.php` do `publish:storage` lê o disco padrão (`FILESYSTEM_DISK`) e as
+  chaves do S3 (`AWS_*`) do `.env`, com os discos `public`, `private` e `s3` prontos. Com o
+  `.env` vazio, continua gravando em `public/uploads`.
+
+### Alterado
+
+- `config_write` (painéis de configuração) recusa regravar um arquivo de `config/` que usa
+  `env()`: a regravação trocaria cada `env('...')` pelo valor atual e levaria senhas do
+  `.env` para o arquivo. Mude esses valores no `.env`.
+
 ## [3.2.1] - 2026-12-08
 
 ### Corrigido

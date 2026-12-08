@@ -68,4 +68,54 @@ class key_generate_test extends console_case
     {
         $this->assertFalse((new application())->requires_boot('key:generate'));
     }
+
+    // ─── Chave no .env ('app_key' => env('APP_KEY', '')) ─────────────────────
+
+    private const ENV_CONFIG = "<?php\nreturn ['app_key' => env('APP_KEY', '')];\n";
+
+    public function test_fills_the_empty_key_in_the_env_file(): void
+    {
+        $this->put('config/system.php', self::ENV_CONFIG);
+        $this->put('.env', "APP_ENV=local\r\nAPP_KEY=\r\nDB_HOST=127.0.0.1\r\n");
+
+        [$code, $output] = $this->generate();
+
+        $this->assertSame(0, $code, $output);
+        $this->assertSame('APP_KEY gerada no .env.', $output);
+        $this->assertMatchesRegularExpression("/^APP_ENV=local\r\nAPP_KEY=[0-9a-f]{64}\r\nDB_HOST=127\\.0\\.0\\.1\r\n$/", $this->read('.env'));
+        $this->assertSame(self::ENV_CONFIG, $this->read('config/system.php'));
+    }
+
+    public function test_appends_the_key_when_the_env_has_no_line(): void
+    {
+        $this->put('config/system.php', self::ENV_CONFIG);
+        $this->put('.env', 'DB_HOST=127.0.0.1');
+
+        $this->assertSame(0, $this->generate()[0]);
+        $this->assertMatchesRegularExpression("/^DB_HOST=127\\.0\\.0\\.1\nAPP_KEY=[0-9a-f]{64}\n$/", $this->read('.env'));
+    }
+
+    public function test_never_replaces_a_key_in_the_env_file(): void
+    {
+        $this->put('config/system.php', self::ENV_CONFIG);
+        $this->put('.env', "APP_KEY=\"minha-chave\"\n");
+
+        [$code, $output] = $this->generate();
+
+        $this->assertSame(1, $code);
+        $this->assertStringContainsString('já está definida no .env', $output);
+        $this->assertSame("APP_KEY=\"minha-chave\"\n", $this->read('.env'));
+    }
+
+    public function test_env_file_missing(): void
+    {
+        $this->put('config/system.php', self::ENV_CONFIG);
+        $this->put('.env.example', "APP_KEY=\n");
+
+        [$code, $output] = $this->generate();
+
+        $this->assertSame(1, $code);
+        $this->assertStringContainsString('cp .env.example .env', $output);
+        $this->assertFileDoesNotExist(base_path('.env'));
+    }
 }
