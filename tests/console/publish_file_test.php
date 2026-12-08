@@ -36,9 +36,12 @@ class publish_file_test extends console_case
         $this->assertSame('public', $storage['default']);
         $this->assertSame(['driver' => 'local', 'root' => 'public/uploads', 'url' => '/uploads'], $storage['disks']['public']);
 
-        // S3 e disco privado vêm comentados, prontos para ativar.
-        $this->assertStringContainsString("// 's3' => [", $this->read('config/storage.php'));
-        $this->assertStringContainsString("// 'private' => [", $this->read('config/storage.php'));
+        // Disco privado e S3 já vêm prontos; as chaves do S3 saem do .env (aqui, sem .env).
+        $this->assertSame(['driver' => 'local', 'root' => 'storage/app'], $storage['disks']['private']);
+        $this->assertSame('s3', $storage['disks']['s3']['driver']);
+        $this->assertSame('us-east-1', $storage['disks']['s3']['region']);
+        $this->assertNull($storage['disks']['s3']['endpoint']);
+        $this->assertStringContainsString("env('AWS_ACCESS_KEY_ID', '')", $this->read('config/storage.php'));
     }
 
     public function test_auth_publishes_the_engine_defaults(): void

@@ -148,8 +148,11 @@ final class publish_inertia_command
     }
 
     /**
-     * Grava 'stack' => '{stack}' no config/system.php: troca o valor, se a chave existe,
-     * ou acrescenta a linha logo depois de 'theme'. Sem um dos dois, só orienta.
+     * Grava 'stack' => '{stack}' no config/system.php: troca o valor, se a chave existe, ou
+     * acrescenta a linha logo depois de 'theme'. Sem um dos dois, só orienta.
+     *
+     * A stack fica escrita no config (não no .env): é escolhida ao criar o projeto e vale
+     * igual em todo servidor.
      */
     private function update_system_config(string $stack, output $out): void
     {

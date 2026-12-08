@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Permissões: quem pode o quê. Criado pelo "php mucrm publish:permissions".
+ * Permissões: quem pode o quê.
  *
  * Cada permissão é uma closure que recebe o usuário logado (e, se precisar, o item) e
  * devolve true ou false. Use assim:

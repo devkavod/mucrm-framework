@@ -9,6 +9,8 @@
  * - MUCRM_BASE_PATH: a mesma raiz, com separador "/".
  * - MUCRM_APP_PATH:  pasta app/ da aplicação.
  *
+ * E o helper env(), que os arquivos de config/ usam para ler o .env.
+ *
  * A raiz vem do Composer (InstalledVersions::getRootPackage()), o que funciona com
  * o engine em vendor/ ou em qualquer pasta. Uma constante já definida (ex.: pelos
  * testes) é mantida.
@@ -35,4 +37,18 @@ if (!defined('MUCRM_BASE_PATH')) {
 
 if (!defined('MUCRM_APP_PATH')) {
     define('MUCRM_APP_PATH', MUCRM_ROOT . DIRECTORY_SEPARATOR . 'app');
+}
+
+if (!function_exists('env')) {
+    /**
+     * Variável do .env da raiz do projeto (ou do ambiente do servidor), para usar nos
+     * arquivos de config/: 'host' => env('DB_HOST', '127.0.0.1').
+     *
+     * Fica aqui, e não no core/helpers.php, porque o config/system.php também é lido
+     * antes do boot (geradores, key:generate, instaladores).
+     */
+    function env(string $key, mixed $default = null): mixed
+    {
+        return \MUCRM\engine\support\env::get($key, $default);
+    }
 }

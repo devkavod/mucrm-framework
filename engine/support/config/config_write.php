@@ -86,6 +86,12 @@ class config_write
 
             //  Preserva os comentários do topo do arquivo
             $originalContent = file_get_contents($realFile);
+
+            // O arquivo é regravado inteiro: cada env('...') viraria o valor de agora, e
+            // senhas do .env iriam parar no arquivo, que vai para o Git.
+            if (preg_match('/\benv\s*\(/', (string) $originalContent)) {
+                throw new Exception("O arquivo [{$fileName}.php] lê valores do .env (env()). Mude o valor no .env.");
+            }
             $headerComments  = '';
 
             if (preg_match('/^\s*<\?php.*?\s*\n\s*(return\s*\[|\[)/s', $originalContent, $matches)) {
