@@ -39,7 +39,7 @@ class file_cache
             : $base . $this->namespace . '/';
 
         if (!is_dir($this->path)) {
-            mkdir($this->path, 0755, true);
+            mkdir($this->path, 0775, true);
         }
     }
 

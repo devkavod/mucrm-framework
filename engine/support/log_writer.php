@@ -25,7 +25,7 @@ class log_writer
         $dir  = $root !== '' ? $root . '/storage/logs' : __DIR__ . '/../../../storage/logs';
 
         if (!is_dir($dir)) {
-            mkdir($dir, 0755, true);
+            mkdir($dir, 0775, true);
         }
 
         return $dir . '/' . $this->channel . '.log';

@@ -330,7 +330,7 @@ class autoload_runtime
     {
         $cacheDir = $basePath . '/storage/framework/cache';
 
-        if (!is_dir($cacheDir) && !mkdir($cacheDir, 0755, true) && !is_dir($cacheDir)) {
+        if (!is_dir($cacheDir) && !mkdir($cacheDir, 0775, true) && !is_dir($cacheDir)) {
             throw new \RuntimeException("Não foi possível criar o diretório de cache [{$cacheDir}].");
         }
 
