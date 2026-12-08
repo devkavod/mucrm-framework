@@ -45,6 +45,7 @@ final class application
         'make:page'        => make_page_command::class,
         'make:module'      => make_module_command::class,
         'make:seeder'      => make_seeder_command::class,
+        'make:auth'        => make_auth_command::class,
         'db:seed'          => db_seed_command::class,
         'migrate'          => migrate_command::class,
         'migrate:rollback' => migrate_command::class,
@@ -57,13 +58,13 @@ final class application
     /**
      * Comandos que não precisam do engine (como no CLI original).
      * cache:clear precisa funcionar mesmo com configuração indisponível;
-     * publish:*, make:page, make:module e key:generate só geram arquivos, antes mesmo de o banco existir;
+     * publish:*, make:page, make:module, make:auth e key:generate só geram arquivos, antes mesmo de o banco existir;
      * down e up só gravam ou apagam storage/framework/down; storage:prepare só mexe em storage;
      * assets:* só copiam ou apagam arquivos; serve só abre o servidor embutido.
      */
     private const WITHOUT_BOOT = [
         'cache:clear', 'key:generate', 'storage:prepare', 'assets:publish', 'assets:clear', 'serve', 'down', 'up', 'publish:inertia', 'publish:view', 'inertia:install', 'inertia:publish',
-        'make:page', 'make:module',
+        'make:page', 'make:module', 'make:auth',
     ];
 
     /** Nome do comando em um argv no formato do CLI (padrão: help). */
@@ -152,6 +153,7 @@ final class application
         $out->line('  make:page {Nome} | {Pasta/Nome}  [--module=]      view (php) ou página (vue/react)');
         $out->line('  make:migration --create=tabela | add_x_to_users | --table=tabela  [--module=]');
         $out->line('  make:seeder {nome} [--module=]');
+        $out->line('  make:auth                                           login, cadastro e sair (/entrar, /cadastro, /sair)');
         $out->line();
         $out->line('Migrations e seeders');
         $out->line('  migrate [--path=dir] [--seed] [--pretend] [--force]');

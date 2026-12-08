@@ -303,6 +303,20 @@ class request
     }
 
     /**
+     * Arquivos de um campo múltiplo (images[]). Lista vazia se nada foi enviado.
+     *
+     *   foreach (request()->files('images') as $file) {
+     *       $paths[] = $file->image()->cover(1200, 1200)->webp()->put('products');
+     *   }
+     *
+     * @return list<uploaded_file>
+     */
+    public function files(string $key): array
+    {
+        return uploaded_file::many($key);
+    }
+
+    /**
      * Valida a requisição com base em regras predefinidas.
      *
      * Em falha: web → redirect back com flash; API/JSON → HTTP 422 com

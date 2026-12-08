@@ -11,6 +11,15 @@ class middleware_registry
     protected static array $aliases = [];
 
     /**
+     * Middlewares que já vêm no framework. Um alias igual no app vence.
+     *
+     * @var array<string, class-string>
+     */
+    private const BUILT_IN = [
+        'can' => authorize::class,
+    ];
+
+    /**
      * Registra os middlewares encontrados na pasta (namespace MUCRM\http\middlewares).
      * Sem pasta informada: app/http/middlewares e app/modules/{modulo}/middlewares.
      *
@@ -90,11 +99,29 @@ class middleware_registry
      */
     public static function resolve(string $middleware): string
     {
-        if (isset(self::$aliases[$middleware])) {
-            return self::$aliases[$middleware];
+        return self::$aliases[$middleware] ?? self::BUILT_IN[$middleware] ?? $middleware;
+    }
+
+    /**
+     * Separa o middleware da rota em classe e parâmetros.
+     *
+     *   'admin'            → [admin_auth::class, []]
+     *   'auth:api'         → [authenticate_api::class, []]   (alias registrado com ':')
+     *   'can:product.edit' → [authorize::class, ['product.edit']]
+     *   'role:admin,staff' → [classe do alias role, ['admin', 'staff']]
+     *
+     * @return array{0: string, 1: list<string>}
+     */
+    public static function parse(string $middleware): array
+    {
+        // O nome inteiro é um alias (ex.: 'auth:api'): sem parâmetros.
+        if (isset(self::$aliases[$middleware]) || isset(self::BUILT_IN[$middleware]) || !str_contains($middleware, ':')) {
+            return [self::resolve($middleware), []];
         }
 
-        return $middleware;
+        [$alias, $parameters] = explode(':', $middleware, 2);
+
+        return [self::resolve($alias), array_map('trim', explode(',', $parameters))];
     }
 
     /** @return array<string, class-string> */

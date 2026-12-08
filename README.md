@@ -340,10 +340,11 @@ php mucrm                      # Lista os comandos disponíveis
 | `make:handler {Pasta/Nome} --resource`          | Cadastro: handler + Index, Create e Edit    |
 | `make:middleware {nome} [--alias=] [--module=]` | Cria um middleware                          |
 | `make:job {nome} [--module=]`                   | Cria um job                                 |
-| `make:data {nome} [--module=]`                  | Cria um data object                         |
+| `make:data {nome} [--module=]`                  | Cria um data object (saída e validação)     |
 | `make:page {Nome} [--module=]`                  | Cria a view (ou página) da stack            |
 | `make:migration --create=tabela [--module=]`    | Cria uma migration                          |
 | `make:seeder {nome} [--module=]`                | Cria um seeder                              |
+| `make:auth`                                     | Login, cadastro e sair (`/entrar`, `/cadastro`, `/sair`) |
 | `migrate [--seed]`                              | Executa as migrations pendentes (app e módulos) |
 | `migrate:rollback` / `reset` / `refresh` / `fresh` / `status` | Gerencia as migrations        |
 | `db:seed [--class=]`                            | Grava os dados dos seeders (`database_seeder`) |

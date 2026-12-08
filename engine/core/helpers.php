@@ -264,6 +264,43 @@ if (!function_exists('auth_check')) {
     }
 }
 
+if (!function_exists('storage_url')) {
+    /**
+     * URL pública de um arquivo do storage (caminho salvo no banco). null/'' devolve ''.
+     *
+     *   <img src="<?= storage_url($product->image) ?>">
+     */
+    function storage_url(?string $path, ?string $disk = null): string
+    {
+        return \MUCRM\engine\support\storage::url($path, $disk);
+    }
+}
+
+if (!function_exists('can')) {
+    /**
+     * O usuário logado tem a permissão? As permissões ficam em app/permissions.php.
+     *
+     *   can('admin.access');
+     *   can('product.edit', $product);
+     */
+    function can(string $ability, mixed ...$arguments): bool
+    {
+        return \MUCRM\engine\auth\permissions::allows($ability, ...$arguments);
+    }
+}
+
+if (!function_exists('cannot')) {
+    /**
+     * O contrário de can().
+     *
+     *   if (cannot('product.delete', $product)) abort(403);
+     */
+    function cannot(string $ability, mixed ...$arguments): bool
+    {
+        return !\MUCRM\engine\auth\permissions::allows($ability, ...$arguments);
+    }
+}
+
 // ─── Validação e escape ──────────────────────────────────────────────────────
 
 if (!function_exists('e')) {

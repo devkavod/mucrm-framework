@@ -11,7 +11,7 @@ class response_test extends inertia_case
         parent::setUp();
 
         // Aqui só a mecânica da resposta; as props padrão estão em shared_props_test.
-        inertia()->forget('errors', 'auth', 'app');
+        inertia()->forget('errors', 'auth', 'app', 'can');
     }
 
     public function test_first_visit_page_object(): void

@@ -148,6 +148,23 @@ class url_manager
     }
 
     /**
+     * Existe uma rota com este nome? Ex.: o middleware de login manda para 'login'
+     * quando o projeto tem a tela (php mucrm make:auth) e para a home quando não tem.
+     */
+    public static function has_route(string $name): bool
+    {
+        foreach (container::get('router')->get_routes() as $items) {
+            foreach ($items as $data) {
+                if (($data['name'] ?? null) === $name) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * URL de uma rota nomeada. Parâmetros com o mesmo nome de um trecho {param} da
      * rota são inseridos no caminho; os demais vão para a query string.
      *

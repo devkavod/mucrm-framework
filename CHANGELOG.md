@@ -5,6 +5,49 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [3.1.0] - 2026-12-08
+
+### Adicionado
+
+- Permissões em um arquivo só: `app/permissions.php` devolve `'nome' => fn ($user, ...) => bool`
+  (e cada módulo pode ter o seu `permissions.php`). Sem classes de policy.
+  - `can('product.edit', $product)` e `cannot(...)` em qualquer lugar (handler, view, data object).
+  - Middleware `can:` pronto, sem criar arquivo: `->middleware('can:admin.access')`.
+    Sem permissão: 403 (JSON `{ message }` em API).
+  - A chave `'*'` roda antes de todas (ex.: super admin). Visitante só passa em permissão
+    com usuário anulável: `fn (?user $user) => true`.
+  - No Inertia, toda página recebe `props.can` com as permissões que dependem só do usuário.
+- Validação nos data objects: `rules()`, `messages()` e `authorize()` no mesmo `make:data`
+  que formata a saída. `product::create(product_data::validate())` valida a requisição e
+  devolve só os campos das regras; `product_data::validate($product)` na edição (`$this->id`
+  dentro de `rules()` é o do produto). `authorize()` falso responde 403. `to_array()` deixou
+  de ser obrigatório.
+- Upload e imagens:
+  - `$file->image()->resize(1200)->webp()->put('products')` (GD): `resize` mantém a proporção
+    e nunca aumenta, `cover(400, 400)` corta no centro, `webp()`/`jpg()`/`png()` convertem e
+    a rotação das fotos de celular (EXIF) é aplicada.
+  - `$file->put('manuals')` grava outros arquivos com nome aleatório; a extensão vem do
+    conteúdo real e tipos perigosos (php, html, svg, js) são recusados.
+  - `request()->files('images')` lê campos múltiplos (`images[]`).
+  - `storage::put/get/exists/delete/url` e o helper `storage_url($path)`. Sem configuração,
+    grava em `public/uploads` (funciona em hospedagem compartilhada, sem symlink). Com
+    `config/storage.php`, grava em S3 (AWS, Cloudflare R2, DigitalOcean Spaces, MinIO), sem SDK.
+- `php mucrm make:auth`: login, cadastro e sair (`/entrar`, `/cadastro`, `/sair`) na stack do
+  projeto, com `login_data`/`register_data` e limite de 5 tentativas de login por minuto.
+- Middleware por rota: `uri::get(...)->middleware('auth:user', 'can:reports.view')`.
+- Middleware com parâmetros: `'alias:a,b'` chama `handle('a', 'b')`.
+- `url_manager::has_route('login')`.
+- Soft delete com a trait `soft_deletes` no model. `delete()` passa a marcar a coluna
+  `deleted_at` em vez de apagar a linha, e as queries do model (incluindo `find()`, `count()`,
+  `paginate()`, relações e `where_has()`) escondem os registros excluídos.
+  - `product::with_deleted()` inclui os excluídos; `product::only_deleted()` retorna só a lixeira.
+  - `$product->restore()` tira da lixeira; `$product->force_delete()` apaga de verdade;
+    `$product->trashed()` diz se está excluído.
+  - Na query: `->restore()` e `->force_delete()` em massa; `->destroy()` e `->update()` só
+    afetam os registros não excluídos.
+  - Eventos `restoring`/`restored`. Outro nome de coluna: `const DELETED_AT = 'removido_em';`.
+  - Migration: `$table->soft_deletes()` cria `deleted_at` anulável (`drop_soft_deletes()` remove).
+
 ## [3.0.0] - 2026-12-08
 
 A raiz do site passa a ser a pasta `public/`, como no Laravel. O domínio aponta para

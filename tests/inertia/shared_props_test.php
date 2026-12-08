@@ -29,7 +29,7 @@ class shared_props_test extends inertia_case
         $this->assertSame(['email' => 'Obrigatório.'], $page['props']['errors']);
         $this->assertSame(['user' => null], $page['props']['auth']);
         $this->assertSame(['name' => 'Flame'], $page['props']['app']);
-        $this->assertSame(['errors', 'auth', 'app'], $page['sharedProps']);
+        $this->assertSame(['errors', 'auth', 'app', 'can'], $page['sharedProps']);
 
         $this->assertEquals(new \stdClass(), inertia('Home')->to_page()['props']['errors']);
     }
@@ -72,7 +72,7 @@ class shared_props_test extends inertia_case
             $this->assertSame(['name' => 'Outra'], $page['props']['store']);
             $this->assertSame(['Celulares'], $page['props']['menu']);
             $this->assertSame(1, $calls);
-            $this->assertSame(['errors', 'auth', 'app', 'store', 'menu'], $page['sharedProps']);
+            $this->assertSame(['errors', 'auth', 'app', 'can', 'store', 'menu'], $page['sharedProps']);
         } finally {
             config::set('inertia.shared', null);
         }
@@ -95,7 +95,7 @@ class shared_props_test extends inertia_case
         $this->assertSame(['servers' => 3, 'online' => 120], $page['props']['stats']);
         $this->assertSame(['Home'], $page['props']['menu']);
         $this->assertSame('Início', $page['props']['title']);
-        $this->assertSame(['errors', 'auth', 'app', 'menu', 'stats'], $page['sharedProps']);
+        $this->assertSame(['errors', 'auth', 'app', 'can', 'menu', 'stats'], $page['sharedProps']);
     }
 
     public function test_app_can_replace_or_forget_defaults(): void

@@ -1,0 +1,246 @@
+<?php
+
+namespace MUCRM\engine\auth;
+
+use Closure;
+use MUCRM\engine\core\kernel;
+use MUCRM\engine\support\auth\auth;
+use MUCRM\engine\support\log;
+use ReflectionFunction;
+
+/**
+ * Permissões do app em um arquivo só: app/permissions.php devolve um array
+ * "nome da permissão" => closure que recebe o usuário e responde true/false.
+ *
+ *   // app/permissions.php
+ *   return [
+ *       'admin.access' => fn (user $user) => $user->role === 'admin',
+ *       'product.edit' => fn (user $user, product $product) => $product->user_id === $user->id,
+ *   ];
+ *
+ *   can('admin.access');               // no handler, na view, no data object
+ *   can('product.edit', $product);
+ *   ->middleware('can:admin.access');  // na rota
+ *
+ * Cada módulo pode ter o seu app/modules/{modulo}/permissions.php; os arquivos se somam.
+ *
+ * A chave '*' roda antes de todas: devolva true para liberar tudo (ex.: super admin),
+ * false para negar tudo, ou null para seguir para a permissão pedida.
+ *
+ * Sem usuário logado a resposta é false, sem chamar a closure. Para liberar visitantes,
+ * deixe o usuário anulável: fn (?user $user) => true.
+ */
+final class permissions
+{
+    /** @var array<string, Closure>|null Permissões carregadas (null = ainda não leu os arquivos). */
+    private static ?array $abilities = null;
+
+    /**
+     * O usuário atual pode? Confere a permissão para o usuário da API (token) e para
+     * cada guard logado na sessão (user, admin...): basta um deles poder.
+     */
+    public static function allows(string $ability, mixed ...$arguments): bool
+    {
+        $users = self::current_users();
+
+        if ($users === []) {
+            return self::check(null, $ability, ...$arguments);
+        }
+
+        foreach ($users as $user) {
+            if (self::check($user, $ability, ...$arguments)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Confere a permissão para um usuário específico (null = visitante).
+     *
+     *   permissions::check($seller, 'product.edit', $product);
+     */
+    public static function check(?object $user, string $ability, mixed ...$arguments): bool
+    {
+        $abilities = self::abilities();
+
+        if (!isset($abilities[$ability])) {
+            log::warning("Permissão não definida: [{$ability}]. Defina em app/permissions.php.");
+
+            return false;
+        }
+
+        if (isset($abilities['*']) && self::accepts($abilities['*'], $user)) {
+            $before = ($abilities['*'])($user, $ability, ...$arguments);
+
+            if ($before !== null) {
+                return $before === true;
+            }
+        }
+
+        if (!self::accepts($abilities[$ability], $user)) {
+            return false;
+        }
+
+        return ($abilities[$ability])($user, ...$arguments) === true;
+    }
+
+    /**
+     * Permissões que dependem só do usuário (sem model), já respondidas para o usuário
+     * atual. É o que o Inertia manda em page.props.can.
+     *
+     * @return array<string, bool>
+     */
+    public static function for_current_user(): array
+    {
+        $result = [];
+
+        foreach (self::abilities() as $ability => $callback) {
+            if ($ability === '*' || self::required_arguments($callback) > 1) {
+                continue;
+            }
+
+            $result[$ability] = self::allows($ability);
+        }
+
+        return $result;
+    }
+
+    /**
+     * Encerra a requisição com 403: JSON { message } em API/JSON, a página de erro 403
+     * no site. Usado pelo middleware can: e pelo authorize() dos data objects.
+     */
+    public static function deny(string $message = 'Você não tem permissão para esta ação.'): never
+    {
+        if (request()->expects_json()) {
+            json(['message' => $message], 403);
+        }
+
+        abort(403);
+    }
+
+    /**
+     * Nomes das permissões definidas.
+     *
+     * @return list<string>
+     */
+    public static function names(): array
+    {
+        return array_values(array_filter(array_keys(self::abilities()), static fn ($name) => $name !== '*'));
+    }
+
+    /**
+     * Acrescenta (ou troca) permissões em tempo de execução. Útil em testes.
+     *
+     * @param array<string, Closure> $abilities
+     */
+    public static function define(array $abilities): void
+    {
+        self::$abilities = array_merge(self::abilities(), $abilities);
+    }
+
+    /**
+     * Esquece as permissões carregadas; a próxima consulta lê os arquivos de novo.
+     */
+    public static function flush(): void
+    {
+        self::$abilities = null;
+    }
+
+    /**
+     * Lê app/permissions.php e os permissions.php dos módulos (uma vez por requisição).
+     *
+     * @return array<string, Closure>
+     */
+    private static function abilities(): array
+    {
+        if (self::$abilities !== null) {
+            return self::$abilities;
+        }
+
+        $app   = rtrim(str_replace('\\', '/', kernel::base_path('app')), '/');
+        $files = array_merge(
+            glob($app . '/modules/*/permissions.php') ?: [],
+            [$app . '/permissions.php'] // o do app vem por último: vence o dos módulos
+        );
+
+        $abilities = [];
+
+        foreach ($files as $file) {
+            if (!is_file($file)) {
+                continue;
+            }
+
+            $defined = require $file;
+
+            if (!is_array($defined)) {
+                throw new \UnexpectedValueException("{$file} precisa devolver um array de permissões.");
+            }
+
+            foreach ($defined as $name => $callback) {
+                if (!$callback instanceof Closure) {
+                    throw new \UnexpectedValueException("A permissão [{$name}] em {$file} precisa ser uma closure.");
+                }
+
+                $abilities[(string) $name] = $callback;
+            }
+        }
+
+        return self::$abilities = $abilities;
+    }
+
+    /**
+     * Usuários logados agora: o da API (token Bearer) e o de cada guard da sessão.
+     *
+     * @return list<object>
+     */
+    private static function current_users(): array
+    {
+        $users = [];
+
+        $apiUser = request()->user();
+
+        if ($apiUser !== null) {
+            $users[] = $apiUser;
+        }
+
+        foreach (auth::guards() as $guard) {
+            $user = auth::user($guard);
+
+            if ($user !== null && !in_array($user, $users, true)) {
+                $users[] = $user;
+            }
+        }
+
+        return $users;
+    }
+
+    /**
+     * A closure aceita este usuário? Visitante (null) só quando o primeiro parâmetro
+     * é anulável (?user $user) ou tem null como padrão.
+     */
+    private static function accepts(Closure $callback, ?object $user): bool
+    {
+        if ($user !== null) {
+            return true;
+        }
+
+        $parameter = (new ReflectionFunction($callback))->getParameters()[0] ?? null;
+
+        if ($parameter === null) {
+            return true; // fn () => true: não olha o usuário
+        }
+
+        return ($parameter->hasType() && $parameter->allowsNull())
+            || ($parameter->isDefaultValueAvailable() && $parameter->getDefaultValue() === null);
+    }
+
+    /**
+     * Quantos parâmetros obrigatórios a closure tem (usuário + models).
+     */
+    private static function required_arguments(Closure $callback): int
+    {
+        return (new ReflectionFunction($callback))->getNumberOfRequiredParameters();
+    }
+}

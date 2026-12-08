@@ -3,7 +3,7 @@
 namespace MUCRM\engine\console;
 
 /**
- * make:data — cria uma classe data (formata models para resposta) em app/http/data
+ * make:data — cria uma classe data (formata a saída e valida a entrada) em app/http/data
  * (ou no módulo, com --module=).
  *
  *   php mucrm make:data user                → app/http/data/user_data.php
@@ -61,6 +61,10 @@ use MUCRM\\engine\\http\\data;
 
 class {$class} extends data
 {
+    /**
+     * Saída: como o item vai para a página ou para a API.
+     *   {$class}::make(\$model)->to_array()   {$class}::collection(\$models)
+     */
     public function to_array(): array
     {
         \$row = \$this->source;
@@ -68,6 +72,26 @@ class {$class} extends data
         return [
             // 'id' => \$row->id ?? null,
         ];
+    }
+
+    /**
+     * Entrada: regras do formulário. No handler:
+     *   \$data = {$class}::validate();          // criar
+     *   \$data = {$class}::validate(\$model);    // editar (\$this->id = id do model)
+     */
+    public function rules(): array
+    {
+        return [
+            // 'name' => 'required|max:120',
+        ];
+    }
+
+    /**
+     * Quem pode enviar. false responde 403. Ex.: return can('post.create');
+     */
+    public function authorize(): bool
+    {
+        return true;
     }
 }
 

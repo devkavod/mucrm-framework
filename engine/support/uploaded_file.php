@@ -5,6 +5,19 @@ namespace MUCRM\engine\support;
 /**
  * Arquivo enviado por upload ($_FILES).
  *
+ *   // Imagem: redimensiona, converte e grava no storage (public/uploads ou S3).
+ *   $path = request()->file('photo')->image()->resize(1200)->webp()->put('products');
+ *
+ *   // Outro arquivo (PDF, planilha...): grava como veio, com nome aleatório.
+ *   $path = request()->file('manual')->put('manuals');
+ *
+ *   // Vários arquivos (campo images[]):
+ *   foreach (request()->files('images') as $file) { ... }
+ *
+ *   storage::url($path);   // URL para a página
+ *
+ * Métodos antigos, que gravam direto em public/:
+ *
  *   $file = uploaded_file::resolve('avatar');
  *
  *   if ($file && $file->store_as_webp('platform/avatar', $user->id . '.webp', 256, 256)) {
@@ -18,11 +31,40 @@ namespace MUCRM\engine\support;
 class uploaded_file
 {
     /**
+     * Tipos que put() aceita, pela extensão. A extensão gravada vem do conteúdo real do
+     * arquivo, nunca do nome enviado: um .php disfarçado de .jpg é recusado.
+     * Fora da lista de propósito: html, svg, js e qualquer coisa executável.
+     */
+    public const MIME_BY_EXTENSION = [
+        'jpg'  => 'image/jpeg',
+        'png'  => 'image/png',
+        'gif'  => 'image/gif',
+        'webp' => 'image/webp',
+        'avif' => 'image/avif',
+        'pdf'  => 'application/pdf',
+        'txt'  => 'text/plain',
+        'csv'  => 'text/csv',
+        'zip'  => 'application/zip',
+        'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'pptx' => 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        'doc'  => 'application/msword',
+        'xls'  => 'application/vnd.ms-excel',
+        'mp3'  => 'audio/mpeg',
+        'ogg'  => 'audio/ogg',
+        'mp4'  => 'video/mp4',
+        'webm' => 'video/webm',
+    ];
+
+    /**
      * Entrada de $_FILES (name, type, tmp_name, error, size).
      *
      * @var array<string, mixed>
      */
     protected array $file;
+
+    /** true quando criado por from_path() (arquivo do servidor, não de upload HTTP). */
+    protected bool $local = false;
 
     /**
      * @param array<string, mixed> $file Entrada de $_FILES. Prefira uploaded_file::resolve().
@@ -57,6 +99,148 @@ class uploaded_file
         }
 
         return new self($_FILES[$key]);
+    }
+
+    /**
+     * Todos os arquivos de um campo múltiplo (<input type="file" name="images[]" multiple>).
+     * Também aceita um campo simples. Arquivos com erro ou vazios ficam de fora.
+     *
+     * @return list<self>
+     */
+    public static function many(string $key): array
+    {
+        $entry = $_FILES[$key] ?? null;
+
+        if (!is_array($entry) || !isset($entry['error'])) {
+            return [];
+        }
+
+        if (!is_array($entry['error'])) {
+            return $entry['error'] === UPLOAD_ERR_OK ? [new self($entry)] : [];
+        }
+
+        $files = [];
+
+        foreach ($entry['error'] as $index => $error) {
+            if ($error !== UPLOAD_ERR_OK) {
+                continue;
+            }
+
+            $files[] = new self([
+                'name'     => $entry['name'][$index] ?? '',
+                'type'     => $entry['type'][$index] ?? '',
+                'tmp_name' => $entry['tmp_name'][$index] ?? '',
+                'error'    => $error,
+                'size'     => $entry['size'][$index] ?? 0,
+            ]);
+        }
+
+        return $files;
+    }
+
+    /**
+     * Trata um arquivo que já está no servidor como se fosse um upload (importações, testes).
+     */
+    public static function from_path(string $path, ?string $name = null): self
+    {
+        if (!is_file($path)) {
+            throw new \InvalidArgumentException("Arquivo não encontrado: {$path}");
+        }
+
+        $file = new self([
+            'name'     => $name ?? basename($path),
+            'type'     => '',
+            'tmp_name' => $path,
+            'error'    => UPLOAD_ERR_OK,
+            'size'     => (int) filesize($path),
+        ]);
+
+        $file->local = true;
+
+        return $file;
+    }
+
+    /**
+     * Abre o arquivo como imagem para redimensionar, converter e gravar.
+     *
+     *   $path = $file->image()->cover(1200, 1200)->webp()->put('products');
+     *
+     * @throws \InvalidArgumentException Se não for uma imagem JPG, PNG, GIF ou WebP.
+     */
+    public function image(): image
+    {
+        return image::open($this->source_path());
+    }
+
+    /**
+     * Grava o arquivo como veio, com nome aleatório, e devolve o caminho no storage.
+     * A extensão vem do conteúdo real (MIME_BY_EXTENSION).
+     *
+     *   $path = request()->file('manual')->put('manuals');   // 'manuals/3f9a....pdf'
+     *
+     * @param string      $folder Pasta no disco.
+     * @param string|null $name   Nome sem extensão; null gera um aleatório.
+     * @param string|null $disk   Disco de config/storage.php; null usa o padrão.
+     * @throws \InvalidArgumentException Se o tipo do arquivo não for aceito.
+     */
+    public function put(string $folder, ?string $name = null, ?string $disk = null): string
+    {
+        $source    = $this->source_path();
+        $mime      = (new \finfo(FILEINFO_MIME_TYPE))->file($source) ?: '';
+        $extension = $this->extension_for($mime);
+
+        if ($extension === null) {
+            throw new \InvalidArgumentException("Tipo de arquivo não permitido ({$mime}).");
+        }
+
+        $name ??= bin2hex(random_bytes(16));
+        $name   = pathinfo(basename($name), PATHINFO_FILENAME);
+
+        return storage::put_file(trim($folder, '/') . '/' . $name . '.' . $extension, $source, $disk);
+    }
+
+    /**
+     * Tamanho do arquivo, em bytes.
+     */
+    public function size(): int
+    {
+        return (int) ($this->file['size'] ?? 0);
+    }
+
+    /**
+     * Extensão gravada para o MIME real (text/csv e text/plain se confundem no finfo:
+     * vale a extensão do nome quando ela é uma das duas).
+     */
+    private function extension_for(string $mime): ?string
+    {
+        $fromName = $this->get_client_original_extension();
+
+        if ($mime === 'text/plain' && in_array($fromName, ['txt', 'csv'], true)) {
+            return $fromName;
+        }
+
+        if ($fromName !== '' && (self::MIME_BY_EXTENSION[$fromName] ?? null) === $mime) {
+            return $fromName;
+        }
+
+        $extension = array_search($mime, self::MIME_BY_EXTENSION, true);
+
+        return $extension === false ? null : $extension;
+    }
+
+    /**
+     * Caminho do arquivo a ler: o temporário do upload (conferido por is_uploaded_file)
+     * ou o arquivo do servidor de from_path().
+     */
+    private function source_path(): string
+    {
+        $path = (string) ($this->file['tmp_name'] ?? '');
+
+        if ($path === '' || !is_file($path) || (!$this->local && !is_uploaded_file($path))) {
+            throw new \InvalidArgumentException('Arquivo de upload inválido.');
+        }
+
+        return $path;
     }
 
     /**

@@ -506,8 +506,8 @@ class validator
         $sql   = "SELECT 1 FROM {$table} WHERE {$column} = ?";
         $binds = [$value];
 
-        // Lógica para ignorar ID (Útil no Update)
-        if ($ignoreValue !== null && $ignoreValue !== 'null') {
+        // Lógica para ignorar ID (Útil no Update). Vazio = criação: não ignora nada.
+        if ($ignoreValue !== null && $ignoreValue !== '' && $ignoreValue !== 'null') {
             $sql .= " AND {$ignoreColumn} != ?";
             $binds[] = $ignoreValue;
         }

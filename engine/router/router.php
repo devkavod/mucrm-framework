@@ -138,6 +138,24 @@ class router extends dispatch
     }
 
     /**
+     * Acrescenta middlewares à última rota registrada (além dos do grupo).
+     *
+     *   uri::get('/relatorios', [reports_handler::class, 'index'])->middleware('auth:user', 'can:reports.view');
+     */
+    public function middleware(string ...$middleware): router
+    {
+        if (isset($this->lastRoute)) {
+            $method  = $this->lastRoute['method'];
+            $pattern = $this->lastRoute['pattern'];
+            $current = $this->routes[$method][$pattern]['middlewares'] ?? [];
+
+            $this->routes[$method][$pattern]['middlewares'] = array_values(array_unique(array_merge($current, $middleware)));
+        }
+
+        return $this;
+    }
+
+    /**
      * Desativa a verificação de CSRF na última rota registrada (webhooks, integrações externas).
      */
     public function without_csrf(): router
