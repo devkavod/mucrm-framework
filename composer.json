@@ -1,24 +1,18 @@
 {
     "name": "devkavod/mucrm-framework",
-    "description": "MUCRM Game Framework - Desenvolva de forma livre.",
+    "description": "O MUCRM Framework.",
     "type": "library",
     "license": "MIT",
     "homepage": "https://mucrm.com.br",
     "keywords": [
         "mucrm",
         "framework",
-        "php-framework",
+        "php",
+        "web",
         "mvc",
         "orm",
-        "query-builder",
         "migrations",
-        "game-framework",
-        "game-server",
-        "mmorpg",
-        "mu-online",
-        "cms",
-        "web-panel",
-        "sql-server"
+        "inertia"
     ],
     "autoload": {
         "psr-4": {
