@@ -12,7 +12,7 @@ use Throwable;
  * assinatura HMAC e a classe de cada job.
  *
  * Um job que falha volta para a fila conforme $backoff do job e, esgotado $tries, vai
- * para mucrm_failed_jobs e tem failed() chamado. Com os padrões (3 tentativas,
+ * para queue_failed_jobs e tem failed() chamado. Com os padrões (3 tentativas,
  * [10, 30, 120]), espera 10 s, depois 30 s, e falha na terceira. Um job reservado há
  * mais de 90 segundos é considerado abandonado e pode ser pego de novo.
  *
@@ -125,7 +125,7 @@ class worker
              * Reserva job
              */
             $update = $this->db->prepare("
-                UPDATE mucrm_jobs
+                UPDATE queue_jobs
                 SET
                     reserved_at = :now,
                     attempts = attempts + 1
@@ -231,7 +231,7 @@ class worker
              * REMOVE DA FILA
              */
             $delete = $this->db->prepare("
-                DELETE FROM mucrm_jobs
+                DELETE FROM queue_jobs
                 WHERE id = :id
             ");
 
@@ -265,9 +265,9 @@ class worker
 
     /**
      * Agenda uma nova tentativa ou, esgotadas as tentativas ($tries do job), move o job
-     * para mucrm_failed_jobs e chama job::failed().
+     * para queue_failed_jobs e chama job::failed().
      *
-     * @param object    $jobRow    Linha do job em mucrm_jobs.
+     * @param object    $jobRow    Linha do job em queue_jobs.
      * @param Throwable $exception Erro que causou a falha.
      * @param job|null  $job       Instância do job; null quando a falha ocorreu antes de
      *                             criá-la (payload ou assinatura inválidos), caso em que
@@ -295,7 +295,7 @@ class worker
             log::warning("Job {$jobRow->id} falhou (tentativa {$attempt}/{$maxTries}); nova tentativa em {$delay}s.");
 
             $stmt = $this->db->prepare("
-                UPDATE mucrm_jobs
+                UPDATE queue_jobs
                 SET
                     reserved_at = NULL,
                     available_at = :availableAt,
@@ -402,7 +402,7 @@ class worker
     }
 
     /**
-     * Move o job para mucrm_failed_jobs.
+     * Move o job para queue_failed_jobs.
      *
      * @return bool false se a gravação falhar (o erro vai para o log).
      */
@@ -416,7 +416,7 @@ class worker
         try {
 
             $insert = $this->db->prepare("
-                INSERT INTO mucrm_failed_jobs (
+                INSERT INTO queue_failed_jobs (
                     queue,
                     payload,
                     exception,
@@ -444,7 +444,7 @@ class worker
             ]);
 
             $delete = $this->db->prepare("
-                DELETE FROM mucrm_jobs
+                DELETE FROM queue_jobs
                 WHERE id = :id
             ");
 
@@ -454,14 +454,14 @@ class worker
 
             $this->db->commit();
 
-            log::error("Job {$jobRow->id} movido para mucrm_failed_jobs.");
+            log::error("Job {$jobRow->id} movido para queue_failed_jobs.");
 
             return true;
         } catch (Throwable $e) {
 
             $this->db->rollBack();
 
-            log::error("Erro ao mover o job {$jobRow->id} para mucrm_failed_jobs: " . $e->getMessage(), [
+            log::error("Erro ao mover o job {$jobRow->id} para queue_failed_jobs: " . $e->getMessage(), [
                 'file' => $e->getFile(),
                 'line' => $e->getLine(),
             ]);

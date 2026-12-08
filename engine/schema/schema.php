@@ -39,7 +39,7 @@ final class schema
     /**
      * Cria uma tabela.
      *
-     *   schema::create('mucrm_news', function (blueprint $table) {
+     *   schema::create('news', function (blueprint $table) {
      *       $table->id();
      *       $table->string('title');
      *       $table->timestamps();

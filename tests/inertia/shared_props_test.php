@@ -48,6 +48,36 @@ class shared_props_test extends inertia_case
         $this->assertSame(['user' => null], inertia('Home')->to_page()['props']['auth']);
     }
 
+    public function test_shared_from_config_file(): void
+    {
+        $calls = 0;
+
+        config::set('inertia.shared', [
+            'store' => ['name' => 'Loja'],
+            'menu'  => function () use (&$calls) {
+                $calls++;
+
+                return ['Celulares'];
+            },
+        ]);
+
+        try {
+            $this->assertSame(0, $calls, 'fn () => só roda quando a página é montada.');
+
+            // share() na hora vence o config.
+            inertia()->share('store', ['name' => 'Outra']);
+
+            $page = inertia('Home')->to_page();
+
+            $this->assertSame(['name' => 'Outra'], $page['props']['store']);
+            $this->assertSame(['Celulares'], $page['props']['menu']);
+            $this->assertSame(1, $calls);
+            $this->assertSame(['errors', 'auth', 'app', 'store', 'menu'], $page['sharedProps']);
+        } finally {
+            config::set('inertia.shared', null);
+        }
+    }
+
     public function test_share_from_anywhere_with_dot_keys(): void
     {
         $this->login('admin', (object) ['id' => 7, 'name' => 'Ana']);

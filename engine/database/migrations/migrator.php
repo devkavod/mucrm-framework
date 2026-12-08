@@ -5,7 +5,7 @@ namespace MUCRM\engine\database\migrations;
 use MUCRM\engine\schema\schema;
 
 /**
- * Executa as migrations e registra o que já rodou na tabela mucrm_migrations,
+ * Executa as migrations e registra o que já rodou na tabela migration_history,
  * agrupado em lotes (batch). Usado pelo comando migrate.
  *
  *   $migrator = new migrator();
@@ -128,6 +128,10 @@ final class migrator
 
             try {
                 $migration = $this->resolve($file);
+
+                // As tabelas de antes, para anotar no registro as que esta migration criar.
+                $before = $this->pretend ? [] : $this->table_map();
+
                 $migration->up();
 
                 if ($this->pretend) {
@@ -136,7 +140,7 @@ final class migrator
                     }
                     schema::pretend(false);
                 } else {
-                    $this->repository->log($name, $batch);
+                    $this->repository->log($name, $batch, $this->new_tables($before, $file));
                 }
 
                 $ran[] = $name;
@@ -255,8 +259,12 @@ final class migrator
     }
 
     /**
-     * Exclui as tabelas criadas pelas migrations do MUCRM (ver owned_tables()), apaga o
-     * registro de migrations e executa tudo de novo. Tabelas de outros sistemas são mantidas.
+     * Apaga as tabelas que as migrations criaram, apaga o registro de migrations e executa
+     * tudo de novo (sem rodar os down()).
+     *
+     * Cada migration anota no registro as tabelas que criou, com qualquer nome (ver
+     * repository). Ficam no banco as tabelas que já existiam antes da migration (ex.: do
+     * servidor do jogo, num create_if_not_exists) e as de outros sistemas.
      *
      * @return list<string> Nomes das migrations executadas.
      */
@@ -264,34 +272,32 @@ final class migrator
     {
         $this->guard_production();
 
-        // O banco pode ser compartilhado com o servidor MU Online e outros sistemas:
-        // só são excluídas tabelas comprovadamente criadas pelas migrations do MUCRM.
-        $existing = [];
+        $existing = $this->table_map();
 
-        foreach ($this->list_tables() as $table) {
-            $existing[strtolower($table)] = $table;
-        }
+        // Da migration mais recente para a mais antiga e, em cada uma, na ordem inversa da
+        // criação: assim as chaves estrangeiras entre as tabelas não atrapalham.
+        foreach ($this->repository->get_created_tables() as $migration => $tables) {
+            $tables ??= $this->unrecorded_tables($migration);
 
-        unset($existing[strtolower(repository::TABLE)]);
+            foreach (array_reverse($tables) as $table) {
+                $key = strtolower($table);
 
-        // Ordem inversa da criação, para respeitar chaves estrangeiras entre as tabelas.
-        foreach (array_reverse($this->owned_tables()) as $table) {
-            $key = strtolower($table);
+                if (!isset($existing[$key])) {
+                    continue;
+                }
 
-            if (!isset($existing[$key])) {
-                continue;
+                $this->note('Dropping: ' . $existing[$key]);
+
+                if (!$this->pretend) {
+                    schema::drop_if_exists($existing[$key]);
+                }
+
+                unset($existing[$key]);
             }
-
-            $this->note('Dropping: ' . $existing[$key]);
-            if (!$this->pretend) {
-                schema::drop_if_exists($existing[$key]);
-            }
-
-            unset($existing[$key]);
         }
 
         if ($existing !== []) {
-            $this->note('Kept ' . count($existing) . ' table(s) not created by MUCRM migrations.');
+            $this->note('Kept ' . count($existing) . ' table(s) not created by the migrations: ' . implode(', ', $existing));
         }
 
         if (!$this->pretend) {
@@ -394,47 +400,87 @@ final class migrator
     }
 
     /**
-     * Tabelas que pertencem comprovadamente às migrations do MUCRM, na ordem de criação.
-     *
-     * Os arquivos são analisados com o tokenizer, SEM executar o código das migrations.
-     * Conta como pertencente a tabela que:
-     *  - é criada por schema::create()/create_if_not_exists() com nome literal; e
-     *  - tem o prefixo mucrm_.
-     * Tabelas sem o prefixo (ex.: CashShopData, PcPointData, users) são criadas com
-     * create_if_not_exists e podem já existir no banco do jogo antes do MUCRM — a
-     * propriedade não é comprovável, então nunca entram nesta lista.
+     * Tabelas de uma migration registrada antes da coluna created_tables, que não tem as
+     * tabelas anotadas. Sem a anotação, contam só as que com certeza são dela: as de
+     * schema::create() (que falha se a tabela já existir) e as com prefixo mucrm_. Uma de
+     * create_if_not_exists sem o prefixo pode ter vindo de antes (ex.: do jogo) e fica.
+     * Um migrate:refresh registra todas de novo, já com as tabelas anotadas.
      *
      * @return list<string>
      */
-    public function owned_tables(): array
+    private function unrecorded_tables(string $migration): array
     {
-        $tables = [];
+        $file = $this->find_file($migration);
 
-        foreach ($this->migration_files() as $file) {
-            foreach (self::created_tables((string) file_get_contents($file)) as $table) {
-                $key = strtolower($table);
+        if ($file === null) {
+            return [];
+        }
 
-                if (str_starts_with($key, 'mucrm_') && $key !== strtolower(repository::TABLE)) {
-                    $tables[$key] = $table;
-                }
+        $source = (string) file_get_contents($file);
+        $strict = array_map('strtolower', self::created_tables($source, true));
+
+        return array_values(array_filter(
+            self::created_tables($source),
+            static fn (string $table): bool => strtolower($table) !== strtolower(repository::TABLE)
+                && (in_array(strtolower($table), $strict, true) || str_starts_with(strtolower($table), 'mucrm_'))
+        ));
+    }
+
+    /**
+     * Tabelas que surgiram no banco durante a migration, na ordem em que o arquivo as cria
+     * (o fresh apaga na ordem inversa).
+     *
+     * @param array<string, string> $before Tabelas antes da migration (minúsculas => nome).
+     * @return list<string>
+     */
+    private function new_tables(array $before, string $file): array
+    {
+        $created = array_diff_key($this->table_map(), $before);
+        $ordered = [];
+
+        foreach (self::created_tables((string) file_get_contents($file)) as $table) {
+            $key = strtolower($table);
+
+            if (isset($created[$key])) {
+                $ordered[$key] = $created[$key];
             }
         }
 
-        return array_values($tables);
+        // As que o arquivo não cria com nome literal (ex.: nome numa variável) vão no fim.
+        return array_values($ordered + $created);
+    }
+
+    /**
+     * Tabelas do banco, sem a de registro das migrations.
+     *
+     * @return array<string, string> Nome em minúsculas => nome.
+     */
+    private function table_map(): array
+    {
+        $map = [];
+
+        foreach ($this->list_tables() as $table) {
+            $map[strtolower($table)] = $table;
+        }
+
+        unset($map[strtolower(repository::TABLE)]);
+
+        return $map;
     }
 
     /**
      * Nomes literais passados a schema::create()/create_if_not_exists() em um arquivo PHP.
      *
+     * @param bool $onlyCreate Só os de schema::create() (que falha se a tabela já existir).
      * @return list<string>
      */
-    private static function created_tables(string $source): array
+    private static function created_tables(string $source, bool $onlyCreate = false): array
     {
         $tokens  = array_values(array_filter(
             token_get_all($source),
             static fn ($token): bool => !is_array($token) || !in_array($token[0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true)
         ));
-        $methods = ['create', 'create_if_not_exists', 'createifnotexists'];
+        $methods = $onlyCreate ? ['create'] : ['create', 'create_if_not_exists', 'createifnotexists'];
         $tables  = [];
 
         foreach ($tokens as $i => $token) {

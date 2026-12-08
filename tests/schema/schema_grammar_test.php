@@ -147,14 +147,14 @@ class schema_grammar_test extends TestCase
 
     public function test_sqlsrv_unique_nullable_column_gets_filtered_index(): void
     {
-        $blueprint = new blueprint('mucrm_jobs');
+        $blueprint = new blueprint('queue_jobs');
         $blueprint->id();
         $blueprint->string('signature')->nullable()->unique();
 
         $sql = implode("\n", schema::compile($blueprint, 'sqlsrv'));
 
         $this->assertStringContainsString(
-            'CREATE UNIQUE INDEX [mucrm_jobs_signature_unique] ON [mucrm_jobs] ([signature]) WHERE [signature] IS NOT NULL',
+            'CREATE UNIQUE INDEX [queue_jobs_signature_unique] ON [queue_jobs] ([signature]) WHERE [signature] IS NOT NULL',
             $sql
         );
     }
@@ -185,7 +185,7 @@ class schema_grammar_test extends TestCase
 
     public function test_mysql_unique_nullable_column_is_unchanged(): void
     {
-        $blueprint = new blueprint('mucrm_jobs');
+        $blueprint = new blueprint('queue_jobs');
         $blueprint->id();
         $blueprint->string('signature')->nullable()->unique();
 

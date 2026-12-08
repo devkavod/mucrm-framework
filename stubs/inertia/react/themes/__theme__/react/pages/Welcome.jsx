@@ -1,5 +1,6 @@
 import { Head } from '@inertiajs/react'
 import { src } from '@mucrm/asset'
+import AppLayout from '@/layouts/AppLayout.jsx'
 
 const code = 'rounded bg-slate-900 px-1.5 py-0.5 text-slate-200'
 
@@ -30,3 +31,6 @@ export default function Welcome({ framework }) {
         </>
     )
 }
+
+// Layout em volta da página (fica montado entre uma página e outra que usam o mesmo).
+Welcome.layout = (page) => <AppLayout>{page}</AppLayout>

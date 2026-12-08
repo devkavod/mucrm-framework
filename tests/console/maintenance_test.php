@@ -111,7 +111,7 @@ class maintenance_test extends console_case
 
         [$type, $body] = maintenance::page('/');
         $this->assertSame('text/html', $type);
-        $this->assertStringContainsString('Em Manutenção', $body);
+        $this->assertStringContainsString('<title>503 | Em manutenção</title>', $body);
     }
 
     public function test_theme_503_page_wins(): void

@@ -10,11 +10,12 @@ use MUCRM\engine\support\stack;
  *
  *   php mucrm publish:inertia vue
  *   php mucrm publish:inertia react
- *   php mucrm publish:inertia --config     (config/inertia.php com os valores padrão; opcional)
+ *   php mucrm publish:inertia --config     (só o config/inertia.php)
  *
  * Cria no tema ativo (system.theme) a root view, a entrada JavaScript com o resolvePage, o
- * layout e a página Welcome; na raiz, vite.config.js e jsconfig.json (e o package.json,
- * se o projeto não tiver um). Depois grava 'stack' => 'vue' (ou 'react') no config/system.php.
+ * layout e a página Welcome; na raiz, vite.config.js, jsconfig.json, config/inertia.php
+ * (props de toda página em 'shared') e o package.json, se o projeto ainda não tiver esses
+ * dois. Depois grava 'stack' => 'vue' (ou 'react') no config/system.php.
  *
  * Nunca sobrescreve: se algum arquivo já existir, nada é criado nem alterado. Não instala
  * dependências: confere o package.json e mostra o que falta.
@@ -93,6 +94,12 @@ final class publish_inertia_command
             $files[$this->path('package.json')] = $this->package_json($stack);
         }
 
+        // config/inertia.php: onde ficam as props de toda página ('shared'). Um que já
+        // exista é do projeto e fica como está.
+        if (!is_file($this->path('config/inertia.php'))) {
+            $files[$this->path('config/inertia.php')] = $this->config_stub();
+        }
+
         // A root view vale nos dois lugares (themes/{tema}/app e themes/{tema}/php/app).
         scaffolding::write_files($files, [$this->path("themes/{$theme}/php/app.mucrm.php")]);
 
@@ -128,13 +135,16 @@ final class publish_inertia_command
     {
         $target = $this->path('config/inertia.php');
 
-        scaffolding::write_files([
-            $target => (string) file_get_contents(dirname(__DIR__, 2) . '/stubs/inertia/config/inertia.php'),
-        ]);
+        scaffolding::write_files([$target => $this->config_stub()]);
 
         $out->line('  criado   ' . scaffolding::relative($target));
 
         return 0;
+    }
+
+    private function config_stub(): string
+    {
+        return (string) file_get_contents(dirname(__DIR__, 2) . '/stubs/inertia/config/inertia.php');
     }
 
     /**

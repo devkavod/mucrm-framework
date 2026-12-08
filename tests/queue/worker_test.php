@@ -86,7 +86,7 @@ class worker_test extends TestCase
         $this->assertCount(1, $this->db->statements);
         [$sql, $params] = $this->db->statements[0];
 
-        $this->assertStringStartsWith('UPDATE mucrm_jobs', $sql);
+        $this->assertStringStartsWith('UPDATE queue_jobs', $sql);
         $this->assertSame(7, $params['id']);
 
         $availableAt = DateTimeImmutable::createFromFormat('Y-m-d\TH:i:s', $params['availableAt']);
@@ -312,7 +312,7 @@ class fake_queue_database
     /** Verbo SQL (ex.: INSERT) cuja execução deve lançar exceção. */
     public ?string $failOn = null;
 
-    /** @var array<int, object> Tabela mucrm_jobs simulada, por id. */
+    /** @var array<int, object> Tabela queue_jobs simulada, por id. */
     public array $jobs = [];
 
     public function grammar(): object
@@ -393,7 +393,7 @@ class fake_queue_statement
         } elseif ($known && str_contains($this->sql, 'reserved_at = NULL')) {
             $this->db->jobs[$params['id']]->reserved_at  = null;
             $this->db->jobs[$params['id']]->available_at = $params['availableAt'];
-        } elseif ($known && str_starts_with($this->sql, 'DELETE FROM mucrm_jobs')) {
+        } elseif ($known && str_starts_with($this->sql, 'DELETE FROM queue_jobs')) {
             unset($this->db->jobs[$params['id']]);
         }
 

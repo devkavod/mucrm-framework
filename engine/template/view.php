@@ -34,8 +34,19 @@ final class view
 
     private static int $renderDepth = 0;
 
+    /** Ligado quando a página de erro do tema falhou: errors.* vem só do engine. */
+    private static bool $engineErrors = false;
+
     /**
-     * Define o layout da próxima renderização (pode ser chamado dentro da view).
+     * Define o layout que envolve a view.
+     *
+     * Chamado dentro da view, como o @extends do Blade, envolve a própria view e vale mais
+     * que o layout do handler. As variáveis passadas aqui chegam ao layout e valem mais que
+     * as que a view recebeu:
+     *
+     *   <?php layout('errors.minimal', ['title' => 'Página não encontrada', 'code' => 404]); ?>
+     *
+     * Chamado fora de uma view, vale para a próxima renderização.
      *
      * @param string               $path Nome do layout (ex.: '_layouts.app').
      * @param array<string, mixed> $data Variáveis extras do layout.
@@ -87,16 +98,24 @@ final class view
 
         $wrapLayout = null;
         $wrapData   = [];
+        $nested     = self::$renderDepth > 0;
 
         if ($layout !== null) {
             $wrapLayout = self::resolve_layout($layout);
             $wrapData   = $data;
-        } elseif (self::$layoutPath !== null) {
+        } elseif (!$nested && self::$layoutPath !== null) {
+            // layout() chamado antes de renderizar.
             $wrapLayout       = self::$layoutPath;
             $wrapData         = self::$layoutData;
             self::$layoutPath = null;
             self::$layoutData = [];
         }
+
+        // Numa view incluída dentro de outra (ex.: view('_components.menu')), o layout que a
+        // view de fora já declarou fica guardado: ele é dela, não desta.
+        $outerLayout      = [self::$layoutPath, self::$layoutData];
+        self::$layoutPath = null;
+        self::$layoutData = [];
 
         $previousModule = self::$contextModule;
         $viewInput      = $view;
@@ -113,15 +132,26 @@ final class view
             include $viewPath;
             $html = (string) ob_get_clean();
 
-            if ($wrapLayout !== null) {
-                return self::render($wrapLayout, array_merge($wrapData, $data, [
-                    'content'            => $html,
-                    'content_for_layout' => $html,
-                ]));
+            // layout() chamado dentro desta view: ele a envolve, no lugar do layout de fora.
+            if (self::$layoutPath !== null) {
+                $wrapLayout       = self::$layoutPath;
+                $wrapData         = array_merge($wrapData, $data, self::$layoutData);
+                self::$layoutPath = null;
+                self::$layoutData = [];
+            } else {
+                $wrapData = array_merge($wrapData, $data);
             }
 
-            return $html;
+            if ($wrapLayout === null) {
+                return $html;
+            }
+
+            return self::render($wrapLayout, array_merge($wrapData, [
+                'content'            => $html,
+                'content_for_layout' => $html,
+            ]));
         } finally {
+            [self::$layoutPath, self::$layoutData] = $outerLayout;
             self::$renderDepth--;
 
             if (self::$renderDepth === 0) {
@@ -134,12 +164,21 @@ final class view
     }
 
     /**
-     * Página de erro: a view errors.{código} do tema prevalece (themes/{tema}/errors/404...,
-     * criada com php mucrm publish:view errors.404); sem ela, ou se ela falhar, usa
-     * interval/views/errors/{código}.mucrm.php do engine. Se tudo falhar, devolve um HTML simples.
+     * Página de erro, como no Laravel:
      *
-     * @param int                  $code Código HTTP (403, 404, 405, 419, 500, 503).
-     * @param array<string, mixed> $data Variáveis da view (ex.: message).
+     * - a view errors.{código} (404, 500...); sem ela, errors.4xx ou errors.5xx;
+     * - a do tema prevalece sobre a do engine (php mucrm publish:view errors.404, ou
+     *   publish:view errors para copiar todas). As do engine usam o layout errors.minimal:
+     *   publicar só ele muda o visual de todas;
+     * - se a do tema falhar (ex.: o layout dela consulta o banco que caiu), usa as do engine;
+     * - com debug ligado (config/system.php), o erro 500 mostra a tela de depuração do engine,
+     *   com a mensagem, o arquivo e o stack trace;
+     * - se tudo falhar, devolve um HTML simples.
+     *
+     * A view recebe $code, além de $data.
+     *
+     * @param int                  $code Código HTTP (403, 404, 405, 419, 500, 503...).
+     * @param array<string, mixed> $data Variáveis da view (no 500: message, file, line, trace).
      */
     public static function render_error(int $code, array $data = []): string
     {
@@ -154,30 +193,36 @@ final class view
         self::$renderDepth   = 0;
 
         $level = ob_get_level();
+        $data  = array_merge(['code' => $code], $data);
+        $debug = function_exists('config') && config('system.debug') === true;
 
         try {
+            if ($code === 500 && $debug) {
+                return self::render(self::interval_view_path('exception'), $data);
+            }
+
             try {
-                // A do tema prevalece (themes/{tema}/errors/404...); sem ela, a do engine.
-                return self::render("errors.{$code}", $data);
-            } catch (\Throwable $themeError) {
-                // A view do tema falhou (ex.: o layout dela usa o banco que caiu): usa a do engine.
+                return self::render(self::error_view($code), $data);
+            } catch (\Throwable) {
+                // A view do tema falhou: tenta de novo só com as views do engine.
                 while (ob_get_level() > $level) {
                     ob_end_clean();
                 }
 
-                self::$layoutPath = null;
-                self::$layoutData = [];
-                $path             = self::interval_view_path("errors.{$code}");
+                self::$layoutPath   = null;
+                self::$layoutData   = [];
+                self::$engineErrors = true;
 
-                if (!is_file($path)) {
-                    throw $themeError;
-                }
-
-                return self::render($path, $data);
+                return self::render(self::error_view($code), $data);
             }
         } catch (\Throwable) {
             while (ob_get_level() > $level) {
                 ob_end_clean();
+            }
+
+            // Os detalhes do erro só aparecem com debug ligado.
+            if (!$debug) {
+                return "<h1>{$code}</h1>";
             }
 
             $message = htmlspecialchars((string) ($data['message'] ?? 'Erro interno'), ENT_QUOTES, 'UTF-8');
@@ -190,7 +235,26 @@ final class view
             self::$layoutData    = $savedLayoutData;
             self::$contextModule = $savedModule;
             self::$renderDepth   = $savedDepth;
+            self::$engineErrors  = false;
         }
+    }
+
+    /**
+     * errors.{código} quando existe (no tema ou no engine); senão errors.4xx ou errors.5xx.
+     */
+    private static function error_view(int $code): string
+    {
+        $group = 'errors.' . intdiv($code, 100) . 'xx';
+
+        foreach (["errors.{$code}", $group] as $view) {
+            foreach (self::candidate_paths($view) as $candidate) {
+                if (is_file($candidate)) {
+                    return $view;
+                }
+            }
+        }
+
+        return "errors.{$code}";
     }
 
     private static function prepare_view_name(string $view): string
@@ -298,6 +362,11 @@ final class view
                 $paths[] = $path;
             }
         };
+
+        // A página de erro do tema falhou (render_error): errors.* só do engine, layout incluído.
+        if (self::$engineErrors && preg_match('#^errors[./]#', $view) === 1) {
+            return [self::interval_view_path($view)];
+        }
 
         // Prefixo explícito de módulo: hall_fame.compact, shop.admin.index
         if ($slug = self::extract_module_slug($view)) {

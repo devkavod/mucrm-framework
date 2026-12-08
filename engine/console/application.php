@@ -40,6 +40,8 @@ final class application
         'make:data'        => make_data_command::class,
         'make:page'        => make_page_command::class,
         'make:module'      => make_module_command::class,
+        'make:seeder'      => make_seeder_command::class,
+        'db:seed'          => db_seed_command::class,
         'migrate'          => migrate_command::class,
         'migrate:rollback' => migrate_command::class,
         'migrate:reset'    => migrate_command::class,
@@ -126,26 +128,29 @@ final class application
         $out->line('  route:list [--name=admin.*] [--method=GET] [--path=/api*]');
         $out->line();
         $out->line('Frontend');
-        $out->line('  publish:inertia {vue|react}   Inertia no tema ativo; grava a stack no config/system.php');
-        $out->line('  publish:inertia --config      config/inertia.php (opcional)');
-        $out->line('  publish:view {view}           copia uma view para o tema ativo (blog.home, blog::Home, errors.404)');
+        $out->line('  publish:inertia {vue|react}   Inertia no tema ativo e config/inertia.php; grava a stack');
+        $out->line('  publish:inertia --config      só o config/inertia.php');
+        $out->line('  publish:view {view}           copia uma view para o tema ativo (blog.home, blog::Home, errors.404, errors)');
         $out->line();
         $out->line('Geradores (nunca sobrescrevem; a stack vem de config/system.php)');
         $out->line('  make:module {nome}                                  módulo com rota, handler e view');
         $out->line('  make:model {nome} [--module=]  [-m] [--prefix=] [--table=] [--no-uuid]');
         $out->line('  make:handler {Nome} | {Pasta/Nome}  [--module=]   handler + view/página da stack');
+        $out->line('  make:handler {Pasta/Nome} --resource            cadastro: index/create/edit, uma página por tela');
         $out->line('  make:middleware {nome} [--alias=] [--module=]');
         $out->line('  make:job {nome} [--module=]');
         $out->line('  make:data {nome} [--module=]');
         $out->line('  make:page {Nome} | {Pasta/Nome}  [--module=]      view (php) ou página (vue/react)');
         $out->line('  make:migration --create=tabela | add_x_to_users | --table=tabela  [--module=]');
+        $out->line('  make:seeder {nome} [--module=]');
         $out->line();
-        $out->line('Migrations');
-        $out->line('  migrate [--path=dir] [--pretend] [--force]');
+        $out->line('Migrations e seeders');
+        $out->line('  migrate [--path=dir] [--seed] [--pretend] [--force]');
         $out->line('  migrate:rollback [--step=1] [--pretend] [--force]');
         $out->line('  migrate:reset [--pretend] [--force]');
-        $out->line('  migrate:refresh [--pretend] [--force]');
-        $out->line('  migrate:fresh [--pretend] [--force]');
+        $out->line('  migrate:refresh [--seed] [--pretend] [--force]');
+        $out->line('  migrate:fresh [--seed] [--pretend] [--force]');
         $out->line('  migrate:status');
+        $out->line('  db:seed [--class=brand_seeder] [--force]   roda database/seeders/database_seeder.php');
     }
 }

@@ -41,7 +41,7 @@ class queue_grammar_test extends TestCase
         $this->assertStringContainsString(':expired', $sql);
         $this->assertStringContainsString(':now', $sql);
         $this->assertStringNotContainsString(':queue', $sql);
-        $this->assertStringContainsString('mucrm_jobs', $sql);
+        $this->assertStringContainsString('queue_jobs', $sql);
     }
 
     /** @param class-string<grammar> $class */

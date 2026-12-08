@@ -295,6 +295,24 @@ class autoload_runtime
         }
     }
 
+    /** O valor (ou algo dentro dele) é uma closure. */
+    private static function has_closure(mixed $value): bool
+    {
+        if ($value instanceof \Closure) {
+            return true;
+        }
+
+        if (is_array($value)) {
+            foreach ($value as $item) {
+                if (self::has_closure($item)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     private static function resolve_base_path(?string $basePath = null): string
     {
         if ($basePath !== null && $basePath !== '') {
@@ -419,9 +437,13 @@ class autoload_runtime
 
         config::load($basePath . '/config');
 
+        // Um arquivo com fn () => ... (ex.: 'shared' do config/inertia.php) não cabe no
+        // cache: fica de fora e continua sendo lido de config/ a cada requisição.
+        $cacheable = array_filter(config::all(), static fn ($values): bool => !self::has_closure($values));
+
         file_put_contents(
             $cacheDir . '/config.php',
-            '<?php return ' . var_export(config::all(), true) . ';'
+            '<?php return ' . var_export($cacheable, true) . ';'
         );
 
         $routeFiles = self::discover_route_files($basePath);

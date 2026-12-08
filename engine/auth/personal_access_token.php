@@ -5,7 +5,7 @@ namespace MUCRM\engine\auth;
 use MUCRM\engine\eloquent\model;
 
 /**
- * Model dos tokens de acesso pessoal da API (tabela `mucrm_api_tokens`).
+ * Model dos tokens de acesso pessoal da API (tabela `api_tokens`).
  *
  * Faz parte da infraestrutura do engine: a aplicação não precisa declará-lo.
  * O token em texto puro só existe no momento da criação (new_access_token);
@@ -23,7 +23,7 @@ use MUCRM\engine\eloquent\model;
  */
 class personal_access_token extends model
 {
-    protected string $table = 'mucrm_api_tokens';
+    protected string $table = 'api_tokens';
 
     protected string $primaryKey = 'id';
 

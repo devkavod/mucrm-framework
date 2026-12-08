@@ -32,6 +32,13 @@ class publish_inertia_test extends console_case
         $this->assertStringContainsString('"@/*": ["themes/default/vue/*"]', $this->read('jsconfig.json'));
         $this->assertStringContainsString('mucrm(),', $this->read('vite.config.js'));
 
+        // O layout fica na página, não no app.js.
+        $this->assertStringNotContainsString('    layout:', $this->read('themes/default/vue/app.js'));
+        $this->assertStringContainsString('defineOptions({ layout: AppLayout })', $this->read('themes/default/vue/pages/Welcome.vue'));
+
+        // config/inertia.php vem junto, com a chave 'shared' para as props de toda página.
+        $this->assertStringContainsString("'shared' => [", $this->read('config/inertia.php'));
+
         // Sem package.json, ele é criado com as dependências; nada é instalado.
         $package = json_decode($this->read('package.json'), true);
         $this->assertSame(['dev' => 'vite', 'build' => 'vite build'], $package['scripts']);
@@ -70,6 +77,18 @@ class publish_inertia_test extends console_case
         $this->assertStringNotContainsString(' vite@', $output, 'vite já está no package.json: não duplica.');
         $this->assertStringContainsString('"build": "vite build"', $output);
         $this->assertStringContainsString('.gitignore: acrescente /public/build, /public/hot', $output);
+    }
+
+    public function test_existing_inertia_config_is_kept(): void
+    {
+        $this->put('config/system.php', self::SYSTEM);
+        $this->put('config/inertia.php', "<?php return ['shared' => ['loja' => 'minha']];\n");
+
+        [$code, $output] = $this->publish('vue');
+
+        $this->assertSame(0, $code, $output);
+        $this->assertSame("<?php return ['shared' => ['loja' => 'minha']];\n", $this->read('config/inertia.php'));
+        $this->assertStringNotContainsString('config/inertia.php', $output);
     }
 
     public function test_existing_stack_key_is_replaced(): void
@@ -142,6 +161,8 @@ class publish_inertia_test extends console_case
         $out = \MUCRM\engine\console\output::buffer();
         $this->assertSame(0, $app->run(['mucrm', 'inertia:install', 'vue'], $out));
         $this->assertFileExists(base_path('themes/default/vue/app.js'));
+
+        unlink(base_path('config/inertia.php'));
 
         $out = \MUCRM\engine\console\output::buffer();
         $this->assertSame(0, $app->run(['mucrm', 'inertia:publish', '--config'], $out));

@@ -9,7 +9,7 @@ namespace MUCRM\engine\database\migrations;
  *   {
  *       public function up(): void
  *       {
- *           schema::create('mucrm_news', function (blueprint $table) {
+ *           schema::create('news', function (blueprint $table) {
  *               $table->id();
  *               $table->string('title');
  *               $table->timestamps();
@@ -18,7 +18,7 @@ namespace MUCRM\engine\database\migrations;
  *
  *       public function down(): void
  *       {
- *           schema::drop_if_exists('mucrm_news');
+ *           schema::drop_if_exists('news');
  *       }
  *   };
  */

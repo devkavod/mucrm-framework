@@ -3,7 +3,7 @@
 namespace MUCRM\engine\inertia;
 
 use MUCRM\engine\inertia\props\{always_prop, defer_prop, merge_prop, optional_prop};
-use MUCRM\engine\support\{request, url_manager, vite};
+use MUCRM\engine\support\{js_routes, request, url_manager, vite};
 
 /**
  * Inertia no lado do servidor: props compartilhadas, versão dos assets,
@@ -12,15 +12,20 @@ use MUCRM\engine\support\{request, url_manager, vite};
  *   return inertia('users/Index', ['users' => user::all()]);
  *
  * Nada precisa ser registrado: toda página já recebe errors, auth (um item por
- * guard logado, ex.: auth.user e auth.admin) e app.name. O resto o app compartilha
- * de onde fizer sentido — bootstrap/app.php, routes.php de um módulo, um handler
- * ou um middleware que ele já usa:
+ * guard logado, ex.: auth.user e auth.admin) e app.name. O que o app manda para
+ * toda página fica em config/inertia.php, na chave 'shared':
+ *
+ *   'shared' => [
+ *       'store' => fn () => ['name' => config('app.server.name')],
+ *       'menu'  => fn () => category::menu(),
+ *   ],
+ *
+ * Um módulo, handler ou middleware também pode compartilhar na hora:
  *
  *   inertia()->share('cart', fn () => cart::summary());
  *   inertia()->share('auth.permissions', fn () => auth('admin')?->permissions());
  *
- * Sem configuração: root view "app" e versão pelo hash do manifest.json. O
- * config/inertia.php (php mucrm publish:inertia --config) só muda esses padrões.
+ * Sem configuração: root view "app" e versão pelo hash do manifest.json.
  */
 final class manager
 {
@@ -157,14 +162,18 @@ final class manager
     }
 
     /**
-     * Props compartilhadas como a página recebe: as padrão, as do app por cima e
-     * as chaves com ponto dentro da prop de cima.
+     * Props compartilhadas como a página recebe: as padrão, as do config/inertia.php
+     * ('shared'), as de inertia()->share() por cima e as chaves com ponto dentro da
+     * prop de cima.
      *
      * @return array<string, mixed>
      */
     public function shared_props(): array
     {
-        $props = array_diff_key(array_merge($this->defaults(), $this->shared), $this->forgotten);
+        $fromConfig = self::config('inertia.shared');
+        $fromConfig = is_array($fromConfig) ? $fromConfig : [];
+
+        $props = array_diff_key(array_merge($this->defaults(), $fromConfig, $this->shared), $this->forgotten);
 
         return self::nest($props);
     }
@@ -203,7 +212,12 @@ final class manager
             $version = vite::manifest_hash();
         }
 
-        return (string) $version;
+        // Com routes.except, a loja e o painel recebem listas de rotas diferentes. A lista
+        // entra na versão: ao cruzar de uma área para a outra por um <Link>, a versão muda
+        // e o navegador recarrega a página inteira, já com as rotas da área nova.
+        $routes = js_routes::version_key();
+
+        return $routes === '' ? (string) $version : $version . '-' . $routes;
     }
 
     /**

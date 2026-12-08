@@ -14,7 +14,9 @@ use MUCRM\engine\template\view;
  *                                            → themes/{tema}/vue/modules/blog/posts/Show.vue
  *   php mucrm publish:view errors.404        view do framework (errors.*, pagination.default, app...)
  *                                            → themes/{tema}/errors/404.mucrm.php
- *   php mucrm publish:view home              view do tema default → tema ativo (quando são diferentes)
+ *   php mucrm publish:view errors.minimal    só o layout das páginas de erro: muda o visual de todas
+ *   php mucrm publish:view errors            todas as páginas de erro (as que o tema já tem ficam)
+ *   php mucrm publish:view home             view do tema default → tema ativo (quando são diferentes)
  *
  * O nome é o mesmo usado no handler: $this->view('blog.home') ou inertia('blog::posts/Show').
  * A cópia no tema prevalece sobre a origem. As views .mucrm.php vão para a raiz do tema; só as
@@ -40,6 +42,11 @@ final class publish_view_command
             }
 
             $name = trim($positionals[0]);
+
+            // Pasta de views do framework: php mucrm publish:view errors (todas as páginas de erro).
+            if (preg_match('/^[A-Za-z0-9_\-]+$/', $name) === 1 && is_dir($this->engine_views($name))) {
+                return $this->publish_folder($name, $out);
+            }
 
             [$source, $target, $also] = str_contains($name, '::')
                 ? [...$this->inertia_page($name), []]
@@ -156,6 +163,46 @@ final class publish_view_command
         throw new \InvalidArgumentException("O módulo {$module} não tem a página [{$page}] em views/{$stack}/.");
     }
 
+    /**
+     * Copia todas as views de uma pasta do framework (errors, pagination) para o tema.
+     * As que o tema já tem ficam como estão.
+     */
+    private function publish_folder(string $folder, output $out): int
+    {
+        $copied = 0;
+
+        foreach (glob($this->engine_views($folder) . '/*.mucrm.php') ?: [] as $source) {
+            [, $target, $also] = $this->php_view($folder . '.' . basename($source, '.mucrm.php'));
+
+            if (file_exists($target) || array_filter($also, 'file_exists') !== []) {
+                $out->line('Já existe: ' . scaffolding::relative($target) . ' (mantida)');
+
+                continue;
+            }
+
+            // Cópia fiel do original, sem mexer nas quebras de linha.
+            scaffolding::write_files([$target => (string) file_get_contents($source)], [], false);
+            $out->line('Copiada:   ' . scaffolding::relative($target));
+            $copied++;
+        }
+
+        if ($copied === 0) {
+            $out->error("O tema já tem todas as views de {$folder}/.");
+
+            return 1;
+        }
+
+        $out->line('Edite as cópias: elas prevalecem sobre as originais.');
+
+        return 0;
+    }
+
+    /** Pasta das views internas do framework (errors, pagination...). */
+    private function engine_views(string $folder): string
+    {
+        return dirname(__DIR__) . "/interval/views/{$folder}";
+    }
+
     /** @param list<string> $candidates Caminhos relativos à raiz. */
     private function first_file(array $candidates): ?string
     {
@@ -174,5 +221,6 @@ final class publish_view_command
         $out->error('  php mucrm publish:view blog.home          view do módulo blog');
         $out->error('  php mucrm publish:view blog::posts/Show   página Vue/React do módulo');
         $out->error('  php mucrm publish:view errors.404         view do framework');
+        $out->error('  php mucrm publish:view errors             todas as páginas de erro');
     }
 }

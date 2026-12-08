@@ -8,7 +8,6 @@ use MUCRM\engine\support\auth\auth as mucrm_auth;
 use MUCRM\engine\support\{crypt as mucrm_crypt, hash as mucrm_hash, log as mucrm_log, optional as mucrm_optional, request, responder, session, str, stringable, to_url, url_manager, validator as mucrm_validator};
 use MUCRM\engine\date_time\time as mucrm_time;
 use MUCRM\engine\template\view as mucrm_view;
-use MUCRM\modules\account\models\user;
 
 if (!function_exists('base_url')) {
     /** URL absoluta dentro do site: base_url('loja') → https://site.com/loja. */
@@ -248,8 +247,10 @@ if (!function_exists('auth')) {
      *
      *   auth()?->name;
      *   auth('admin');
+     *
+     * @return \MUCRM\shared\models\user|null
      */
-    function auth(string $guard = 'user'): ?user
+    function auth(string $guard = 'user'): ?object
     {
         return mucrm_auth::user($guard);
     }
@@ -406,7 +407,10 @@ if (!function_exists('method')) {
 
 if (!function_exists('layout')) {
     /**
-     * Define o layout da view atual (chame dentro da view).
+     * Define o layout da view atual (chame dentro da view, como o @extends do Blade).
+     * As variáveis passadas aqui chegam ao layout.
+     *
+     *   <?php layout('_layouts.app', ['menu' => 'blog']); ?>
      *
      * @param string               $name Nome do layout (ex.: '_layouts.app').
      * @param array<string, mixed> $data Variáveis extras do layout.
@@ -438,6 +442,25 @@ if (!function_exists('view')) {
         }
 
         return mucrm_view::render($path, $data, $layout);
+    }
+}
+
+if (!function_exists('abort')) {
+    /**
+     * Para a requisição e responde com a página de erro do código (errors.404, errors.403...),
+     * a mesma de quando o erro vem do engine.
+     *
+     *   abort(404);   // ex.: produto que não existe
+     *   abort(403);
+     */
+    function abort(int $code): never
+    {
+        mucrm_kernel::flush_output_buffers();
+        \MUCRM\engine\http\status::send($code);
+
+        echo mucrm_view::render_error($code);
+
+        exit;
     }
 }
 

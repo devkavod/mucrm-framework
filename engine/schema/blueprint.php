@@ -5,7 +5,7 @@ namespace MUCRM\engine\schema;
 /**
  * Definição de uma tabela, montada dentro de schema::create() ou schema::table().
  *
- *   schema::create('mucrm_news', function (blueprint $table) {
+ *   schema::create('news', function (blueprint $table) {
  *       $table->id();
  *       $table->string('title', 120);
  *       $table->text('content')->nullable();

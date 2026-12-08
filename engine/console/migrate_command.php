@@ -9,7 +9,8 @@ use MUCRM\engine\database\migrations\migrator_exception;
  * migrate, migrate:rollback, migrate:reset, migrate:refresh, migrate:fresh e migrate:status.
  *
  * Opções: --path= (pasta das migrations), --step= (rollback), --pretend (mostra o SQL
- * sem executar) e --force (obrigatório quando system.environment é production).
+ * sem executar), --force (obrigatório quando system.environment é production) e --seed
+ * (migrate, migrate:refresh e migrate:fresh: roda o database_seeder no fim, como o db:seed).
  *
  * Uma trava em storage/framework/migrate.lock impede duas execuções ao mesmo tempo
  * (CLI e MUCRM Studio usam o mesmo comando); migrate:status não usa a trava.
@@ -79,6 +80,17 @@ final class migrate_command
                 $out->line($note);
             }
 
+            // --seed: depois das migrations, roda o database_seeder (como o db:seed).
+            if (($options['seed'] ?? false) === true && in_array($action, ['migrate', 'migrate:refresh', 'migrate:fresh'], true)) {
+                if (($options['pretend'] ?? false) === true) {
+                    $out->line('--seed ignorado com --pretend.');
+
+                    return 0;
+                }
+
+                return (new db_seed_command())->seed(db_seed_command::DEFAULT_SEEDER, $out);
+            }
+
             return 0;
         } finally {
             if (is_resource($lock)) {
@@ -144,6 +156,8 @@ final class migrate_command
                 $options['pretend'] = true;
             } elseif ($arg === '--force') {
                 $options['force'] = true;
+            } elseif ($arg === '--seed') {
+                $options['seed'] = true;
             } elseif (str_starts_with($arg, '--path=')) {
                 $options['path'] = substr($arg, 7);
             } elseif (str_starts_with($arg, '--step=')) {
