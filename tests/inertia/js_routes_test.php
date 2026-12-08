@@ -37,10 +37,10 @@ class js_routes_test extends inertia_case
             'servers.show'        => ['uri' => '/servidores/{slug:string}', 'methods' => ['GET']],
         ], $payload['routes']);
         $this->assertSame([
-            'public'   => 'http://127.0.0.1/app/public',
-            'resource' => 'http://127.0.0.1/app/public/assets',
+            'public'   => 'http://127.0.0.1/app',
+            'resource' => 'http://127.0.0.1/app/assets',
             'theme'    => 'http://127.0.0.1/app/themes/default/assets',
-            'modules'  => 'http://127.0.0.1/app/app/modules',
+            'modules'  => 'http://127.0.0.1/app/modules',
         ], $payload['assets']);
     }
 

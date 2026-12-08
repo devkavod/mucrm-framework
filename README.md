@@ -70,12 +70,24 @@ minha-aplicacao/
 │   └── helpers.php             # Helpers globais da sua aplicação
 ├── config/                     # Configurações (system.php, app.php, ...)
 ├── database/migrations/
+├── public/                     # Raiz do site: index.php, build do Vite, imagens, uploads
 ├── routes/
 ├── storage/                    # Cache, logs e arquivos gerados (requer escrita)
 ├── themes/
-├── index.php
 └── mucrm                       # CLI
 ```
+
+Como no Laravel, o domínio aponta para `public/`: o resto do projeto (config, vendor, app)
+fica fora do alcance do navegador. A rota vem da URL, então a configuração padrão de
+Laravel dos servidores (Apache com o `.htaccess` de `public/`, ou nginx com
+`try_files $uri $uri/ /index.php?$query_string;`) já funciona. Onde o domínio não pode
+apontar para `public/` (hospedagem compartilhada, XAMPP em subpasta), o `.htaccess` da raiz
+do skeleton manda tudo para `public/`. Para desenvolver: `php mucrm serve`.
+
+Os assets de temas (`themes/{tema}/assets`) e de módulos (`app/modules/{módulo}/views/assets`)
+ficam onde estão: as URLs `/themes/{tema}/assets/...` e `/modules/{módulo}/assets/...` são
+entregues pelo framework. No deploy, `php mucrm assets:publish` copia esses arquivos para
+`public/` e o servidor web passa a entregá-los direto.
 
 Os models ficam em `app/shared/models` (os de um módulo só, em `app/modules/{modulo}/models`).
 O login (`auth::attempt()`, `auth()`) usa `app/shared/models/user.php`.
@@ -115,14 +127,14 @@ kernel::boot(dirname(__DIR__));
 return kernel::class;
 ```
 
-**`index.php`**
+**`public/index.php`**
 
 ```php
 <?php
 
 ob_start();
 
-$app = require __DIR__ . '/bootstrap/app.php';
+$app = require __DIR__ . '/../bootstrap/app.php';
 
 $app::handle_request();
 ```
@@ -336,7 +348,9 @@ php mucrm                      # Lista os comandos disponíveis
 | `migrate:rollback` / `reset` / `refresh` / `fresh` / `status` | Gerencia as migrations        |
 | `db:seed [--class=]`                            | Grava os dados dos seeders (`database_seeder`) |
 | `key:generate [--show]`                         | Gera a `app_key` (só se estiver vazia)      |
+| `serve [--host=] [--port=]`                     | Servidor de desenvolvimento (`public/` em http://127.0.0.1:8000) |
 | `storage:prepare`                               | Pastas da `storage` com 775 e arquivos com 664 |
+| `assets:publish` / `assets:clear`               | Copia (ou apaga) os assets de temas e módulos em `public/` |
 | `route:list [--name=] [--method=] [--path=]`    | Lista as rotas                              |
 | `down [--secret] [--retry=]` / `up`             | Liga e desliga o modo manutenção (503)      |
 | `cache:compile` / `cache:clear`                 | Compila ou limpa o cache                    |

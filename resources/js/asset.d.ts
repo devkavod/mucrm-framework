@@ -13,5 +13,5 @@ export declare function theme_src(file?: string): string
 /** Mesmo que theme_src(). */
 export declare function theme_asset(file?: string): string
 
-/** URL de um arquivo em app/modules/{módulo}/views/assets/. */
+/** URL de um arquivo em app/modules/{módulo}/views/assets/ (/modules/{módulo}/assets/...). */
 export declare function plugin_src(plugin: string, file?: string): string

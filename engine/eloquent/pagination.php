@@ -175,7 +175,7 @@ class pagination implements IteratorAggregate, Countable
         $baseUrl = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH);
 
         $queryParams  = $_GET;
-        $ignoreParams = ['route', 'url', '_method'];
+        $ignoreParams = ['url', '_method'];
 
         foreach ($ignoreParams as $param) {
             unset($queryParams[$param]);

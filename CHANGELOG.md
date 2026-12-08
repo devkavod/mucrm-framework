@@ -5,6 +5,42 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [3.0.0] - 2026-12-08
+
+A raiz do site passa a ser a pasta `public/`, como no Laravel. O domínio aponta para
+`public/`, e `config/`, `vendor/`, `app/` e `composer.json` ficam fora do alcance do
+navegador sem nenhuma regra de bloqueio. A configuração padrão de Laravel dos painéis de
+VPS (nginx com `try_files $uri $uri/ /index.php?$query_string;`) funciona sem ajuste.
+
+### Alterado
+
+- A rota vem do caminho da URL (`REQUEST_URI`), não mais do parâmetro `?route=`. A pasta do
+  site (instalação em subpasta) vem do `SCRIPT_NAME` do `public/index.php`; quando o
+  `.htaccess` da raiz do projeto desvia tudo para `public/`, o `/public` não aparece nas URLs.
+- `src()`, `asset()` e `vite()` geram URLs sem `/public`: `src('images/logo.png')` dá
+  `https://site.com.br/images/logo.png`, e o build do Vite fica em `/build/...`.
+  `resource()` aponta para `/assets/...`.
+- `plugin_src()`, `plug_style()` e `plug_script()` geram `/modules/{módulo}/assets/...`
+  (antes `/app/modules/{módulo}/views/assets/...`). Os arquivos continuam em
+  `app/modules/{módulo}/views/assets`.
+
+### Adicionado
+
+- Os assets de temas (`/themes/{tema}/assets/...`) e de módulos (`/modules/{módulo}/assets/...`)
+  são entregues pelo framework, só para extensões de asset e sem sair da pasta assets, com
+  `ETag` e resposta 304. Um tema novo continua funcionando só de soltar a pasta em `themes/`.
+- `php mucrm assets:publish`: copia esses assets para `public/themes` e `public/modules`,
+  para o servidor web entregar direto em produção. `php mucrm assets:clear` apaga a cópia.
+- `php mucrm serve [--host=] [--port=]`: servidor de desenvolvimento (servidor embutido do
+  PHP servindo `public/`).
+- `url_manager::base_path()` e `url_manager::request_path()`: a pasta do site na URL e o
+  caminho da requisição atual.
+
+### Removido
+
+- O parâmetro `?route=`. As regras de servidor que preenchiam esse parâmetro (o `.htaccess`
+  antigo da raiz e o `try_files ... /index.php?route=$uri&$args;` do nginx) não são mais
+  necessárias.
 ## [2.7.0] - 2026-12-08
 
 ### Adicionado
