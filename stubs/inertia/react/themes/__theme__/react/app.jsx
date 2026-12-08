@@ -3,7 +3,6 @@ import './app.css'
 import { createInertiaApp } from '@inertiajs/react'
 import { createRoot } from 'react-dom/client'
 import { resolvePage } from '@mucrm/inertia'
-import AppLayout from './layouts/AppLayout.jsx'
 
 const appName = document.querySelector('meta[name="application-name"]')?.content || 'MUCRM'
 
@@ -17,8 +16,7 @@ createInertiaApp({
         '/app/modules/*/views/react/**/*.{jsx,tsx}',
     ])),
 
-    // Layout das páginas que não definem o próprio (Pagina.layout = ...).
-    layout: () => AppLayout,
+    // O layout fica na própria página: Pagina.layout = (page) => <AppLayout>{page}</AppLayout>.
 
     setup({ el, App, props }) {
         createRoot(el).render(<App {...props} />)

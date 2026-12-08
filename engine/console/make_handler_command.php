@@ -12,6 +12,10 @@ namespace MUCRM\engine\console;
  *   php mucrm make:handler Admin/Dashboard       → app/http/admin/dashboard_handler.php + view admin/dashboard
  *   php mucrm make:handler Home --module=blog    → app/modules/blog/handlers/home_handler.php
  *                                                  + app/modules/blog/views/{stack}/...
+ *   php mucrm make:handler Admin/Products --resource
+ *                                                → app/http/admin/products_handler.php (index, create,
+ *                                                  store, edit, update, destroy) + uma página por tela:
+ *                                                  pages/admin/products/Index.vue, Create.vue e Edit.vue
  *
  * A stack vem de config/system.php ('stack'). O sufixo _handler é automático e as pastas
  * saem em snake_case. Se algum dos arquivos já existir, nada é criado.
@@ -41,7 +45,12 @@ final class make_handler_command
 
             $stack   = generator::stack();
             $handler = generator::handler($name, $module);
-            $page    = generator::page($handler['page'], $module, $stack);
+
+            if (!empty($flags['resource'])) {
+                return $this->resource($handler, $module, $stack, $out);
+            }
+
+            $page = generator::page($handler['page'], $module, $stack);
 
             scaffolding::write_files([
                 $handler['path'] => generator::handler_stub($handler, $page),
@@ -55,6 +64,44 @@ final class make_handler_command
         } catch (\Throwable $e) {
             return scaffolding::fail($out, $e, $this->usage(...));
         }
+    }
+
+    /**
+     * --resource: o handler com index/create/store/edit/update/destroy e uma página por
+     * tela (Index, Create e Edit), cada uma no seu arquivo. Mostra as rotas para colar.
+     *
+     * @param array{path: string, namespace: string, class: string, page: string} $handler
+     */
+    private function resource(array $handler, ?string $module, string $stack, output $out): int
+    {
+        $pages = [];
+
+        foreach (['index' => 'Index', 'create' => 'Create', 'edit' => 'Edit'] as $action => $component) {
+            $pages[$action] = generator::page($handler['page'] . '/' . $component, $module, $stack);
+        }
+
+        $files = [$handler['path'] => generator::resource_handler_stub($handler, $pages)];
+
+        foreach ($pages as $page) {
+            $files[$page['path']] = $page['contents'];
+        }
+
+        scaffolding::write_files($files, array_values(array_filter(array_column($pages, 'legacy'))));
+
+        $out->line('Handler criado: ' . scaffolding::relative($handler['path']));
+
+        foreach ($pages as $page) {
+            $out->line(($stack === 'php' ? 'View criada:    ' : 'Página criada:  ') . scaffolding::relative($page['path']));
+        }
+
+        $out->line();
+        $out->line("Rotas (use {$handler['namespace']}\\{$handler['class']};):");
+
+        foreach (generator::resource_routes($handler) as $route) {
+            $out->line('  ' . $route);
+        }
+
+        return 0;
     }
 
     /**
@@ -81,5 +128,6 @@ final class make_handler_command
         $out->error('  php mucrm make:handler Home');
         $out->error('  php mucrm make:handler Admin/Dashboard');
         $out->error('  php mucrm make:handler Home --module=blog');
+        $out->error('  php mucrm make:handler Admin/Products --resource   (páginas Index, Create e Edit)');
     }
 }

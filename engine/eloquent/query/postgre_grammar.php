@@ -53,7 +53,7 @@ class postgre_grammar extends grammar
     {
         return "
         SELECT *
-        FROM mucrm_jobs
+        FROM queue_jobs
 
         WHERE
         (

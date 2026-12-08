@@ -71,17 +71,18 @@ final class generator
         return kernel::base_path("app/modules/{$module}/migrations");
     }
 
-    /** @var array<string, array{0: string, 1: string}> tipo => [pasta no app, namespace no app] */
+    /** @var array<string, array{0: string, 1: string}> tipo => [pasta no projeto, namespace] */
     private const PLACES = [
         'models'      => ['app/shared/models', 'MUCRM\\shared\\models'],
         'jobs'        => ['app/shared/jobs', 'MUCRM\\shared\\jobs'],
         'data'        => ['app/http/data', 'MUCRM\\http\\data'],
         'middlewares' => ['app/http/middlewares', 'MUCRM\\http\\middlewares'],
+        'seeders'     => ['database/seeders', 'MUCRM\\database\\seeders'],
     ];
 
     /**
-     * Onde nasce uma classe de um tipo (models, jobs, data, middlewares): no app ou,
-     * com módulo, em app/modules/{modulo}/{tipo}.
+     * Onde nasce uma classe de um tipo (models, jobs, data, middlewares, seeders): no projeto
+     * ou, com módulo, em app/modules/{modulo}/{tipo}.
      *
      * @return array{path: string, namespace: string}
      */
@@ -193,6 +194,115 @@ class {$class} extends handler
 }
 
 PHP;
+    }
+
+    /**
+     * Handler de cadastro (make:handler Admin/Products --resource): listar, criar, salvar,
+     * editar, atualizar e apagar, com uma página por tela.
+     *
+     * @param array{namespace: string, class: string, page: string} $handler
+     * @param array{index: array, create: array, edit: array} $pages Saída de page() de cada tela.
+     */
+    public static function resource_handler_stub(array $handler, array $pages): string
+    {
+        $namespace = $handler['namespace'];
+        $class     = $handler['class'];
+        $url       = '/' . $handler['page'];
+        $route     = str_replace('/', '.', $handler['page']);
+        $layout    = '';
+        $render    = [];
+
+        foreach ($pages as $action => $page) {
+            $data = $action === 'edit' ? "['id' => \$id]" : '[]';
+
+            $render[$action] = $page['stack'] === stack::PHP
+                ? "return \$this->view('{$page['name']}', {$data})->title('" . self::title($page['name']) . "');"
+                : "return inertia('{$page['name']}', {$data});";
+        }
+
+        // Handlers do painel (admin) usam o layout do painel, quando o projeto tem um.
+        if ($pages['index']['stack'] === stack::PHP && str_contains($namespace, '\\admin') && is_dir(kernel::base_path('themes/panels/admin/_layouts'))) {
+            $layout = "\n    protected string \$layout = 'panels.admin._layouts.app';\n";
+        }
+
+        return <<<PHP
+<?php
+
+/**
+ * Gerado pelo MUCRM Framework.
+ * Em caso de dúvidas, acesse: https://mucrm.com.br/docs
+ */
+
+namespace {$namespace};
+
+use MUCRM\\http\\handler;
+
+class {$class} extends handler
+{{$layout}
+    /** GET {$url} */
+    public function index()
+    {
+        {$render['index']}
+    }
+
+    /** GET {$url}/create */
+    public function create()
+    {
+        {$render['create']}
+    }
+
+    /** POST {$url} */
+    public function store()
+    {
+        // \$data = request()->check(['name' => 'required|max:255']);
+
+        res()->success('Cadastro salvo.')->to('{$route}.index');
+    }
+
+    /** GET {$url}/{id}/edit */
+    public function edit(int \$id)
+    {
+        {$render['edit']}
+    }
+
+    /** PUT {$url}/{id} */
+    public function update(int \$id)
+    {
+        // \$data = request()->check(['name' => 'required|max:255']);
+
+        res()->success('Alterações salvas.')->to('{$route}.index');
+    }
+
+    /** DELETE {$url}/{id} */
+    public function destroy(int \$id)
+    {
+        res()->success('Cadastro apagado.')->to('{$route}.index');
+    }
+}
+
+PHP;
+    }
+
+    /**
+     * Rotas do handler de cadastro, prontas para colar no routes/web.php.
+     *
+     * @param array{class: string, page: string} $handler
+     * @return list<string>
+     */
+    public static function resource_routes(array $handler): array
+    {
+        $url   = '/' . $handler['page'];
+        $name  = str_replace('/', '.', $handler['page']);
+        $class = $handler['class'];
+
+        return [
+            "uri::get('{$url}', [{$class}::class, 'index'])->name('{$name}.index');",
+            "uri::get('{$url}/create', [{$class}::class, 'create'])->name('{$name}.create');",
+            "uri::post('{$url}', [{$class}::class, 'store'])->name('{$name}.store');",
+            "uri::get('{$url}/{id:number}/edit', [{$class}::class, 'edit'])->name('{$name}.edit');",
+            "uri::put('{$url}/{id:number}', [{$class}::class, 'update'])->name('{$name}.update');",
+            "uri::delete('{$url}/{id:number}', [{$class}::class, 'destroy'])->name('{$name}.destroy');",
+        ];
     }
 
     /**
@@ -308,6 +418,10 @@ PHP;
         return <<<VUE
 {$script}
 import { Head } from '@inertiajs/vue3'
+import AppLayout from '@/layouts/AppLayout.vue'
+
+// Layout em volta da página (ex.: AdminLayout nas páginas do painel).
+defineOptions({ layout: AppLayout })
 
 // Props do handler: return inertia('{$name}', ['server' => \$server]);
 {$props}
@@ -329,6 +443,7 @@ VUE;
 
         return <<<JSX
 import { Head } from '@inertiajs/react'
+import AppLayout from '@/layouts/AppLayout'
 
 {$types}// Props do handler: return inertia('{$name}', ['server' => \$server]);
 export default function {$component}({$signature}) {
@@ -340,6 +455,9 @@ export default function {$component}({$signature}) {
         </>
     )
 }
+
+// Layout em volta da página (ex.: AdminLayout nas páginas do painel).
+{$component}.layout = (page) => <AppLayout>{page}</AppLayout>
 
 JSX;
     }

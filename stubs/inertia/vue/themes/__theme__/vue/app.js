@@ -3,7 +3,6 @@ import './app.css'
 import { createInertiaApp } from '@inertiajs/vue3'
 import { resolvePage } from '@mucrm/inertia'
 import { mucrm } from '@mucrm/vue'
-import AppLayout from './layouts/AppLayout.vue'
 
 const appName = document.querySelector('meta[name="application-name"]')?.content || 'MUCRM'
 
@@ -17,8 +16,7 @@ createInertiaApp({
         '/app/modules/*/views/vue/**/*.vue',
     ])),
 
-    // Layout das páginas que não definem o próprio (defineOptions({ layout: ... })).
-    layout: () => AppLayout,
+    // O layout fica na própria página: defineOptions({ layout: AppLayout }).
 
     // to(), src(), theme_src()... nos templates.
     withApp: (app) => app.use(mucrm),

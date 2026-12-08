@@ -77,6 +77,9 @@ minha-aplicacao/
 └── mucrm                       # CLI
 ```
 
+Os models ficam em `app/shared/models` (os de um módulo só, em `app/modules/{modulo}/models`).
+O login (`auth::attempt()`, `auth()`) usa `app/shared/models/user.php`.
+
 No `composer.json` da aplicação, registre o autoload do seu código:
 
 ```json
@@ -168,7 +171,12 @@ php mucrm make:handler Home                 # app/http/home_handler.php + a view
 php mucrm make:handler Admin/Dashboard      # app/http/admin/dashboard_handler.php + view admin/dashboard
 php mucrm make:page Admin/UserProfile       # só a view (ou a página)
 php mucrm make:handler Home --module=blog   # app/modules/blog/handlers/ + app/modules/blog/views/ (vue/react: views/{stack}/)
+php mucrm make:handler Admin/Products --resource   # cadastro: index/create/store/edit/update/destroy
 ```
+
+Com `--resource`, cada tela tem o seu arquivo: `pages/admin/products/Index.vue`, `Create.vue`
+e `Edit.vue` (na stack php, `admin/products/index.mucrm.php`, `create` e `edit`). O comando
+mostra as seis rotas prontas para colar no `routes/web.php`.
 
 | Stack   | View gerada para `Admin/UserProfile`                       | No handler                                  |
 |---------|------------------------------------------------------------|---------------------------------------------|
@@ -189,9 +197,22 @@ npm install && npm run dev           # produção: npm run build
 ```
 
 O `publish:inertia` funciona em projeto existente: publica no tema ativo a root view, a
-entrada JavaScript, o layout e a página `Welcome`, e na raiz o `vite.config.js` e o
-`jsconfig.json`. Não instala dependências: cria o `package.json` só se não houver um e, se
-houver, mostra o `npm install -D ...` com o que falta.
+entrada JavaScript, o layout e a página `Welcome`, e na raiz o `vite.config.js`, o
+`jsconfig.json` e o `config/inertia.php`. Não instala dependências: cria o `package.json` só
+se não houver um e, se houver, mostra o `npm install -D ...` com o que falta.
+
+O layout fica na própria página, não no `app.js`:
+
+```vue
+<script setup>
+import AdminLayout from '@/layouts/AdminLayout.vue'
+
+defineOptions({ layout: AdminLayout })
+</script>
+```
+
+No React: `Pagina.layout = (page) => <AdminLayout>{page}</AdminLayout>`. O layout fica
+montado entre duas páginas que usam o mesmo (o estado dele não se perde na navegação).
 
 O handler devolve a página e as props; a página fica em `themes/{tema}/vue/pages` (ou
 `react/pages`). Páginas de módulo usam `modulo::Pagina` e ficam em
@@ -209,9 +230,37 @@ inertia_location('https://pagamento.com/...');                    // sai do Iner
 ```
 
 Não há middleware para registrar. Toda página já recebe `errors`, `auth` (um item por guard
-logado: `auth.user`, `auth.admin`...) e `app.name`. O resto se compartilha de onde fizer
-sentido — `bootstrap/app.php`, o `routes.php` de um módulo, um handler ou um middleware que
-o app já usa (assim, `auth.permissions` só existe nas rotas do painel):
+logado: `auth.user`, `auth.admin`...) e `app.name`. O que o app manda para toda página fica
+no `config/inertia.php`, em `shared`:
+
+```php
+use MUCRM\shared\models\category;
+
+return [
+    'shared' => [
+        'store' => fn () => [
+            'name'     => config('app.server.name'),
+            'whatsapp' => config('app.store.whatsapp'),
+        ],
+        'menu' => fn () => category::menu(),
+    ],
+];
+```
+
+Cada prop do `shared` vai sempre com `fn () =>`, mesmo um texto fixo. Assim o valor é
+calculado na hora em que a página é montada (no Vue: `usePage().props.menu`). Sem o `fn`, ele
+seria calculado ao carregar o config:
+
+- em toda requisição, até no CLI e no `php mucrm migrate` (quando a tabela pode nem existir);
+- antes de todos os arquivos de `config/` estarem lidos, então um `config('app...')` pode vir vazio;
+- e o `cache:compile` de produção guardaria o valor daquele momento: um menu novo no banco
+  não apareceria até compilar de novo.
+
+Um arquivo de config com `fn () =>` fica fora do `cache:compile` e continua sendo lido de
+`config/`.
+
+Um módulo, handler ou middleware também pode compartilhar na hora (assim, `auth.permissions`
+só existe nas rotas do painel):
 
 ```php
 inertia()->share('cart', fn () => cart::summary());          // closure: só roda se for enviada
@@ -219,10 +268,9 @@ inertia()->share('auth.permissions', fn () => [...]);         // ponto: entra de
 inertia()->forget('app');                                     // tira uma prop padrão
 ```
 
-Nada para configurar: a root view é `themes/{tema}/app.mucrm.php` (com `js_routes()`,
-`vite()` e `inertia_root()`), a versão dos assets é o hash do `manifest.json` e todas as
-rotas nomeadas vão para o JavaScript. Só para mudar algum padrão, `php mucrm publish:inertia
---config` gera o `config/inertia.php`.
+A root view é `themes/{tema}/app.mucrm.php` (com `js_routes()`, `vite()` e
+`inertia_root()`), a versão dos assets é o hash do `manifest.json` e todas as rotas nomeadas
+vão para o JavaScript; o `config/inertia.php` muda esses padrões.
 
 `res()->success()` / `error()` / `warning()` chegam em `page.flash`. Para mostrar, leia
 `$page.flash` no template; para toasts, ouça `router.on('flash', ...)` uma vez no `app.js`.
@@ -230,7 +278,8 @@ rotas nomeadas vão para o JavaScript. Só para mudar algum padrão, `php mucrm 
 No JavaScript, `to('servers.show', { slug })`, `to.current('admin.*')`, `src()` e
 `theme_src()` vêm de `@mucrm/url` e `@mucrm/asset` (no Vue, também direto no template).
 As rotas nomeadas saem do router: nada é declarado à mão. Para esconder rotas, publique o
-config e use `'routes' => ['except' => ['admin.*']]`.
+config e use `'routes' => ['except' => ['admin.*']]`: a loja deixa de receber as rotas do
+painel, e as páginas do painel continuam recebendo todas.
 
 `php mucrm make:page servers/Show` cria a página no tema ativo, na stack do projeto. Com
 `app.ts` / `app.tsx` no tema, a página nasce em TypeScript, e os tipos de `@mucrm/*` já vêm
@@ -270,18 +319,22 @@ php mucrm                      # Lista os comandos disponíveis
 | Comando                                         | Descrição                                   |
 |-------------------------------------------------|---------------------------------------------|
 | `publish:inertia {vue\|react}`                  | Publica o Inertia no tema ativo e grava a stack |
-| `publish:inertia --config`                      | Gera `config/inertia.php` (opcional)        |
+| `publish:inertia --config`                      | Gera só o `config/inertia.php`              |
 | `publish:view {view}`                           | Copia uma view (módulo, engine) para o tema |
+| `publish:view errors`                           | Copia todas as páginas de erro para o tema  |
 | `make:module {nome}`                            | Cria um módulo com rota, handler e view     |
 | `make:model {nome} [-m] [--module=]`            | Cria um model (e a migration, com `-m`)     |
 | `make:handler {Nome} [--module=]`               | Cria o handler e a view (ou página) da stack |
+| `make:handler {Pasta/Nome} --resource`          | Cadastro: handler + Index, Create e Edit    |
 | `make:middleware {nome} [--alias=] [--module=]` | Cria um middleware                          |
 | `make:job {nome} [--module=]`                   | Cria um job                                 |
 | `make:data {nome} [--module=]`                  | Cria um data object                         |
 | `make:page {Nome} [--module=]`                  | Cria a view (ou página) da stack            |
 | `make:migration --create=tabela [--module=]`    | Cria uma migration                          |
-| `migrate`                                       | Executa as migrations pendentes (app e módulos) |
+| `make:seeder {nome} [--module=]`                | Cria um seeder                              |
+| `migrate [--seed]`                              | Executa as migrations pendentes (app e módulos) |
 | `migrate:rollback` / `reset` / `refresh` / `fresh` / `status` | Gerencia as migrations        |
+| `db:seed [--class=]`                            | Grava os dados dos seeders (`database_seeder`) |
 | `key:generate [--show]`                         | Gera a `app_key` (só se estiver vazia)      |
 | `route:list [--name=] [--method=] [--path=]`    | Lista as rotas                              |
 | `down [--secret] [--retry=]` / `up`             | Liga e desliga o modo manutenção (503)      |
@@ -299,6 +352,51 @@ php mucrm up                        # volta ao ar
 
 Em manutenção, `cron:run` e `jobs:run` não executam nada e os jobs esperam na fila. A página
 é a `errors.503` do engine; para personalizar, `php mucrm publish:view errors.503`.
+
+## Páginas de erro
+
+Como no Laravel: cada página de erro (`errors.404`, `errors.500`...) só define o título, o
+código e a mensagem, e o layout `errors.minimal` monta o HTML. Código sem página própria usa
+`errors.4xx` ou `errors.5xx`. Num handler, `abort(404)` responde com a mesma página.
+
+```php
+<?php // themes/default/errors/404.mucrm.php (php mucrm publish:view errors.404)
+layout('errors.minimal', [
+    'title'   => 'Página não encontrada',
+    'code'    => 404,
+    'message' => 'O endereço pode estar errado ou a página foi removida.',
+]);
+```
+
+O que a página escrever depois do `layout()` aparece no layout, em `$content`. Para mudar o
+visual de todas, publique só o layout: `php mucrm publish:view errors.minimal`. Com debug
+ligado, o erro 500 mostra a tela de depuração do engine, com a mensagem e o stack trace.
+
+## Seeders
+
+```bash
+php mucrm make:seeder brand          # database/seeders/brand_seeder.php
+php mucrm db:seed                    # roda o database_seeder
+php mucrm db:seed --class=brand_seeder
+php mucrm migrate:refresh --seed     # recria as tabelas e grava os dados de novo
+```
+
+```php
+namespace MUCRM\database\seeders;
+
+use MUCRM\engine\database\seeders\seeder;
+use MUCRM\shared\models\brand;
+
+class brand_seeder extends seeder
+{
+    public function run(): void
+    {
+        brand::create(['name' => 'Apple', 'slug' => 'apple']);
+    }
+}
+```
+
+O `database_seeder` chama os outros, na ordem: `$this->call([brand_seeder::class])`.
 
 ## Agendador e filas
 
@@ -319,7 +417,7 @@ public int $timeout = 60;             // limite de execução (requer a extensã
 
 public function failed(Throwable $e): void
 {
-    // chamado quando o job falha definitivamente e vai para mucrm_failed_jobs
+    // chamado quando o job falha definitivamente e vai para queue_failed_jobs
 }
 ```
 

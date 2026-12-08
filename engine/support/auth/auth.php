@@ -5,7 +5,6 @@ namespace MUCRM\engine\support\auth;
 use MUCRM\engine\support\facades\cache;
 use MUCRM\engine\support\hash;
 use MUCRM\engine\support\session;
-use MUCRM\modules\account\models\user;
 
 /**
  * Gerencia a autenticação de usuários e administradores no framework MUCRM.
@@ -18,12 +17,23 @@ class auth
     /**
      * Cache do usuário autenticado para evitar múltiplas instanciações na mesma requisição.
      *
-     * @var user[]
+     * @var object[]
      */
     protected static array $cachedUsers = [];
 
     /** Chave da sessão com os guards logados. */
     private const GUARDS = '__auth_guards';
+
+    /**
+     * Model dos usuários do login: app/shared/models/user.php. Outro model, só se o
+     * app pedir: 'model' => \MUCRM\shared\models\admin::class em config/auth.php.
+     *
+     * @return class-string
+     */
+    public static function model(): string
+    {
+        return (string) (config('auth.model') ?: \MUCRM\shared\models\user::class);
+    }
 
     /**
      * Inicializa a sessão com as mesmas flags de segurança de session::start().
@@ -84,7 +94,7 @@ class auth
      *
      * @param string $guard O prefixo da sessão.
      *
-     * @return user|null
+     * @return \MUCRM\shared\models\user|null
      */
     public static function user(string $guard = 'user')
     {
@@ -98,7 +108,7 @@ class auth
             return null;
         }
 
-        $user = user::find($_SESSION[$guard . '_id']);
+        $user = self::model()::find($_SESSION[$guard . '_id']);
 
         if (!$user) {
             unset($_SESSION[$guard . '_id'], $_SESSION[$guard . '_attributes']);
@@ -119,7 +129,7 @@ class auth
      *
      * @param array{email: string, password: string} $credentials
      * @param bool|string|null $remember Marca o login como "lembrar" (guardado em cache por 30
- *                                   dias), ou o nome do guard.
+     *                                   dias), ou o nome do guard.
      * @param string           $guard    Guard (prefixo da sessão).
      * @return bool false se o usuário não existir ou a senha não conferir.
      */
@@ -129,9 +139,7 @@ class auth
             return false;
         }
 
-        $user = user::query()->where('email', trim($credentials['email']))->first();
-
-        
+        $user = self::model()::query()->where('email', trim($credentials['email']))->first();
 
         if (!$user || !hash::check((string) $credentials['password'], (string) $user->password)) {
             return false;

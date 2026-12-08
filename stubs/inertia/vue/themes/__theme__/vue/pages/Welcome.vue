@@ -1,5 +1,9 @@
 <script setup>
 import { Head } from '@inertiajs/vue3'
+import AppLayout from '@/layouts/AppLayout.vue'
+
+// Layout em volta da página (fica montado entre uma página e outra que usam o mesmo).
+defineOptions({ layout: AppLayout })
 
 defineProps({
     framework: String,

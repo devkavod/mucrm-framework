@@ -250,6 +250,11 @@ final class scaffolding
                 continue;
             }
 
+            if ($arg === '--resource') {
+                $flags['resource'] = true;
+                continue;
+            }
+
             if ($arg === '--no-uuid') {
                 $flags['uuid'] = false;
                 continue;

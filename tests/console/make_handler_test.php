@@ -47,6 +47,49 @@ class make_handler_test extends console_case
         }
     }
 
+    public function test_resource_creates_one_page_per_screen(): void
+    {
+        config::set('system.stack', 'vue');
+
+        [$code, $output] = $this->make('Admin/Products', '--resource');
+
+        $this->assertSame(0, $code, $output);
+        $handler = $this->read('app/http/admin/products_handler.php');
+
+        foreach (['index', 'create', 'store', 'edit', 'update', 'destroy'] as $method) {
+            $this->assertStringContainsString("public function {$method}(", $handler);
+        }
+
+        $this->assertStringContainsString("return inertia('admin/products/Index', []);", $handler);
+        $this->assertStringContainsString("return inertia('admin/products/Create', []);", $handler);
+        $this->assertStringContainsString("return inertia('admin/products/Edit', ['id' => \$id]);", $handler);
+        $this->assertStringContainsString("->to('admin.products.index');", $handler);
+
+        foreach (['Index', 'Create', 'Edit'] as $page) {
+            $this->assertStringContainsString("<h1>{$page}</h1>", $this->read("themes/default/vue/pages/admin/products/{$page}.vue"));
+        }
+
+        $this->assertStringContainsString("uri::get('/admin/products/{id:number}/edit', [products_handler::class, 'edit'])->name('admin.products.edit');", $output);
+        $this->assertStringContainsString('use MUCRM\\http\\admin\\products_handler;', $output);
+
+        exec('php -l ' . escapeshellarg(base_path('app/http/admin/products_handler.php')), $lint, $status);
+        $this->assertSame(0, $status);
+    }
+
+    public function test_resource_in_php_stack(): void
+    {
+        config::set('system.stack', 'php');
+
+        [$code, $output] = $this->make('Admin/Brands', '--resource');
+
+        $this->assertSame(0, $code, $output);
+        $this->assertStringContainsString("return \$this->view('admin.brands.edit', ['id' => \$id])->title('Edit');", $this->read('app/http/admin/brands_handler.php'));
+
+        foreach (['index', 'create', 'edit'] as $view) {
+            $this->assertFileExists(base_path("themes/default/admin/brands/{$view}.mucrm.php"));
+        }
+    }
+
     public function test_path_keeps_folders_in_snake_case(): void
     {
         config::set('system.stack', 'php');

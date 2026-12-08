@@ -52,9 +52,7 @@ final class dispatcher
 
         if (in_array($this->request->method(), ['POST', 'PUT', 'PATCH', 'DELETE'], true)
             && !$this->request->validate_csrf()) {
-            $this->response->status(419)->html(view('errors/419', [
-                'message' => 'Token CSRF inválido ou expirado.',
-            ]));
+            $this->response->status(419)->html(view::render_error(419));
         }
 
         $result = $this->invoke($match['handler'], $match['params']);

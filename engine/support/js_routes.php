@@ -13,6 +13,9 @@ use MUCRM\engine\eloquent\container;
  * expor rotas (ex.: do painel), filtre em config/inertia.php:
  *
  *   'routes' => ['except' => ['admin.*']]   // ou ['only' => ['home', 'shop.*']]
+ *
+ * O except esconde as rotas só das páginas de fora da área: com 'admin.*', a loja
+ * não recebe as rotas admin.*, e as páginas do painel (rota admin.*) recebem.
  */
 final class js_routes
 {
@@ -55,9 +58,10 @@ final class js_routes
             return [];
         }
 
-        $only   = self::patterns('inertia.routes.only');
-        $except = self::patterns('inertia.routes.except');
-        $routes = [];
+        $only    = self::patterns('inertia.routes.only');
+        $except  = self::patterns('inertia.routes.except');
+        $current = self::current_route_name();
+        $routes  = [];
 
         foreach (container::get('router')->get_routes() as $method => $items) {
             foreach ((array) $items as $data) {
@@ -68,7 +72,7 @@ final class js_routes
                     continue;
                 }
 
-                if (($only !== [] && !self::matches($name, $only)) || self::matches($name, $except)) {
+                if (($only !== [] && !self::matches($name, $only)) || self::hidden($name, $except, $current)) {
                     continue;
                 }
 
@@ -83,6 +87,46 @@ final class js_routes
         ksort($routes, SORT_STRING);
 
         return $routes;
+    }
+
+    /**
+     * Chave da lista de rotas desta página, para a versão do Inertia. Vazia sem except
+     * (a lista é a mesma em todo o site). Com except, a loja e o painel têm listas
+     * diferentes: a chave muda e a visita que cruza de uma área para a outra recarrega
+     * a página inteira, já com as rotas da área nova.
+     */
+    public static function version_key(): string
+    {
+        if (self::patterns('inertia.routes.except') === []) {
+            return '';
+        }
+
+        return substr(md5(implode(',', array_keys(self::routes()))), 0, 8);
+    }
+
+    /**
+     * Rota que o except tira desta página: um padrão casa com ela e não casa com a
+     * rota atual (que é de outra área).
+     *
+     * @param list<string> $except
+     */
+    private static function hidden(string $name, array $except, ?string $current): bool
+    {
+        foreach ($except as $pattern) {
+            if (self::matches($name, [$pattern]) && ($current === null || !self::matches($current, [$pattern]))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Nome da rota que atende a requisição (null fora de uma rota com nome). */
+    private static function current_route_name(): ?string
+    {
+        $router = container::get('router');
+
+        return method_exists($router, 'current_route_name') ? $router->current_route_name() : null;
     }
 
     /** @return list<string> */

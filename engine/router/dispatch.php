@@ -48,6 +48,9 @@ abstract class dispatch
     /** Controla se o grupo de rotas atual ignora CSRF */
     protected bool $without_csrf = false;
 
+    /** Nome da rota que atende a requisição (null antes do dispatch ou numa rota sem nome). */
+    protected ?string $currentRouteName = null;
+
     /**
      * Lê o caminho (?route=) e o método HTTP da requisição atual.
      * Em POST, aceita _method = PUT, PATCH ou DELETE (formulários HTML).
@@ -132,6 +135,15 @@ abstract class dispatch
     }
 
     /**
+     * Nome da rota que atende a requisição atual (ex.: admin.products.index), ou null
+     * antes do dispatch, numa rota sem nome ou quando nenhuma rota casou.
+     */
+    public function current_route_name(): ?string
+    {
+        return $this->currentRouteName;
+    }
+
+    /**
      * Executa o roteamento da requisição atual.
      *
      * 1. Valida o token CSRF em POST, PUT, PATCH e DELETE (exceto grupos sem CSRF) → 419.
@@ -180,6 +192,8 @@ abstract class dispatch
         foreach ($this->routes[$this->httpMethod] as $pattern => $data) {
             if (preg_match("~^" . $pattern . "$~i", $this->path, $matches)) {
                 array_shift($matches);
+
+                $this->currentRouteName = $data['name'] ?? null;
 
                 /**
                  * Allowlist global da API (auth.allowed) — sempre em /api/*,

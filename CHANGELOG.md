@@ -5,6 +5,74 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [2.6.0] - 2026-12-07
+
+### Adicionado
+
+- Seeders, como no Laravel. Ficam em `database/seeders` (namespace `MUCRM\database\seeders`,
+  carregado pelo engine, sem mexer no `composer.json`) ou em `app/modules/{modulo}/seeders`.
+  Estendem `MUCRM\engine\database\seeders\seeder`, gravam os dados em `run()` e chamam outros
+  seeders com `$this->call([brand_seeder::class])`.
+  - `php mucrm db:seed` roda o `database_seeder`; `--class=brand_seeder` roda só um (a classe
+    completa para seeders de módulo). `--force` em produção.
+  - `migrate`, `migrate:refresh` e `migrate:fresh` aceitam `--seed`.
+  - `php mucrm make:seeder brand [--module=blog]` cria `brand_seeder.php`;
+    `make:seeder database_seeder` cria o seeder principal.
+- `abort(404)`: para a requisição com a página de erro do código, a mesma dos erros do engine.
+- Páginas de erro no formato do Laravel: o layout `errors.minimal` e páginas que só chamam
+  `layout('errors.minimal', ['title' => ..., 'code' => ..., 'message' => ...])`. Publicar só
+  o layout (`php mucrm publish:view errors.minimal`) muda o visual de todas.
+- `errors.4xx` e `errors.5xx`: usadas quando o código não tem página própria (401, 429, 502...).
+- `php mucrm publish:view errors` copia todas as páginas de erro para o tema, mantendo as que
+  o tema já tem.
+- `config/inertia.php` ganhou `'shared'`: as props que toda página recebe, num lugar só
+  (`'menu' => fn () => category::menu()`). O `publish:inertia vue|react` já cria o arquivo.
+  `inertia()->share()` continua valendo e vence o config.
+- `php mucrm make:handler Admin/Products --resource`: handler com index, create, store, edit,
+  update e destroy, uma página por tela (`Index`, `Create` e `Edit`) e as rotas prontas para
+  colar.
+- O model do login pode ser trocado em `config/auth.php` (`'model' => ...`); sem isso, é
+  `app/shared/models/user.php`.
+### Alterado
+
+- `routes.except` do `config/inertia.php` esconde as rotas só das páginas de outra área: com
+  `'admin.*'`, a loja não recebe as rotas do painel, mas as páginas do painel recebem todas.
+  A lista de rotas entra na versão do Inertia, então ir da loja para o painel por um `<Link>`
+  recarrega a página inteira com as rotas certas.
+
+- As tabelas do framework perderam o prefixo `mucrm_`: `migration_history`, `queue_jobs`,
+  `queue_failed_jobs` e `api_tokens`. O primeiro `php mucrm migrate` depois da atualização
+  renomeia as antigas (`mucrm_migrations`, `mucrm_jobs`, `mucrm_failed_jobs`,
+  `mucrm_api_tokens`) sozinho. Nos projetos, troque o nome da tabela dentro das migrations
+  `create_mucrm_jobs_table`, `create_mucrm_failed_jobs_table` e `create_mucrm_api_tokens_table`.
+- O layout das páginas Inertia fica na própria página (`defineOptions({ layout: AppLayout })`
+  no Vue, `Pagina.layout = ...` no React), não mais no `app.js`. O `make:page` e o
+  `make:handler` já geram a página assim.
+- Um arquivo de config com `fn () => ...` fica fora do `cache:compile` e continua sendo lido
+  de `config/` (antes, quebrava o cache).
+- `migrate:fresh` apaga todas as tabelas que as migrations criaram, com qualquer nome. Cada
+  migration anota em `migration_history` (coluna nova `created_tables`, criada sozinha) as
+  tabelas que surgiram no banco enquanto ela rodava. Uma
+  tabela que já existia antes (ex.: do servidor do jogo, num `create_if_not_exists`) não é
+  anotada e nunca é apagada. Migrations registradas antes da coluna seguem a regra antiga
+  (tabelas de `schema::create()` e as `mucrm_*`) até um `migrate:refresh`.
+- `layout()` chamado dentro da view envolve a própria view, como o `@extends` do Blade, e vale
+  mais que o layout do handler. As variáveis passadas no `layout()` chegam ao layout e valem
+  mais que as que a view recebeu. Um componente incluído com `view()` não pega o layout da view
+  de fora, e um layout pode chamar `layout()` para ter o seu.
+- Com debug ligado, o erro 500 mostra a tela de depuração do engine (`exception.mucrm.php`),
+  mesmo que o tema tenha `errors/500`. A página 500 do tema não precisa mais tratar o debug.
+- Se a página de erro do tema falhar, as views `errors.*` vêm todas do engine, inclusive o
+  layout `errors.minimal`.
+
+### Corrigido
+
+- O HTML simples, mostrado quando até a página de erro do engine falha, só mostra a mensagem,
+  o arquivo e a linha do erro com debug ligado.
+- A resposta 419 do `http\web\dispatcher` usa a página `errors.419` do tema, como o resto.
+- `auth::attempt()` e `auth()` procuravam o usuário em `MUCRM\modules\account\models\user`,
+  que o skeleton não tem: agora usam `app/shared/models/user.php`, o model que o skeleton traz.
+
 ## [2.5.3] - 2026-12-07
 
 ### Corrigido

@@ -91,7 +91,7 @@ abstract class grammar
     abstract public function wrap(string $value): string;
 
     /**
-     * SELECT do próximo job disponível da tabela mucrm_jobs, com lock para que dois
+     * SELECT do próximo job disponível da tabela queue_jobs, com lock para que dois
      * workers não peguem o mesmo job. Usa os parâmetros nomeados :expired e :now.
      *
      * @param bool $filterByQueue Restringe a uma fila (parâmetro nomeado :queue).

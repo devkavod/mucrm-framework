@@ -6,7 +6,7 @@ use MUCRM\engine\support\log;
 use Throwable;
 
 /**
- * Base dos jobs da fila (tabela mucrm_jobs).
+ * Base dos jobs da fila (tabela queue_jobs).
  *
  *   class send_report_job extends job
  *   {
@@ -28,7 +28,7 @@ use Throwable;
  * app/modules ou no namespace legado MUCRM\Jobs.
  *
  * Falhas: o worker respeita $tries e $backoff. Esgotadas as tentativas, move o job
- * para mucrm_failed_jobs e chama failed(). $timeout só é aplicado com a extensão
+ * para queue_failed_jobs e chama failed(). $timeout só é aplicado com a extensão
  * pcntl (Linux/macOS).
  */
 abstract class job
@@ -128,7 +128,7 @@ abstract class job
 
     /**
      * Chamado pelo worker quando o job falha definitivamente (após mover para
-     * mucrm_failed_jobs); por padrão registra no log.
+     * queue_failed_jobs); por padrão registra no log.
      */
     public function failed(Throwable $e): void
     {

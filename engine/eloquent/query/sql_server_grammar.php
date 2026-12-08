@@ -230,7 +230,7 @@ class sql_server_grammar extends grammar
     {
         return "
         SELECT TOP 1 *
-        FROM mucrm_jobs
+        FROM queue_jobs
         WITH (ROWLOCK, UPDLOCK, READPAST)
 
         WHERE

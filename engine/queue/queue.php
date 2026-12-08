@@ -6,7 +6,7 @@ use MUCRM\engine\database\connection;
 use PDOException;
 
 /**
- * Fila de jobs no banco (tabela mucrm_jobs).
+ * Fila de jobs no banco (tabela queue_jobs).
  *
  * Cada job é gravado com uma assinatura HMAC-SHA256 (ver signing_key()); o worker
  * recusa jobs com assinatura ausente ou inválida.
@@ -83,7 +83,7 @@ class queue
 
             $check = $db->prepare("
                 SELECT COUNT(*)
-                FROM mucrm_jobs
+                FROM queue_jobs
                 WHERE signature = :signature
             ");
 
@@ -97,7 +97,7 @@ class queue
         }
 
         $stmt = $db->prepare("
-            INSERT INTO mucrm_jobs (
+            INSERT INTO queue_jobs (
                 queue,
                 payload,
                 signature,
