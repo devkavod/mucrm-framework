@@ -5,6 +5,19 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [2.7.0] - 2026-12-08
+
+### Adicionado
+
+- `php mucrm storage:prepare`: cria `storage/app`, `storage/framework/cache` e `storage/logs`
+  se faltarem e aplica 775 nas pastas e 664 nos arquivos, só dentro de `storage` (nunca 777).
+  Evita a falha ao criar `storage/framework/migrate.lock` em servidores Linux. O skeleton roda
+  o comando no `composer create-project` e no `composer install`.
+
+### Alterado
+
+- As pastas que o engine cria dentro de `storage` (cache e logs) usam 0775 em vez de 0755.
+
 ## [2.6.2] - 2026-12-08
 
 ### Corrigido

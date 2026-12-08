@@ -30,6 +30,7 @@ final class application
         'inertia:publish'  => publish_inertia_command::class,
         'jobs:run'         => jobs_run_command::class,
         'key:generate'     => key_generate_command::class,
+        'storage:prepare'  => storage_prepare_command::class,
         'down'             => maintenance_command::class,
         'up'               => maintenance_command::class,
         'make:migration'   => make_migration_command::class,
@@ -54,10 +55,10 @@ final class application
      * Comandos que não precisam do engine (como no CLI original).
      * cache:clear precisa funcionar mesmo com configuração indisponível;
      * publish:*, make:page, make:module e key:generate só geram arquivos, antes mesmo de o banco existir;
-     * down e up só gravam ou apagam storage/framework/down.
+     * down e up só gravam ou apagam storage/framework/down; storage:prepare só mexe em storage.
      */
     private const WITHOUT_BOOT = [
-        'cache:clear', 'key:generate', 'down', 'up', 'publish:inertia', 'publish:view', 'inertia:install', 'inertia:publish',
+        'cache:clear', 'key:generate', 'storage:prepare', 'down', 'up', 'publish:inertia', 'publish:view', 'inertia:install', 'inertia:publish',
         'make:page', 'make:module',
     ];
 
@@ -123,6 +124,7 @@ final class application
         $out->line();
         $out->line('Aplicação');
         $out->line('  key:generate [--show]         gera a app_key em config/system.php (se estiver vazia)');
+        $out->line('  storage:prepare               cria as pastas de storage e aplica 775 (pastas) e 664 (arquivos)');
         $out->line('  down [--secret[=valor]] [--retry=60]   modo manutenção (o site responde 503)');
         $out->line('  up                            sai do modo manutenção');
         $out->line('  route:list [--name=admin.*] [--method=GET] [--path=/api*]');

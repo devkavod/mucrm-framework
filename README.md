@@ -336,6 +336,7 @@ php mucrm                      # Lista os comandos disponíveis
 | `migrate:rollback` / `reset` / `refresh` / `fresh` / `status` | Gerencia as migrations        |
 | `db:seed [--class=]`                            | Grava os dados dos seeders (`database_seeder`) |
 | `key:generate [--show]`                         | Gera a `app_key` (só se estiver vazia)      |
+| `storage:prepare`                               | Pastas da `storage` com 775 e arquivos com 664 |
 | `route:list [--name=] [--method=] [--path=]`    | Lista as rotas                              |
 | `down [--secret] [--retry=]` / `up`             | Liga e desliga o modo manutenção (503)      |
 | `cache:compile` / `cache:clear`                 | Compila ou limpa o cache                    |
