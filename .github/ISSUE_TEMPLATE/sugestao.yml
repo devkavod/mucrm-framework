@@ -1,0 +1,27 @@
+name: Sugestão
+description: Uma funcionalidade nova ou uma melhoria.
+labels: [sugestão]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Qual problema isso resolve?
+      description: O que você tenta fazer hoje e por que é difícil.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Como você imagina
+      description: Um exemplo de como ficaria o código de quem usa.
+      render: php
+    validations:
+      required: true
+  - type: dropdown
+    id: help
+    attributes:
+      label: Você quer programar isso?
+      options:
+        - Sim, eu mando o pull request
+        - Posso ajudar a testar
+        - Não, só a sugestão
