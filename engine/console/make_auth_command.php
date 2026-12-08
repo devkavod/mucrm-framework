@@ -91,7 +91,8 @@ final class make_auth_command
         $use = 'use MUCRM\\http\\web\\handlers\\auth_handler;';
 
         // O use entra depois do último use do arquivo (ou depois do <?php).
-        if (preg_match_all('/^use [^;]+;[ \t]*$/m', $contents, $matches, PREG_OFFSET_CAPTURE)) {
+        // O match termina no ';', então a quebra de linha (\n ou \r\n) fica onde estava.
+        if (preg_match_all('/^use [^;\r\n]+;/m', $contents, $matches, PREG_OFFSET_CAPTURE)) {
             $last     = end($matches[0]);
             $position = $last[1] + strlen($last[0]);
             $contents = substr($contents, 0, $position) . $eol . $use . substr($contents, $position);
@@ -99,7 +100,10 @@ final class make_auth_command
             $contents = preg_replace('/^<\?php\s*/', '<?php' . $eol . $eol . $use . $eol . $eol, $contents, 1);
         }
 
-        $contents = rtrim($contents) . $eol . $eol . str_replace("\n", $eol, $this->routes()) . $eol;
+        // As rotas são normalizadas para \n antes de usar a quebra do arquivo: num checkout
+        // com CRLF o próprio texto já viria com \r\n e viraria \r\r\n.
+        $routes   = str_replace("\r\n", "\n", $this->routes());
+        $contents = rtrim($contents) . $eol . $eol . str_replace("\n", $eol, $routes) . $eol;
 
         file_put_contents($file, $contents);
         $out->line('Rotas:          routes/web.php (/entrar, /cadastro, /sair)');

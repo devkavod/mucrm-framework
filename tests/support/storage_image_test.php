@@ -11,12 +11,15 @@ use PHPUnit\Framework\TestCase;
  */
 class storage_image_test extends TestCase
 {
-    private string $uploads;
-    private string $temp;
+    // Vazios até o setUp: se o teste for pulado, o tearDown não tem o que apagar.
+    private string $uploads = '';
+    private string $temp = '';
     private array $files = [];
 
     protected function setUp(): void
     {
+        $this->files = $_FILES;
+
         if (!function_exists('imagewebp')) {
             $this->markTestSkipped('GD com WebP indisponível.');
         }
@@ -28,7 +31,6 @@ class storage_image_test extends TestCase
         config::set('system.url', 'http://127.0.0.1/loja');
         url_manager::reset_cache();
         storage::flush();
-        $this->files = $_FILES;
     }
 
     protected function tearDown(): void
