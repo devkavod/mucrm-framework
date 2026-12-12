@@ -9,7 +9,6 @@
     <link rel="icon" href="<?= e(src('images/favicon.ico')) ?>" type="image/x-icon" />
     <title><?= title() ?></title>
 
-    <?= js_routes() ?>
     <?= vite() ?>
 </head>
 

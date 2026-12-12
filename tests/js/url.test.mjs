@@ -50,7 +50,7 @@ test('erros dizem o que falta', () => {
     assert.throws(() => to('nada'), /Rota \[nada\] não encontrada/)
 
     delete globalThis.MUCRM
-    assert.throws(() => to('home'), /js_routes\(\)/)
+    assert.throws(() => to('home'), /data-mucrm/)
 })
 
 test('to.has', () => {

@@ -185,7 +185,10 @@ class vite_test extends inertia_case
         $html = (string) ob_get_clean();
 
         $this->assertStringContainsString('<script type="module" src="http://127.0.0.1/app/build/assets/loja-1.js"></script>', $html);
-        $this->assertStringContainsString('<div id="app"></div>', $html);
+        $this->assertMatchesRegularExpression('#<div id="app" data-mucrm="[^"]*"></div>#', $html);
+        $this->assertStringNotContainsString('window.MUCRM', $html);
+        $this->assertStringNotContainsString('"routes"', $html);
+        $this->assertStringNotContainsString('&quot;routes&quot;', $html);
         $this->assertStringContainsString('<script data-page="app" type="application/json">', $html);
     }
 

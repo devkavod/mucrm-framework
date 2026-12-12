@@ -45,11 +45,6 @@ class protocol_test extends inertia_case
         $middleware = new class () extends middleware {
             protected string $root_view = 'painel';
 
-            public function version(): ?string
-            {
-                return 'v1';
-            }
-
             public function share(): array
             {
                 return array_merge(parent::share(), ['app' => ['name' => 'Teste']]);
@@ -61,7 +56,7 @@ class protocol_test extends inertia_case
         $this->assertTrue($middleware->handle());
         $this->assertSame('inertia', $middleware->get_alias());
         $this->assertSame('painel', inertia()->get_root_view());
-        $this->assertSame('v1', inertia()->get_version());
+        $this->assertSame((string) \MUCRM\engine\support\vite::manifest_hash(), inertia()->get_version());
 
         $page = inertia('Home')->to_page();
 
@@ -100,11 +95,6 @@ class protocol_test extends inertia_case
 
 class inertia_test_middleware extends middleware
 {
-    public function version(): ?string
-    {
-        return '';
-    }
-
     public function share(): array
     {
         return ['from' => 'global'];

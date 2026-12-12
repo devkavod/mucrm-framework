@@ -139,20 +139,13 @@ class response_test extends inertia_case
         inertia()->clear_history();
         \MUCRM\engine\core\config::set('inertia.history.encrypt', true);
 
-        $first  = inertia('Home')->to_page();
-        $second = inertia('Home')->encrypt_history(false)->to_page();
+        $first  = inertia('Home')->encrypt_history()->to_page();
+        $second = inertia('Home')->to_page();
 
         $this->assertTrue($first['clearHistory']);
         $this->assertTrue($first['encryptHistory']);
         $this->assertFalse($second['clearHistory']);
         $this->assertFalse($second['encryptHistory']);
-    }
-
-    public function test_version_uses_callback(): void
-    {
-        inertia()->set_version(fn () => 'abc');
-
-        $this->assertSame('abc', inertia('Home')->to_page()['version']);
     }
 
     public function test_send_json_for_inertia_visit(): void
@@ -179,7 +172,10 @@ class response_test extends inertia_case
         $html = (string) ob_get_clean();
 
         $this->assertStringContainsString('<head>T</head>', $html);
-        $this->assertStringContainsString('<div id="app"></div>', $html);
+        $this->assertMatchesRegularExpression('#<div id="app" data-mucrm="[^"]*"></div>#', $html);
+        $this->assertStringNotContainsString('window.MUCRM', $html);
+        $this->assertStringNotContainsString('"routes"', $html);
+        $this->assertStringNotContainsString('&quot;routes&quot;', $html);
         $this->assertSame(1, substr_count($html, '</script>'), 'O JSON não pode fechar o <script>.');
         $this->assertMatchesRegularExpression('#<script data-page="app" type="application/json">(.+)</script>#', $html);
 

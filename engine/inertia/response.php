@@ -114,7 +114,7 @@ final class response implements responsable
             'url'            => self::request_uri($server),
             'version'        => $this->manager->get_version(),
             'clearHistory'   => $this->clear_history || $this->manager->pull_clear_history(),
-            'encryptHistory' => $this->encrypt_history ?? (bool) self::config('inertia.history.encrypt', false),
+            'encryptHistory' => $this->encrypt_history ?? false,
             'flash'          => $this->manager->pull_flash(),
             'sharedProps'    => array_values(array_map('strval', array_keys($shared))),
         ];

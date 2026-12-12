@@ -30,21 +30,4 @@ return [
     // View da primeira visita: themes/{tema}/app.mucrm.php (sem ela, a do tema default
     // e, por último, a do framework).
     'root_view' => 'app',
-
-    // Versão dos assets. null = hash de public/build/manifest.json, que muda a cada build.
-    // Quando muda, o navegador recarrega a página inteira na próxima navegação.
-    'version' => null,
-
-    // Rotas nomeadas que o to() do JavaScript enxerga (curinga: *).
-    // Vazio = todas. Ex.: 'except' => ['admin.*'] esconde as rotas do painel das páginas da
-    // loja; as páginas do painel (rotas admin.*) continuam recebendo todas.
-    'routes' => [
-        'only' => [],
-        'except' => [],
-    ],
-
-    // Criptografa o estado das páginas no histórico do navegador (requer HTTPS).
-    'history' => [
-        'encrypt' => false,
-    ],
 ];

@@ -33,12 +33,6 @@ abstract class middleware extends base_middleware
     /** View .mucrm.php da primeira visita; vazio mantém config('inertia.root_view'). */
     protected string $root_view = '';
 
-    /** Versão dos assets; null mantém config('inertia.version') / hash do manifest. */
-    public function version(): ?string
-    {
-        return null;
-    }
-
     /**
      * Props compartilhadas por este middleware (somam com as do framework e com
      * as de inertia()->share() de outros lugares). Use closures para calcular só
@@ -57,12 +51,6 @@ abstract class middleware extends base_middleware
 
         if ($this->root_view !== '') {
             $inertia->set_root_view($this->root_view);
-        }
-
-        $version = $this->version();
-
-        if ($version !== null) {
-            $inertia->set_version($version);
         }
 
         $inertia->share($this->share());

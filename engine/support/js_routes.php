@@ -7,24 +7,38 @@ use MUCRM\engine\eloquent\container;
 /**
  * Rotas nomeadas e endereços de assets para o JavaScript (to(), src(), ...).
  *
- *   <?= js_routes() ?>   →   <script>window.MUCRM = {url, routes, assets}</script>
- *
- * As rotas vêm do router, já registradas: nada é declarado à mão. Para não
- * expor rotas (ex.: do painel), filtre em config/inertia.php:
- *
- *   'routes' => ['except' => ['admin.*']]   // ou ['only' => ['home', 'shop.*']]
- *
- * O except esconde as rotas só das páginas de fora da área: com 'admin.*', a loja
- * não recebe as rotas admin.*, e as páginas do painel (rota admin.*) recebem.
+ * A página não imprime a lista de rotas. O HTML só leva url e assets
+ * (data-mucrm, no div do Inertia). As rotas nomeadas vão para o bundle do Vite
+ * (no npm run dev e no npm run build), e o to() lê de lá. Nada é declarado à mão.
  */
 final class js_routes
 {
     private const JSON_FLAGS = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG
         | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR;
 
+    /** Vazio de propósito: a root view antiga chama js_routes() e não pode voltar a listar rotas. */
     public static function script(): string
     {
-        return '<script>window.MUCRM=' . json_encode(self::payload(), self::JSON_FLAGS) . ';</script>';
+        return '';
+    }
+
+    /**
+     * url e assets da visita, sem rotas. Vai no atributo data-mucrm.
+     *
+     * @return array{url: string, assets: array<string, string>}
+     */
+    public static function page(): array
+    {
+        $payload = self::payload();
+        unset($payload['routes']);
+
+        return $payload;
+    }
+
+    /** JSON das rotas do bundle. Objeto, nunca lista: sem rotas fica {}. */
+    public static function client_json(): string
+    {
+        return json_encode((object) self::client_routes(), self::JSON_FLAGS);
     }
 
     /**
@@ -61,8 +75,7 @@ final class js_routes
     }
 
     /**
-     * nome => {uri: '/servidores/{slug:string}', methods: ['GET']}, já filtradas
-     * por inertia.routes.
+     * nome => {uri: '/servidores/{slug:string}', methods: ['GET']}. Toda rota com ->name().
      *
      * @return array<string, array{uri: string, methods: list<string>}>
      */
@@ -72,10 +85,7 @@ final class js_routes
             return [];
         }
 
-        $only    = self::patterns('inertia.routes.only');
-        $except  = self::patterns('inertia.routes.except');
-        $current = self::current_route_name();
-        $routes  = [];
+        $routes = [];
 
         foreach (container::get('router')->get_routes() as $method => $items) {
             foreach ((array) $items as $data) {
@@ -83,10 +93,6 @@ final class js_routes
                 $uri  = $data['uri'] ?? null;
 
                 if (!is_string($name) || $name === '' || !is_string($uri) || $uri === '') {
-                    continue;
-                }
-
-                if (($only !== [] && !self::matches($name, $only)) || self::hidden($name, $except, $current)) {
                     continue;
                 }
 
@@ -104,65 +110,11 @@ final class js_routes
     }
 
     /**
-     * Chave da lista de rotas desta página, para a versão do Inertia. Vazia sem except
-     * (a lista é a mesma em todo o site). Com except, a loja e o painel têm listas
-     * diferentes: a chave muda e a visita que cruza de uma área para a outra recarrega
-     * a página inteira, já com as rotas da área nova.
+     * @return array<string, array{uri: string, methods: list<string>}>
      */
-    public static function version_key(): string
+    public static function client_routes(): array
     {
-        if (self::patterns('inertia.routes.except') === []) {
-            return '';
-        }
-
-        return substr(md5(implode(',', array_keys(self::routes()))), 0, 8);
-    }
-
-    /**
-     * Rota que o except tira desta página: um padrão casa com ela e não casa com a
-     * rota atual (que é de outra área).
-     *
-     * @param list<string> $except
-     */
-    private static function hidden(string $name, array $except, ?string $current): bool
-    {
-        foreach ($except as $pattern) {
-            if (self::matches($name, [$pattern]) && ($current === null || !self::matches($current, [$pattern]))) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /** Nome da rota que atende a requisição (null fora de uma rota com nome). */
-    private static function current_route_name(): ?string
-    {
-        $router = container::get('router');
-
-        return method_exists($router, 'current_route_name') ? $router->current_route_name() : null;
-    }
-
-    /** @return list<string> */
-    private static function patterns(string $key): array
-    {
-        $value = function_exists('config') ? config($key, []) : [];
-
-        return array_values(array_filter(array_map('strval', (array) $value), static fn (string $p) => $p !== ''));
-    }
-
-    /** @param list<string> $patterns  'admin.*' casa com admin.servers.index. */
-    private static function matches(string $name, array $patterns): bool
-    {
-        foreach ($patterns as $pattern) {
-            $regex = '/^' . str_replace('\*', '.*', preg_quote($pattern, '/')) . '$/';
-
-            if (preg_match($regex, $name)) {
-                return true;
-            }
-        }
-
-        return false;
+        return self::routes();
     }
 
     private static function theme_base(string $base): string

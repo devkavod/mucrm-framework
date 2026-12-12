@@ -20,7 +20,7 @@ export function to(name, params = {}, absolute = true) {
     const definition = find(name)
 
     if (!definition) {
-        throw new Error(`Rota [${name}] não encontrada. Ela tem ->name() em routes/ e não está filtrada em config/inertia.php?`)
+        throw new Error(`Rota [${name}] não encontrada. Ela tem ->name() em routes/?`)
     }
 
     const values = normalize(params, definition.uri)

@@ -113,27 +113,26 @@ class shared_props_test extends inertia_case
         $this->assertSame(['guest' => true], inertia('Home')->to_page()['props']['auth']);
     }
 
-    public function test_root_view_and_version_come_from_config(): void
+    public function test_root_view_comes_from_config_and_version_from_the_manifest(): void
     {
         config::set('inertia', ['root_view' => 'painel', 'version' => 'v9']);
 
         $this->assertSame('painel', inertia()->get_root_view());
-        $this->assertSame('v9', inertia()->get_version());
+        $this->assertSame((string) \MUCRM\engine\support\vite::manifest_hash(), inertia()->get_version());
 
-        inertia()->set_root_view('outra')->set_version('v10');
+        inertia()->set_root_view('outra');
 
         $this->assertSame('outra', inertia()->get_root_view());
-        $this->assertSame('v10', inertia()->get_version());
     }
 
     public function test_version_conflict_only_on_inertia_get(): void
     {
-        config::set('inertia', ['version' => 'novo']);
+        $current = inertia()->get_version();
 
         $this->request(['X-Inertia' => 'true', 'X-Inertia-Version' => 'antigo']);
         $this->assertTrue(inertia()->version_conflict());
 
-        $this->request(['X-Inertia' => 'true', 'X-Inertia-Version' => 'novo']);
+        $this->request(['X-Inertia' => 'true', 'X-Inertia-Version' => $current]);
         $this->assertFalse(inertia()->version_conflict());
 
         $this->request(['X-Inertia' => 'true', 'X-Inertia-Version' => 'antigo'], 'POST');
