@@ -2,6 +2,8 @@
 
 namespace MUCRM\engine\support\auth;
 
+use MUCRM\engine\auth\oidc_identity;
+use MUCRM\engine\auth\two_factor;
 use MUCRM\engine\support\facades\cache;
 use MUCRM\engine\support\hash;
 use MUCRM\engine\support\session;
@@ -153,11 +155,58 @@ class auth
 
         $remember ??= false;
 
+        // Senha ok, mas 2FA ligado: challenge, sem sessão ainda.
+        if (two_factor::enabled($user)) {
+            two_factor::challenge($user, $guard);
+            cache::put($guard . '_remember', $remember, 60 * 24 * 30);
+
+            return false;
+        }
+
         self::login($user, $guard);
 
         cache::put($guard . '_remember', $remember, 60 * 24 * 30); // 30 dias
 
         return true;
+    }
+
+    /**
+     * Cria sessão a partir de uma identidade OIDC.
+     * Por padrão resolve o usuário pelo e-mail do id_token.
+     *
+     * @param callable(oidc_identity): (?object)|null $resolve
+     */
+    public static function login_from_oidc(
+        oidc_identity $identity,
+        ?callable $resolve = null,
+        string $guard = 'user'
+    ): bool {
+        $user = $resolve !== null
+            ? $resolve($identity)
+            : self::resolve_oidc_user($identity);
+
+        if ($user === null || !is_object($user)) {
+            return false;
+        }
+
+        if (two_factor::enabled($user)) {
+            two_factor::challenge($user, $guard);
+
+            return false;
+        }
+
+        self::login($user, $guard);
+
+        return true;
+    }
+
+    private static function resolve_oidc_user(oidc_identity $identity): ?object
+    {
+        if ($identity->email === null || $identity->email === '') {
+            return null;
+        }
+
+        return self::model()::query()->where('email', trim($identity->email))->first();
     }
 
     /**
