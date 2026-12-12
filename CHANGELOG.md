@@ -5,6 +5,16 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [3.7.0] - 2026-12-12
+
+### Adicionado
+
+- Contexto da requisição no kernel: um `request_id` nasce em
+  `handle_request` (ou reaproveita `X-Request-ID` / `X-Correlation-ID`) e
+  acompanha o ciclo. O log inclui o ID sozinho. A fila grava o ID no payload
+  do job e o worker restaura o contexto antes do `handle()`. O cliente HTTP
+  envia `X-Request-ID` na saída. Helper `request_id()`.
+
 ## [3.6.0] - 2026-12-12
 
 ### Adicionado

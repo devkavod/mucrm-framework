@@ -4,6 +4,7 @@ namespace MUCRM\engine\queue;
 
 use MUCRM\engine\database\connection;
 use MUCRM\engine\support\log;
+use MUCRM\engine\support\request_context;
 use PDO;
 use Throwable;
 
@@ -163,6 +164,13 @@ class worker
         $start = microtime(true);
         $job   = null;
 
+        $payload_preview = json_decode((string) ($jobRow->payload ?? ''), true);
+        $request_id      = is_array($payload_preview) ? ($payload_preview['request_id'] ?? null) : null;
+
+        if (is_string($request_id) && $request_id !== '') {
+            request_context::start($request_id);
+        }
+
         try {
 
             $payload = json_decode(
@@ -260,6 +268,8 @@ class worker
                 $e,
                 $job instanceof job ? $job : null
             );
+        } finally {
+            request_context::end();
         }
     }
 

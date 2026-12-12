@@ -35,7 +35,7 @@ class helpers_loading_test extends TestCase
             'bcrypt', 'hash_check', 'encrypt', 'decrypt', 'csrf_field', 'random',
             'session', 'request', 'old', 'input', 'cookie', 'flash',
             'blank', 'filled', 'optional', 'value', 'tap', 'class_names', 'filled_any', 'filled_all',
-            'dump', 'dd', 'logger', 'info', 'report', 'ray',
+            'dump', 'dd', 'request_id', 'logger', 'info', 'report', 'ray',
         ];
 
         return array_combine($names, array_map(static fn ($name) => [$name], $names));

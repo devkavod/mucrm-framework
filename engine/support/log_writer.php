@@ -41,9 +41,11 @@ class log_writer
      */
     public function write(string $level, string $message, array $context = []): void
     {
+        $context = request_context::merge_into($context);
+
         $date        = date('Y-m-d\TH:i:s');
         $level       = strtoupper($level);
-        $contextJson = !empty($context) ? json_encode($context, JSON_UNESCAPED_UNICODE) : '';
+        $contextJson = $context !== [] ? json_encode($context, JSON_UNESCAPED_UNICODE) : '';
 
         $logEntry = sprintf("[%s] %s: %s %s" . PHP_EOL, $date, $level, $message, $contextJson);
 
