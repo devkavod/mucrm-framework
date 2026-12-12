@@ -5,6 +5,15 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [3.13.0] - 2026-12-12
+
+### Adicionado
+
+- Middleware de idempotência (`Idempotency-Key`) no kernel, para
+  POST/PUT/PATCH/DELETE. A primeira resposta fica no store do cache;
+  a repetição idêntica devolve o mesmo status e corpo. Pedido em
+  andamento → 409; mesma chave com corpo diferente → 422.
+
 ## [3.12.0] - 2026-12-12
 
 ### Adicionado

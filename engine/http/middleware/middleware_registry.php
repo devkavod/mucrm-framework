@@ -18,6 +18,7 @@ class middleware_registry
     private const BUILT_IN = [
         'can'              => authorize::class,
         'security.headers' => security_headers::class,
+        'idempotency'      => idempotency::class,
     ];
 
     /**

@@ -85,7 +85,10 @@ final class kernel
         self::discover_routes();
 
         // CSP, HSTS e frame-ancestors em toda resposta HTML (sem o app registrar).
-        self::middleware([\MUCRM\engine\http\middleware\security_headers::class]);
+        self::middleware([
+            \MUCRM\engine\http\middleware\security_headers::class,
+            \MUCRM\engine\http\middleware\idempotency::class,
+        ]);
         \MUCRM\engine\http\security_headers::register();
     }
 
