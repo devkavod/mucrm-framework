@@ -30,6 +30,7 @@ final class application
         'publish:storage'     => publish_file_command::class,
         'publish:auth'        => publish_file_command::class,
         'publish:permissions' => publish_file_command::class,
+        'publish:security'    => publish_file_command::class,
         'route:list'       => route_list_command::class,
         'permission:list'  => permission_list_command::class,
         'serve'            => serve_command::class,
@@ -69,7 +70,7 @@ final class application
      */
     private const WITHOUT_BOOT = [
         'cache:clear', 'key:generate', 'storage:prepare', 'assets:publish', 'assets:clear', 'serve', 'down', 'up', 'publish:inertia', 'publish:view', 'inertia:install', 'inertia:publish',
-        'publish:storage', 'publish:auth', 'publish:permissions',
+        'publish:storage', 'publish:auth', 'publish:permissions', 'publish:security',
         'make:page', 'make:module', 'make:auth',
     ];
 
@@ -149,6 +150,7 @@ final class application
         $out->line('  publish:auth                  config/auth.php (model do login, tokens e IPs da API)');
         $out->line('  publish:storage               config/storage.php, se o projeto não tiver (o skeleton já traz)');
         $out->line('  publish:permissions           app/permissions.php, se o projeto não tiver (o skeleton já traz)');
+        $out->line('  publish:security              config/security.php (CSP, HSTS e cabeçalhos de resposta)');
         $out->line();
         $out->line('Frontend');
         $out->line('  publish:inertia {vue|react}   Inertia no tema ativo e config/inertia.php; grava a stack');

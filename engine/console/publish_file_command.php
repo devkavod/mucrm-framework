@@ -5,12 +5,13 @@ namespace MUCRM\engine\console;
 use MUCRM\engine\core\kernel;
 
 /**
- * publish:storage, publish:auth e publish:permissions — criam no projeto o arquivo que o
- * framework já lê sozinho, com os valores padrão e comentários, para personalizar.
+ * publish:storage, publish:auth, publish:permissions e publish:security — criam no
+ * projeto o arquivo que o framework já lê sozinho, com os valores padrão e comentários.
  *
  *   php mucrm publish:storage       → config/storage.php   (disco public, privado e S3)
  *   php mucrm publish:auth          → config/auth.php      (model do login e tokens da API)
  *   php mucrm publish:permissions   → app/permissions.php  (exemplos comentados)
+ *   php mucrm publish:security      → config/security.php  (CSP, HSTS e cabeçalhos)
  *
  * Sem esses arquivos tudo funciona com os mesmos padrões; publicar não muda o comportamento.
  * Nunca sobrescreve um arquivo que já existe. Não inicializa o engine.
@@ -22,6 +23,7 @@ final class publish_file_command
         'publish:storage'     => 'config/storage.php',
         'publish:auth'        => 'config/auth.php',
         'publish:permissions' => 'app/permissions.php',
+        'publish:security'    => 'config/security.php',
     ];
 
     /**

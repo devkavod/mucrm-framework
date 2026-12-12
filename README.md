@@ -38,7 +38,7 @@ comerciais.
 - **Inertia** com Vue ou React (protocolo v3), Vite e `to()` no JavaScript sem declarar rotas
 - **Autenticação** por guards (usuário, administrador) e tokens de API
 - **Filas e agendador** com jobs assinados e expressões cron
-- **Segurança**: CSRF, rate limiting, criptografia, hashing e validação de uploads
+- **Segurança**: CSRF, rate limiting, CSP/HSTS/`frame-ancestors`, criptografia, hashing e validação de uploads
 - **Cache** em arquivos, **logs** por canal e **e-mail** via SMTP
 - **CLI** com geradores de código, migrations e manutenção de cache
 
@@ -359,6 +359,7 @@ php mucrm                      # Lista os comandos disponíveis
 | `publish:view errors`                           | Copia todas as páginas de erro para o tema  |
 | `publish:storage`                               | Cria o `config/storage.php`, se o projeto não tiver (o skeleton já traz) |
 | `publish:auth`                                  | Gera o `config/auth.php` (model do login, tokens da API) |
+| `publish:security`                              | Gera o `config/security.php` (CSP, HSTS e cabeçalhos) |
 | `publish:permissions`                           | Cria o `app/permissions.php`, se o projeto não tiver (o skeleton já traz) |
 | `make:module {nome}`                            | Cria um módulo com rota, handler, view e `permissions.php` |
 | `make:model {nome} [-m] [--module=]`            | Cria um model (e a migration, com `-m`)     |

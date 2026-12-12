@@ -83,6 +83,10 @@ final class kernel
         // Depois do boot_engine: ele recarrega a configuração.
         theme_preview::apply();
         self::discover_routes();
+
+        // CSP, HSTS e frame-ancestors em toda resposta HTML (sem o app registrar).
+        self::middleware([\MUCRM\engine\http\middleware\security_headers::class]);
+        \MUCRM\engine\http\security_headers::register();
     }
 
     /**
@@ -144,6 +148,9 @@ final class kernel
      */
     public static function handle_request(): void
     {
+        // 404 e páginas de erro também passam pelos cabeçalhos (sem middleware de rota).
+        \MUCRM\engine\http\security_headers::register();
+
         if (\MUCRM\engine\foundation\maintenance::intercept()) {
             exit;
         }

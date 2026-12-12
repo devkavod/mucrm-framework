@@ -5,6 +5,17 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [3.5.2] - 2026-12-12
+
+### Adicionado
+
+- Cabeçalhos de segurança em toda resposta HTML: CSP (com `frame-ancestors`),
+  HSTS só em HTTPS e `X-Content-Type-Options: nosniff`. JSON e API não recebem
+  a CSP de página. O middleware `security.headers` já entra no kernel.
+- `php mucrm publish:security` cria `config/security.php` para afrouxar a
+  política (CDN, analytics). Em `system.debug`, a CSP padrão libera o Vite em
+  `localhost:5173`.
+
 ## [3.5.1] - 2026-12-12
 
 ### Adicionado
