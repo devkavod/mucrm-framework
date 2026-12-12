@@ -251,6 +251,7 @@ final class kernel
         }
 
         container::factory('router', static fn () => new \MUCRM\engine\http\web\router());
+        container::factory('flag', static fn () => new \MUCRM\engine\support\flag());
     }
 
     private static function discover_routes(): void
