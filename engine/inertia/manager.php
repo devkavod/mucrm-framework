@@ -33,6 +33,9 @@ final class manager
 
     private const FLASH = '__inertia_flash';
 
+    private const JSON_BOOT = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG
+        | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR;
+
     private static ?self $instance = null;
 
     /** @var array<string, mixed> */
@@ -42,8 +45,6 @@ final class manager
     private array $forgotten = [];
 
     private ?string $root_view = null;
-
-    private \Closure|string|null $version = null;
 
     /** @var array<string, mixed>|null Página da resposta HTML em renderização. */
     private ?array $page = null;
@@ -192,32 +193,12 @@ final class manager
     }
 
     /**
-     * Versão dos assets. Quando a do cliente é outra, a próxima visita recarrega a
-     * página inteira. Padrão: config inertia.version ou, sem ela, o hash do manifest do Vite.
+     * Hash de public/build/manifest.json. Quando o do cliente é outro, a próxima
+     * visita recarrega a página inteira, já com os assets do build novo.
      */
-    public function set_version(\Closure|string|null $version): self
-    {
-        $this->version = $version;
-
-        return $this;
-    }
-
     public function get_version(): string
     {
-        $version = $this->version instanceof \Closure ? ($this->version)() : $this->version;
-
-        $version ??= self::config('inertia.version');
-
-        if ($version === null || $version === '') {
-            $version = vite::manifest_hash();
-        }
-
-        // Com routes.except, a loja e o painel recebem listas de rotas diferentes. A lista
-        // entra na versão: ao cruzar de uma área para a outra por um <Link>, a versão muda
-        // e o navegador recarrega a página inteira, já com as rotas da área nova.
-        $routes = js_routes::version_key();
-
-        return $routes === '' ? (string) $version : $version . '-' . $routes;
+        return (string) vite::manifest_hash();
     }
 
     /**
@@ -531,8 +512,13 @@ final class manager
             | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR
         );
         $id = htmlspecialchars($id, ENT_QUOTES, 'UTF-8');
+        $boot = htmlspecialchars(
+            json_encode(js_routes::page(), self::JSON_BOOT),
+            ENT_QUOTES,
+            'UTF-8'
+        );
 
         return '<script data-page="' . $id . '" type="application/json">' . $json . '</script>' . "\n"
-            . '<div id="' . $id . '"></div>';
+            . '<div id="' . $id . '" data-mucrm="' . $boot . '"></div>';
     }
 }

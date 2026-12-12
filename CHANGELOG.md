@@ -5,6 +5,24 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [3.5.0] - 2026-12-12
+
+### Alterado
+
+- A primeira visita de uma página Inertia não publica mais a lista de rotas.
+  Antes, o HTML abria com um script no `<head>` contendo cada rota nomeada.
+  Quem olhava o código da página via essa lista ao lado das props. Agora o
+  `<script data-page>` leva só o que a página precisa: componente, props, url
+  e versão. O `npm run dev` e o `npm run build` leem as rotas e colocam no
+  JavaScript do Vite. O `to()` continua montando os links a partir daí.
+  Uma root view antiga que ainda chame `js_routes()` também não imprime a lista.
+- O `config/inertia.php` perdeu três chaves que não tinham mais função.
+  `routes` só escolhia o que ia para o HTML. `version` servia para cravar uma
+  versão na mão; a versão dos assets passa a ser sempre o hash do
+  `manifest.json` do build atual. `history` pedia para criptografar o estado
+  do botão voltar e vinha desligada. Quando uma resposta precisar disso,
+  `encrypt_history()` continua disponível. `clear_history()` também permanece.
+
 ## [3.4.2] - 2026-12-11
 
 ### Corrigido

@@ -66,6 +66,16 @@ test('@/ aponta para a pasta do tema de quem importa', async () => {
     assert.equal(await plugin.resolveId.call(context, 'vue', importer, {}), null)
 })
 
+test('a entrada do tema importa as rotas, e o HTML não as imprime', async () => {
+    const plugin = mucrm()
+    const id = path.join(root, 'themes', 'default', 'vue', 'app.js')
+    const result = plugin.transform('import "./app.css"\n', id)
+
+    assert.match(result.code, /^import 'virtual:mucrm-routes'\n/)
+    assert.equal(await plugin.resolveId('virtual:mucrm-routes'), '\0virtual:mucrm-routes')
+    assert.equal(plugin.transform('import "./app.css"\n', path.join(root, 'themes', 'default', 'vue', 'pages', 'Home.vue')), null)
+})
+
 test('sem tema com entrada, explica o que fazer', () => {
     fs.rmSync(path.join(root, 'themes'), { recursive: true, force: true })
 

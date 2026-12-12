@@ -280,18 +280,17 @@ inertia()->share('auth.permissions', fn () => [...]);         // ponto: entra de
 inertia()->forget('app');                                     // tira uma prop padrão
 ```
 
-A root view é `themes/{tema}/app.mucrm.php` (com `js_routes()`, `vite()` e
-`inertia_root()`), a versão dos assets é o hash do `manifest.json` e todas as rotas nomeadas
-vão para o JavaScript; o `config/inertia.php` muda esses padrões.
+A root view é `themes/{tema}/app.mucrm.php` (com `vite()` e `inertia_root()`).
+A primeira visita manda o JSON da página (`data-page`: componente, props, url,
+version) e não a lista de rotas. No `npm run dev` e no `npm run build`, o plugin
+`mucrm()` coloca as rotas nomeadas no bundle, e o `to()` continua resolvendo por elas.
 
 `res()->success()` / `error()` / `warning()` chegam em `page.flash`. Para mostrar, leia
 `$page.flash` no template; para toasts, ouça `router.on('flash', ...)` uma vez no `app.js`.
 
 No JavaScript, `to('servers.show', { slug })`, `to.current('admin.*')`, `src()` e
 `theme_src()` vêm de `@mucrm/url` e `@mucrm/asset` (no Vue, também direto no template).
-As rotas nomeadas saem do router: nada é declarado à mão. Para esconder rotas, publique o
-config e use `'routes' => ['except' => ['admin.*']]`: a loja deixa de receber as rotas do
-painel, e as páginas do painel continuam recebendo todas.
+As rotas nomeadas saem do router: nada é declarado à mão.
 
 `php mucrm make:page servers/Show` cria a página no tema ativo, na stack do projeto. Com
 `app.ts` / `app.tsx` no tema, a página nasce em TypeScript, e os tipos de `@mucrm/*` já vêm

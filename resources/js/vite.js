@@ -1,6 +1,7 @@
+import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const RUNTIME = path.dirname(fileURLToPath(import.meta.url))
 
@@ -12,6 +13,8 @@ const RELOAD_DIRS = ['app', 'config', 'routes', 'themes']
 const THEME_ENTRIES = ['vue/app.js', 'vue/app.ts', 'react/app.jsx', 'react/app.tsx', 'react/app.js']
 
 const THEMES_DIR = 'themes'
+
+const ROUTES_ID = '\0virtual:mucrm-routes'
 
 /**
  * Plugin do Vite para projetos MUCRM.
@@ -29,6 +32,8 @@ const THEMES_DIR = 'themes'
  * - npm run build: gera public/build com manifest.json.
  * - Aliases: @ → pasta do tema de quem importa (themes/{tema}/{vue|react});
  *   @mucrm → runtime do framework (to, src, resolvePage).
+ * - Rotas: no npm run dev e no npm run build o plugin lê as rotas nomeadas e coloca
+ *   no bundle. A lista não vai no HTML; o to() lê esse módulo.
  * - refresh: recarrega o navegador quando um .php de app/, config/, routes/ ou themes/ muda.
  *
  * @param {string|string[]|{input?: string|string[], refresh?: boolean, publicDirectory?: string, buildDirectory?: string}} [options]
@@ -38,6 +43,8 @@ export default function mucrm(options) {
     const hotFile = path.resolve(settings.publicDirectory, 'hot')
     let devUrl = null
     let building = false
+    let projectRoot = process.cwd()
+    let routesCache = null
 
     const removeHotFile = () => {
         if (fs.existsSync(hotFile)) {
@@ -45,9 +52,23 @@ export default function mucrm(options) {
         }
     }
 
+    const readRoutes = () => {
+        if (routesCache !== null) {
+            return routesCache
+        }
+
+        routesCache = exportRoutes(projectRoot)
+
+        return routesCache
+    }
+
     return {
         name: 'mucrm',
         enforce: 'post',
+
+        configResolved(config) {
+            projectRoot = config.root
+        },
 
         config(user, { command }) {
             building = command === 'build'
@@ -91,6 +112,10 @@ export default function mucrm(options) {
         // @/components/X → themes/{tema de quem importa}/{vue|react}/components/X.
         // Fora de um tema (ex.: página de módulo), usa a pasta da primeira entrada.
         async resolveId(source, importer, resolveOptions) {
+            if (source === 'virtual:mucrm-routes') {
+                return ROUTES_ID
+            }
+
             if (!source.startsWith('@/')) {
                 return null
             }
@@ -101,13 +126,47 @@ export default function mucrm(options) {
             return resolved ?? target
         },
 
-        buildStart() {
-            if (building) {
-                removeHotFile()
+        load(id) {
+            if (id !== ROUTES_ID) {
+                return null
+            }
+
+            const configFile = pathToFileURL(path.join(RUNTIME, 'config.js')).href
+
+            return {
+                code: `import { boot } from ${JSON.stringify(configFile)}\nconst routes = ${readRoutes()}\nboot(routes)\nexport default routes\n`,
+                moduleSideEffects: true,
             }
         },
 
+        transform(code, id) {
+            const file = path.resolve(id.split('?')[0])
+            const entries = settings.input.map((entry) => path.resolve(entry))
+
+            if (!entries.includes(file) || code.includes('virtual:mucrm-routes')) {
+                return null
+            }
+
+            return {
+                code: `import 'virtual:mucrm-routes'\n${code}`,
+                map: null,
+            }
+        },
+
+        buildStart() {
+            if (!building) {
+                return
+            }
+
+            removeHotFile()
+            routesCache = null
+            readRoutes()
+        },
+
         configureServer(server) {
+            routesCache = null
+            readRoutes()
+
             server.httpServer?.once('listening', () => {
                 const address = server.httpServer.address()
                 let url = devUrl
@@ -134,19 +193,30 @@ export default function mucrm(options) {
                 return
             }
 
-            const roots = RELOAD_DIRS.map((dir) => path.resolve(dir) + path.sep)
+            const roots = RELOAD_DIRS.map((dir) => path.resolve(projectRoot, dir) + path.sep)
             let timer = null
 
-            server.watcher.on('change', (file) => {
+            const refreshRoutes = (file) => {
                 const absolute = path.resolve(file)
 
                 if (!absolute.endsWith('.php') || !roots.some((root) => absolute.startsWith(root))) {
                     return
                 }
 
+                routesCache = null
+                const mod = server.moduleGraph.getModuleById(ROUTES_ID)
+
+                if (mod) {
+                    server.moduleGraph.invalidateModule(mod)
+                }
+
                 clearTimeout(timer)
                 timer = setTimeout(() => server.ws.send({ type: 'full-reload', path: '*' }), 50)
-            })
+            }
+
+            server.watcher.on('change', refreshRoutes)
+            server.watcher.on('add', refreshRoutes)
+            server.watcher.on('unlink', refreshRoutes)
         },
     }
 }
@@ -213,4 +283,28 @@ function themeRoot(importer) {
 
 function trimSlashes(value) {
     return String(value).replace(/^\/+|\/+$/g, '')
+}
+
+/** JSON {nome: {uri, methods}} lido no dev e no build. Não é um comando à parte. */
+function exportRoutes(root) {
+    const php = process.env.PHP_BINARY || 'php'
+    const script = path.join(RUNTIME, 'routes.php')
+    const result = spawnSync(php, [script, root], {
+        cwd: root,
+        encoding: 'utf8',
+        windowsHide: true,
+    })
+
+    if (result.error) {
+        throw new Error(`mucrm(): não consegui executar o php (${php}).\n${result.error.message}`)
+    }
+
+    const line = (result.stdout || '').trim()
+
+    if (result.status !== 0 || !line.startsWith('{')) {
+        const detail = (result.stderr || result.stdout || 'sem saída').trim()
+        throw new Error(`mucrm(): não consegui ler as rotas do projeto.\n${detail}`)
+    }
+
+    return line
 }

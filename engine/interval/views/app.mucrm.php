@@ -8,7 +8,6 @@
     <meta name="application-name" content="<?= e(config('app.server.name', 'MUCRM')) ?>" />
     <title><?= title() ?></title>
 
-    <?= js_routes() ?>
     <?= vite() ?>
 </head>
 

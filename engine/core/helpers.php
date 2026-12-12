@@ -531,7 +531,7 @@ if (!function_exists('inertia_location')) {
 }
 
 if (!function_exists('inertia_root')) {
-    /** Na root view: <div id="app" data-page="..."> onde o app Inertia monta. */
+    /** Na root view: o JSON da página (data-page) e o div onde o Inertia monta. */
     function inertia_root(string $id = 'app'): string
     {
         return \MUCRM\engine\inertia\manager::instance()->root($id);
@@ -553,7 +553,7 @@ if (!function_exists('vite')) {
 }
 
 if (!function_exists('js_routes')) {
-    /** Rotas nomeadas e URLs de assets para o to()/src() do JavaScript. */
+    /** Não imprime rotas. Mantido para root views antigas que ainda chamam js_routes(). */
     function js_routes(): string
     {
         return \MUCRM\engine\support\js_routes::script();
