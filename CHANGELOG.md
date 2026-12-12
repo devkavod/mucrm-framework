@@ -5,6 +5,16 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [3.4.2] - 2026-12-11
+
+### Corrigido
+
+- Índice filtrado no SQL Server quando a tabela já existia com `ANSI_NULLS` desligado.
+  A opção fica gravada na tabela na criação; um `SET` posterior não muda isso, e o
+  `CREATE INDEX ... WHERE` falha (como em `mucrm_forum_members`). A conexão recria a
+  tabela na sessão atual, com os dados, a chave, os índices e as chaves estrangeiras,
+  e executa o índice de novo.
+
 ## [3.4.1] - 2026-12-11
 
 ### Corrigido
