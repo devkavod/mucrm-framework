@@ -45,6 +45,6 @@ final class scheduler_lock
 
     public function key(string $task): string
     {
-        return 'scheduler:lock:' . md5($task) . ':' . date('YmdHi');
+        return 'scheduler:lock:' . md5($task) . ':' . \MUCRM\engine\support\clock::format('YmdHi');
     }
 }

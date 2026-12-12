@@ -5,6 +5,14 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [3.17.0] - 2026-12-12
+
+### Adicionado
+
+- Fakes em `engine/testing`: `mail_fake`, `queue_fake`, `cache_fake` e
+  `clock_fake` (além do `http_fake` da 3.6.0). Relógio do motor (`clock`)
+  usado pelo cron e pela trava do scheduler.
+
 ## [3.16.0] - 2026-12-12
 
 ### Adicionado

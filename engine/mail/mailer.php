@@ -22,6 +22,10 @@ class mailer
         mail $mail
     ): bool {
 
+        if (\MUCRM\engine\testing\mail_fake::active()) {
+            return \MUCRM\engine\testing\mail_fake::record($to, $mail);
+        }
+
         $phpMailer = new PHPMailer(true);
 
         $phpMailer->isSMTP();
