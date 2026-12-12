@@ -5,6 +5,16 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [3.6.0] - 2026-12-12
+
+### Adicionado
+
+- Cliente HTTP: `timeout()`, `connect_timeout()` e `retry()` no `pending_request`
+  e no `http::`. Sem resposta no prazo, a chamada estoura. Falha transitória
+  (cURL, 408, 429, 5xx selecionados) repete só as vezes pedidas, com espera crescente.
+- `MUCRM\engine\testing\http_fake`: intercepta get/post/put/delete sem rede.
+  `http_fake::fake()`, `assert_sent()`, `assert_sent_count()` e `clear()`.
+
 ## [3.5.2] - 2026-12-12
 
 ### Adicionado
