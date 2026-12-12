@@ -421,6 +421,7 @@ final class manager
      *   res()->to('users.index');
      *
      * res()->success('Salvo!') também chega em page.flash, como { success: 'Salvo!' }.
+     * O mesmo vale para error(), warning() e info().
      *
      * @param string|array<string, mixed> $key
      */

@@ -285,7 +285,7 @@ A primeira visita manda o JSON da página (`data-page`: componente, props, url,
 version) e não a lista de rotas. No `npm run dev` e no `npm run build`, o plugin
 `mucrm()` coloca as rotas nomeadas no bundle, e o `to()` continua resolvendo por elas.
 
-`res()->success()` / `error()` / `warning()` chegam em `page.flash`. Para mostrar, leia
+`res()->success()` / `error()` / `warning()` / `info()` chegam em `page.flash`. Para mostrar, leia
 `$page.flash` no template; para toasts, ouça `router.on('flash', ...)` uma vez no `app.js`.
 
 No JavaScript, `to('servers.show', { slug })`, `to.current('admin.*')`, `src()` e
