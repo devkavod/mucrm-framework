@@ -5,6 +5,17 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [3.9.0] - 2026-12-12
+
+### Adicionado
+
+- Schema Builder no PostgreSQL: a mesma blueprint que já roda em MySQL e
+  SQL Server passa a gerar DDL em `pgsql` (`BIGSERIAL`, aspas duplas,
+  `gen_random_uuid()`, `stored_as` → `GENERATED ... STORED`). Índices e FKs
+  saem em statements separados. O que o PG não faz (`virtual_as`, `set`,
+  `after`/`first`, `use_current_on_update`, `fullText`) gera erro explícito.
+  `has_table` / `has_column` / `get_columns` consultam o schema atual.
+
 ## [3.8.0] - 2026-12-12
 
 ### Adicionado
