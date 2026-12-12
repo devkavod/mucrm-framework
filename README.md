@@ -35,6 +35,7 @@ comerciais.
 - **Query Builder** para MySQL/MariaDB, SQL Server e PostgreSQL (leitura/escrita com réplica opcional)
 - **Migrations** e Schema Builder (MySQL/MariaDB, SQL Server e PostgreSQL)
 - **Tradutor** do motor (`__()`, fallback e plural) para validação e erros HTTP
+- **Drivers** de cache, sessão, fila e rate limit (arquivo/banco ou Redis) e `php mucrm docker`
 - **Templates** `.mucrm.php` com temas, layouts, stacks de CSS/JS e paginação
 - **Inertia** com Vue ou React (protocolo v3), Vite e `to()` no JavaScript sem declarar rotas
 - **Autenticação** por guards (usuário, administrador) e tokens de API

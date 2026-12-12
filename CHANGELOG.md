@@ -5,6 +5,17 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [3.11.0] - 2026-12-12
+
+### Adicionado
+
+- Drivers de estado: cache (`file`|`redis`), sessão (`native`|`redis`),
+  fila (`database`|`redis`) e rate limit no store do cache. Cliente via
+  `ext-redis` (suggest). Config: `system.cache`, `system.session`,
+  `system.queue`, `system.redis`.
+- `php mucrm docker`: publica e sobe Redis + o banco de
+  `system.database.default`; o PHP continua na máquina.
+
 ## [3.10.0] - 2026-12-12
 
 ### Adicionado

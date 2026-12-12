@@ -1,0 +1,13 @@
+services:
+  sqlsrv:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    ports:
+      - "${DB_PORT:-1433}:1433"
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: "${DB_PASSWORD:-Your_strong_Password123}"
+    volumes:
+      - mucrm_sqlsrv:/var/opt/mssql
+
+volumes:
+  mucrm_sqlsrv:

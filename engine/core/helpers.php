@@ -1,6 +1,6 @@
 <?php
 
-use MUCRM\engine\cache\{cache_manager, file_cache};
+use MUCRM\engine\cache\{cache_manager, store as mucrm_cache_store};
 use MUCRM\engine\core\{config as mucrm_config, container as mucrm_container, kernel as mucrm_kernel};
 use MUCRM\engine\eloquent\relations\collection;
 use MUCRM\engine\http\web\{request as mucrm_request, response as mucrm_response};
@@ -846,7 +846,7 @@ if (!function_exists('cache')) {
      *
      * @param string|null $store Nome do store; padrão: 'default'.
      */
-    function cache(?string $store = null): file_cache
+    function cache(?string $store = null): mucrm_cache_store
     {
         return cache_manager::store($store ?? 'default');
     }

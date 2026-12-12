@@ -2,23 +2,24 @@
 
 namespace MUCRM\engine\support;
 
-use MUCRM\engine\cache\file_cache;
+use MUCRM\engine\cache\cache_manager;
+use MUCRM\engine\cache\store;
 
 /**
  * Gerencia a limitação de taxa (rate limiting) de ações no sistema.
  * Ideal para evitar força-bruta em logins, spam em formulários ou excesso de requisições em APIs.
+ * O store vem do cache_manager (file ou redis, conforme system.cache.default).
  */
 class rate_limiter
 {
-    /** @var file_cache */
-    protected $cache;
+    protected store $cache;
 
     /**
-     * Injeta a dependência do file_cache no construtor.
+     * @param store|null $cache Store injetável; padrão: cache_manager::store('default').
      */
-    public function __construct()
+    public function __construct(?store $cache = null)
     {
-        $this->cache = new file_cache();
+        $this->cache = $cache ?? cache_manager::store('default');
     }
 
     /**
@@ -30,7 +31,6 @@ class rate_limiter
      */
     public function too_many_attempts(string $key, int $maxAttempts): bool
     {
-        // Recupera o número de tentativas atuais (retorna null se não existir, que vira 0 com o cast)
         $attempts = (int) $this->cache->get($key);
 
         return $attempts >= $maxAttempts;
@@ -49,7 +49,6 @@ class rate_limiter
         $timerKey     = $key . ':timer';
         $decaySeconds = max(1, $decaySeconds);
 
-        // Incremento atômico sob lock de arquivo
         $attempts = $this->cache->increment_seconds($key, $decaySeconds);
 
         $this->cache->set_seconds($timerKey, time() + $decaySeconds, $decaySeconds);

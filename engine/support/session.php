@@ -15,6 +15,8 @@ class session
     public static function start(): void
     {
         if (session_status() === PHP_SESSION_NONE) {
+            self::configure_driver();
+
             // Configurações de segurança do cookie de sessão
             session_start([
                 'cookie_httponly'  => true,
@@ -143,6 +145,44 @@ class session
             'httponly' => false,
             'samesite' => 'Lax',
         ]);
+    }
+
+    /**
+     * Driver de sessão: native (padrão) ou redis (system.session.driver).
+     */
+    private static function configure_driver(): void
+    {
+        $driver = 'native';
+
+        if (function_exists('config')) {
+            $configured = config('system.session.driver');
+
+            if (is_string($configured) && $configured !== '') {
+                $driver = strtolower($configured);
+            }
+        }
+
+        if ($driver !== 'redis') {
+            return;
+        }
+
+        $connection = 'default';
+
+        if (function_exists('config')) {
+            $name = config('system.session.redis');
+
+            if (is_string($name) && $name !== '') {
+                $connection = $name;
+            } else {
+                $name = config('system.session.connection');
+
+                if (is_string($name) && $name !== '') {
+                    $connection = $name;
+                }
+            }
+        }
+
+        session_set_save_handler(new redis_session_handler($connection), true);
     }
 
     /**

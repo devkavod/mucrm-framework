@@ -25,6 +25,7 @@ final class application
         'cache:compile'    => cache_compile_command::class,
         'cache:clear'      => cache_clear_command::class,
         'cron:run'         => cron_run_command::class,
+        'docker'           => docker_command::class,
         'publish:inertia'  => publish_inertia_command::class,
         'publish:view'     => publish_view_command::class,
         'publish:storage'     => publish_file_command::class,
@@ -133,6 +134,7 @@ final class application
         $out->line('  cache:clear');
         $out->line('  cron:run');
         $out->line('  jobs:run [--queue=nome]');
+        $out->line('  docker [--publish-only]   sobe Redis + banco do system.database.default (PHP fica na máquina)');
         $out->line();
         $out->line('Aplicação');
         $out->line('  about                         versão, ambiente, banco, cache, pastas e .env: o que precisa de atenção');

@@ -2,11 +2,9 @@
 
 namespace MUCRM\engine\queue;
 
-use MUCRM\engine\database\connection;
 use MUCRM\engine\support\log;
 use MUCRM\engine\support\request_context;
 use MUCRM\engine\support\translator;
-use PDO;
 use Throwable;
 
 /**
@@ -14,7 +12,7 @@ use Throwable;
  * assinatura HMAC e a classe de cada job.
  *
  * Um job que falha volta para a fila conforme $backoff do job e, esgotado $tries, vai
- * para queue_failed_jobs e tem failed() chamado. Com os padrões (3 tentativas,
+ * para falha definitiva e tem failed() chamado. Com os padrões (3 tentativas,
  * [10, 30, 120]), espera 10 s, depois 30 s, e falha na terceira. Um job reservado há
  * mais de 90 segundos é considerado abandonado e pode ser pego de novo.
  *
@@ -23,31 +21,25 @@ use Throwable;
  */
 class worker
 {
-    private object $db;
-
     /**
      * Máximo de jobs por execução.
      */
     private int $maxJobs = 100;
 
     /**
-     * Segundos após os quais um job reservado é considerado abandonado.
-     */
-    private int $retryAfter = 90;
-
-    /**
      * Fila a processar (null = todas).
      */
     private ?string $queue = null;
 
+    private queue_driver $driver;
+
     /**
      * @param string|null $queue Fila a processar (coluna queue); null processa todas.
      */
-    public function __construct(?string $queue = null)
+    public function __construct(?string $queue = null, ?queue_driver $driver = null)
     {
-        $this->db = connection::get_instance();
-
-        $this->queue = $queue;
+        $this->queue  = $queue;
+        $this->driver = $driver ?? queue::driver();
     }
 
     /**
@@ -62,8 +54,7 @@ class worker
         $processed = 0;
 
         while ($processed < $this->maxJobs) {
-
-            $job = $this->get_next_job();
+            $job = $this->driver->reserve($this->queue);
 
             if (!$job) {
                 break;
@@ -76,84 +67,6 @@ class worker
 
         if (config('system.debug')) {
             log::info("Worker da fila finalizado: {$processed} job(s) processado(s).");
-        }
-    }
-
-    /**
-     * Busca próximo job disponível
-     */
-    private function get_next_job(): ?object
-    {
-        $now = date('Y-m-d\TH:i:s');
-
-        $expiredReservation = date(
-            'Y-m-d\TH:i:s',
-            time() - $this->retryAfter
-        );
-
-        $this->db->beginTransaction();
-
-        try {
-
-            $grammar = $this->db->grammar();
-
-            $sql = $grammar->compile_queue_next_job(
-                $this->queue !== null
-            );
-
-            $stmt = $this->db->prepare($sql);
-
-            $params = [
-                'expired' => $expiredReservation,
-                'now'     => $now,
-            ];
-
-            if ($this->queue !== null) {
-                $params['queue'] = $this->queue;
-            }
-
-            $stmt->execute($params);
-
-            $job = $stmt->fetch(PDO::FETCH_OBJ);
-
-            if (!$job) {
-
-                $this->db->rollBack();
-
-                return null;
-            }
-
-            /**
-             * Reserva job
-             */
-            $update = $this->db->prepare("
-                UPDATE queue_jobs
-                SET
-                    reserved_at = :now,
-                    attempts = attempts + 1
-                WHERE id = :id
-            ");
-
-            $update->execute([
-                'now' => $now,
-                'id'  => $job->id,
-            ]);
-
-            $this->db->commit();
-
-            $job->attempts = (int) $job->attempts + 1;
-
-            return $job;
-        } catch (Throwable $e) {
-
-            $this->db->rollBack();
-
-            log::error('Erro ao buscar o próximo job da fila: ' . $e->getMessage(), [
-                'file' => $e->getFile(),
-                'line' => $e->getLine(),
-            ]);
-
-            return null;
         }
     }
 
@@ -174,16 +87,13 @@ class worker
         }
 
         try {
-
             $payload = json_decode(
                 $jobRow->payload,
                 true
             );
 
             if (!$payload || !is_array($payload)) {
-                throw new \Exception(
-                    'Payload inválido'
-                );
+                throw new \Exception('Payload inválido');
             }
 
             $jobClass = $payload['job'] ?? null;
@@ -214,9 +124,7 @@ class worker
             }
 
             if (!class_exists($jobClass)) {
-                throw new \Exception(
-                    "Classe de job não encontrada: {$jobClass}"
-                );
+                throw new \Exception("Classe de job não encontrada: {$jobClass}");
             }
 
             if (!is_subclass_of($jobClass, job::class)) {
@@ -226,9 +134,7 @@ class worker
             $job = new $jobClass(is_array($data) ? $data : []);
 
             if (!method_exists($job, 'handle')) {
-                throw new \Exception(
-                    "Método handle inexistente"
-                );
+                throw new \Exception('Método handle inexistente');
             }
 
             if (config('system.debug')) {
@@ -237,17 +143,7 @@ class worker
 
             $this->handle_with_timeout($job);
 
-            /**
-             * REMOVE DA FILA
-             */
-            $delete = $this->db->prepare("
-                DELETE FROM queue_jobs
-                WHERE id = :id
-            ");
-
-            $delete->execute([
-                'id' => $jobRow->id,
-            ]);
+            $this->driver->delete($jobRow);
 
             $time = round(
                 microtime(true) - $start,
@@ -258,7 +154,6 @@ class worker
                 log::info("Job {$jobClass} processado com sucesso em {$time}s.");
             }
         } catch (Throwable $e) {
-
             log::error('Job da fila falhou: ' . $e->getMessage(), [
                 'job_id' => $jobRow->id ?? null,
                 'file'   => $e->getFile(),
@@ -277,9 +172,9 @@ class worker
 
     /**
      * Agenda uma nova tentativa ou, esgotadas as tentativas ($tries do job), move o job
-     * para queue_failed_jobs e chama job::failed().
+     * para falha definitiva e chama job::failed().
      *
-     * @param object    $jobRow    Linha do job em queue_jobs.
+     * @param object    $jobRow    Linha do job.
      * @param Throwable $exception Erro que causou a falha.
      * @param job|null  $job       Instância do job; null quando a falha ocorreu antes de
      *                             criá-la (payload ou assinatura inválidos), caso em que
@@ -290,45 +185,20 @@ class worker
         Throwable $exception,
         ?job $job = null
     ): void {
-
-        $attempt = (int) $jobRow->attempts;
-
+        $attempt  = (int) $jobRow->attempts;
         $maxTries = max(1, $job?->tries ?? 3);
 
         if ($attempt < $maxTries) {
-
             $delay = $this->retry_delay($job, $attempt);
-
-            $availableAt = date(
-                'Y-m-d\TH:i:s',
-                time() + $delay
-            );
 
             log::warning("Job {$jobRow->id} falhou (tentativa {$attempt}/{$maxTries}); nova tentativa em {$delay}s.");
 
-            $stmt = $this->db->prepare("
-                UPDATE queue_jobs
-                SET
-                    reserved_at = NULL,
-                    available_at = :availableAt,
-                    last_error = :error
-                WHERE id = :id
-            ");
-
-            $stmt->execute([
-                'availableAt' => $availableAt,
-                'error'       => substr(
-                    (string) $exception,
-                    0,
-                    4000
-                ),
-                'id' => $jobRow->id,
-            ]);
+            $this->driver->release($jobRow, $delay, (string) $exception);
 
             return;
         }
 
-        if ($this->move_to_failed($jobRow, $exception)) {
+        if ($this->driver->fail($jobRow, (string) $exception)) {
             $this->notify_failed($job, $exception);
         }
     }
@@ -410,75 +280,6 @@ class worker
             $job->failed($exception);
         } catch (Throwable $e) {
             log::error('Erro em failed() do job ' . get_class($job) . ': ' . $e->getMessage());
-        }
-    }
-
-    /**
-     * Move o job para queue_failed_jobs.
-     *
-     * @return bool false se a gravação falhar (o erro vai para o log).
-     */
-    private function move_to_failed(
-        object $jobRow,
-        Throwable $exception
-    ): bool {
-
-        $this->db->beginTransaction();
-
-        try {
-
-            $insert = $this->db->prepare("
-                INSERT INTO queue_failed_jobs (
-                    queue,
-                    payload,
-                    exception,
-                    failed_at
-                )
-                VALUES (
-                    :queue,
-                    :payload,
-                    :exception,
-                    :failed_at
-                )
-            ");
-
-            $insert->execute([
-                'queue'     => $jobRow->queue,
-                'payload'   => $jobRow->payload,
-                'exception' => substr(
-                    (string) $exception,
-                    0,
-                    4000
-                ),
-                'failed_at' => date(
-                    'Y-m-d\TH:i:s'
-                ),
-            ]);
-
-            $delete = $this->db->prepare("
-                DELETE FROM queue_jobs
-                WHERE id = :id
-            ");
-
-            $delete->execute([
-                'id' => $jobRow->id,
-            ]);
-
-            $this->db->commit();
-
-            log::error("Job {$jobRow->id} movido para queue_failed_jobs.");
-
-            return true;
-        } catch (Throwable $e) {
-
-            $this->db->rollBack();
-
-            log::error("Erro ao mover o job {$jobRow->id} para queue_failed_jobs: " . $e->getMessage(), [
-                'file' => $e->getFile(),
-                'line' => $e->getLine(),
-            ]);
-
-            return false;
         }
     }
 }

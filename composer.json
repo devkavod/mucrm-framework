@@ -81,6 +81,7 @@
         "ext-pdo_sqlsrv": "Conexão com SQL Server (system.database.default = sqlsrv).",
         "ext-pdo_dblib": "Conexão com SQL Server via FreeTDS (system.database.default = dblib).",
         "ext-pdo_pgsql": "Conexão com PostgreSQL (system.database.default = pgsql).",
+        "ext-redis": "Cache, sessão, fila e rate limit em Redis (system.cache.default / queue / session = redis).",
         "friendsofphp/php-cs-fixer": "Necessário apenas para engine/support/styler/rules.php (padronização de código)."
     },
     "config": {

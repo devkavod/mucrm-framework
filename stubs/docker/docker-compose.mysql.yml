@@ -1,0 +1,15 @@
+services:
+  mysql:
+    image: mysql:8.4
+    ports:
+      - "${DB_PORT:-3306}:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: "${DB_PASSWORD:-secret}"
+      MYSQL_DATABASE: "${DB_DATABASE:-mucrm}"
+      MYSQL_USER: "${DB_USERNAME:-mucrm}"
+      MYSQL_PASSWORD: "${DB_PASSWORD:-secret}"
+    volumes:
+      - mucrm_mysql:/var/lib/mysql
+
+volumes:
+  mucrm_mysql:
