@@ -5,6 +5,13 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [3.14.1] - 2026-12-12
+
+### Corrigido
+
+- `cache:clear` apaga `*.cache` / `*.php` também nas subpastas de namespace
+  (`storage/framework/cache/{namespace}/`), não só na raiz do cache.
+
 ## [3.14.0] - 2026-12-12
 
 ### Adicionado
