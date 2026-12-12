@@ -5,6 +5,14 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [3.18.0] - 2026-12-12
+
+### Adicionado
+
+- Spans no kernel (`http.request`), PDO (`db.query`), worker (`queue.job`)
+  e cURL (`http.client`), com propagação `traceparent`. Sem exportador,
+  os ganchos não fazem nada. `tracer::set_exporter()` / `array_exporter`.
+
 ## [3.17.0] - 2026-12-12
 
 ### Adicionado

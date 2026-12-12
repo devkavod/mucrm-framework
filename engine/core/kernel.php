@@ -154,6 +154,11 @@ final class kernel
         \MUCRM\engine\support\request_context::start();
         \MUCRM\engine\support\translator::boot_from_config();
 
+        $root = \MUCRM\engine\telemetry\tracer::start('http.request', [
+            'http.method' => (string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'),
+            'http.target' => (string) ($_SERVER['REQUEST_URI'] ?? '/'),
+        ]);
+
         try {
             // 404 e páginas de erro também passam pelos cabeçalhos (sem middleware de rota).
             \MUCRM\engine\http\security_headers::register();
@@ -188,6 +193,7 @@ final class kernel
 
             exit;
         } finally {
+            \MUCRM\engine\telemetry\tracer::end($root);
             \MUCRM\engine\support\request_context::end();
         }
     }
