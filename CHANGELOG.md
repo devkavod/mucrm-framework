@@ -5,6 +5,16 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [3.8.0] - 2026-12-12
+
+### Adicionado
+
+- Conexão de leitura e de escrita. Sem réplica, o comportamento é o de
+  sempre (um PDO só). Com `system.database.{driver}.read`, SELECT fora de
+  transação vai para a réplica; INSERT/UPDATE/DELETE e tudo dentro de
+  `DB::transaction()` vão para o primário. `getPdo()` / `pdo()` continuam
+  no primário; `getReadPdo()` devolve a réplica.
+
 ## [3.7.0] - 2026-12-12
 
 ### Adicionado

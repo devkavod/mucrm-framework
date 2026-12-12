@@ -8,30 +8,31 @@ use PDO;
 use PDOException;
 
 /**
- * Conexão única com o banco de dados, configurada em system.database.
+ * Conexão com o banco, configurada em system.database.
  *
  * Drivers: mysql (padrão), sqlsrv, dblib e pgsql. get_instance() devolve o proxy
- * usado pelo ORM e pela facade DB: oferece table(), select(), statement(),
- * transaction() e repassa ao PDO os demais métodos.
+ * usado pelo ORM e pela facade DB: table(), select(), statement(), transaction().
+ *
+ * Sem réplica, leitura e escrita usam o mesmo PDO. Com system.database.{driver}.read,
+ * SELECT fora de transação vai para a réplica; escrita e tudo dentro de
+ * DB::transaction() vão para o primário.
  *
  *   DB::transaction(function () {
  *       DB::table('accounts')->where('id', 1)->update(['zen' => 0]);
  *   });
  *
- * As transações aplicam um lock timeout (system.database.lock_timeout_ms, padrão
- * DEFAULT_LOCK_TIMEOUT_MS) para não esperar indefinidamente por um registro bloqueado.
- *
- * No sqlsrv, a sessão nasce com as opções SET que o SQL Server exige para índices.
- * schema e migrations usam este mesmo PDO, então a tabela e o índice nascem na sessão
- * já configurada.
+ * No sqlsrv, a sessão nasce com as opções SET exigidas para índices.
  */
 final class connection
 {
     /** Proxy PDO */
     private static ?object $instance = null;
 
-    /** PDO bruto (FETCH_ASSOC) para queries diretas */
+    /** PDO de escrita (primário). Também usado por pdo(). */
     private static ?PDO $pdo = null;
+
+    /** @var list<PDO> PDOs de leitura; sem réplica, aponta para o de escrita. */
+    private static array $read_pdos = [];
 
     /**
      * Tempo máximo (ms) esperando lock dentro de DB::transaction().
@@ -75,75 +76,46 @@ final class connection
         }
 
         try {
-            $driver   = (string) config('system.database.default');
-            $host     = (string) config("system.database.{$driver}.connection.host");
-            $port     = (string) config("system.database.{$driver}.connection.port");
-            $dbname   = (string) config("system.database.{$driver}.connection.database");
-            $username = (string) config("system.database.{$driver}.connection.username");
-            $password = (string) config("system.database.{$driver}.connection.password");
+            $driver = (string) config('system.database.default');
+            $write  = self::write_config($driver);
+            $host   = $write['host'];
+            $dbname = $write['database'];
 
-            $queryTimeout = max(1, (int) (config('system.database.query_timeout_seconds') ?? self::DEFAULT_QUERY_TIMEOUT_SECONDS));
-
-            $dsn = match ($driver) {
-                'dblib'  => "dblib:host={$host}:{$port};dbname={$dbname}",
-                // Não meter LoginTimeout/Trust* no DSN: em alguns hosts derruba o site inteiro.
-                'sqlsrv' => "sqlsrv:Server={$host},{$port};Database={$dbname}",
-                'pgsql'  => "pgsql:host={$host};port={$port};dbname={$dbname}",
-                default  => "mysql:host={$host};port={$port};dbname={$dbname};charset=utf8mb4",
-            };
-
-            $options = [
-                PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
-                PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_OBJ,
-                PDO::ATTR_CASE               => PDO::CASE_NATURAL,
-            ];
-
-            if ($driver === 'dblib') {
-                $options[PDO::ATTR_EMULATE_PREPARES] = true;
-            } elseif ($driver === 'sqlsrv') {
-                $options[PDO::SQLSRV_ATTR_ENCODING] = PDO::SQLSRV_ENCODING_UTF8;
-            } elseif ($driver === 'pgsql') {
-                $options[PDO::ATTR_STRINGIFY_FETCHES] = false;
-                $options[PDO::ATTR_EMULATE_PREPARES]  = true;
-                $options[PDO::ATTR_TIMEOUT]           = $queryTimeout;
-                $options[PDO::ATTR_PERSISTENT]        = false;
-                $options[PDO::ATTR_AUTOCOMMIT]        = true;
-            } else {
-                $options[PDO::ATTR_STRINGIFY_FETCHES] = false;
-                $options[PDO::ATTR_TIMEOUT]           = $queryTimeout;
-            }
-
-            $pdo = new PDO($dsn, $username, $password, $options);
-
-            // Timeout de query depois do connect (se o driver não suportar, ignora).
-            if ($driver === 'sqlsrv' && defined('PDO::SQLSRV_ATTR_QUERY_TIMEOUT')) {
-                try {
-                    $pdo->setAttribute(PDO::SQLSRV_ATTR_QUERY_TIMEOUT, $queryTimeout);
-                } catch (\Throwable) {
-                    // Host sem suporte — não derruba o site.
-                }
-            }
-
-            // Mesma sessão que schema::build() e o migrator usam em seguida.
+            $pdo = self::make_pdo($driver, $write);
             self::configure_session($pdo, $driver);
-
             self::$pdo = $pdo;
 
-            // A closure nasce aqui para alcançar o método privado. O proxy não é da classe.
+            $reads = [];
+            foreach (self::read_configs($driver, $write) as $read) {
+                $read_pdo = self::make_pdo($driver, $read);
+                self::configure_session($read_pdo, $driver);
+                $reads[] = $read_pdo;
+            }
+            self::$read_pdos = $reads === [] ? [$pdo] : $reads;
+
             $repair = static function (PDO $pdo, PDOException $exception): bool {
                 return self::repaired_ansi_nulls_table($pdo, $exception);
             };
 
-            // Proxy da conexão: métodos próprios + repasse ao PDO via __call().
-            self::$instance = new class ($pdo, $repair) {
-                public function __construct(private readonly PDO $pdo, private \Closure $repair)
-                {
+            self::$instance = new class ($pdo, self::$read_pdos, $repair) {
+                /** @param list<PDO> $reads */
+                public function __construct(
+                    private readonly PDO $pdo,
+                    private array $reads,
+                    private \Closure $repair
+                ) {
                 }
 
-                /** PDO da conexão. */
+                /** PDO de escrita (primário). */
                 public function getPdo(): PDO
                 {
                     return $this->pdo;
+                }
+
+                /** PDO de leitura (réplica ou o mesmo do primário). */
+                public function getReadPdo(): PDO
+                {
+                    return $this->pick_read();
                 }
 
                 /** Gramática SQL do driver configurado. */
@@ -166,7 +138,7 @@ final class connection
                 /** Query builder para a tabela; os resultados são objetos stdClass. */
                 public function table(string $table): builder
                 {
-                    return new builder($this->pdo, $table, \stdClass::class);
+                    return new builder($this, $table, \stdClass::class);
                 }
 
                 /**
@@ -226,7 +198,7 @@ final class connection
                  */
                 public function select(string $sql, array $bindings = []): array
                 {
-                    $statement = $this->pdo->prepare($sql);
+                    $statement = $this->pdo_for_sql($sql)->prepare($sql);
                     $statement->execute(array_values($bindings));
 
                     $rows = $statement->fetchAll(PDO::FETCH_OBJ);
@@ -365,7 +337,45 @@ final class connection
                         || str_contains($msg, 'deadlock');
                 }
 
-                /** Repassa ao PDO os métodos não definidos no proxy. */
+                /**
+                 * prepare() escolhe leitura ou escrita pelo SQL.
+                 * Demais métodos do PDO vão para o primário.
+                 */
+                public function prepare(string $query, array $options = []): \PDOStatement|false
+                {
+                    return $this->pdo_for_sql($query)->prepare($query, $options);
+                }
+
+                public function query(string $query, ?int $fetchMode = null, mixed ...$fetchModeArgs): \PDOStatement|false
+                {
+                    $pdo = $this->pdo_for_sql($query);
+
+                    if ($fetchMode === null) {
+                        return $pdo->query($query);
+                    }
+
+                    return $pdo->query($query, $fetchMode, ...$fetchModeArgs);
+                }
+
+                private function pick_read(): PDO
+                {
+                    if ($this->reads === []) {
+                        return $this->pdo;
+                    }
+
+                    return $this->reads[array_rand($this->reads)];
+                }
+
+                private function pdo_for_sql(string $sql): PDO
+                {
+                    if ($this->pdo->inTransaction()) {
+                        return $this->pdo;
+                    }
+
+                    return connection::is_read_sql($sql) ? $this->pick_read() : $this->pdo;
+                }
+
+                /** Repassa ao PDO de escrita os métodos não definidos no proxy. */
                 public function __call(string $method, array $args): mixed
                 {
                     return $this->pdo->{$method}(...$args);
@@ -385,6 +395,242 @@ final class connection
         return self::$instance;
     }
 
+
+    /**
+     * Configuração do primário (escrita).
+     *
+     * @return array{host: string, port: string, database: string, username: string, password: string}
+     */
+    private static function write_config(string $driver): array
+    {
+        return [
+            'host'     => (string) config("system.database.{$driver}.connection.host"),
+            'port'     => (string) config("system.database.{$driver}.connection.port"),
+            'database' => (string) config("system.database.{$driver}.connection.database"),
+            'username' => (string) config("system.database.{$driver}.connection.username"),
+            'password' => (string) config("system.database.{$driver}.connection.password"),
+        ];
+    }
+
+    /**
+     * Lista de overrides de leitura. Vazio = usa o primário.
+     *
+     * Formatos:
+     *   'read' => [['host' => 'replica-1'], ['host' => 'replica-2']]
+     *   'read' => ['host' => ['replica-1', 'replica-2']]
+     *   'read' => ['host' => 'replica-1']
+     *
+     * @param array{host: string, port: string, database: string, username: string, password: string} $write
+     * @return list<array{host: string, port: string, database: string, username: string, password: string}>
+     */
+    private static function read_configs(string $driver, array $write): array
+    {
+        $read = config("system.database.{$driver}.read");
+
+        if (!is_array($read) || $read === []) {
+            return [];
+        }
+
+        if (array_is_list($read)) {
+            $out = [];
+            foreach ($read as $item) {
+                if (is_string($item)) {
+                    $out[] = array_merge($write, ['host' => $item]);
+                } elseif (is_array($item)) {
+                    $out[] = array_merge($write, array_intersect_key($item, $write));
+                }
+            }
+
+            return $out;
+        }
+
+        if (isset($read['host'])) {
+            $hosts = is_array($read['host']) ? $read['host'] : [$read['host']];
+            $base  = array_merge($write, array_intersect_key($read, $write));
+            $out   = [];
+
+            foreach ($hosts as $host) {
+                $out[] = array_merge($base, ['host' => (string) $host]);
+            }
+
+            return $out;
+        }
+
+        return [array_merge($write, array_intersect_key($read, $write))];
+    }
+
+    /**
+     * @param array{host: string, port: string, database: string, username: string, password: string} $cfg
+     */
+    private static function make_pdo(string $driver, array $cfg): PDO
+    {
+        $host     = $cfg['host'];
+        $port     = $cfg['port'];
+        $dbname   = $cfg['database'];
+        $username = $cfg['username'];
+        $password = $cfg['password'];
+
+        $queryTimeout = max(1, (int) (config('system.database.query_timeout_seconds') ?? self::DEFAULT_QUERY_TIMEOUT_SECONDS));
+
+        $dsn = match ($driver) {
+            'dblib'  => "dblib:host={$host}:{$port};dbname={$dbname}",
+            'sqlsrv' => "sqlsrv:Server={$host},{$port};Database={$dbname}",
+            'pgsql'  => "pgsql:host={$host};port={$port};dbname={$dbname}",
+            default  => "mysql:host={$host};port={$port};dbname={$dbname};charset=utf8mb4",
+        };
+
+        $options = [
+            PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_OBJ,
+            PDO::ATTR_CASE               => PDO::CASE_NATURAL,
+        ];
+
+        if ($driver === 'dblib') {
+            $options[PDO::ATTR_EMULATE_PREPARES] = true;
+        } elseif ($driver === 'sqlsrv') {
+            $options[PDO::SQLSRV_ATTR_ENCODING] = PDO::SQLSRV_ENCODING_UTF8;
+        } elseif ($driver === 'pgsql') {
+            $options[PDO::ATTR_STRINGIFY_FETCHES] = false;
+            $options[PDO::ATTR_EMULATE_PREPARES]  = true;
+            $options[PDO::ATTR_TIMEOUT]           = $queryTimeout;
+            $options[PDO::ATTR_PERSISTENT]        = false;
+            $options[PDO::ATTR_AUTOCOMMIT]        = true;
+        } else {
+            $options[PDO::ATTR_STRINGIFY_FETCHES] = false;
+            $options[PDO::ATTR_TIMEOUT]           = $queryTimeout;
+        }
+
+        $pdo = new PDO($dsn, $username, $password, $options);
+
+        if ($driver === 'sqlsrv' && defined('PDO::SQLSRV_ATTR_QUERY_TIMEOUT')) {
+            try {
+                $pdo->setAttribute(PDO::SQLSRV_ATTR_QUERY_TIMEOUT, $queryTimeout);
+            } catch (\Throwable) {
+            }
+        }
+
+        return $pdo;
+    }
+
+    /**
+     * SELECT / SHOW / DESCRIBE / EXPLAIN / WITH (sem escrita) → leitura.
+     */
+    public static function is_read_sql(string $sql): bool
+    {
+        $sql = ltrim($sql);
+
+        if (preg_match('/^(INSERT|UPDATE|DELETE|REPLACE|MERGE|CREATE|ALTER|DROP|TRUNCATE|GRANT|REVOKE|CALL|EXEC|EXECUTE|SET|DECLARE|BEGIN|COMMIT|ROLLBACK)\b/i', $sql) === 1) {
+            return false;
+        }
+
+        if (preg_match('/^(SELECT|SHOW|DESCRIBE|DESC|EXPLAIN)\b/i', $sql) === 1) {
+            return true;
+        }
+
+        if (preg_match('/^WITH\b/i', $sql) === 1) {
+            return preg_match('/\b(INSERT|UPDATE|DELETE|REPLACE)\b/i', $sql) !== 1;
+        }
+
+        return false;
+    }
+
+    /**
+     * Injeta PDOs nos testes (SQLite em memória, etc.).
+     *
+     * @param list<PDO> $reads
+     */
+    public static function swap_for_test(PDO $write, array $reads = []): object
+    {
+        self::$pdo       = $write;
+        self::$read_pdos = $reads === [] ? [$write] : array_values($reads);
+
+        $repair = static function (PDO $pdo, PDOException $exception): bool {
+            return self::repaired_ansi_nulls_table($pdo, $exception);
+        };
+
+        self::$instance = new class ($write, self::$read_pdos, $repair) {
+            /** @param list<PDO> $reads */
+            public function __construct(
+                private readonly PDO $pdo,
+                private array $reads,
+                private \Closure $repair
+            ) {
+            }
+
+            public function getPdo(): PDO
+            {
+                return $this->pdo;
+            }
+
+            public function getReadPdo(): PDO
+            {
+                return $this->reads === [] ? $this->pdo : $this->reads[array_rand($this->reads)];
+            }
+
+            public function prepare(string $query, array $options = []): \PDOStatement|false
+            {
+                $pdo = $this->pdo->inTransaction() || !connection::is_read_sql($query)
+                    ? $this->pdo
+                    : $this->getReadPdo();
+
+                return $pdo->prepare($query, $options);
+            }
+
+            public function select(string $sql, array $bindings = []): array
+            {
+                $statement = $this->prepare($sql);
+                $statement->execute(array_values($bindings));
+                $rows = $statement->fetchAll(PDO::FETCH_OBJ);
+
+                return is_array($rows) ? $rows : [];
+            }
+
+            public function table(string $table): builder
+            {
+                return new builder($this, $table, \stdClass::class);
+            }
+
+            public function inTransaction(): bool
+            {
+                return $this->pdo->inTransaction();
+            }
+
+            public function beginTransaction(): bool
+            {
+                return $this->pdo->beginTransaction();
+            }
+
+            public function commit(): bool
+            {
+                return $this->pdo->commit();
+            }
+
+            public function rollBack(): bool
+            {
+                return $this->pdo->rollBack();
+            }
+
+            public function exec(string $statement): int|false
+            {
+                return $this->pdo->exec($statement);
+            }
+
+            public function __call(string $method, array $args): mixed
+            {
+                return $this->pdo->{$method}(...$args);
+            }
+        };
+
+        return self::$instance;
+    }
+
+    /** Limpa a conexão em cache (testes). */
+    public static function flush(): void
+    {
+        self::$instance  = null;
+        self::$pdo       = null;
+        self::$read_pdos = [];
+    }
     /**
      * Aplica as opções de sessão do driver nesta conexão PDO.
      *

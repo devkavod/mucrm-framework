@@ -119,7 +119,7 @@ class sqlsrv_session_test extends TestCase
         $source = (string) file_get_contents((string) (new ReflectionClass(connection::class))->getFileName());
 
         $this->assertMatchesRegularExpression(
-            '/\$pdo\s*=\s*new PDO\([\s\S]*?self::configure_session\(\$pdo,\s*\$driver\)[\s\S]*?self::\$pdo\s*=\s*\$pdo[\s\S]*?self::\$instance\s*=\s*new class \(\$pdo, \$repair\)/',
+            '/\$pdo\s*=\s*self::make_pdo\(\$driver,\s*\$write\)[\s\S]*?self::configure_session\(\$pdo,\s*\$driver\)[\s\S]*?self::\$pdo\s*=\s*\$pdo[\s\S]*?self::\$instance\s*=\s*new class \(\$pdo, self::\$read_pdos, \$repair\)/',
             $source
         );
     }
@@ -207,12 +207,12 @@ class sqlsrv_session_test extends TestCase
             $this->assertStringContainsString('signature', strtolower((string) $byName['queue_jobs_signature_unique']['filter_definition']));
             $this->assertArrayHasKey('queue_jobs_reserved_at_available_at_index', $byName);
 
-            $firstId = spl_object_id(connection::pdo());
+            $firstPdo = connection::pdo();
             $this->reset_connection();
             $this->use_database('sqlsrv', $host, $port, $database, $this->credential('SQLSRV', 'USER'), $this->credential('SQLSRV', 'PASS'));
 
             $reconnected = connection::get_instance();
-            $this->assertNotSame($firstId, spl_object_id($reconnected->getPdo()));
+            $this->assertNotSame($firstPdo, $reconnected->getPdo());
             $this->assertSessionOptions($reconnected);
 
             // Índice filtrado recusa INSERT quando a sessão nova perde as opções SET.
@@ -348,9 +348,7 @@ PHP);
 
     private function reset_connection(): void
     {
-        foreach (['instance', 'pdo'] as $name) {
-            (new ReflectionProperty(connection::class, $name))->setValue(null, null);
-        }
+        connection::flush();
     }
 
     private function admin_pdo(string $driver): PDO
