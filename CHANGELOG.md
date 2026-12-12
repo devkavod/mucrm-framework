@@ -5,6 +5,13 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [3.5.1] - 2026-12-12
+
+### Adicionado
+
+- `res()->info('Texto')` grava o flash `info`, no mesmo contrato de `success()`,
+  `error()` e `warning()`. Em página Inertia o valor chega em `page.flash.info`.
+
 ## [3.5.0] - 2026-12-12
 
 ### Alterado

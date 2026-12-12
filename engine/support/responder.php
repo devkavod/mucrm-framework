@@ -75,6 +75,14 @@ class responder
     }
 
     /**
+     * Flash de informação.
+     */
+    public function info(string $text): self
+    {
+        return $this->message($text, 'info');
+    }
+
+    /**
      * Redireciona para uma rota nomeada (ou path/URL segura via request::redirect).
      *
      * @return never
