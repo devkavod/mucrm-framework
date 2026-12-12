@@ -3,10 +3,12 @@
 namespace MUCRM\engine\console;
 
 /**
- * cache:clear — remove o cache de views e o cache do framework.
+ * cache:clear — remove o cache de views e o cache do framework (incluindo
+ * subpastas de namespace: storage/framework/cache/{namespace}/*.cache).
  *
  * Não depende do engine inicializado (usa kernel::base_path(), que lê MUCRM_BASE_PATH
  * definido pelo autoload do projeto), para funcionar mesmo com configuração indisponível.
+ * Chaves Redis (driver redis) não são apagadas aqui: usam TTL ou redis-cli.
  */
 final class cache_clear_command
 {
@@ -24,14 +26,44 @@ final class cache_clear_command
             @unlink($file);
         }
 
-        foreach (glob($base . '/storage/framework/cache/*.{cache,php}', GLOB_BRACE) ?: [] as $file) {
-            if (is_file($file)) {
-                @unlink($file);
-            }
+        $frameworkCache = $base . '/storage/framework/cache';
+
+        if (is_dir($frameworkCache)) {
+            $this->clear_tree($frameworkCache);
         }
 
         $out->line('Cache limpo.');
 
         return 0;
+    }
+
+    /**
+     * Apaga *.cache e *.php em toda a árvore; remove pastas de namespace vazias.
+     * Mantém a pasta raiz storage/framework/cache.
+     */
+    private function clear_tree(string $root): void
+    {
+        $iterator = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::CHILD_FIRST
+        );
+
+        foreach ($iterator as $node) {
+            $path = $node->getPathname();
+
+            if ($node->isFile()) {
+                $name = $node->getFilename();
+
+                if (str_ends_with($name, '.cache') || str_ends_with($name, '.php')) {
+                    @unlink($path);
+                }
+
+                continue;
+            }
+
+            if ($node->isDir() && realpath($path) !== realpath($root)) {
+                @rmdir($path);
+            }
+        }
     }
 }
