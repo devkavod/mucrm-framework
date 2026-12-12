@@ -77,6 +77,19 @@ abstract class job
     public bool $uniqueByPayload = false;
 
     /**
+     * Próximos jobs da cadeia (só o worker preenche / consome).
+     * Cada item: ['job' => FQCN, 'data' => array].
+     *
+     * @var list<array{job: class-string, data: array<string, mixed>}>|null
+     */
+    public ?array $chain = null;
+
+    /**
+     * ID do lote ao qual este job pertence (preenchido por queue::batch).
+     */
+    public ?string $batchId = null;
+
+    /**
      * @param array<string, mixed> $data Dados do job.
      */
     public function __construct(array $data = [])

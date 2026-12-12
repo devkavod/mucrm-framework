@@ -145,6 +145,8 @@ class worker
 
             $this->driver->delete($jobRow);
 
+            $this->after_success($payload);
+
             $time = round(
                 microtime(true) - $start,
                 2
@@ -167,6 +169,81 @@ class worker
             );
         } finally {
             request_context::end();
+        }
+    }
+
+    /**
+     * Libera o próximo da cadeia e registra sucesso no lote.
+     *
+     * @param array<string, mixed> $payload
+     */
+    private function after_success(array $payload): void
+    {
+        $this->release_next_in_chain($payload);
+
+        $batchId = $payload['batch_id'] ?? null;
+
+        if (is_string($batchId) && $batchId !== '') {
+            batch::record_finished($batchId);
+        }
+    }
+
+    /**
+     * Enfileira o próximo job da cadeia (se houver). Falha no meio não chega aqui.
+     *
+     * @param array<string, mixed> $payload
+     */
+    private function release_next_in_chain(array $payload): void
+    {
+        $chain = $payload['chain'] ?? null;
+
+        if (!is_array($chain) || $chain === []) {
+            return;
+        }
+
+        $next = array_shift($chain);
+
+        if (!is_array($next)) {
+            return;
+        }
+
+        $class = $next['job'] ?? null;
+        $data  = $next['data'] ?? [];
+
+        if (!is_string($class) || $class === '' || !class_exists($class)) {
+            log::error("Cadeia: classe do próximo job inválida: {$class}");
+
+            return;
+        }
+
+        if (!is_subclass_of($class, job::class)) {
+            log::error("Cadeia: {$class} não estende " . job::class);
+
+            return;
+        }
+
+        /** @var job $job */
+        $job = new $class(is_array($data) ? $data : []);
+        $job->chain = $chain !== [] ? array_values($chain) : null;
+
+        queue::push($job);
+    }
+
+    /**
+     * Em falha definitiva: registra no lote. A cadeia para (próximos não são liberados).
+     *
+     * @param array<string, mixed>|null $payload
+     */
+    private function after_final_failure(?array $payload): void
+    {
+        if ($payload === null) {
+            return;
+        }
+
+        $batchId = $payload['batch_id'] ?? null;
+
+        if (is_string($batchId) && $batchId !== '') {
+            batch::record_failed($batchId);
         }
     }
 
@@ -200,6 +277,9 @@ class worker
 
         if ($this->driver->fail($jobRow, (string) $exception)) {
             $this->notify_failed($job, $exception);
+
+            $payload = json_decode((string) ($jobRow->payload ?? ''), true);
+            $this->after_final_failure(is_array($payload) ? $payload : null);
         }
     }
 

@@ -20,10 +20,11 @@ class queue
 
     /**
      * Assina o corpo serializável do job (job + data + created_at).
+     * request_id, chain e batch_id entram no MAC quando presentes.
      */
     public static function sign_payload(array $body): string
     {
-        // Jobs antigos (sem request_id) continuam com o mesmo MAC.
+        // Jobs antigos (sem request_id/chain/batch_id) continuam com o mesmo MAC.
         $canonical = [
             'job'        => $body['job'] ?? '',
             'data'       => $body['data'] ?? [],
@@ -34,11 +35,72 @@ class queue
             $canonical['request_id'] = $body['request_id'];
         }
 
+        if (array_key_exists('chain', $body)) {
+            $canonical['chain'] = $body['chain'];
+        }
+
+        if (array_key_exists('batch_id', $body)) {
+            $canonical['batch_id'] = $body['batch_id'];
+        }
+
         return hash_hmac(
             'sha256',
             (string) json_encode($canonical, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
             self::signing_key()
         );
+    }
+
+    /**
+     * Monta o JSON assinado gravado na fila a partir da instância do job.
+     *
+     * @return array<string, mixed>
+     */
+    public static function serialize_job(job $job): array
+    {
+        $body = [
+            'job'        => get_class($job),
+            'data'       => $job->payload(),
+            'tries'      => $job->tries,
+            'created_at' => time(),
+        ];
+
+        $request_id = \MUCRM\engine\support\request_context::id();
+
+        if ($request_id !== null) {
+            $body['request_id'] = $request_id;
+        }
+
+        if ($job->chain !== null && $job->chain !== []) {
+            $body['chain'] = $job->chain;
+        }
+
+        if ($job->batchId !== null && $job->batchId !== '') {
+            $body['batch_id'] = $job->batchId;
+        }
+
+        $body['mac'] = self::sign_payload($body);
+
+        return $body;
+    }
+
+    /**
+     * Cadeia: B só entra na fila depois que A termina com sucesso.
+     *
+     * @param list<job> $jobs
+     */
+    public static function chain(array $jobs): pending_chain
+    {
+        return new pending_chain($jobs);
+    }
+
+    /**
+     * Lote: todos entram na fila; o progresso fica em batch::find().
+     *
+     * @param list<job> $jobs
+     */
+    public static function batch(array $jobs): pending_batch
+    {
+        return new pending_batch($jobs);
     }
 
     /**

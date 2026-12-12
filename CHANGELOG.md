@@ -5,6 +5,15 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [3.15.0] - 2026-12-12
+
+### Adicionado
+
+- Cadeia na fila: `queue::chain([$a, $b, $c])->dispatch()` — o próximo job só
+  é enfileirado após sucesso; falha definitiva interrompe o resto.
+- Lote na fila: `queue::batch([...])->name('import')->dispatch()` — progresso
+  em `batch::find($id)` (`finished`, `failed`, `pending`, `closed`, `progress`).
+
 ## [3.14.1] - 2026-12-12
 
 ### Corrigido
