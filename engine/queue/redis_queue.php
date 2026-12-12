@@ -47,20 +47,7 @@ final class redis_queue implements queue_driver
             }
         }
 
-        $body = [
-            'job'        => get_class($job),
-            'data'       => $job->payload(),
-            'tries'      => $job->tries,
-            'created_at' => time(),
-        ];
-
-        $request_id = \MUCRM\engine\support\request_context::id();
-
-        if ($request_id !== null) {
-            $body['request_id'] = $request_id;
-        }
-
-        $body['mac'] = queue::sign_payload($body);
+        $body = queue::serialize_job($job);
 
         $id = bin2hex(random_bytes(16));
 
