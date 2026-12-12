@@ -43,6 +43,9 @@ final class connection
     /** Timeout de query PDO sqlsrv (segundos). */
     public const DEFAULT_QUERY_TIMEOUT_SECONDS = 30;
 
+    /** @var list<callable(): void> Callbacks após commit bem-sucedido. */
+    private static array $after_commit = [];
+
     /**
      * Opções de sessão do SQL Server para criar índices, inclusive os filtrados
      * (unique em coluna nullable, como queue_jobs.signature).
@@ -234,12 +237,15 @@ final class connection
                         try {
                             $result = $callback();
                             $this->pdo->commit();
+                            connection::run_after_commit();
 
                             return $result;
                         } catch (\Throwable $e) {
                             if ($this->pdo->inTransaction()) {
                                 $this->pdo->rollBack();
                             }
+
+                            connection::clear_after_commit();
 
                             $e = $this->normalize_lock_timeout_exception($e, $lockTimeoutMs);
 
@@ -373,6 +379,30 @@ final class connection
                     }
 
                     return connection::is_read_sql($sql) ? $this->pick_read() : $this->pdo;
+                }
+
+                public function beginTransaction(): bool
+                {
+                    return $this->pdo->beginTransaction();
+                }
+
+                public function commit(): bool
+                {
+                    $ok = $this->pdo->commit();
+
+                    if ($ok) {
+                        connection::run_after_commit();
+                    }
+
+                    return $ok;
+                }
+
+                public function rollBack(): bool
+                {
+                    $ok = $this->pdo->rollBack();
+                    connection::clear_after_commit();
+
+                    return $ok;
                 }
 
                 /** Repassa ao PDO de escrita os métodos não definidos no proxy. */
@@ -602,12 +632,21 @@ final class connection
 
             public function commit(): bool
             {
-                return $this->pdo->commit();
+                $ok = $this->pdo->commit();
+
+                if ($ok) {
+                    connection::run_after_commit();
+                }
+
+                return $ok;
             }
 
             public function rollBack(): bool
             {
-                return $this->pdo->rollBack();
+                $ok = $this->pdo->rollBack();
+                connection::clear_after_commit();
+
+                return $ok;
             }
 
             public function exec(string $statement): int|false
@@ -630,6 +669,43 @@ final class connection
         self::$instance  = null;
         self::$pdo       = null;
         self::$read_pdos = [];
+        self::$after_commit = [];
+    }
+
+    /**
+     * Agenda um callback para depois do commit. Sem transação aberta, roda na hora.
+     * Em rollback, a fila é descartada.
+     *
+     * @param callable(): void $callback
+     */
+    public static function after_commit(callable $callback): void
+    {
+        $instance = self::$instance;
+
+        if ($instance === null || !method_exists($instance, 'inTransaction') || !$instance->inTransaction()) {
+            $callback();
+
+            return;
+        }
+
+        self::$after_commit[] = $callback;
+    }
+
+    /** @internal */
+    public static function run_after_commit(): void
+    {
+        $callbacks = self::$after_commit;
+        self::$after_commit = [];
+
+        foreach ($callbacks as $callback) {
+            $callback();
+        }
+    }
+
+    /** @internal */
+    public static function clear_after_commit(): void
+    {
+        self::$after_commit = [];
     }
     /**
      * Aplica as opções de sessão do driver nesta conexão PDO.
