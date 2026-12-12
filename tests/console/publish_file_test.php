@@ -72,6 +72,20 @@ class publish_file_test extends console_case
         $this->assertStringContainsString("// 'admin.access' => fn (user \$user)", $this->read('app/permissions.php'));
     }
 
+    public function test_security_publishes_headers_defaults(): void
+    {
+        [$code, $output] = $this->publish('publish:security');
+
+        $this->assertSame(0, $code, $output);
+        $this->assertStringContainsString('criado   config/security.php', $output);
+
+        $security = $this->load('config/security.php');
+        $this->assertTrue($security['headers']['enabled']);
+        $this->assertNull($security['headers']['csp']);
+        $this->assertSame(31536000, $security['headers']['hsts']['max_age']);
+        $this->assertSame('nosniff', $security['headers']['x_content_type_options']);
+    }
+
     public function test_never_overwrites(): void
     {
         $this->put('config/storage.php', "<?php return ['default' => 's3'];\n");

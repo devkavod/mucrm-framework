@@ -16,7 +16,8 @@ class middleware_registry
      * @var array<string, class-string>
      */
     private const BUILT_IN = [
-        'can' => authorize::class,
+        'can'              => authorize::class,
+        'security.headers' => security_headers::class,
     ];
 
     /**
