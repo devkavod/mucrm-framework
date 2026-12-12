@@ -40,6 +40,7 @@ comerciais.
 - **Filas e agendador** com jobs assinados e expressões cron
 - **Segurança**: CSRF, rate limiting, CSP/HSTS/`frame-ancestors`, criptografia, hashing e validação de uploads
 - **Cache** em arquivos, **logs** por canal e **e-mail** via SMTP
+- **Cliente HTTP** (cURL) com `timeout()`, `retry()` e `http_fake` nos testes
 - **CLI** com geradores de código, migrations e manutenção de cache
 
 ## Requisitos
