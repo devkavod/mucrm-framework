@@ -852,6 +852,28 @@ if (!function_exists('cache')) {
     }
 }
 
+if (!function_exists('flag')) {
+    /**
+     * Flag de recurso no container: ligado, desligado, ou fração estável por chave.
+     *
+     *   flag('checkout_v2');
+     *   flag('novo_dashboard', $userId);
+     *
+     * Definição e override: app('flag')->define(...) / activate() / ratio().
+     */
+    function flag(string $name, string|int|null $for = null): bool
+    {
+        if (!mucrm_container::has('flag')) {
+            mucrm_container::set('flag', new \MUCRM\engine\support\flag());
+        }
+
+        /** @var \MUCRM\engine\support\flag $flags */
+        $flags = mucrm_container::get('flag');
+
+        return $flags->active($name, $for);
+    }
+}
+
 if (!function_exists('collect')) {
     /** Cria uma collection: collect([1, 2, 3])->sum(...). */
     function collect(mixed $items = []): collection

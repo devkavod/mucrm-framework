@@ -5,6 +5,13 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [3.16.0] - 2026-12-12
+
+### Adicionado
+
+- Flags no container: `app('flag')` e o helper `flag('nome'[, $chave])`.
+  Ligado/desligado ou fração estável; override no store sem reiniciar.
+
 ## [3.15.0] - 2026-12-12
 
 ### Adicionado

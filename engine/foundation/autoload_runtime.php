@@ -151,6 +151,7 @@ class autoload_runtime
         // (ou o Welcome de um projeto novo) funcionam mesmo com o banco fora do ar.
         container::factory('db', static fn () => connection::get_instance());
         container::set('router', new router($baseUrl));
+        container::factory('flag', static fn () => new \MUCRM\engine\support\flag());
 
         self::register_providers([
             \MUCRM\engine\providers\auth_service_provider::class,
