@@ -5,6 +5,18 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [3.4.1] - 2026-12-11
+
+### Corrigido
+
+- Conexão `sqlsrv`: ao abrir o PDO, a sessão liga `ANSI_NULLS`, `QUOTED_IDENTIFIER`,
+  `ANSI_PADDING`, `ANSI_WARNINGS`, `ARITHABORT` e `CONCAT_NULL_YIELDS_NULL`, e desliga
+  `NUMERIC_ROUNDABORT`. O SQL Server exige essas opções na mesma sessão que cria a
+  tabela e o índice. Sem elas, a migration `create_mucrm_jobs_table` falha ao criar o
+  índice filtrado de `queue_jobs` (`ANSI_NULLS` desligado). MySQL, PostgreSQL e dblib
+  não recebem esses comandos. Cada conexão nova aplica as opções de novo, antes de
+  qualquer migration.
+
 ## [3.4.0] - 2026-12-08
 
 ### Adicionado
