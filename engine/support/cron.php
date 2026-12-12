@@ -63,11 +63,11 @@ class cron
         ] = $parts;
 
         return
-            static::match_part($minute, date('i')) &&
-            static::match_part($hour, date('G')) &&
-            static::match_part($day, date('j')) &&
-            static::match_part($month, date('n')) &&
-            static::match_part($weekDay, date('w'));
+            static::match_part($minute, clock::format('i')) &&
+            static::match_part($hour, clock::format('G')) &&
+            static::match_part($day, clock::format('j')) &&
+            static::match_part($month, clock::format('n')) &&
+            static::match_part($weekDay, clock::format('w'));
     }
 
     protected static function match_part(

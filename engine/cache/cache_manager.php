@@ -15,6 +15,9 @@ class cache_manager
     /** @var array<string, store> */
     protected static array $stores = [];
 
+    /** Quando true, make() devolve array_cache (cache_fake). */
+    private static bool $array_stores = false;
+
     /**
      * Retorna (ou cria) um store isolado pelo nome.
      *
@@ -29,6 +32,15 @@ class cache_manager
         }
 
         return self::$stores[$name];
+    }
+
+    /**
+     * Força stores em memória (testes). true liga; false volta ao driver real.
+     */
+    public static function use_array_stores(bool $enabled = true): void
+    {
+        self::$array_stores = $enabled;
+        self::$stores       = [];
     }
 
     /**
@@ -59,6 +71,10 @@ class cache_manager
 
     private static function make(string $namespace): store
     {
+        if (self::$array_stores) {
+            return new array_cache($namespace);
+        }
+
         $driver = 'file';
 
         if (function_exists('config')) {

@@ -195,6 +195,14 @@ class queue
         self::$driver = $driver;
     }
 
+    /**
+     * Driver atual sem criar um novo (null se ainda não houve push/reserve).
+     */
+    public static function current_driver(): ?queue_driver
+    {
+        return self::$driver;
+    }
+
     private static function redis_connection_name(): string
     {
         if (function_exists('config')) {
