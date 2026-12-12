@@ -5,6 +5,16 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [3.10.0] - 2026-12-12
+
+### Adicionado
+
+- Tradutor do motor em `engine/support/translator`: catálogo por locale,
+  fallback e plural. Helpers `__()`, `trans()` e `trans_choice()`. Validação
+  e páginas de erro HTTP passam a pedir chave (`validation.*`, `errors.*`).
+  Padrão `pt_BR`; `en` incluso. O app sobrescreve em `lang/{locale}/`.
+  Config: `system.locale` e `system.fallback_locale`.
+
 ## [3.9.0] - 2026-12-12
 
 ### Adicionado

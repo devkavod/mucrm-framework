@@ -149,6 +149,7 @@ final class kernel
     public static function handle_request(): void
     {
         \MUCRM\engine\support\request_context::start();
+        \MUCRM\engine\support\translator::boot_from_config();
 
         try {
             // 404 e páginas de erro também passam pelos cabeçalhos (sem middleware de rota).

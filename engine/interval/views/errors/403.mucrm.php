@@ -2,7 +2,7 @@
 
 // Sem permissão para abrir a página.
 layout('errors.minimal', [
-    'title'   => 'Acesso negado',
+    'title'   => __('errors.403.title'),
     'code'    => 403,
-    'message' => 'Você não tem permissão para acessar esta página.',
+    'message' => __('errors.403.message'),
 ]);

@@ -2,7 +2,7 @@
 
 // Modo manutenção (php mucrm down). Recebe $retry: segundos sugeridos para tentar de novo.
 layout('errors.minimal', [
-    'title'   => 'Em manutenção',
+    'title'   => __('errors.503.title'),
     'code'    => 503,
-    'message' => 'Estamos fazendo uma manutenção rápida. Volte em alguns minutos.',
+    'message' => __('errors.503.message'),
 ]);

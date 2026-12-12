@@ -2,7 +2,7 @@
 
 // Nenhuma rota para o endereço.
 layout('errors.minimal', [
-    'title'   => 'Página não encontrada',
+    'title'   => __('errors.404.title'),
     'code'    => 404,
-    'message' => 'O link que você seguiu pode estar quebrado ou a página pode ter sido removida.',
+    'message' => __('errors.404.message'),
 ]);

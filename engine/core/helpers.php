@@ -5,7 +5,7 @@ use MUCRM\engine\core\{config as mucrm_config, container as mucrm_container, ker
 use MUCRM\engine\eloquent\relations\collection;
 use MUCRM\engine\http\web\{request as mucrm_request, response as mucrm_response};
 use MUCRM\engine\support\auth\auth as mucrm_auth;
-use MUCRM\engine\support\{crypt as mucrm_crypt, hash as mucrm_hash, log as mucrm_log, optional as mucrm_optional, request, request_context as mucrm_request_context, responder, session, str, stringable, to_url, url_manager, validator as mucrm_validator};
+use MUCRM\engine\support\{crypt as mucrm_crypt, hash as mucrm_hash, log as mucrm_log, optional as mucrm_optional, request, request_context as mucrm_request_context, responder, session, str, stringable, to_url, translator as mucrm_translator, url_manager, validator as mucrm_validator};
 use MUCRM\engine\date_time\time as mucrm_time;
 use MUCRM\engine\template\view as mucrm_view;
 
@@ -1583,6 +1583,44 @@ if (!function_exists('request_id')) {
     function request_id(): ?string
     {
         return mucrm_request_context::id();
+    }
+}
+
+if (!function_exists('__')) {
+    /**
+     * Traduz a chave do catálogo do motor (ou de lang/ no app).
+     *
+     *   __('validation.required', ['attribute' => 'E-mail']);
+     *
+     * @param array<string, scalar|null> $replace
+     */
+    function __(string $key, array $replace = [], ?string $locale = null): string
+    {
+        return mucrm_translator::get($key, $replace, $locale);
+    }
+}
+
+if (!function_exists('trans')) {
+    /**
+     * Alias de __().
+     *
+     * @param array<string, scalar|null> $replace
+     */
+    function trans(string $key, array $replace = [], ?string $locale = null): string
+    {
+        return __($key, $replace, $locale);
+    }
+}
+
+if (!function_exists('trans_choice')) {
+    /**
+     * Traduz com plural (:count e segmentos separados por |).
+     *
+     * @param array<string, scalar|null> $replace
+     */
+    function trans_choice(string $key, int|float $number, array $replace = [], ?string $locale = null): string
+    {
+        return mucrm_translator::choice($key, $number, $replace, $locale);
     }
 }
 

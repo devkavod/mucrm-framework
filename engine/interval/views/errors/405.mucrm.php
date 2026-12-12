@@ -2,7 +2,7 @@
 
 // A rota existe, mas não aceita esse método (ex.: GET numa rota só POST).
 layout('errors.minimal', [
-    'title'   => 'Método não permitido',
+    'title'   => __('errors.405.title'),
     'code'    => 405,
-    'message' => 'Este endereço não aceita esse tipo de requisição.',
+    'message' => __('errors.405.message'),
 ]);
