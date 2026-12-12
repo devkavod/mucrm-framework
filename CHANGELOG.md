@@ -5,6 +5,14 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [3.20.0] - 2026-12-12
+
+### Adicionado
+
+- Provedor OIDC (`oidc_provider`, `jwt`, `auth::login_from_oidc`) e segundo
+  fator TOTP (`totp`, `two_factor`). Conta com 2FA ligado não recebe sessão
+  só com a senha — só após `two_factor::confirm`.
+
 ## [3.19.0] - 2026-12-12
 
 ### Adicionado
