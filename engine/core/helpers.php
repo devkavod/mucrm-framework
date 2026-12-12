@@ -5,7 +5,7 @@ use MUCRM\engine\core\{config as mucrm_config, container as mucrm_container, ker
 use MUCRM\engine\eloquent\relations\collection;
 use MUCRM\engine\http\web\{request as mucrm_request, response as mucrm_response};
 use MUCRM\engine\support\auth\auth as mucrm_auth;
-use MUCRM\engine\support\{crypt as mucrm_crypt, hash as mucrm_hash, log as mucrm_log, optional as mucrm_optional, request, responder, session, str, stringable, to_url, url_manager, validator as mucrm_validator};
+use MUCRM\engine\support\{crypt as mucrm_crypt, hash as mucrm_hash, log as mucrm_log, optional as mucrm_optional, request, request_context as mucrm_request_context, responder, session, str, stringable, to_url, url_manager, validator as mucrm_validator};
 use MUCRM\engine\date_time\time as mucrm_time;
 use MUCRM\engine\template\view as mucrm_view;
 
@@ -1575,6 +1575,14 @@ if (!function_exists('dd')) {
         dump(...$values);
 
         exit(1);
+    }
+}
+
+if (!function_exists('request_id')) {
+    /** ID do ciclo atual (requisição ou job). Null fora do contexto. */
+    function request_id(): ?string
+    {
+        return mucrm_request_context::id();
     }
 }
 

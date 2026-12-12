@@ -18,13 +18,22 @@ class queue
      */
     public static function sign_payload(array $body): string
     {
-        $canonical = json_encode([
+        // Jobs antigos (sem request_id) continuam com o mesmo MAC.
+        $canonical = [
             'job'        => $body['job'] ?? '',
             'data'       => $body['data'] ?? [],
             'created_at' => $body['created_at'] ?? 0,
-        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        ];
 
-        return hash_hmac('sha256', (string) $canonical, self::signing_key());
+        if (array_key_exists('request_id', $body)) {
+            $canonical['request_id'] = $body['request_id'];
+        }
+
+        return hash_hmac(
+            'sha256',
+            (string) json_encode($canonical, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            self::signing_key()
+        );
     }
 
     /**
@@ -68,6 +77,12 @@ class queue
             'tries'      => $job->tries,
             'created_at' => time(),
         ];
+
+        $request_id = \MUCRM\engine\support\request_context::id();
+
+        if ($request_id !== null) {
+            $body['request_id'] = $request_id;
+        }
 
         $body['mac'] = self::sign_payload($body);
 

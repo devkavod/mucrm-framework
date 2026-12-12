@@ -39,8 +39,8 @@ comerciais.
 - **Autenticação** por guards (usuário, administrador) e tokens de API
 - **Filas e agendador** com jobs assinados e expressões cron
 - **Segurança**: CSRF, rate limiting, CSP/HSTS/`frame-ancestors`, criptografia, hashing e validação de uploads
-- **Cache** em arquivos, **logs** por canal e **e-mail** via SMTP
-- **Cliente HTTP** (cURL) com `timeout()`, `retry()` e `http_fake` nos testes
+- **Cache** em arquivos, **logs** por canal (com `request_id` no ciclo) e **e-mail** via SMTP
+- **Cliente HTTP** (cURL) com `timeout()`, `retry()`, `http_fake` e `X-Request-ID`
 - **CLI** com geradores de código, migrations e manutenção de cache
 
 ## Requisitos

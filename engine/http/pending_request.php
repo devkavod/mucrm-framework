@@ -3,6 +3,7 @@
 namespace MUCRM\engine\http;
 
 use Exception;
+use MUCRM\engine\support\request_context;
 use MUCRM\engine\testing\http_fake;
 
 /**
@@ -163,6 +164,12 @@ class pending_request
             }
         }
 
+        $request_id = request_context::id();
+
+        if ($request_id !== null && !self::has_header($headers, request_context::HEADER)) {
+            $headers[request_context::HEADER] = $request_id;
+        }
+
         if (http_fake::active()) {
             return http_fake::intercept($method, $url, $data, $headers);
         }
@@ -221,5 +228,19 @@ class pending_request
 
         // Espera crescente: tentativa 1 → base, tentativa 2 → 2× base, ...
         usleep($this->retry_delay_ms * $attempt * 1000);
+    }
+
+    /**
+     * @param array<string, string> $headers
+     */
+    protected static function has_header(array $headers, string $name): bool
+    {
+        foreach ($headers as $key => $_) {
+            if (strcasecmp((string) $key, $name) === 0) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

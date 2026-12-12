@@ -148,38 +148,44 @@ final class kernel
      */
     public static function handle_request(): void
     {
-        // 404 e páginas de erro também passam pelos cabeçalhos (sem middleware de rota).
-        \MUCRM\engine\http\security_headers::register();
+        \MUCRM\engine\support\request_context::start();
 
-        if (\MUCRM\engine\foundation\maintenance::intercept()) {
+        try {
+            // 404 e páginas de erro também passam pelos cabeçalhos (sem middleware de rota).
+            \MUCRM\engine\http\security_headers::register();
+
+            if (\MUCRM\engine\foundation\maintenance::intercept()) {
+                exit;
+            }
+
+            $router = class_exists(\MUCRM\engine\eloquent\container::class)
+                ? \MUCRM\engine\eloquent\container::get('router')
+                : container::get('router');
+
+            if (!method_exists($router, 'dispatch')) {
+                throw new \RuntimeException('router não registrado no container.');
+            }
+
+            // GET /up: o site e o banco estão no ar? (para o monitor de uptime e o deploy)
+            if (\MUCRM\engine\foundation\health::intercept($router)) {
+                exit;
+            }
+
+            if (!$router->dispatch()) {
+                $errorCode = method_exists($router, 'get_error') ? ($router->get_error() ?? 404) : 404;
+
+                self::flush_output_buffers();
+
+                \MUCRM\engine\http\status::send($errorCode);
+                echo view::render_error($errorCode, ['error' => $errorCode]);
+
+                exit;
+            }
+
             exit;
+        } finally {
+            \MUCRM\engine\support\request_context::end();
         }
-
-        $router = class_exists(\MUCRM\engine\eloquent\container::class)
-            ? \MUCRM\engine\eloquent\container::get('router')
-            : container::get('router');
-
-        if (!method_exists($router, 'dispatch')) {
-            throw new \RuntimeException('router não registrado no container.');
-        }
-
-        // GET /up: o site e o banco estão no ar? (para o monitor de uptime e o deploy)
-        if (\MUCRM\engine\foundation\health::intercept($router)) {
-            exit;
-        }
-
-        if (!$router->dispatch()) {
-            $errorCode = method_exists($router, 'get_error') ? ($router->get_error() ?? 404) : 404;
-
-            self::flush_output_buffers();
-
-            \MUCRM\engine\http\status::send($errorCode);
-            echo view::render_error($errorCode, ['error' => $errorCode]);
-
-            exit;
-        }
-
-        exit;
     }
 
     /**
