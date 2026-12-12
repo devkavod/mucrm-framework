@@ -249,4 +249,44 @@ class file_cache implements store
             unlink($file);
         }
     }
+
+    /**
+     * @param mixed $value
+     */
+    public function add_seconds(string $key, $value, int $seconds = 1): bool
+    {
+        $seconds = max(1, $seconds);
+        $file    = $this->file_path($key);
+
+        if ($this->get($key) !== null) {
+            return false;
+        }
+
+        // Cria o arquivo de forma exclusiva quando possível (dois processos no mesmo segundo).
+        $fp = @fopen($file, 'x');
+
+        if ($fp === false) {
+            // Já existe: se ainda válido, perde; se expirado, sobrescreve.
+            if ($this->get($key) !== null) {
+                return false;
+            }
+
+            $this->set_seconds($key, $value, $seconds);
+
+            return true;
+        }
+
+        try {
+            $payload = json_encode([
+                'expires' => time() + $seconds,
+                'content' => $value,
+            ]);
+            fwrite($fp, (string) $payload);
+            fflush($fp);
+        } finally {
+            fclose($fp);
+        }
+
+        return true;
+    }
 }

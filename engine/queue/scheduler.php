@@ -13,16 +13,23 @@ use ReflectionClass;
  *   * * * * * php /caminho/do/projeto/mucrm cron:run
  *
  * Procura jobs em app/shared/jobs, em app/modules/{modulo}/jobs e na pasta legada app/Jobs.
+ * A trava (scheduler_lock) impede que dois processos disparem a mesma tarefa no mesmo minuto.
  */
 class scheduler
 {
+    private scheduler_lock $lock;
+
+    public function __construct(?scheduler_lock $lock = null)
+    {
+        $this->lock = $lock ?? new scheduler_lock();
+    }
+
     /**
      * Enfileira os jobs agendados para agora.
      */
     public function run(): void
     {
         foreach ($this->discover_jobs() as $jobClass) {
-
             $job = new $jobClass();
 
             $expression = $job->schedule();
@@ -32,6 +39,10 @@ class scheduler
             }
 
             if (!cron::matches($expression)) {
+                continue;
+            }
+
+            if (!$this->lock->acquire($jobClass)) {
                 continue;
             }
 

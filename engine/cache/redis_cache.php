@@ -144,4 +144,23 @@ final class redis_cache implements store
     {
         $this->redis()->del($this->redis_key((string) $key));
     }
+
+    /**
+     * @param mixed $value
+     */
+    public function add_seconds(string $key, $value, int $seconds = 1): bool
+    {
+        $seconds = max(1, $seconds);
+        $payload = json_encode([
+            'expires' => time() + $seconds,
+            'content' => $value,
+        ]);
+
+        // SET key value EX seconds NX
+        return (bool) $this->redis()->set(
+            $this->redis_key($key),
+            (string) $payload,
+            ['nx' => true, 'ex' => $seconds]
+        );
+    }
 }
