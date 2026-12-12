@@ -33,4 +33,12 @@ interface store
 
     /** @param string|int $key */
     public function forget($key);
+
+    /**
+     * Grava só se a chave ainda não existir (ou estiver expirada).
+     * Usado pela trava do scheduler e por mutexes semelhantes.
+     *
+     * @param mixed $value
+     */
+    public function add_seconds(string $key, $value, int $seconds = 1): bool;
 }

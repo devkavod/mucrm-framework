@@ -5,6 +5,14 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [3.12.0] - 2026-12-12
+
+### Adicionado
+
+- Trava do scheduler: `scheduler_lock` no store do cache. Dois
+  `cron:run` no mesmo minuto só enfileiram a tarefa uma vez. A chave
+  expira sozinha (~55s). Com Redis, a trava vale entre máquinas.
+
 ## [3.11.0] - 2026-12-12
 
 ### Adicionado
