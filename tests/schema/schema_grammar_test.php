@@ -9,15 +9,19 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * DDL gerado pelas gramáticas de schema (MySQL e SQL Server): tipos de chave,
- * chave estrangeira e colunas calculadas.
+ * DDL gerado pelas gramáticas de schema (MySQL, SQL Server e PostgreSQL):
+ * tipos de chave, chave estrangeira e colunas calculadas.
  */
 class schema_grammar_test extends TestCase
 {
     /** @return array<string, array{string}> */
     public static function drivers(): array
     {
-        return ['mysql' => ['mysql'], 'sqlsrv' => ['sqlsrv']];
+        return [
+            'mysql'  => ['mysql'],
+            'sqlsrv' => ['sqlsrv'],
+            'pgsql'  => ['pgsql'],
+        ];
     }
 
     private function create_sql(string $driver, callable $columns): string
@@ -54,6 +58,88 @@ class schema_grammar_test extends TestCase
 
         $this->assertStringContainsString('[id] BIGINT IDENTITY(1,1)', $sql);
         $this->assertStringContainsString('[user_id] BIGINT NOT NULL', $sql);
+    }
+
+    public function test_pgsql_foreign_id_has_same_type_as_id(): void
+    {
+        $sql = $this->create_sql('pgsql', static function (blueprint $table): void {
+            $table->id();
+            $table->foreignId('user_id');
+        });
+
+        $this->assertStringContainsString('"id" BIGSERIAL PRIMARY KEY', $sql);
+        $this->assertStringContainsString('"user_id" BIGINT NOT NULL', $sql);
+    }
+
+    public function test_pgsql_uuid_primary_gets_gen_random_uuid(): void
+    {
+        $sql = $this->create_sql('pgsql', static function (blueprint $table): void {
+            $table->uuid('id')->primary();
+        });
+
+        $this->assertStringContainsString('"id" UUID NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY', $sql);
+    }
+
+    public function test_pgsql_enum_becomes_varchar_with_check(): void
+    {
+        $sql = $this->create_sql('pgsql', static function (blueprint $table): void {
+            $table->enum('status', ['open', 'closed']);
+        });
+
+        $this->assertStringContainsString('"status" VARCHAR(255) NOT NULL CHECK ("status" IN (\'open\', \'closed\'))', $sql);
+    }
+
+    public function test_pgsql_indexes_and_foreign_are_separate_statements(): void
+    {
+        $blueprint = new blueprint('orders');
+        $blueprint->id();
+        $blueprint->foreignId('user_id');
+        $blueprint->string('code')->unique();
+        $blueprint->foreign('user_id')->references('id')->on('users');
+
+        $statements = schema::compile($blueprint, 'pgsql');
+
+        $this->assertGreaterThanOrEqual(3, count($statements));
+        $this->assertStringContainsString('CREATE TABLE "orders"', $statements[0]);
+        $this->assertStringContainsString('CREATE UNIQUE INDEX "orders_code_unique"', implode("\n", $statements));
+        $this->assertStringContainsString('ADD CONSTRAINT "orders_user_id_foreign"', implode("\n", $statements));
+    }
+
+    public function test_pgsql_rename_and_drop(): void
+    {
+        $rename = new blueprint('orders', 'rename');
+        $rename->rename('sales');
+        $this->assertSame(
+            ['ALTER TABLE "orders" RENAME TO "sales"'],
+            schema::compile($rename, 'pgsql')
+        );
+
+        $drop = new blueprint('orders', 'dropIfExists');
+        $this->assertSame(
+            ['DROP TABLE IF EXISTS "orders"'],
+            schema::compile($drop, 'pgsql')
+        );
+    }
+
+    public function test_pgsql_rejects_virtual_as_and_set(): void
+    {
+        $this->expectException(builder_exception::class);
+        $this->expectExceptionMessage('virtual_as');
+
+        $this->create_sql('pgsql', static function (blueprint $table): void {
+            $table->integer('qty');
+            $table->integer('double_qty')->virtual_as('qty * 2');
+        });
+    }
+
+    public function test_pgsql_rejects_set_type(): void
+    {
+        $this->expectException(builder_exception::class);
+        $this->expectExceptionMessage('set');
+
+        $this->create_sql('pgsql', static function (blueprint $table): void {
+            $table->set('flags', ['a', 'b']);
+        });
     }
 
     public function test_mysql_unsigned_integer_matches_increments(): void
@@ -130,6 +216,30 @@ class schema_grammar_test extends TestCase
         $this->expectException(builder_exception::class);
 
         schema::compile($blueprint, 'sqlsrv');
+    }
+
+    public function test_pgsql_stored_column(): void
+    {
+        $sql = $this->create_sql('pgsql', static function (blueprint $table): void {
+            $table->decimal('price', 10, 2);
+            $table->integer('qty');
+            $table->decimal('total', 12, 2)->stored_as('price * qty');
+        });
+
+        $this->assertStringContainsString(
+            '"total" DECIMAL(12, 2) GENERATED ALWAYS AS (price * qty) STORED NOT NULL',
+            $sql
+        );
+    }
+
+    public function test_pgsql_cannot_change_generated_column(): void
+    {
+        $blueprint = new blueprint('orders', 'table');
+        $blueprint->decimal('total', 12, 2)->stored_as('price * qty')->change();
+
+        $this->expectException(builder_exception::class);
+
+        schema::compile($blueprint, 'pgsql');
     }
 
     #[DataProvider('drivers')]

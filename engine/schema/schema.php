@@ -5,6 +5,7 @@ namespace MUCRM\engine\schema;
 use MUCRM\engine\database\connection;
 use MUCRM\engine\schema\grammars\grammar;
 use MUCRM\engine\schema\grammars\mysql_grammar;
+use MUCRM\engine\schema\grammars\postgresql_grammar;
 use MUCRM\engine\schema\grammars\sql_server_grammar;
 use Closure;
 
@@ -108,7 +109,7 @@ final class schema
         self::build($blueprint);
     }
 
-    /** Indica se a tabela existe (no SQL Server, no schema dbo). */
+    /** Indica se a tabela existe (SQL Server: dbo; PostgreSQL: schema atual). */
     public static function has_table(string $table): bool
     {
         $table  = identifier::assert($table, 'tabela');
@@ -118,6 +119,11 @@ final class schema
         if ($driver === 'mysql') {
             $rows = $db->select(
                 'SELECT 1 AS ok FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ? LIMIT 1',
+                [$table]
+            );
+        } elseif ($driver === 'pgsql') {
+            $rows = $db->select(
+                'SELECT 1 AS ok FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = ? LIMIT 1',
                 [$table]
             );
         } else {
@@ -136,7 +142,7 @@ final class schema
         return self::has_table($table);
     }
 
-    /** Indica se a coluna existe na tabela (no SQL Server, no schema dbo). */
+    /** Indica se a coluna existe na tabela (SQL Server: dbo; PostgreSQL: schema atual). */
     public static function has_column(string $table, string $column): bool
     {
         $table  = identifier::assert($table, 'tabela');
@@ -147,6 +153,11 @@ final class schema
         if ($driver === 'mysql') {
             $rows = $db->select(
                 'SELECT 1 AS ok FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ? LIMIT 1',
+                [$table, $column]
+            );
+        } elseif ($driver === 'pgsql') {
+            $rows = $db->select(
+                'SELECT 1 AS ok FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = ? AND column_name = ? LIMIT 1',
                 [$table, $column]
             );
         } else {
@@ -166,10 +177,10 @@ final class schema
     }
 
     /**
-     * Gramática DDL do driver (mysql, sqlsrv ou dblib).
+     * Gramática DDL do driver (mysql, pgsql, sqlsrv ou dblib).
      *
      * @param string|null $driver Driver; padrão: system.database.default.
-     * @throws builder_exception Para drivers sem suporte (ex.: pgsql).
+     * @throws builder_exception Para drivers sem suporte.
      */
     public static function get_grammar(?string $driver = null): grammar
     {
@@ -177,9 +188,10 @@ final class schema
 
         return match ($driver) {
             'mysql' => new mysql_grammar(),
+            'pgsql' => new postgresql_grammar(),
             'sqlsrv', 'dblib' => new sql_server_grammar(),
             default => throw new builder_exception(
-                "Schema Builder não suporta o driver [{$driver}]. Use mysql ou sqlsrv."
+                "Schema Builder não suporta o driver [{$driver}]. Use mysql, pgsql ou sqlsrv."
             ),
         };
     }
@@ -199,6 +211,13 @@ final class schema
             $rows = $db->select(
                 'SELECT column_name AS name FROM information_schema.columns
                  WHERE table_schema = DATABASE() AND table_name = ?
+                 ORDER BY ordinal_position',
+                [$table]
+            );
+        } elseif ($driver === 'pgsql') {
+            $rows = $db->select(
+                'SELECT column_name AS name FROM information_schema.columns
+                 WHERE table_schema = current_schema() AND table_name = ?
                  ORDER BY ordinal_position',
                 [$table]
             );
