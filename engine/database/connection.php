@@ -129,9 +129,14 @@ final class connection
 
             self::$pdo = $pdo;
 
+            // A closure nasce aqui para alcançar o método privado. O proxy não é da classe.
+            $repair = static function (PDO $pdo, PDOException $exception): bool {
+                return self::repaired_ansi_nulls_table($pdo, $exception);
+            };
+
             // Proxy da conexão: métodos próprios + repasse ao PDO via __call().
-            self::$instance = new class ($pdo) {
-                public function __construct(private readonly PDO $pdo)
+            self::$instance = new class ($pdo, $repair) {
+                public function __construct(private readonly PDO $pdo, private \Closure $repair)
                 {
                 }
 
@@ -179,9 +184,11 @@ final class connection
                  */
                 public function statement(string $sql, array $bindings = []): bool
                 {
-                    $statement = $this->pdo->prepare($sql);
+                    return $this->attempt(function () use ($sql, $bindings): bool {
+                        $statement = $this->pdo->prepare($sql);
 
-                    return $statement->execute(array_values($bindings));
+                        return $statement->execute(array_values($bindings));
+                    });
                 }
 
                 /**
@@ -189,7 +196,27 @@ final class connection
                  */
                 public function unprepared(string $sql): bool
                 {
-                    return $this->pdo->exec($sql) !== false;
+                    return $this->attempt(function () use ($sql): bool {
+                        return $this->pdo->exec($sql) !== false;
+                    });
+                }
+
+                /**
+                 * Se o SQL Server recusar o índice porque a tabela nasceu com ANSI_NULLS
+                 * desligado, recria a tabela na sessão atual (que está com a opção ligada)
+                 * e tenta o comando de novo. Uma vez só.
+                 */
+                private function attempt(callable $run): mixed
+                {
+                    try {
+                        return $run();
+                    } catch (PDOException $exception) {
+                        if (!($this->repair)($this->pdo, $exception)) {
+                            throw $exception;
+                        }
+
+                        return $run();
+                    }
                 }
 
                 /**
@@ -374,6 +401,315 @@ final class connection
         foreach (self::SQLSRV_SESSION_OPTIONS as $statement) {
             $pdo->exec($statement);
         }
+    }
+
+    /**
+     * A tabela guarda o ANSI_NULLS da sessão em que foi criada. SET posterior não muda
+     * isso, e um índice filtrado exige a opção ligada. Recria a tabela nesta sessão
+     * (já configurada) preservando colunas, chave, índices, chaves estrangeiras e linhas.
+     */
+    private static function repaired_ansi_nulls_table(PDO $pdo, PDOException $exception): bool
+    {
+        $message = $exception->getMessage();
+
+        if (!str_contains($message, 'SET options off') || !str_contains($message, 'ANSI_NULLS')) {
+            return false;
+        }
+
+        if (preg_match("/Object '([A-Za-z0-9_]+)'/", $message, $match) !== 1) {
+            return false;
+        }
+
+        self::configure_session($pdo, 'sqlsrv');
+        self::rebuild_table_with_session_options($pdo, $match[1]);
+
+        return true;
+    }
+
+    private static function rebuild_table_with_session_options(PDO $pdo, string $table): void
+    {
+        $shadow = substr($table, 0, 120) . '__ansi';
+        $objectId = "OBJECT_ID('" . $table . "')";
+
+        $triggers = (int) $pdo->query("SELECT COUNT(*) FROM sys.triggers WHERE parent_id = {$objectId}")->fetchColumn();
+        if ($triggers > 0) {
+            throw new \RuntimeException("A tabela {$table} tem trigger. Recrie-a manualmente com ANSI_NULLS ON antes do índice.");
+        }
+
+        $columns = self::sqlsrv_rows($pdo, "
+            SELECT c.name AS name, ty.name AS type_name, c.max_length AS max_length,
+                   c.precision AS precision, c.scale AS scale, c.is_nullable AS is_nullable,
+                   c.is_identity AS is_identity, c.collation_name AS collation_name,
+                   CAST(ic.seed_value AS varchar(20)) AS seed_value,
+                   CAST(ic.increment_value AS varchar(20)) AS increment_value,
+                   dc.definition AS default_definition, cc.definition AS computed_definition,
+                   cc.is_persisted AS is_persisted
+            FROM sys.columns c
+            JOIN sys.types ty ON c.user_type_id = ty.user_type_id
+            LEFT JOIN sys.identity_columns ic ON ic.object_id = c.object_id AND ic.column_id = c.column_id
+            LEFT JOIN sys.default_constraints dc ON dc.parent_object_id = c.object_id AND dc.parent_column_id = c.column_id
+            LEFT JOIN sys.computed_columns cc ON cc.object_id = c.object_id AND cc.column_id = c.column_id
+            WHERE c.object_id = {$objectId}
+            ORDER BY c.column_id
+        ");
+
+        if ($columns === []) {
+            throw new \RuntimeException("Tabela {$table} não encontrada para recriar com ANSI_NULLS ON.");
+        }
+
+        $indexes = self::sqlsrv_index_groups($pdo, $objectId);
+        $foreignKeys = self::sqlsrv_foreign_keys($pdo, $objectId);
+
+        $definitions = [];
+        $insertColumns = [];
+        $identity = false;
+
+        foreach ($columns as $column) {
+            $name = self::sqlsrv_quote($column['name']);
+            $definitions[] = $name . ' ' . self::sqlsrv_column_ddl($column);
+            if ($column['computed_definition'] === null || $column['computed_definition'] === '') {
+                $insertColumns[] = $name;
+                $identity = $identity || (int) $column['is_identity'] === 1;
+            }
+        }
+
+        $primaryName = null;
+        foreach ($indexes as $index) {
+            if (!$index['primary']) {
+                continue;
+            }
+            // O nome da PK é único no banco. A cópia nasce sem nome e recupera o original
+            // depois que a tabela antiga sai.
+            $primaryName = $index['name'];
+            $definitions[] = 'PRIMARY KEY (' . implode(', ', $index['keys']) . ')';
+        }
+
+        $quoted = self::sqlsrv_quote($table);
+        $quotedShadow = self::sqlsrv_quote($shadow);
+        $columnList = implode(', ', $insertColumns);
+        $ownTransaction = !$pdo->inTransaction();
+
+        if ($ownTransaction) {
+            $pdo->beginTransaction();
+        }
+
+        try {
+            $pdo->exec('IF OBJECT_ID(\'' . $shadow . '\', \'U\') IS NOT NULL DROP TABLE ' . $quotedShadow);
+            $pdo->exec('CREATE TABLE ' . $quotedShadow . ' (' . implode(', ', $definitions) . ')');
+
+            if ($identity) {
+                $pdo->exec('SET IDENTITY_INSERT ' . $quotedShadow . ' ON');
+            }
+            $pdo->exec('INSERT INTO ' . $quotedShadow . ' (' . $columnList . ') SELECT ' . $columnList . ' FROM ' . $quoted);
+            if ($identity) {
+                $pdo->exec('SET IDENTITY_INSERT ' . $quotedShadow . ' OFF');
+            }
+
+            foreach ($foreignKeys as $foreignKey) {
+                $pdo->exec('ALTER TABLE ' . self::sqlsrv_quote($foreignKey['parent']) . ' DROP CONSTRAINT ' . self::sqlsrv_quote($foreignKey['name']));
+            }
+
+            $pdo->exec('DROP TABLE ' . $quoted);
+            $pdo->exec("EXEC sp_rename '" . $shadow . "', '" . $table . "'");
+
+            if ($primaryName !== null) {
+                $currentPrimary = $pdo->query(
+                    "SELECT name FROM sys.indexes WHERE object_id = OBJECT_ID('" . $table . "') AND is_primary_key = 1"
+                )->fetchColumn();
+                if (is_string($currentPrimary) && $currentPrimary !== '' && $currentPrimary !== $primaryName) {
+                    $pdo->exec("EXEC sp_rename N'" . $table . '.' . $currentPrimary . "', N'" . $primaryName . "', N'INDEX'");
+                }
+            }
+
+            foreach ($indexes as $index) {
+                if ($index['primary']) {
+                    continue;
+                }
+                $unique = $index['unique'] ? 'UNIQUE ' : '';
+                $filter = $index['filter'] !== '' ? ' WHERE ' . $index['filter'] : '';
+                $include = $index['included'] === [] ? '' : ' INCLUDE (' . implode(', ', $index['included']) . ')';
+                $pdo->exec(
+                    'CREATE ' . $unique . 'INDEX ' . self::sqlsrv_quote($index['name'])
+                    . ' ON ' . $quoted . ' (' . implode(', ', $index['keys']) . ')' . $include . $filter
+                );
+            }
+
+            foreach ($foreignKeys as $foreignKey) {
+                $pdo->exec(
+                    'ALTER TABLE ' . self::sqlsrv_quote($foreignKey['parent'])
+                    . ' ADD CONSTRAINT ' . self::sqlsrv_quote($foreignKey['name'])
+                    . ' FOREIGN KEY (' . implode(', ', $foreignKey['parent_columns']) . ')'
+                    . ' REFERENCES ' . self::sqlsrv_quote($foreignKey['referenced'])
+                    . ' (' . implode(', ', $foreignKey['referenced_columns']) . ')'
+                    . $foreignKey['actions']
+                );
+            }
+
+            if ($ownTransaction) {
+                $pdo->commit();
+            }
+        } catch (\Throwable $exception) {
+            if ($ownTransaction && $pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+
+            throw $exception;
+        }
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private static function sqlsrv_rows(PDO $pdo, string $sql): array
+    {
+        $rows = $pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC);
+
+        return array_map(static function (array $row): array {
+            return array_change_key_case($row, CASE_LOWER);
+        }, is_array($rows) ? $rows : []);
+    }
+
+    /**
+     * @return list<array{name: string, primary: bool, unique: bool, filter: string, keys: list<string>, included: list<string>}>
+     */
+    private static function sqlsrv_index_groups(PDO $pdo, string $objectId): array
+    {
+        $rows = self::sqlsrv_rows($pdo, "
+            SELECT i.name AS index_name, i.is_primary_key AS is_primary_key, i.is_unique AS is_unique,
+                   i.filter_definition AS filter_definition, c.name AS column_name,
+                   ic.is_included_column AS is_included_column, ic.is_descending_key AS is_descending_key,
+                   ic.key_ordinal AS key_ordinal
+            FROM sys.indexes i
+            JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
+            JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+            WHERE i.object_id = {$objectId} AND i.type > 0 AND i.name IS NOT NULL
+            ORDER BY i.index_id, ic.key_ordinal, ic.index_column_id
+        ");
+
+        $groups = [];
+        foreach ($rows as $row) {
+            $name = (string) $row['index_name'];
+            if (!isset($groups[$name])) {
+                $groups[$name] = [
+                    'name' => $name,
+                    'primary' => (int) $row['is_primary_key'] === 1,
+                    'unique' => (int) $row['is_unique'] === 1,
+                    'filter' => (string) ($row['filter_definition'] ?? ''),
+                    'keys' => [],
+                    'included' => [],
+                ];
+            }
+            $column = self::sqlsrv_quote((string) $row['column_name']);
+            if ((int) $row['is_included_column'] === 1) {
+                $groups[$name]['included'][] = $column;
+                continue;
+            }
+            if ((int) $row['is_descending_key'] === 1) {
+                $column .= ' DESC';
+            }
+            $groups[$name]['keys'][] = $column;
+        }
+
+        return array_values($groups);
+    }
+
+    /**
+     * @return list<array{name: string, parent: string, referenced: string, parent_columns: list<string>, referenced_columns: list<string>, actions: string}>
+     */
+    private static function sqlsrv_foreign_keys(PDO $pdo, string $objectId): array
+    {
+        $rows = self::sqlsrv_rows($pdo, "
+            SELECT fk.name AS fk_name,
+                   OBJECT_NAME(fk.parent_object_id) AS parent_table,
+                   OBJECT_NAME(fk.referenced_object_id) AS referenced_table,
+                   COL_NAME(fkc.parent_object_id, fkc.parent_column_id) AS parent_column,
+                   COL_NAME(fkc.referenced_object_id, fkc.referenced_column_id) AS referenced_column,
+                   fk.delete_referential_action_desc AS on_delete,
+                   fk.update_referential_action_desc AS on_update
+            FROM sys.foreign_keys fk
+            JOIN sys.foreign_key_columns fkc ON fkc.constraint_object_id = fk.object_id
+            WHERE fk.parent_object_id = {$objectId} OR fk.referenced_object_id = {$objectId}
+            ORDER BY fk.name, fkc.constraint_column_id
+        ");
+
+        $groups = [];
+        foreach ($rows as $row) {
+            $name = (string) $row['fk_name'];
+            if (!isset($groups[$name])) {
+                $delete = (string) $row['on_delete'];
+                $update = (string) $row['on_update'];
+                $actions = '';
+                if ($delete !== '' && $delete !== 'NO_ACTION') {
+                    $actions .= ' ON DELETE ' . str_replace('_', ' ', $delete);
+                }
+                if ($update !== '' && $update !== 'NO_ACTION') {
+                    $actions .= ' ON UPDATE ' . str_replace('_', ' ', $update);
+                }
+                $groups[$name] = [
+                    'name' => $name,
+                    'parent' => (string) $row['parent_table'],
+                    'referenced' => (string) $row['referenced_table'],
+                    'parent_columns' => [],
+                    'referenced_columns' => [],
+                    'actions' => $actions,
+                ];
+            }
+            $groups[$name]['parent_columns'][] = self::sqlsrv_quote((string) $row['parent_column']);
+            $groups[$name]['referenced_columns'][] = self::sqlsrv_quote((string) $row['referenced_column']);
+        }
+
+        return array_values($groups);
+    }
+
+    /** @param array<string, mixed> $column */
+    private static function sqlsrv_column_ddl(array $column): string
+    {
+        $computed = (string) ($column['computed_definition'] ?? '');
+        if ($computed !== '') {
+            $sql = 'AS ' . $computed;
+            if ((int) ($column['is_persisted'] ?? 0) === 1) {
+                $sql .= ' PERSISTED';
+            }
+
+            return $sql;
+        }
+
+        $type = strtolower((string) $column['type_name']);
+        $length = (int) $column['max_length'];
+        $precision = (int) $column['precision'];
+        $scale = (int) $column['scale'];
+        $sql = match ($type) {
+            'varchar', 'char', 'binary', 'varbinary' => $length < 0 ? $type . '(max)' : $type . '(' . $length . ')',
+            'nvarchar', 'nchar' => $length < 0 ? $type . '(max)' : $type . '(' . (int) ($length / 2) . ')',
+            'decimal', 'numeric' => $type . '(' . $precision . ',' . $scale . ')',
+            'datetime2', 'datetimeoffset', 'time' => $type . '(' . $scale . ')',
+            default => $type,
+        };
+
+        $collation = (string) ($column['collation_name'] ?? '');
+        if ($collation !== '' && preg_match('/^[A-Za-z0-9_]+$/', $collation) === 1) {
+            $sql .= ' COLLATE ' . $collation;
+        }
+
+        if ((int) $column['is_identity'] === 1) {
+            $seed = (int) ($column['seed_value'] ?: 1);
+            $increment = (int) ($column['increment_value'] ?: 1);
+            $sql .= ' IDENTITY(' . $seed . ',' . $increment . ')';
+        }
+
+        $sql .= (int) $column['is_nullable'] === 1 ? ' NULL' : ' NOT NULL';
+
+        $default = (string) ($column['default_definition'] ?? '');
+        if ($default !== '') {
+            $sql .= ' DEFAULT ' . $default;
+        }
+
+        return $sql;
+    }
+
+    private static function sqlsrv_quote(string $identifier): string
+    {
+        return '[' . str_replace(']', ']]', $identifier) . ']';
     }
 
     /**

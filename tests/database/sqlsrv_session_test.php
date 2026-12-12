@@ -119,7 +119,7 @@ class sqlsrv_session_test extends TestCase
         $source = (string) file_get_contents((string) (new ReflectionClass(connection::class))->getFileName());
 
         $this->assertMatchesRegularExpression(
-            '/\$pdo\s*=\s*new PDO\([\s\S]*?self::configure_session\(\$pdo,\s*\$driver\)[\s\S]*?self::\$pdo\s*=\s*\$pdo[\s\S]*?self::\$instance\s*=\s*new class \(\$pdo\)/',
+            '/\$pdo\s*=\s*new PDO\([\s\S]*?self::configure_session\(\$pdo,\s*\$driver\)[\s\S]*?self::\$pdo\s*=\s*\$pdo[\s\S]*?self::\$instance\s*=\s*new class \(\$pdo, \$repair\)/',
             $source
         );
     }
