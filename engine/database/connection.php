@@ -20,6 +20,10 @@ use PDOException;
  *
  * As transações aplicam um lock timeout (system.database.lock_timeout_ms, padrão
  * DEFAULT_LOCK_TIMEOUT_MS) para não esperar indefinidamente por um registro bloqueado.
+ *
+ * No sqlsrv, a sessão nasce com as opções SET que o SQL Server exige para índices.
+ * schema e migrations usam este mesmo PDO, então a tabela e o índice nascem na sessão
+ * já configurada.
  */
 final class connection
 {
@@ -37,6 +41,27 @@ final class connection
 
     /** Timeout de query PDO sqlsrv (segundos). */
     public const DEFAULT_QUERY_TIMEOUT_SECONDS = 30;
+
+    /**
+     * Opções de sessão do SQL Server para criar índices, inclusive os filtrados
+     * (unique em coluna nullable, como queue_jobs.signature).
+     *
+     * A tabela guarda o ANSI_NULLS da sessão em que foi criada. O índice seguinte
+     * só é aceito se a tabela e o CREATE INDEX estiverem com estas opções — por
+     * isso elas entram na conexão, antes de qualquer migration, e não no arquivo
+     * de migration.
+     *
+     * @var list<string>
+     */
+    private const SQLSRV_SESSION_OPTIONS = [
+        'SET ANSI_NULLS ON',
+        'SET QUOTED_IDENTIFIER ON',
+        'SET ANSI_PADDING ON',
+        'SET ANSI_WARNINGS ON',
+        'SET ARITHABORT ON',
+        'SET CONCAT_NULL_YIELDS_NULL ON',
+        'SET NUMERIC_ROUNDABORT OFF',
+    ];
 
     /**
      * Proxy da conexão, criado na primeira chamada e reaproveitado depois.
@@ -88,8 +113,7 @@ final class connection
                 $options[PDO::ATTR_TIMEOUT]           = $queryTimeout;
             }
 
-            $pdo       = new PDO($dsn, $username, $password, $options);
-            self::$pdo = $pdo;
+            $pdo = new PDO($dsn, $username, $password, $options);
 
             // Timeout de query depois do connect (se o driver não suportar, ignora).
             if ($driver === 'sqlsrv' && defined('PDO::SQLSRV_ATTR_QUERY_TIMEOUT')) {
@@ -99,6 +123,11 @@ final class connection
                     // Host sem suporte — não derruba o site.
                 }
             }
+
+            // Mesma sessão que schema::build() e o migrator usam em seguida.
+            self::configure_session($pdo, $driver);
+
+            self::$pdo = $pdo;
 
             // Proxy da conexão: métodos próprios + repasse ao PDO via __call().
             self::$instance = new class ($pdo) {
@@ -327,6 +356,24 @@ final class connection
         }
 
         return self::$instance;
+    }
+
+    /**
+     * Aplica as opções de sessão do driver nesta conexão PDO.
+     *
+     * Só o sqlsrv recebe comandos do SQL Server. MySQL, PostgreSQL, dblib e os
+     * demais seguem sem alteração. Cada PDO novo passa por aqui, então uma
+     * reconexão (get_instance() com a instância anterior descartada) aplica de novo.
+     */
+    private static function configure_session(PDO $pdo, string $driver): void
+    {
+        if ($driver !== 'sqlsrv') {
+            return;
+        }
+
+        foreach (self::SQLSRV_SESSION_OPTIONS as $statement) {
+            $pdo->exec($statement);
+        }
     }
 
     /**
