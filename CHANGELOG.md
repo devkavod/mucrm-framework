@@ -5,6 +5,14 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [3.14.0] - 2026-12-12
+
+### Adicionado
+
+- Outbox da fila: `queue::push` dentro de `DB::transaction()` no driver
+  database entra na mesma transação PDO (rollback apaga o job). No Redis,
+  o push só roda depois do commit (`connection::after_commit`).
+
 ## [3.13.0] - 2026-12-12
 
 ### Adicionado

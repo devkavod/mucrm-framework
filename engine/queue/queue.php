@@ -2,9 +2,14 @@
 
 namespace MUCRM\engine\queue;
 
+use MUCRM\engine\database\connection;
+
 /**
  * Fila de jobs. O driver vem de system.queue.default (database|redis).
  * Sem chave, database — o comportamento de sempre (tabela queue_jobs).
+ *
+ * Dentro de DB::transaction(), o push no driver database entra na mesma
+ * transação PDO. No Redis, o push só acontece depois do commit (outbox).
  *
  * Cada job é gravado com uma assinatura HMAC-SHA256 (ver signing_key()); o worker
  * recusa jobs com assinatura ausente ou inválida.
@@ -59,7 +64,43 @@ class queue
      */
     public static function push(job $job, int $delay = 0): bool
     {
+        if (self::should_defer_until_commit()) {
+            connection::after_commit(static function () use ($job, $delay): void {
+                self::driver()->push($job, $delay);
+            });
+
+            return true;
+        }
+
         return self::driver()->push($job, $delay);
+    }
+
+    /**
+     * Redis não entra na transação PDO: adia o push até o commit.
+     */
+    private static function should_defer_until_commit(): bool
+    {
+        $name = 'database';
+
+        if (function_exists('config')) {
+            $configured = config('system.queue.default');
+
+            if (is_string($configured) && $configured !== '') {
+                $name = strtolower($configured);
+            }
+        }
+
+        if ($name !== 'redis') {
+            return false;
+        }
+
+        try {
+            $db = connection::get_instance();
+
+            return method_exists($db, 'inTransaction') && $db->inTransaction();
+        } catch (\Throwable) {
+            return false;
+        }
     }
 
     public static function driver(): queue_driver
