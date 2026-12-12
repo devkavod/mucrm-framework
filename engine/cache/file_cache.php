@@ -12,7 +12,7 @@ use Closure;
  * Namespaces isolam stores em subpastas:
  *   storage/framework/cache/{namespace}/
  */
-class file_cache
+class file_cache implements store
 {
     /** @var string Caminho absoluto para o diretório de armazenamento do cache. */
     protected $path;

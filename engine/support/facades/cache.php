@@ -2,7 +2,7 @@
 
 namespace MUCRM\engine\support\facades;
 
-use MUCRM\engine\cache\{cache_manager, file_cache};
+use MUCRM\engine\cache\{cache_manager, store};
 
 /**
  * facade Cache — acesso estático a stores isolados.
@@ -21,7 +21,7 @@ class cache
     /**
      * Retorna um store isolado por nome.
      */
-    public static function store(string $name = 'default'): file_cache
+    public static function store(string $name = 'default'): store
     {
         return cache_manager::store($name);
     }
@@ -29,7 +29,7 @@ class cache
     /**
      * Alias semântico de store() para namespaces de contexto.
      */
-    public static function context(string $name): file_cache
+    public static function context(string $name): store
     {
         return cache_manager::context($name);
     }

@@ -1,0 +1,14 @@
+services:
+  pgsql:
+    image: postgres:16-alpine
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    environment:
+      POSTGRES_DB: "${DB_DATABASE:-mucrm}"
+      POSTGRES_USER: "${DB_USERNAME:-mucrm}"
+      POSTGRES_PASSWORD: "${DB_PASSWORD:-secret}"
+    volumes:
+      - mucrm_pgsql:/var/lib/postgresql/data
+
+volumes:
+  mucrm_pgsql:
