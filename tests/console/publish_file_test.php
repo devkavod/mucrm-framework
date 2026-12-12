@@ -81,7 +81,10 @@ class publish_file_test extends console_case
 
         $security = $this->load('config/security.php');
         $this->assertTrue($security['headers']['enabled']);
-        $this->assertNull($security['headers']['csp']);
+        $this->assertIsArray($security['headers']['csp']);
+        $this->assertFalse($security['headers']['csp']['enabled']);
+        $this->assertSame('enforce', $security['headers']['csp']['mode']);
+        $this->assertNull($security['headers']['csp']['policy']);
         $this->assertSame(31536000, $security['headers']['hsts']['max_age']);
         $this->assertSame('nosniff', $security['headers']['x_content_type_options']);
     }

@@ -12,9 +12,28 @@ return [
         // false desliga CSP, HSTS e X-Content-Type-Options.
         'enabled' => true,
 
-        // null = política do engine (em debug libera o Vite em localhost).
-        // Troque a string para liberar CDN, analytics, etc.
-        'csp' => null,
+        // CSP desativado por padrão: não bloqueia imagens, fontes, scripts
+        // ou APIs externas. Ative explicitamente quando estiver pronto.
+        'csp' => [
+            'enabled' => false,
+
+            // enforce | report-only | disabled
+            'mode' => 'enforce',
+
+            // null = política restritiva nativa do engine quando enabled=true.
+            // Para liberar URLs externas, liste-as nas diretivas:
+            //
+            // 'policy' => implode('; ', [
+            //     "default-src 'self'",
+            //     "img-src 'self' data: https://cdn.exemplo.com https://*.supabase.co",
+            //     "font-src 'self' https://fonts.gstatic.com",
+            //     "style-src 'self' https://fonts.googleapis.com",
+            //     "script-src 'self' https://cdn.exemplo.com",
+            //     "connect-src 'self' https://api.exemplo.com",
+            //     "frame-ancestors 'self'",
+            // ]),
+            'policy' => null,
+        ],
 
         'hsts' => [
             // Só sai em HTTPS. Em http://localhost não aparece.

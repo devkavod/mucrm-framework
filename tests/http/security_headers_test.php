@@ -2,6 +2,7 @@
 
 namespace MUCRM\Tests\http;
 
+use InvalidArgumentException;
 use MUCRM\engine\core\config;
 use MUCRM\engine\http\middleware\middleware_registry;
 use MUCRM\engine\http\middleware\security_headers as security_headers_middleware;
@@ -9,14 +10,18 @@ use MUCRM\engine\http\security_headers;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Cabeçalhos de segurança: CSP em HTML, HSTS só em HTTPS.
+ * Cabeçalhos de segurança: CSP opcional (off por padrão), HSTS só em HTTPS.
  */
 class security_headers_test extends TestCase
 {
     protected function setUp(): void
     {
         config::set('security.headers.enabled', true);
-        config::set('security.headers.csp', null);
+        config::set('security.headers.csp', [
+            'enabled' => false,
+            'mode'    => 'enforce',
+            'policy'  => null,
+        ]);
         config::set('security.headers.hsts.enabled', true);
         config::set('security.headers.hsts.max_age', 31536000);
         config::set('security.headers.hsts.include_subdomains', true);
@@ -26,7 +31,16 @@ class security_headers_test extends TestCase
         security_headers::reset();
     }
 
-    public function test_html_em_https_leva_csp_hsts_e_nosniff(): void
+    public function test_csp_desativado_por_padrao(): void
+    {
+        $cfg = security_headers::csp_config();
+
+        $this->assertFalse($cfg['enabled']);
+        $this->assertSame('enforce', $cfg['mode']);
+        $this->assertNull($cfg['policy']);
+    }
+
+    public function test_html_em_https_sem_csp_ainda_envia_hsts_e_nosniff(): void
     {
         $headers = security_headers::headers_for(true, 'text/html; charset=UTF-8');
 
@@ -35,21 +49,27 @@ class security_headers_test extends TestCase
             'max-age=31536000; includeSubDomains',
             $headers['Strict-Transport-Security']
         );
-        $this->assertArrayHasKey('Content-Security-Policy', $headers);
-        $this->assertStringContainsString("frame-ancestors 'self'", $headers['Content-Security-Policy']);
-        $this->assertStringContainsString("default-src 'self'", $headers['Content-Security-Policy']);
+        $this->assertArrayNotHasKey('Content-Security-Policy', $headers);
+        $this->assertArrayNotHasKey('Content-Security-Policy-Report-Only', $headers);
     }
 
-    public function test_http_nao_envia_hsts(): void
+    public function test_http_nao_envia_hsts_nem_csp_quando_desligado(): void
     {
         $headers = security_headers::headers_for(false, 'text/html');
 
         $this->assertArrayNotHasKey('Strict-Transport-Security', $headers);
-        $this->assertArrayHasKey('Content-Security-Policy', $headers);
+        $this->assertArrayNotHasKey('Content-Security-Policy', $headers);
+        $this->assertSame('nosniff', $headers['X-Content-Type-Options']);
     }
 
-    public function test_json_nao_recebe_csp(): void
+    public function test_json_nao_recebe_csp_mesmo_com_csp_ativo(): void
     {
+        config::set('security.headers.csp', [
+            'enabled' => true,
+            'mode'    => 'enforce',
+            'policy'  => "default-src 'self'",
+        ]);
+
         $headers = security_headers::headers_for(true, 'application/json; charset=utf-8');
 
         $this->assertArrayNotHasKey('Content-Security-Policy', $headers);
@@ -64,7 +84,123 @@ class security_headers_test extends TestCase
         $this->assertSame([], security_headers::headers_for(true, 'text/html'));
     }
 
-    public function test_csp_customizado_substitui_o_padrao(): void
+    public function test_csp_enforce_quando_ativado(): void
+    {
+        config::set('security.headers.csp', [
+            'enabled' => true,
+            'mode'    => 'enforce',
+            'policy'  => "default-src 'self'; img-src 'self' data: https:; script-src 'self'",
+        ]);
+
+        $headers = security_headers::headers_for(false, 'text/html');
+
+        $this->assertArrayHasKey('Content-Security-Policy', $headers);
+        $this->assertArrayNotHasKey('Content-Security-Policy-Report-Only', $headers);
+        $this->assertSame(
+            "default-src 'self'; img-src 'self' data: https:; script-src 'self'",
+            $headers['Content-Security-Policy']
+        );
+        $this->assertSame('nosniff', $headers['X-Content-Type-Options']);
+    }
+
+    public function test_csp_report_only_quando_configurado(): void
+    {
+        config::set('security.headers.csp', [
+            'enabled' => true,
+            'mode'    => 'report-only',
+            'policy'  => "default-src 'self'",
+        ]);
+
+        $headers = security_headers::headers_for(false, 'text/html');
+
+        $this->assertArrayNotHasKey('Content-Security-Policy', $headers);
+        $this->assertArrayHasKey('Content-Security-Policy-Report-Only', $headers);
+        $this->assertSame("default-src 'self'", $headers['Content-Security-Policy-Report-Only']);
+    }
+
+    public function test_mode_disabled_prevalece_sobre_enabled_true(): void
+    {
+        config::set('security.headers.csp', [
+            'enabled' => true,
+            'mode'    => 'disabled',
+            'policy'  => "default-src 'none'",
+        ]);
+
+        $headers = security_headers::headers_for(false, 'text/html');
+
+        $this->assertArrayNotHasKey('Content-Security-Policy', $headers);
+        $this->assertArrayNotHasKey('Content-Security-Policy-Report-Only', $headers);
+    }
+
+    public function test_csp_ativo_sem_policy_usa_padrao_restritivo(): void
+    {
+        config::set('security.headers.csp', [
+            'enabled' => true,
+            'mode'    => 'enforce',
+            'policy'  => null,
+        ]);
+
+        $headers = security_headers::headers_for(false, 'text/html');
+        $csp = $headers['Content-Security-Policy'];
+
+        $this->assertStringContainsString("default-src 'self'", $csp);
+        $this->assertStringContainsString("frame-ancestors 'self'", $csp);
+        $this->assertStringContainsString("object-src 'none'", $csp);
+        $this->assertStringNotContainsString('unsafe-inline', $csp);
+        $this->assertStringNotContainsString('unsafe-eval', $csp);
+        $this->assertStringNotContainsString('*', $csp);
+    }
+
+    public function test_default_csp_nao_libera_inline_nem_eval(): void
+    {
+        $csp = security_headers::default_csp();
+
+        $this->assertStringContainsString("script-src 'self'", $csp);
+        $this->assertStringContainsString("style-src 'self'", $csp);
+        $this->assertStringNotContainsString('unsafe-inline', $csp);
+        $this->assertStringNotContainsString('unsafe-eval', $csp);
+    }
+
+    public function test_rejeita_policy_vazia_quando_ativa(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        config::set('security.headers.csp', [
+            'enabled' => true,
+            'mode'    => 'enforce',
+            'policy'  => '   ',
+        ]);
+
+        security_headers::headers_for(false, 'text/html');
+    }
+
+    public function test_rejeita_injecao_crlf_na_policy(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        config::set('security.headers.csp', [
+            'enabled' => true,
+            'mode'    => 'enforce',
+            'policy'  => "default-src 'self'\r\nX-Injected: evil",
+        ]);
+
+        security_headers::headers_for(false, 'text/html');
+    }
+
+    public function test_rejeita_mode_invalido(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        config::set('security.headers.csp', [
+            'enabled' => true,
+            'mode'    => 'block-everything',
+            'policy'  => "default-src 'self'",
+        ]);
+
+        security_headers::csp_config();
+    }
+
+    public function test_legado_string_csp_ativa_enforce(): void
     {
         config::set('security.headers.csp', "default-src 'none'; frame-ancestors 'none'");
 
@@ -76,15 +212,13 @@ class security_headers_test extends TestCase
         );
     }
 
-    public function test_debug_libera_vite_no_csp(): void
+    public function test_legado_null_mantem_csp_desligado(): void
     {
-        config::set('system.debug', true);
+        config::set('security.headers.csp', null);
 
-        $csp = security_headers::default_csp();
+        $headers = security_headers::headers_for(false, 'text/html');
 
-        $this->assertStringContainsString('http://localhost:5173', $csp);
-        $this->assertStringContainsString('ws://127.0.0.1:5173', $csp);
-        $this->assertStringContainsString("frame-ancestors 'self'", $csp);
+        $this->assertArrayNotHasKey('Content-Security-Policy', $headers);
     }
 
     public function test_hsts_preload_e_sem_subdominios(): void
@@ -126,5 +260,20 @@ class security_headers_test extends TestCase
         $mw = new security_headers_middleware();
         $this->assertSame('security.headers', $mw->get_alias());
         $this->assertTrue($mw->handle());
+    }
+
+    public function test_nao_altera_policy_do_desenvolvedor(): void
+    {
+        $custom = "default-src 'self'; script-src 'self' https://cdn.example.com";
+
+        config::set('security.headers.csp', [
+            'enabled' => true,
+            'mode'    => 'enforce',
+            'policy'  => $custom,
+        ]);
+
+        $headers = security_headers::headers_for(false, 'text/html');
+
+        $this->assertSame($custom, $headers['Content-Security-Policy']);
     }
 }

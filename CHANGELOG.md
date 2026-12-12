@@ -5,6 +5,18 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [3.21.0] - 2026-12-12
+
+### Alterado
+
+- CSP nativo em `security_headers`: **desativado por padrão**. Não envia
+  `Content-Security-Policy` sem opt-in. Configuração em
+  `security.headers.csp` com `enabled`, `mode` (`enforce` | `report-only` |
+  `disabled`) e `policy`. Validação rejeita policy vazia e injeção CRLF.
+  Política padrão restritiva (sem `unsafe-inline` / `unsafe-eval`) só entra
+  quando o CSP está ativo e `policy` é null. Strings legadas em
+  `security.headers.csp` continuam válidas como enforce.
+
 ## [3.20.0] - 2026-12-12
 
 ### Adicionado
