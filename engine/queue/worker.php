@@ -5,6 +5,7 @@ namespace MUCRM\engine\queue;
 use MUCRM\engine\database\connection;
 use MUCRM\engine\support\log;
 use MUCRM\engine\support\request_context;
+use MUCRM\engine\support\translator;
 use PDO;
 use Throwable;
 
@@ -169,6 +170,7 @@ class worker
 
         if (is_string($request_id) && $request_id !== '') {
             request_context::start($request_id);
+            translator::boot_from_config();
         }
 
         try {

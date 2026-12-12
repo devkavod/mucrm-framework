@@ -2,7 +2,7 @@
 
 // Token CSRF inválido ou expirado.
 layout('errors.minimal', [
-    'title'   => 'Página expirada',
+    'title'   => __('errors.419.title'),
     'code'    => 419,
-    'message' => 'Por segurança, o formulário expirou. Atualize a página e envie de novo.',
+    'message' => __('errors.419.message'),
 ]);

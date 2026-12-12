@@ -139,30 +139,20 @@ class validator
         $fieldName = ucfirst(str_replace(['_', '-'], ' ', $field));
         $params_0  = $params[0] ?? null;
         $params_1  = $params[1] ?? null;
-        $messages  = [
-            'required'       => "O campo {$fieldName} é obrigatório e não pode ficar vazio.",
-            'email'          => "O e-mail digitado no campo {$fieldName} não parece válido.",
-            'min'            => "O campo {$fieldName} está muito curto. Use pelo menos {$params_0} caracteres.",
-            'max'            => "o campo {$fieldName} passou do limite. Use no máximo {$params_0} caracteres.",
-            'numeric'        => "O campo {$fieldName} só aceita números.",
-            'integer'        => "O campo {$fieldName} deve ser um número inteiro.",
-            'float'          => "O campo {$fieldName} deve ser um número.",
-            'boolean'        => "O campo {$fieldName} deve ser verdadeiro ou falso.",
-            'alphanumeric'   => "O campo {$fieldName} deve conter apenas letras e números.",
-            'alpha'          => "O campo {$fieldName} deve conter apenas letras.",
-            'match'          => "Os campos não conferem. O campo {$fieldName} deve ser igual ao campo {$params_0}.",
-            'confirmed'      => "O campo {$fieldName} não confere com a confirmação.",
-            'url'            => "O endereço digitado no campo {$fieldName} não é um link válido.",
-            'in'             => "O valor selecionado para o campo {$fieldName} é inválido.",
-            'string'         => "O campo {$fieldName} deve ser um texto válido.",
-            'exists'         => "O valor selecionado para o campo {$fieldName} não foi encontrado no sistema.",
-            'unique'         => "Este {$fieldName} já está sendo utilizado. Por favor, escolha outro.",
-            'digits_between' => "O campo {$fieldName} deve conter entre {$params_0} e {$params_1} dígitos.",
-            'between'        => "O campo {$fieldName} deve estar entre {$params_0} e {$params_1}.",
-            'array'          => "O campo {$fieldName} deve ser um array.",
-        ];
+        $key       = 'validation.' . $rule;
 
-        return $messages[$rule] ?? "O campo {$fieldName} contém um erro de validação.";
+        if (!translator::has($key)) {
+            $key = 'validation.default';
+        }
+
+        return translator::get($key, [
+            'attribute' => $fieldName,
+            'min'       => $params_0,
+            'max'       => $params_1 ?? $params_0,
+            'other'     => $params_0,
+            'values'    => $params_0,
+            'digits'    => $params_0,
+        ]);
     }
 
     private static function format_custom_message(string $template, string $field, array $params): string
