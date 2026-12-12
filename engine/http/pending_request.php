@@ -170,10 +170,34 @@ class pending_request
             $headers[request_context::HEADER] = $request_id;
         }
 
-        if (http_fake::active()) {
-            return http_fake::intercept($method, $url, $data, $headers);
+        $traceparent = \MUCRM\engine\telemetry\tracer::traceparent();
+
+        if ($traceparent !== null && !self::has_header($headers, \MUCRM\engine\telemetry\tracer::HEADER_TRACEPARENT)) {
+            $headers[\MUCRM\engine\telemetry\tracer::HEADER_TRACEPARENT] = $traceparent;
         }
 
+        return \MUCRM\engine\telemetry\tracer::measure(
+            'http.client',
+            function () use ($method, $url, $data, $headers, $body) {
+                if (http_fake::active()) {
+                    return http_fake::intercept($method, $url, $data, $headers);
+                }
+
+                return $this->perform_curl($method, $url, $headers, $body);
+            },
+            [
+                'http.method' => $method,
+                'http.url'    => $url,
+            ]
+        );
+    }
+
+    /**
+     * @param array<string, string> $headers
+     * @throws Exception
+     */
+    private function perform_curl(string $method, string $url, array $headers, ?string $body): response
+    {
         $ch = curl_init();
 
         curl_setopt($ch, CURLOPT_URL, $url);

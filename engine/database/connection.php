@@ -160,9 +160,9 @@ final class connection
                 public function statement(string $sql, array $bindings = []): bool
                 {
                     return $this->attempt(function () use ($sql, $bindings): bool {
-                        $statement = $this->pdo->prepare($sql);
+                        $statement = $this->prepare($sql);
 
-                        return $statement->execute(array_values($bindings));
+                        return $statement !== false && $statement->execute(array_values($bindings));
                     });
                 }
 
@@ -201,7 +201,12 @@ final class connection
                  */
                 public function select(string $sql, array $bindings = []): array
                 {
-                    $statement = $this->pdo_for_sql($sql)->prepare($sql);
+                    $statement = $this->prepare($sql);
+
+                    if ($statement === false) {
+                        return [];
+                    }
+
                     $statement->execute(array_values($bindings));
 
                     $rows = $statement->fetchAll(PDO::FETCH_OBJ);
@@ -347,20 +352,31 @@ final class connection
                  * prepare() escolhe leitura ou escrita pelo SQL.
                  * Demais métodos do PDO vão para o primário.
                  */
-                public function prepare(string $query, array $options = []): \PDOStatement|false
+                public function prepare(string $query, array $options = []): \PDOStatement|traced_statement|false
                 {
-                    return $this->pdo_for_sql($query)->prepare($query, $options);
+                    $stmt = $this->pdo_for_sql($query)->prepare($query, $options);
+
+                    return connection::trace_statement($stmt, $query);
                 }
 
                 public function query(string $query, ?int $fetchMode = null, mixed ...$fetchModeArgs): \PDOStatement|false
                 {
-                    $pdo = $this->pdo_for_sql($query);
+                    return \MUCRM\engine\telemetry\tracer::measure(
+                        'db.query',
+                        function () use ($query, $fetchMode, $fetchModeArgs) {
+                            $pdo = $this->pdo_for_sql($query);
 
-                    if ($fetchMode === null) {
-                        return $pdo->query($query);
-                    }
+                            if ($fetchMode === null) {
+                                return $pdo->query($query);
+                            }
 
-                    return $pdo->query($query, $fetchMode, ...$fetchModeArgs);
+                            return $pdo->query($query, $fetchMode, ...$fetchModeArgs);
+                        },
+                        [
+                            'db.system'    => 'sql',
+                            'db.statement' => connection::span_sql($query),
+                        ]
+                    );
                 }
 
                 private function pick_read(): PDO
@@ -565,6 +581,31 @@ final class connection
     }
 
     /**
+     * Envolve o statement com span de execute quando o tracer está ligado.
+     *
+     * @return \PDOStatement|traced_statement|false
+     */
+    public static function trace_statement(\PDOStatement|false $statement, string $sql): \PDOStatement|traced_statement|false
+    {
+        if ($statement === false || !\MUCRM\engine\telemetry\tracer::enabled()) {
+            return $statement;
+        }
+
+        return new traced_statement($statement, $sql);
+    }
+
+    public static function span_sql(string $sql): string
+    {
+        $sql = preg_replace('/\s+/', ' ', trim($sql)) ?? $sql;
+
+        if (strlen($sql) > 200) {
+            return substr($sql, 0, 197) . '...';
+        }
+
+        return $sql;
+    }
+
+    /**
      * Injeta PDOs nos testes (SQLite em memória, etc.).
      *
      * @param list<PDO> $reads
@@ -597,13 +638,13 @@ final class connection
                 return $this->reads === [] ? $this->pdo : $this->reads[array_rand($this->reads)];
             }
 
-            public function prepare(string $query, array $options = []): \PDOStatement|false
+            public function prepare(string $query, array $options = []): \PDOStatement|traced_statement|false
             {
                 $pdo = $this->pdo->inTransaction() || !connection::is_read_sql($query)
                     ? $this->pdo
                     : $this->getReadPdo();
 
-                return $pdo->prepare($query, $options);
+                return connection::trace_statement($pdo->prepare($query, $options), $query);
             }
 
             public function select(string $sql, array $bindings = []): array

@@ -5,6 +5,7 @@ namespace MUCRM\engine\queue;
 use MUCRM\engine\support\log;
 use MUCRM\engine\support\request_context;
 use MUCRM\engine\support\translator;
+use MUCRM\engine\telemetry\tracer;
 use Throwable;
 
 /**
@@ -141,11 +142,29 @@ class worker
                 log::info("Processando job {$jobClass}.");
             }
 
-            $this->handle_with_timeout($job);
+            $jobSpan = tracer::start('queue.job', [
+                'messaging.system'        => 'mucrm.queue',
+                'messaging.destination'   => (string) ($jobRow->queue ?? 'default'),
+                'code.function'           => $jobClass,
+                'messaging.message_id'    => (string) ($jobRow->id ?? ''),
+            ]);
 
-            $this->driver->delete($jobRow);
+            try {
+                $this->handle_with_timeout($job);
 
-            $this->after_success($payload);
+                $this->driver->delete($jobRow);
+
+                $this->after_success($payload);
+
+                tracer::end($jobSpan);
+            } catch (Throwable $jobError) {
+                if ($jobSpan !== null) {
+                    $jobSpan->error = true;
+                    tracer::end($jobSpan, ['exception.message' => $jobError->getMessage()]);
+                }
+
+                throw $jobError;
+            }
 
             $time = round(
                 microtime(true) - $start,
