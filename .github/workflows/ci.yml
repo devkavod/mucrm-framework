@@ -119,6 +119,16 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # A extensão sqlsrv precisa do ODBC Driver da Microsoft, que o runner não traz.
+      - name: ODBC Driver 18 do SQL Server
+        run: |
+          if ! grep -rqs packages.microsoft.com /etc/apt/sources.list.d/; then
+            curl -fsSL https://packages.microsoft.com/keys/microsoft.asc | sudo gpg --dearmor -o /usr/share/keyrings/microsoft-prod.gpg
+            curl -fsSL "https://packages.microsoft.com/config/ubuntu/$(lsb_release -rs)/prod.list" | sudo tee /etc/apt/sources.list.d/mssql-release.list
+          fi
+          sudo apt-get update -q
+          sudo ACCEPT_EULA=Y apt-get install -y -q msodbcsql18
+
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
