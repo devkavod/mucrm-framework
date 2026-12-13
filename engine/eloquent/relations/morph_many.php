@@ -64,11 +64,42 @@ class morph_many extends has_many
         return $this->morphClass;
     }
 
+    /**
+     * A chave do dono vai como texto: a coluna do id (attachable_id) costuma ser texto,
+     * para servir a donos com chave numérica e com UUID. O PostgreSQL não compara texto
+     * com inteiro, o SQL Server converteria a coluna em número (e falharia num UUID) e o
+     * MySQL compararia como número. Como texto, os quatro bancos comparam igual.
+     */
     public function add_constraints(): void
     {
-        parent::add_constraints();
+        $value = $this->get_eager_parent_key($this->parent);
+
+        if ($value === null) {
+            $this->constrain_to_nothing();
+        } else {
+            $this->query->where($this->foreignKey, '=', $value);
+        }
 
         $this->query->where($this->get_qualified_morph_type(), '=', $this->morphClass);
+    }
+
+    /**
+     * Chave do dono como texto (veja add_constraints()). Vale também para o with() e o
+     * with_count(), que casam cada linha com o dono por esta chave.
+     */
+    public function get_eager_parent_key(model $model): mixed
+    {
+        $key = parent::get_eager_parent_key($model);
+
+        return $key === null || $key === '' ? null : (string) $key;
+    }
+
+    /**
+     * where_has() / where_doesnt_have(): chave do dono convertida em texto.
+     */
+    public function add_exists_constraint(builder $query): void
+    {
+        $query->where_column_as_text($this->get_qualified_owner_key_name(), $this->get_qualified_foreign_key_name());
     }
 
     public function add_eager_constraints(array $models): void

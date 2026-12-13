@@ -155,17 +155,29 @@ class morph_to extends relation
                 }
 
                 foreach ($query->get() as $owner) {
-                    $owners[$type][(string) ($owner->get_attributes()[$key] ?? '')] = $owner;
+                    $owners[$type][self::match_key($owner->get_attributes()[$key] ?? '')] = $owner;
                 }
             }
         }
 
         foreach ($models as $model) {
             $type = (string) ($model->get_attributes()[$this->morphType] ?? '');
-            $id   = (string) ($this->raw_attribute($model, $this->foreignKey) ?? '');
+            $id   = self::match_key($this->raw_attribute($model, $this->foreignKey) ?? '');
 
             $model->set_relation($name, $owners[$type][$id] ?? null);
         }
+    }
+
+    /**
+     * Chave para casar o id gravado com o dono lido do banco. UUID não diferencia
+     * maiúsculas: o SQL Server devolve UNIQUEIDENTIFIER em maiúsculas, e o id gravado
+     * na coluna de texto costuma estar em minúsculas.
+     */
+    private static function match_key(mixed $id): string
+    {
+        $id = (string) $id;
+
+        return \MUCRM\engine\support\str::is_uuid($id) ? strtolower($id) : $id;
     }
 
     // ─── Não suportado em morph_to ──────────────────────────────────────────

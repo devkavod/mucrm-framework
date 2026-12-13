@@ -78,15 +78,10 @@ final class redis_cache implements store
 
         $data = json_decode((string) $raw, true);
 
-        if (!is_array($data) || !isset($data['expires'])) {
-            $this->forget($key);
-
-            return null;
-        }
-
-        if (time() > $data['expires']) {
-            $this->forget($key);
-
+        // Vencido ou inválido: só responde null. Não apaga: o TTL do Redis já cuida
+        // disso, e apagar aqui poderia levar junto um valor que outro processo acabou
+        // de gravar na mesma chave.
+        if (!is_array($data) || !isset($data['expires']) || time() > (int) $data['expires']) {
             return null;
         }
 
@@ -98,32 +93,32 @@ final class redis_cache implements store
         return $this->increment_seconds($key, max(1, $minutes) * 60);
     }
 
+    /**
+     * Soma 1 no contador, numa operação só dentro do Redis (script Lua): dois processos
+     * ao mesmo tempo nunca leem o mesmo valor. É o contador do rate_limiter (login,
+     * throttle). Mesmo formato do set_seconds() e mesma regra do cache em arquivo: cada
+     * incremento renova a validade.
+     */
     public function increment_seconds(string $key, int $seconds = 1): int
     {
         $seconds = max(1, $seconds);
-        $redis   = $this->redis();
-        $rkey    = $this->redis_key($key);
-        $now     = time();
-        $next    = 1;
 
-        $raw = $redis->get($rkey);
+        $script = <<<'LUA'
+            local now, ttl = tonumber(ARGV[1]), tonumber(ARGV[2])
+            local next = 1
+            local raw = redis.call('GET', KEYS[1])
+            if raw then
+                local ok, data = pcall(cjson.decode, raw)
+                if ok and type(data) == 'table' and tonumber(data.expires) and tonumber(data.content)
+                    and now <= tonumber(data.expires) then
+                    next = tonumber(data.content) + 1
+                end
+            end
+            redis.call('SETEX', KEYS[1], ttl, cjson.encode({expires = now + ttl, content = next}))
+            return next
+            LUA;
 
-        if (is_string($raw) && $raw !== '') {
-            $data = json_decode($raw, true);
-
-            if (is_array($data) && isset($data['expires'], $data['content']) && $now <= (int) $data['expires']) {
-                $next = (int) $data['content'] + 1;
-            }
-        }
-
-        $payload = json_encode([
-            'expires' => $now + $seconds,
-            'content' => $next,
-        ]);
-
-        $redis->setex($rkey, $seconds, (string) $payload);
-
-        return $next;
+        return (int) $this->redis()->eval($script, [$this->redis_key($key), time(), $seconds], 1);
     }
 
     public function remember(string $key, int $minutes, Closure $callback)
@@ -156,11 +151,12 @@ final class redis_cache implements store
             'content' => $value,
         ]);
 
-        // SET key value EX seconds NX
+        // SET key value EX seconds NX. No phpredis o NX vai como valor da lista:
+        // ['nx' => true] é ignorado, a chave seria sobrescrita e todos "ganhariam".
         return (bool) $this->redis()->set(
             $this->redis_key($key),
             (string) $payload,
-            ['nx' => true, 'ex' => $seconds]
+            ['nx', 'ex' => $seconds]
         );
     }
 }

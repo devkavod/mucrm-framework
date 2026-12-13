@@ -157,6 +157,25 @@ trait builds_wheres
     }
 
     /**
+     * Compara a primeira coluna, convertida em texto, com uma coluna de texto. Usado no
+     * where_has() de uma polimórfica: a chave do dono (número ou UUID) com o id gravado
+     * como texto (attachable_id).
+     */
+    public function where_column_as_text(string $first, string $second, string $boolean = 'AND'): builder
+    {
+        $this->wheres[] = [
+            'type'          => 'column',
+            'first'         => $this->resolve_where_column($first),
+            'operator'      => '=',
+            'second'        => $this->resolve_where_column($second),
+            'boolean'       => $this->sanitize_boolean($boolean),
+            'first_as_text' => true,
+        ];
+
+        return $this;
+    }
+
+    /**
      * Atalho OR para where_column().
      */
     public function or_where_column($first, $operator = null, $second = null): builder

@@ -27,7 +27,7 @@ trait live_database
     /** @return array<string, array{0: string}> */
     public static function live_drivers(): array
     {
-        return ['sqlsrv' => ['sqlsrv'], 'mysql' => ['mysql']];
+        return ['sqlsrv' => ['sqlsrv'], 'mysql' => ['mysql'], 'pgsql' => ['pgsql']];
     }
 
     private function live_connect(string $driver, string $prefix): void
@@ -53,6 +53,9 @@ trait live_database
         if ($driver === 'sqlsrv') {
             $this->liveAdmin->exec("CREATE DATABASE [{$this->database}]");
             $dsn = (string) preg_replace('/Database=[^;]+/i', 'Database=' . $this->database, $dsn);
+        } elseif ($driver === 'pgsql') {
+            $this->liveAdmin->exec("CREATE DATABASE \"{$this->database}\"");
+            $dsn = (string) preg_replace('/dbname=[^;]+/', 'dbname=' . $this->database, $dsn);
         } else {
             $this->liveAdmin->exec("CREATE DATABASE `{$this->database}`");
             $dsn = (string) preg_replace('/dbname=[^;]+/', 'dbname=' . $this->database, $dsn);
@@ -82,6 +85,9 @@ trait live_database
             if ($this->driver === 'sqlsrv') {
                 $this->liveAdmin->exec("ALTER DATABASE [{$this->database}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE");
                 $this->liveAdmin->exec("DROP DATABASE [{$this->database}]");
+            } elseif ($this->driver === 'pgsql') {
+                // WITH (FORCE): derruba conexões que ficaram abertas (PostgreSQL 13+).
+                $this->liveAdmin->exec("DROP DATABASE IF EXISTS \"{$this->database}\" WITH (FORCE)");
             } else {
                 $this->liveAdmin->exec("DROP DATABASE IF EXISTS `{$this->database}`");
             }

@@ -45,8 +45,10 @@ final class redis_queue implements queue_driver, manages_failed_jobs, reports_qu
             $signature = $job->signature();
             $uniqueKey = 'mucrm:queue:unique:' . $signature;
 
-            // set nx: só grava se a chave ainda não existir (job único).
-            if (!$redis->set($uniqueKey, '1', ['nx' => true])) {
+            // SET NX: só grava se a chave ainda não existir (job único). No phpredis o
+            // NX vai como valor da lista (['nx']); ['nx' => true] é ignorado e a chave
+            // seria sobrescrita.
+            if (!$redis->set($uniqueKey, '1', ['nx'])) {
                 return false;
             }
         }
@@ -456,9 +458,14 @@ final class redis_queue implements queue_driver, manages_failed_jobs, reports_qu
                 continue;
             }
 
-            $redis->hDel($this->reserved_key($queue), (string) $id);
+            // Dois workers podem achar o mesmo job abandonado ao mesmo tempo. Só quem
+            // conseguir tirá-lo do hash devolve à fila; senão ele rodaria duas vezes.
+            $removed = (int) $redis->hDel($this->reserved_key($queue), (string) $id);
             $redis->zRem($this->reserved_index_key($queue), (string) $id);
-            $redis->rPush($this->ready_key($queue), $raw);
+
+            if ($removed > 0) {
+                $redis->rPush($this->ready_key($queue), $raw);
+            }
         }
     }
 }

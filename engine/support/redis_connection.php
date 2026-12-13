@@ -36,20 +36,39 @@ final class redis_connection
         $port   = (int) ($config['port'] ?? 6379);
         $timeout = (float) ($config['timeout'] ?? 2.0);
 
-        if (!$redis->connect($host, $port, $timeout)) {
+        // O phpredis ora devolve false, ora lança RedisException ("Connection refused",
+        // "WRONGPASS"...) sem dizer qual servidor. Aqui sempre sai a mesma mensagem com
+        // host e porta (a senha nunca entra na mensagem).
+        try {
+            $connected = $redis->connect($host, $port, $timeout);
+        } catch (\RedisException $e) {
+            throw new \RuntimeException("Não foi possível conectar ao Redis em {$host}:{$port}: {$e->getMessage()}", 0, $e);
+        }
+
+        if (!$connected) {
             throw new \RuntimeException("Não foi possível conectar ao Redis em {$host}:{$port}.");
         }
 
         $password = $config['password'] ?? null;
 
         if (is_string($password) && $password !== '') {
-            $redis->auth($password);
+            try {
+                $authenticated = $redis->auth($password);
+            } catch (\RedisException $e) {
+                throw new \RuntimeException("O Redis em {$host}:{$port} recusou a senha: {$e->getMessage()}", 0, $e);
+            }
+
+            if ($authenticated === false) {
+                throw new \RuntimeException("O Redis em {$host}:{$port} recusou a senha.");
+            }
         }
 
         $database = (int) ($config['database'] ?? 0);
 
-        if ($database > 0) {
-            $redis->select($database);
+        // select() de um banco que não existe devolve false sem lançar nada: seguir em
+        // frente gravaria tudo no banco 0, misturado com o que estiver lá.
+        if ($database > 0 && $redis->select($database) === false) {
+            throw new \RuntimeException("O Redis em {$host}:{$port} não tem o banco {$database} (veja databases no redis.conf).");
         }
 
         self::$clients[$name] = $redis;

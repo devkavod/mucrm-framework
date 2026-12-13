@@ -538,6 +538,12 @@ PHP);
         config::set('system.database.' . $driver . '.connection.username', $username);
         config::set('system.database.' . $driver . '.connection.password', $password);
         config::set('system.environment', 'local');
+
+        // ODBC Driver 18: o servidor de teste tem certificado próprio, como o DSN do teste diz.
+        if ($driver === 'sqlsrv' && stripos((string) getenv('MUCRM_TEST_SQLSRV_DSN'), 'TrustServerCertificate=1') !== false) {
+            config::set('system.database.sqlsrv.connection.trust_server_certificate', true);
+        }
+
         $this->reset_connection();
     }
 

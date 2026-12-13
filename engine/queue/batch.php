@@ -16,6 +16,9 @@ final class batch
 {
     private const TTL = 604800; // 7 dias
 
+    /** Quanto tempo a trava do lote vale (se o processo morrer, ela some sozinha). */
+    private const LOCK_SECONDS = 5;
+
     private static ?store $store = null;
 
     /**
@@ -108,15 +111,50 @@ final class batch
      */
     private static function mutate(string $id, callable $callback): void
     {
-        $found = self::find($id);
+        // Vários workers terminam jobs do mesmo lote ao mesmo tempo: sem a trava,
+        // dois leem "finished = 10", os dois gravam 11 e um job some da conta.
+        $locked = self::lock($id);
 
-        if ($found === null) {
-            return;
+        try {
+            $found = self::find($id);
+
+            if ($found === null) {
+                return;
+            }
+
+            $state = $found->state;
+            $callback($state);
+            self::store()->set_seconds(self::cache_key($id), $state, self::TTL);
+        } finally {
+            if ($locked) {
+                self::store()->forget(self::lock_key($id));
+            }
         }
+    }
 
-        $state = $found->state;
-        $callback($state);
-        self::store()->set_seconds(self::cache_key($id), $state, self::TTL);
+    /**
+     * Espera a trava do lote. A trava expira em LOCK_SECONDS, então esperar um pouco
+     * mais que isso basta: se ainda assim não veio, grava sem trava (melhor que perder
+     * o registro do job).
+     */
+    private static function lock(string $id): bool
+    {
+        $deadline = microtime(true) + self::LOCK_SECONDS + 1;
+
+        do {
+            if (self::store()->add_seconds(self::lock_key($id), 1, self::LOCK_SECONDS)) {
+                return true;
+            }
+
+            usleep(2000);
+        } while (microtime(true) < $deadline);
+
+        return false;
+    }
+
+    private static function lock_key(string $id): string
+    {
+        return self::cache_key($id) . ':lock';
     }
 
     public function id(): string

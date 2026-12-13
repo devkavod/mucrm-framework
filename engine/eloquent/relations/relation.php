@@ -227,6 +227,15 @@ abstract class relation
     }
 
     /**
+     * Liga a consulta do relacionado ao pai no where_has() / where_doesnt_have():
+     * chave do pai = chave estrangeira. A polimórfica troca (compara como texto).
+     */
+    public function add_exists_constraint(builder $query): void
+    {
+        $query->where_column($this->get_qualified_owner_key_name(), $this->get_qualified_foreign_key_name());
+    }
+
+    /**
      * Executa o drop em cascata diretamente nos registros carregados desta relação.
      *
      * @param string|null $childRelation Nome da relação filha para efeito dominó (opcional).

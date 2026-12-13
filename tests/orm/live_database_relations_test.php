@@ -34,15 +34,17 @@ class live_char extends model
 }
 
 /**
- * Relacionamentos contra MySQL / SQL Server REAIS (opcional).
+ * Relacionamentos contra MySQL / PostgreSQL / SQL Server REAIS (opcional).
  *
  * Usa as mesmas variáveis de wheres_live_database_test:
  *   MUCRM_TEST_MYSQL_DSN / _USER / _PASS
+ *   MUCRM_TEST_PGSQL_DSN / _USER / _PASS
  *   MUCRM_TEST_SQLSRV_DSN / _USER / _PASS
  *
  * Valida que o eager loading e o with_count casam pai ↔ filho exatamente como o
  * banco compara (collation do banco e CHAR com espaços à direita), igual ao lazy.
- * Nada é persistido: MySQL usa TEMPORARY TABLE; SQL Server, transação com ROLLBACK.
+ * Nada é persistido: MySQL e PostgreSQL usam TEMPORARY TABLE; SQL Server, transação
+ * com ROLLBACK.
  */
 class live_database_relations_test extends TestCase
 {
@@ -52,7 +54,7 @@ class live_database_relations_test extends TestCase
 
     public static function live_drivers(): array
     {
-        return ['mysql' => ['mysql'], 'sqlsrv' => ['sqlsrv']];
+        return ['mysql' => ['mysql'], 'pgsql' => ['pgsql'], 'sqlsrv' => ['sqlsrv']];
     }
 
     private function connect(string $driver): void
@@ -64,6 +66,10 @@ class live_database_relations_test extends TestCase
             $this->markTestSkipped("Defina {$prefix}_DSN para testar os relacionamentos contra um {$driver} real.");
         }
 
+        if (!in_array($driver, PDO::getAvailableDrivers(), true)) {
+            $this->markTestSkipped("A extensão pdo_{$driver} não está carregada.");
+        }
+
         $this->driver = $driver;
         $this->pdo    = new PDO($dsn, getenv("{$prefix}_USER") ?: null, getenv("{$prefix}_PASS") ?: null, [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
@@ -71,14 +77,17 @@ class live_database_relations_test extends TestCase
 
         container::set('db', $this->pdo);
 
-        $temporary = $driver === 'mysql' ? 'TEMPORARY ' : '';
+        $temporary = $driver === 'sqlsrv' ? '' : 'TEMPORARY ';
 
         if ($driver === 'sqlsrv') {
             $this->pdo->beginTransaction();
         }
 
+        // PostgreSQL guarda nome sem aspas em minúsculas; com aspas, Name continua Name.
+        $q = static fn (string $column): string => $driver === 'pgsql' ? "\"{$column}\"" : $column;
+
         $this->pdo->exec("CREATE {$temporary}TABLE mucrm_t_account (memb___id CHAR(10) PRIMARY KEY, memb_name VARCHAR(20))");
-        $this->pdo->exec("CREATE {$temporary}TABLE mucrm_t_char (Name VARCHAR(10) PRIMARY KEY, AccountID CHAR(10), cLevel INT)");
+        $this->pdo->exec("CREATE {$temporary}TABLE mucrm_t_char ({$q('Name')} VARCHAR(10) PRIMARY KEY, {$q('AccountID')} CHAR(10), {$q('cLevel')} INT)");
         $this->pdo->exec("INSERT INTO mucrm_t_account VALUES ('admin', 'Admin'), ('player', 'Player'), ('ghost', 'Ghost')");
         $this->pdo->exec("INSERT INTO mucrm_t_char VALUES ('MagoX', 'ADMIN', 400), ('Elf', 'admin', 300), ('Knight', 'player', 200)");
     }

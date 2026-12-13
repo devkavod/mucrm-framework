@@ -5,6 +5,54 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [3.43.0] - 2026-12-13
+
+### Adicionado
+
+- SQL Server: opções `encrypt` (`true`, `false` ou `'strict'`) e
+  `trust_server_certificate` no bloco `connection` do `sqlsrv` e nas conexões nomeadas.
+  O ODBC Driver 18 liga a criptografia e confere o certificado; com certificado
+  autoassinado a conexão falhava com "certificate verify failed" e não havia como
+  configurar. Vazio continua usando o padrão do driver; valor inválido em `encrypt`
+  para a conexão com erro claro.
+- Testes ao vivo contra serviços reais: Redis (cache, rate limiter, sessão, fila
+  completa com vários workers ao mesmo tempo), S3 (nomes com acento, arquivo de 3 MB em
+  stream, link temporário aberto por HTTP, link vencido ou adulterado), concorrência do
+  cache com 8 processos, relações polimórficas e as migrations de um projeto (skeleton,
+  `make:auth`, `publish:audits`, `publish:roles`) no MySQL, PostgreSQL e SQL Server.
+  O CI ganhou o job `live`, que sobe esses serviços e roda a suíte inteira contra eles.
+
+### Corrigido
+
+- Redis: `add_seconds()` não era atômico. O phpredis ignora `['nx' => true]` e a chave
+  era sobrescrita, então todos os processos "ganhavam" a trava: idempotência, trava do
+  agendador e das métricas não protegiam nada com o cache no Redis. O job único
+  (`$unique`) da fila Redis tinha o mesmo defeito e entrava duas vezes. Agora é
+  `SET NX EX` de verdade.
+- Redis: `increment_seconds()` (contador do rate limiter) perdia tentativas com
+  requisições simultâneas (1.200 tentativas viravam cerca de 250). Agora soma dentro do
+  Redis, numa operação só.
+- Cache em arquivo: trava, contador e escrita passam a usar `flock` no arquivo da chave.
+  Antes, em Linux, vários processos pegavam a mesma trava, o contador perdia somas e a
+  leitura podia ver o arquivo vazio no meio de uma escrita. A leitura não apaga mais o
+  arquivo vencido (podia apagar o valor que outro processo acabou de gravar); o mesmo
+  vale para o `get()` do Redis.
+- Lotes (`queue::batch`): com vários workers, jobs terminados sumiam da contagem
+  (200 viravam 41). O registro de cada job agora acontece sob trava.
+- Fila Redis: dois workers podiam devolver à fila o mesmo job abandonado, e ele rodava
+  duas vezes. Só quem tira o job da lista de reservados o devolve.
+- Redis: falha de conexão e senha recusada dizem qual servidor (`host:porta`), sem
+  mostrar a senha. `database` apontando para um banco que não existe falhava em silêncio
+  e gravava tudo no banco 0; agora para com erro.
+- Relações polimórficas (`morph_many`, `morph_one`, `morph_to`) no PostgreSQL: com
+  `*_id` em texto e chave do dono inteira, `with()`, `with_count()` e `where_has()`
+  falhavam com "operator does not exist: character varying = integer" (o audit trail
+  também). A comparação agora converte a chave do dono para texto no PostgreSQL e no SQL
+  Server. No SQL Server, `morph_to` com dono de chave UUID voltava `null` no eager
+  loading (o banco devolve o UUID em maiúsculas).
+- `where_has()` / `where_doesnt_have()` no SQL Server: um `order_by()` na relação ia
+  para dentro do `EXISTS` e o banco recusava a consulta.
+
 ## [3.42.1] - 2026-12-13
 
 ### Corrigido

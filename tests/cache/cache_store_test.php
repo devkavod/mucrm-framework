@@ -61,13 +61,25 @@ class cache_store_test extends TestCase
 
     public function test_redis_connection_fails_without_extension_or_server(): void
     {
-        if (extension_loaded('redis')) {
-            $this->markTestSkipped('ext-redis instalada — falha de conexão fica para ambiente com Redis.');
+        $this->expectException(\RuntimeException::class);
+
+        if (!extension_loaded('redis')) {
+            $this->expectExceptionMessage('ext-redis');
+
+            \MUCRM\engine\support\redis_connection::client();
+
+            return;
         }
 
-        $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('ext-redis');
+        // Com a extensão: porta fechada. A mensagem diz qual servidor falhou.
+        $before = \MUCRM\engine\core\config::get('system.redis');
+        \MUCRM\engine\core\config::set('system.redis.porta_fechada', ['host' => '127.0.0.1', 'port' => 1, 'timeout' => 1]);
+        $this->expectExceptionMessage('Não foi possível conectar ao Redis em 127.0.0.1:1');
 
-        \MUCRM\engine\support\redis_connection::client();
+        try {
+            \MUCRM\engine\support\redis_connection::client('porta_fechada');
+        } finally {
+            \MUCRM\engine\core\config::set('system.redis', $before);
+        }
     }
 }

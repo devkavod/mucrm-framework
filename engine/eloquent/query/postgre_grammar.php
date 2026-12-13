@@ -112,6 +112,14 @@ class postgre_grammar extends grammar
     }
 
     /**
+     * PostgreSQL não compara texto com inteiro ("operator does not exist").
+     */
+    public function cast_as_text(string $column): string
+    {
+        return "CAST({$column} AS TEXT)";
+    }
+
+    /**
      * PostgreSQL: LIKE já diferencia maiúsculas; sem diferenciar usa ILIKE.
      */
     protected function compile_like(string $column, bool $not, bool $case_sensitive): string

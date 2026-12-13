@@ -96,10 +96,8 @@ trait queries_relationships
         $callback($relatedQuery);
 
         // vínculo entre tabelas
-        $relatedQuery->where_column(
-            $relationInstance->get_qualified_owner_key_name(),
-            $relationInstance->get_qualified_foreign_key_name()
-        );
+        $relationInstance->add_exists_constraint($relatedQuery);
+        self::strip_order_for_exists($relatedQuery);
 
         return $this->where_exists($relatedQuery);
     }
@@ -163,12 +161,21 @@ trait queries_relationships
         }
 
         // vínculo entre tabelas
-        $relatedQuery->where_column(
-            $relationInstance->get_qualified_owner_key_name(),
-            $relationInstance->get_qualified_foreign_key_name()
-        );
+        $relationInstance->add_exists_constraint($relatedQuery);
+        self::strip_order_for_exists($relatedQuery);
 
         return $this->where_exists($relatedQuery, 'and', true);
+    }
+
+    /**
+     * EXISTS só pergunta se há linha: o ORDER BY da relação (ex.: comments() com
+     * order_by('id')) não serve e o SQL Server recusa ORDER BY em subconsulta sem TOP.
+     */
+    private static function strip_order_for_exists(\MUCRM\engine\eloquent\builder $query): void
+    {
+        $query->order  = '';
+        $query->limit  = null;
+        $query->offset = null;
     }
 
     /**

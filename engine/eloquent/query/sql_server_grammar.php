@@ -378,6 +378,15 @@ class sql_server_grammar extends grammar
     }
 
     /**
+     * Sem o CAST, o SQL Server converteria a coluna de texto em número e falharia
+     * na primeira linha com UUID ("Conversion failed when converting").
+     */
+    public function cast_as_text(string $column): string
+    {
+        return "CAST({$column} AS NVARCHAR(100))";
+    }
+
+    /**
      * SQL Server: LIKE segue a collation da coluna (normalmente CI_AS, sem diferenciar
      * maiúsculas). Com $case_sensitive força uma collation CS na comparação.
      */

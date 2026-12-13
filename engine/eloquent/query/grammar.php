@@ -302,8 +302,9 @@ abstract class grammar
 
             case 'column':
                 $operator = $where['operator'] ?? '=';
+                $first    = empty($where['first_as_text']) ? $where['first'] : $this->cast_as_text($where['first']);
 
-                return "{$where['first']} {$operator} {$where['second']}";
+                return "{$first} {$operator} {$where['second']}";
 
             case 'date':
                 return $this->compile_date_column($where['column']) . " {$where['operator']} ?";
@@ -350,6 +351,16 @@ abstract class grammar
     protected function compile_date_part(string $part, string $column): string
     {
         return strtoupper($part) . "({$column})";
+    }
+
+    /**
+     * Coluna convertida em texto, para comparar com uma coluna de texto (a chave do
+     * dono com o id de uma polimórfica). MySQL: sem conversão — ele já compara texto
+     * com número, e um CAST traria a collation da conexão ("Illegal mix of collations").
+     */
+    public function cast_as_text(string $column): string
+    {
+        return $column;
     }
 
     /**

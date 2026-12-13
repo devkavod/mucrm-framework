@@ -15,10 +15,12 @@ use PHPUnit\Framework\TestCase;
  *   MUCRM_TEST_MYSQL_DSN="mysql:host=127.0.0.1;dbname=teste"   MUCRM_TEST_MYSQL_USER   MUCRM_TEST_MYSQL_PASS
  *   MUCRM_TEST_SQLSRV_DSN="sqlsrv:Server=localhost;Database=teste;TrustServerCertificate=1"
  *                                                               MUCRM_TEST_SQLSRV_USER  MUCRM_TEST_SQLSRV_PASS
+ *   MUCRM_TEST_PGSQL_DSN="pgsql:host=127.0.0.1;dbname=teste"     MUCRM_TEST_PGSQL_USER   MUCRM_TEST_PGSQL_PASS
  *
  * Nenhum dado existente é alterado:
- *   - MySQL: tabelas TEMPORARY (somem ao fechar a conexão);
- *   - SQL Server: tabelas criadas dentro de uma transação que sofre ROLLBACK no final.
+ *   - MySQL: um banco mucrm_t_wh_* só do teste, apagado no final (tabela TEMPORARY
+ *     não serve: o MySQL não deixa a mesma aparecer duas vezes numa consulta);
+ *   - SQL Server e PostgreSQL: tabelas criadas dentro de uma transação que sofre ROLLBACK.
  */
 class wheres_live_database_test extends TestCase
 {
@@ -26,9 +28,12 @@ class wheres_live_database_test extends TestCase
 
     private string $driver = '';
 
+    /** Banco de rascunho do MySQL (apagado no tearDown). */
+    private string $database = '';
+
     public static function live_drivers(): array
     {
-        return ['mysql' => ['mysql'], 'sqlsrv' => ['sqlsrv']];
+        return ['mysql' => ['mysql'], 'sqlsrv' => ['sqlsrv'], 'pgsql' => ['pgsql']];
     }
 
     private function connect(string $driver): PDO
@@ -40,6 +45,10 @@ class wheres_live_database_test extends TestCase
             $this->markTestSkipped("Defina {$prefix}_DSN para testar contra um {$driver} real.");
         }
 
+        if (!in_array($driver, PDO::getAvailableDrivers(), true)) {
+            $this->markTestSkipped("A extensão pdo_{$driver} não está carregada.");
+        }
+
         $this->driver = $driver;
         $this->pdo    = new PDO($dsn, getenv("{$prefix}_USER") ?: null, getenv("{$prefix}_PASS") ?: null, [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
@@ -49,9 +58,17 @@ class wheres_live_database_test extends TestCase
             $this->pdo->beginTransaction();
             $this->pdo->exec('CREATE TABLE mucrm_t_char (id INT PRIMARY KEY, Name VARCHAR(20), cLevel INT, Guild VARCHAR(20) NULL, created_at DATETIME)');
             $this->pdo->exec('CREATE TABLE mucrm_t_member (Name VARCHAR(20), G_Name VARCHAR(20))');
+        } elseif ($driver === 'pgsql') {
+            // Aspas: o framework cita os nomes, e sem elas o PostgreSQL guardaria em minúsculas.
+            $this->pdo->beginTransaction();
+            $this->pdo->exec('CREATE TABLE mucrm_t_char (id INT PRIMARY KEY, "Name" VARCHAR(20), "cLevel" INT, "Guild" VARCHAR(20) NULL, created_at TIMESTAMP)');
+            $this->pdo->exec('CREATE TABLE mucrm_t_member ("Name" VARCHAR(20), "G_Name" VARCHAR(20))');
         } else {
-            $this->pdo->exec('CREATE TEMPORARY TABLE mucrm_t_char (id INT PRIMARY KEY, Name VARCHAR(20), cLevel INT, Guild VARCHAR(20) NULL, created_at DATETIME)');
-            $this->pdo->exec('CREATE TEMPORARY TABLE mucrm_t_member (Name VARCHAR(20), G_Name VARCHAR(20))');
+            $this->database = 'mucrm_t_wh_' . bin2hex(random_bytes(4));
+            $this->pdo->exec("CREATE DATABASE `{$this->database}`");
+            $this->pdo->exec("USE `{$this->database}`");
+            $this->pdo->exec('CREATE TABLE mucrm_t_char (id INT PRIMARY KEY, Name VARCHAR(20), cLevel INT, Guild VARCHAR(20) NULL, created_at DATETIME)');
+            $this->pdo->exec('CREATE TABLE mucrm_t_member (Name VARCHAR(20), G_Name VARCHAR(20))');
         }
 
         $this->pdo->exec("INSERT INTO mucrm_t_char VALUES
@@ -66,11 +83,16 @@ class wheres_live_database_test extends TestCase
 
     protected function tearDown(): void
     {
-        if ($this->pdo && $this->driver === 'sqlsrv' && $this->pdo->inTransaction()) {
+        if ($this->pdo && $this->pdo->inTransaction()) {
             $this->pdo->rollBack();
         }
 
-        $this->pdo = null;
+        if ($this->pdo && $this->database !== '') {
+            $this->pdo->exec("DROP DATABASE IF EXISTS `{$this->database}`");
+        }
+
+        $this->pdo      = null;
+        $this->database = '';
     }
 
     private function names(builder $query): array
@@ -118,7 +140,7 @@ class wheres_live_database_test extends TestCase
         );
         $this->assertSame(
             ['MagoX', 'LevelUP'],
-            $this->names($this->table()->where_sub('cLevel', '>', fn (builder $q) => $q->table('mucrm_t_char')->select_raw('AVG(cLevel)')))
+            $this->names($this->table()->where_sub('cLevel', '>', fn (builder $q) => $q->table('mucrm_t_char')->select_raw($this->driver === 'pgsql' ? 'AVG("cLevel")' : 'AVG(cLevel)')))
         );
         $this->assertSame(['LevelUP', 'magox'], $this->names($this->table()->where_null('Guild')));
         $this->assertSame([], $this->names($this->table()->where('Guild', null)));

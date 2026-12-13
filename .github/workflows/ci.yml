@@ -60,6 +60,82 @@ jobs:
       - name: PHPUnit
         run: composer test
 
+  live:
+    # A suíte inteira contra serviços de verdade: os testes *_live, de concorrência e de
+    # ponta a ponta rodam em vez de serem pulados. Senhas só destes contêineres de teste.
+    name: Testes ao vivo (MySQL, PostgreSQL, SQL Server, Redis, S3)
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: mucrm-ci
+          MYSQL_DATABASE: mucrm_fw_test
+        ports: ['3306:3306']
+        options: --health-cmd="mysqladmin ping -h 127.0.0.1 -pmucrm-ci" --health-interval=5s --health-timeout=5s --health-retries=30
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: mucrm-ci
+          POSTGRES_DB: mucrm_fw_test
+        ports: ['5432:5432']
+        options: --health-cmd="pg_isready -U postgres" --health-interval=5s --health-timeout=5s --health-retries=30
+      mssql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: 'Y'
+          MSSQL_SA_PASSWORD: 'Mucrm-CI-2026!'
+        ports: ['1433:1433']
+        options: --health-cmd="/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P 'Mucrm-CI-2026!' -Q 'SELECT 1'" --health-interval=10s --health-timeout=5s --health-retries=30
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: --health-cmd="redis-cli ping" --health-interval=5s --health-timeout=5s --health-retries=30
+      s3:
+        image: rustfs/rustfs:latest
+        env:
+          RUSTFS_ACCESS_KEY: mucrmci
+          RUSTFS_SECRET_KEY: mucrm-ci-secret
+        ports: ['9000:9000']
+    env:
+      MUCRM_TEST_MYSQL_DSN: mysql:host=127.0.0.1;port=3306;dbname=mucrm_fw_test;charset=utf8mb4
+      MUCRM_TEST_MYSQL_USER: root
+      MUCRM_TEST_MYSQL_PASS: mucrm-ci
+      MUCRM_TEST_PGSQL_DSN: pgsql:host=127.0.0.1;port=5432;dbname=mucrm_fw_test
+      MUCRM_TEST_PGSQL_USER: postgres
+      MUCRM_TEST_PGSQL_PASS: mucrm-ci
+      MUCRM_TEST_SQLSRV_DSN: sqlsrv:Server=127.0.0.1,1433;Database=tempdb;TrustServerCertificate=1
+      MUCRM_TEST_SQLSRV_USER: sa
+      MUCRM_TEST_SQLSRV_PASS: 'Mucrm-CI-2026!'
+      MUCRM_TEST_DBLIB_DSN: dblib:host=127.0.0.1:1433;dbname=tempdb;charset=UTF-8
+      MUCRM_TEST_DBLIB_USER: sa
+      MUCRM_TEST_DBLIB_PASS: 'Mucrm-CI-2026!'
+      MUCRM_TEST_REDIS_HOST: 127.0.0.1
+      MUCRM_TEST_REDIS_PORT: '6379'
+      MUCRM_TEST_S3_ENDPOINT: http://127.0.0.1:9000
+      MUCRM_TEST_S3_KEY: mucrmci
+      MUCRM_TEST_S3_SECRET: mucrm-ci-secret
+      MUCRM_TEST_S3_BUCKET: mucrm-test
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: curl, mbstring, openssl, pdo, pdo_sqlite, pdo_mysql, pdo_pgsql, pdo_dblib, sqlsrv, pdo_sqlsrv, redis, pcntl, gd, exif, fileinfo
+          coverage: none
+
+      - name: Criar o bucket do S3
+        run: |
+          for i in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:9000 && break; sleep 2; done
+          curl --fail -s --aws-sigv4 "aws:amz:us-east-1:s3" --user "$MUCRM_TEST_S3_KEY:$MUCRM_TEST_S3_SECRET" -X PUT "$MUCRM_TEST_S3_ENDPOINT/$MUCRM_TEST_S3_BUCKET"
+
+      - name: Instalar dependências
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: PHPUnit (com os serviços)
+        run: composer test
+
   javascript:
     name: Runtime JS (Node ${{ matrix.node }})
     runs-on: ubuntu-latest

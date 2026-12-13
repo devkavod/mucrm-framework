@@ -126,12 +126,12 @@ final class connection
         $write    = $settings['write'];
 
         try {
-            $pdo = self::make_pdo($driver, $write, $settings['query_timeout'], $settings['dblib']);
+            $pdo = self::make_pdo($driver, $write, $settings['query_timeout'], $settings['dblib'], $settings['sqlsrv']);
             self::configure_session($pdo, $driver);
 
             $reads = [];
             foreach ($settings['reads'] as $read) {
-                $read_pdo = self::make_pdo($driver, $read, $settings['query_timeout'], $settings['dblib']);
+                $read_pdo = self::make_pdo($driver, $read, $settings['query_timeout'], $settings['dblib'], $settings['sqlsrv']);
                 self::configure_session($read_pdo, $driver);
                 $reads[] = $read_pdo;
             }
@@ -236,6 +236,12 @@ final class connection
             ? array_intersect_key($named, ['charset' => true, 'version' => true])
             : (array) (config('system.database.dblib.connection') ?? []);
 
+        // sqlsrv: encrypt/trust_server_certificate, do mesmo jeito.
+        $sqlsrvKeys = ['encrypt' => true, 'trust_server_certificate' => true];
+        $sqlsrv     = is_array($named) && $named !== []
+            ? array_intersect_key($named, $sqlsrvKeys)
+            : array_intersect_key((array) (config('system.database.sqlsrv.connection') ?? []), $sqlsrvKeys);
+
         return [
             'driver'          => $driver,
             'write'           => $write,
@@ -243,6 +249,7 @@ final class connection
             'query_timeout'   => max(1, (int) $queryTimeout),
             'lock_timeout_ms' => max(0, (int) $lockTimeout),
             'dblib'           => $dblib,
+            'sqlsrv'          => $sqlsrv,
         ];
     }
 
@@ -295,9 +302,10 @@ final class connection
 
     /**
      * @param array{host: string, port: string, database: string, username: string, password: string} $cfg
-     * @param array<string, mixed> $dblib charset/version do PDO_DBLIB.
+     * @param array<string, mixed> $dblib  charset/version do PDO_DBLIB.
+     * @param array<string, mixed> $sqlsrv encrypt/trust_server_certificate do pdo_sqlsrv.
      */
-    private static function make_pdo(string $driver, array $cfg, int $queryTimeout, array $dblib = []): PDO
+    private static function make_pdo(string $driver, array $cfg, int $queryTimeout, array $dblib = [], array $sqlsrv = []): PDO
     {
         $host     = $cfg['host'];
         $port     = $cfg['port'];
@@ -307,7 +315,7 @@ final class connection
 
         $dsn = match ($driver) {
             'dblib'  => self::dblib_dsn($host, $port, $dbname, $dblib),
-            'sqlsrv' => "sqlsrv:Server={$host},{$port};Database={$dbname}",
+            'sqlsrv' => self::sqlsrv_dsn($host, $port, $dbname, $sqlsrv),
             'pgsql'  => "pgsql:host={$host};port={$port};dbname={$dbname}",
             default  => "mysql:host={$host};port={$port};dbname={$dbname};charset=utf8mb4",
         };
@@ -411,6 +419,49 @@ final class connection
             }
 
             $dsn .= ";{$option}={$value}";
+        }
+
+        return $dsn;
+    }
+
+    /**
+     * DSN do pdo_sqlsrv.
+     *
+     * Opções em $options (padrão: nenhuma, vale o padrão do driver ODBC):
+     *   - encrypt: true/false, ou 'strict' (TDS 8). O ODBC Driver 18 cifra por padrão e
+     *     confere o certificado; o 17 não cifra.
+     *   - trust_server_certificate: true aceita o certificado próprio do servidor (o
+     *     comum em SQL Server interno). Sem isso, o ODBC 18 recusa com "certificate
+     *     verify failed". Prefira instalar o certificado no servidor da aplicação.
+     *
+     * @throws \InvalidArgumentException Se encrypt tiver um valor que não existe.
+     */
+    public static function sqlsrv_dsn(string $host, string $port, string $dbname, array $options = []): string
+    {
+        $dsn = "sqlsrv:Server={$host},{$port};Database={$dbname}";
+
+        $encrypt = $options['encrypt'] ?? null;
+
+        if ($encrypt !== null && $encrypt !== '') {
+            // Do .env chega texto ('true'); do config, bool.
+            $text = is_bool($encrypt) ? ($encrypt ? 'true' : 'false') : strtolower(trim((string) $encrypt));
+
+            $value = match ($text) {
+                '1', 'true', 'yes' => '1',
+                '0', 'false', 'no' => '0',
+                'strict'           => 'strict',
+                default            => throw new \InvalidArgumentException(
+                    "Valor inválido em system.database.sqlsrv.connection.encrypt: {$text} (use true, false ou 'strict')."
+                ),
+            };
+
+            $dsn .= ";Encrypt={$value}";
+        }
+
+        $trust = $options['trust_server_certificate'] ?? null;
+
+        if ($trust !== null && $trust !== '') {
+            $dsn .= ';TrustServerCertificate=' . (filter_var($trust, FILTER_VALIDATE_BOOLEAN) ? '1' : '0');
         }
 
         return $dsn;
