@@ -165,7 +165,7 @@ class uploaded_file
      *
      *   $path = $file->image()->cover(1200, 1200)->webp()->put('products');
      *
-     * @throws \InvalidArgumentException Se não for uma imagem JPG, PNG, GIF ou WebP.
+     * @throws \InvalidArgumentException Se não for uma imagem JPG, PNG, GIF, WebP ou BMP.
      */
     public function image(): image
     {
@@ -441,83 +441,5 @@ class uploaded_file
         }
 
         return false;
-    }
-
-    /**
-     * Converte e salva a imagem enviada no formato BMP (16x12) para marcas de guilda do WYD.
-     *
-     * Gera um arquivo por canal, no nome esperado pelo cliente: b{grupo}{canal}{guilda}.bmp
-     * (ex.: b03000012.bmp). Limite de 2 MB.
-     *
-     * @param string    $path        Pasta relativa a public (ex.: 'guilds').
-     * @param int       $guildId     ID da guilda.
-     * @param int       $serverGroup Grupo do servidor.
-     * @param list<int> $channels    Canais para os quais o arquivo é gerado.
-     * @return bool true se todos os arquivos foram gravados.
-     */
-    public function store_as_guild_mark_bmp(string $path, int $guildId, int $serverGroup = 3, array $channels = [0, 1, 2]): bool
-    {
-        $source = $this->file['tmp_name'] ?? '';
-
-        if (!$source || !is_uploaded_file($source)) {
-            return false;
-        }
-
-        if (!$this->is_valid_mime() || !$this->is_valid_size(2)) {
-            return false;
-        }
-
-        try {
-            $destinationPath = safe_public_path($path, true, true);
-        } catch (\InvalidArgumentException $e) {
-            return false;
-        }
-
-        $info = \getimagesize($source);
-
-        if (!$info) {
-            return false;
-        }
-
-        // Carrega a imagem de origem conforme o MIME tipo enviado
-        $image = match ($info['mime']) {
-            'image/jpeg', 'image/jpg' => \imagecreatefromjpeg($source),
-            'image/png'  => \imagecreatefrompng($source),
-            'image/gif'  => \imagecreatefromgif($source),
-            'image/webp' => function_exists('imagecreatefromwebp') ? \imagecreatefromwebp($source) : null,
-            'image/bmp'  => function_exists('imagecreatefrombmp') ? \imagecreatefrombmp($source) : null,
-            default      => null
-        };
-
-        if (!$image) {
-            return false;
-        }
-
-        // Redimensiona/corta para o padrão estrito de 16x12 pixels do cliente WYD
-        $width  = 16;
-        $height = 12;
-        $canvas = \imagecreatetruecolor($width, $height);
-
-        \imagecopyresampled($canvas, $image, 0, 0, 0, 0, $width, $height, $info[0], $info[1]);
-
-        $serverFormatted = str_pad((string) $serverGroup, 2, '0', STR_PAD_LEFT);
-        $guildFormatted  = str_pad((string) $guildId, 4, '0', STR_PAD_LEFT);
-        $allSaved        = true;
-
-        // Gera os arquivos para cada canal no formato nativo esperado pelo cliente (ex: b03000012.bmp)
-        foreach ($channels as $channel) {
-            $channelFormatted = str_pad((string) $channel, 2, '0', STR_PAD_LEFT);
-            $fileName         = "b{$serverFormatted}{$channelFormatted}{$guildFormatted}.bmp";
-            $fullPath         = $destinationPath . DIRECTORY_SEPARATOR . $fileName;
-
-            if (!\imagebmp($canvas, $fullPath)) {
-                $allSaved = false;
-            }
-        }
-
-        \imagedestroy($image);
-        \imagedestroy($canvas);
-
-        return $allSaved;
     }
 }

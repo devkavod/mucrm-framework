@@ -179,7 +179,7 @@ trait queries_relationships
      *
      * @internal
      * @param array $models Models (da mesma classe) que receberão as relações.
-     * @param array $relations Ex.: ['characters', 'guild.members' => fn ($q) => ...]
+     * @param array $relations Ex.: ['orders', 'department.employees' => fn ($q) => ...]
      * @return array Os mesmos models, com as relações definidas.
      */
     public function load_relations(array $models, array $relations): array

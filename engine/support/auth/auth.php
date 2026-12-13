@@ -55,7 +55,7 @@ class auth
     {
         self::init();
 
-        // PEGA O VALOR: Se a PK for 'memb___id', ele pega 'login_usuário'
+        // PEGA O VALOR: Se a PK for 'username', ele pega 'maria.silva'
         $primaryKeyName = $user->get_primary_key();
         $_SESSION[$guard . '_id'] = $user->{$primaryKeyName};
 

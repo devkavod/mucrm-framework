@@ -18,7 +18,7 @@ use PDOException;
  * DB::transaction() vão para o primário.
  *
  *   DB::transaction(function () {
- *       DB::table('accounts')->where('id', 1)->update(['zen' => 0]);
+ *       DB::table('accounts')->where('id', 1)->update(['balance' => 0]);
  *   });
  *
  * No sqlsrv, a sessão nasce com as opções SET exigidas para índices.
@@ -519,12 +519,32 @@ final class connection
         $queryTimeout = max(1, (int) (config('system.database.query_timeout_seconds') ?? self::DEFAULT_QUERY_TIMEOUT_SECONDS));
 
         $dsn = match ($driver) {
-            'dblib'  => "dblib:host={$host}:{$port};dbname={$dbname}",
+            'dblib'  => self::dblib_dsn($host, $port, $dbname),
             'sqlsrv' => "sqlsrv:Server={$host},{$port};Database={$dbname}",
             'pgsql'  => "pgsql:host={$host};port={$port};dbname={$dbname}",
             default  => "mysql:host={$host};port={$port};dbname={$dbname};charset=utf8mb4",
         };
 
+        $pdo = new PDO($dsn, $username, $password, self::pdo_options($driver, $queryTimeout));
+
+        if ($driver === 'sqlsrv' && defined('PDO::SQLSRV_ATTR_QUERY_TIMEOUT')) {
+            try {
+                $pdo->setAttribute(PDO::SQLSRV_ATTR_QUERY_TIMEOUT, $queryTimeout);
+            } catch (\Throwable) {
+            }
+        }
+
+        return $pdo;
+    }
+
+    /**
+     * Opções do PDO de cada driver: erros como exceção, fetch em objeto, timeout e o
+     * que cada driver precisa a mais.
+     *
+     * @return array<int, mixed>
+     */
+    public static function pdo_options(string $driver, int $queryTimeout): array
+    {
         $options = [
             PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_OBJ,
@@ -533,6 +553,20 @@ final class connection
 
         if ($driver === 'dblib') {
             $options[PDO::ATTR_EMULATE_PREPARES] = true;
+
+            // No PDO_DBLIB, ATTR_TIMEOUT vale para o login e para cada consulta.
+            $options[PDO::ATTR_TIMEOUT] = $queryTimeout;
+
+            // UNIQUEIDENTIFIER: sem isto o PDO_DBLIB devolve os 16 bytes crus, na ordem
+            // interna do SQL Server (os três primeiros grupos invertidos). Esses bytes não
+            // voltam como parâmetro (o PDO_DBLIB monta o valor como texto entre aspas) e
+            // um bin2hex() deles dá outro UUID. Com a opção, vem o texto de 36 caracteres
+            // em maiúsculas, igual ao pdo_sqlsrv, e o mesmo valor serve no WHERE/UPDATE.
+            $stringifyUuid = self::dblib_stringify_uuid_attribute();
+
+            if ($stringifyUuid !== null) {
+                $options[$stringifyUuid] = true;
+            }
         } elseif ($driver === 'sqlsrv') {
             $options[PDO::SQLSRV_ATTR_ENCODING] = PDO::SQLSRV_ENCODING_UTF8;
         } elseif ($driver === 'pgsql') {
@@ -546,16 +580,61 @@ final class connection
             $options[PDO::ATTR_TIMEOUT]           = $queryTimeout;
         }
 
-        $pdo = new PDO($dsn, $username, $password, $options);
+        return $options;
+    }
 
-        if ($driver === 'sqlsrv' && defined('PDO::SQLSRV_ATTR_QUERY_TIMEOUT')) {
-            try {
-                $pdo->setAttribute(PDO::SQLSRV_ATTR_QUERY_TIMEOUT, $queryTimeout);
-            } catch (\Throwable) {
+    /**
+     * DSN do PDO_DBLIB (FreeTDS).
+     *
+     * Opções lidas de system.database.dblib.connection:
+     *   - charset: padrão 'UTF-8', como o pdo_sqlsrv. Sem ele o FreeTDS usa o
+     *     "client charset" do freetds.conf (muitas vezes ISO-8859-1) e acentos chegam
+     *     quebrados. Use '' para deixar o freetds.conf decidir.
+     *   - version: versão do protocolo TDS (7.4 para SQL Server 2012+, 7.3 para 2008,
+     *     7.2 para 2005). Vazio = o que estiver no freetds.conf.
+     *
+     * @throws \InvalidArgumentException Se charset ou version tiverem caracteres inválidos.
+     */
+    public static function dblib_dsn(string $host, string $port, string $dbname): string
+    {
+        $dsn = "dblib:host={$host}:{$port};dbname={$dbname}";
+
+        $charset = config('system.database.dblib.connection.charset');
+        $charset = $charset === null ? 'UTF-8' : trim((string) $charset);
+
+        $version = trim((string) (config('system.database.dblib.connection.version') ?? ''));
+
+        foreach (['charset' => $charset, 'version' => $version] as $option => $value) {
+            if ($value === '') {
+                continue;
             }
+
+            // Estes valores entram no DSN: nada de ';' ou '=' que abra outra opção.
+            if (preg_match('/^[A-Za-z0-9_.\-]+$/', $value) !== 1) {
+                throw new \InvalidArgumentException("Valor inválido em system.database.dblib.connection.{$option}: {$value}");
+            }
+
+            $dsn .= ";{$option}={$value}";
         }
 
-        return $pdo;
+        return $dsn;
+    }
+
+    /**
+     * Atributo do PDO_DBLIB que devolve UNIQUEIDENTIFIER como texto, ou null quando a
+     * extensão não o oferece. O PHP 8.4 o expõe em Pdo\Dblib; antes, só em PDO.
+     */
+    public static function dblib_stringify_uuid_attribute(): ?int
+    {
+        if (defined('Pdo\Dblib::ATTR_STRINGIFY_UNIQUEIDENTIFIER')) {
+            return (int) constant('Pdo\Dblib::ATTR_STRINGIFY_UNIQUEIDENTIFIER');
+        }
+
+        if (defined('PDO::DBLIB_ATTR_STRINGIFY_UNIQUEIDENTIFIER')) {
+            return (int) constant('PDO::DBLIB_ATTR_STRINGIFY_UNIQUEIDENTIFIER');
+        }
+
+        return null;
     }
 
     /**

@@ -11,7 +11,7 @@ use ArrayAccess;
  * em vez de gerar erro:
  *
  *   optional(auth())->name;          // null quando não há usuário logado
- *   optional($guild)->get_members(); // null quando $guild é null
+ *   optional($team)->get_members();  // null quando $team é null
  *   optional($row)['score'];         // null quando $row é null
  */
 class optional implements ArrayAccess

@@ -480,7 +480,7 @@ trait builds_wheres
      * (defina a tabela com ->table('Nome')):
      *
      *   ->where_exists(function ($q) {
-     *       $q->table('GuildMember')->where_column('GuildMember.Name', 'Character.Name');
+     *       $q->table('orders')->where_column('orders.customer_id', 'customers.id');
      *   })
      *
      * Os bindings da subquery são incorporados no ponto exato em que ela aparece no SQL.
@@ -537,10 +537,10 @@ trait builds_wheres
     /**
      * Compara uma coluna com o resultado de uma subquery.
      *
-     *   ->where_sub('G_Score', '>', function ($q) {
-     *       $q->table('Guild')->select_raw('AVG(G_Score)');
+     *   ->where_sub('salary', '>', function ($q) {
+     *       $q->table('employees')->select_raw('AVG(salary)');
      *   })
-     *   → [G_Score] > (SELECT AVG(G_Score) FROM [Guild])
+     *   → [salary] > (SELECT AVG(salary) FROM [employees])
      *
      *   ->where_sub('Name', 'IN', $builder)  → [Name] IN (SELECT ...)
      *
@@ -653,7 +653,7 @@ trait builds_wheres
     /**
      * Pelo menos UMA das colunas atende à condição: (a op ? OR b op ?).
      *
-     *   ->where_any(['Name', 'AccountID'], 'LIKE', '%mago%')
+     *   ->where_any(['name', 'email'], 'LIKE', '%maria%')
      *
      * @param array $columns
      * @param mixed $operator Operador ou valor (com 2 argumentos).

@@ -409,7 +409,7 @@ abstract class model implements JsonSerializable
 
     /**
      * Gera o nome da tabela pivô juntando os nomes dos dois models em ordem alfabética.
-     * Ex: Character + Quest = character_quest
+     * Ex: Project + Employee = employee_project
      *
      * @param string $related Classe do model relacionado.
      * @return string

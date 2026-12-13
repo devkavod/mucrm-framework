@@ -40,6 +40,18 @@ class str
     }
 
     /**
+     * Indica se o valor é um UUID em texto (8-4-4-4-12 hexadecimais), em
+     * maiúsculas ou minúsculas: o SQL Server devolve UNIQUEIDENTIFIER em maiúsculas.
+     *
+     *   str::is_uuid('6f9619ff-8b86-d011-b42d-00c04fc964ff'); // true
+     */
+    public static function is_uuid(mixed $value): bool
+    {
+        return is_string($value)
+            && preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $value) === 1;
+    }
+
+    /**
      * Gera um slug a partir de um texto: "Espada Lendária" → "espada-lendaria".
      *
      * @param string $text    Texto original.

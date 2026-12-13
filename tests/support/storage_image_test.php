@@ -138,6 +138,28 @@ class storage_image_test extends TestCase
         $this->assertSame('image/jpeg', getimagesize($this->uploads . '/' . $jpg)['mime']);
     }
 
+    public function test_bmp_output_and_input(): void
+    {
+        if (!function_exists('imagebmp')) {
+            $this->markTestSkipped('GD sem suporte a BMP.');
+        }
+
+        // Grava em BMP de 24 bits (para sistemas legados que só leem bitmap).
+        $bmp = image::open($this->make_png(200, 100))->cover(16, 12)->bmp();
+        $this->assertSame('bmp', $bmp->extension());
+
+        $file = $this->temp . '/logo.bmp';
+        $bmp->save($file);
+
+        $this->assertSame('BM', substr(file_get_contents($file), 0, 2));
+        $info = getimagesize($file);
+        $this->assertSame([16, 12], [$info[0], $info[1]]);
+
+        // E também abre um BMP como entrada.
+        $again = image::open($file);
+        $this->assertSame([16, 12], [$again->width(), $again->height()]);
+    }
+
     public function test_invalid_images_are_refused(): void
     {
         file_put_contents($this->temp . '/fake.jpg', '<?php echo 1;');

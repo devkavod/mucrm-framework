@@ -14,24 +14,24 @@ use Traversable;
  *   - Saída: to_array() formata o model, objeto ou array para a resposta (API ou Inertia).
  *   - Entrada: rules() e authorize() validam o que chega do formulário.
  *
- * Crie com `php mucrm make:data character` (gera app/http/data/character_data.php).
+ * Crie com `php mucrm make:data employee` (gera app/http/data/employee_data.php).
  *
  * Saída:
  *
- *   class character_data extends data
+ *   class employee_data extends data
  *   {
  *       public function to_array(): array
  *       {
  *           return [
  *               'name'  => $this->name,
- *               'level' => $this->level,
- *               ...$this->merge_relation('guild', guild_data::class),
+ *               'email' => $this->email,
+ *               ...$this->merge_relation('department', department_data::class),
  *           ];
  *       }
  *   }
  *
- *   json(character_data::make($character)->to_array());
- *   json(character_data::paginated($paginator));
+ *   json(employee_data::make($employee)->to_array());
+ *   json(employee_data::paginated($paginator));
  *
  * Entrada:
  *
@@ -273,7 +273,7 @@ abstract class data implements JsonSerializable
     /**
      * Mescla a relação transformada só se ela já estiver carregada.
      *
-     *   ...$this->merge_relation('guild', guild_data::class)   // ['guild' => [...]]
+     *   ...$this->merge_relation('department', department_data::class)   // ['department' => [...]]
      *
      * @param string              $relation  Nome do método da relação no model.
      * @param class-string<data>  $dataClass Data object usado para transformar a relação.

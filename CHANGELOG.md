@@ -5,6 +5,42 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [3.22.0] - 2026-12-12
+
+### Adicionado
+
+- `join_raw($tabela, $on, $bindings)` e `left_join_raw(...)`: a tabela continua
+  escapada e a condição ON entra literal, com `?` e bindings. `join()` e
+  `left_join()` aceitam `raw()` na tabela ou em qualquer lado da comparação.
+  Bindings seguem a ordem do SQL: SELECT → JOIN → WHERE (também em `count()`,
+  `exists()` e na paginação ROW_NUMBER do SQL Server).
+- `COLLATE` em identificadores: `'employees.name COLLATE DATABASE_DEFAULT'` gera
+  `[employees].[name] COLLATE DATABASE_DEFAULT` em JOIN, SELECT, WHERE, GROUP BY e
+  ORDER BY (antes saía `[employees].[nameCOLLATEDATABASE_DEFAULT]`). Nome da
+  collation validado; no PostgreSQL vai entre aspas.
+- `str::is_uuid()`.
+- `image` lê e grava BMP: `->bmp()` gera bitmap de 24 bits sem compressão (fundo
+  transparente vira branco), para sistemas legados que só aceitam BMP.
+- PDO_DBLIB: `system.database.dblib.connection.charset` (padrão `UTF-8`, `''` deixa
+  o freetds.conf decidir) e `version` (versão TDS, opcional) no DSN.
+
+### Corrigido
+
+- PDO_DBLIB devolvia `UNIQUEIDENTIFIER` como 16 bytes crus (ordem interna do SQL
+  Server), que não funcionavam de volta como parâmetro. A conexão liga
+  `ATTR_STRINGIFY_UNIQUEIDENTIFIER` e o UUID vem como texto, igual ao pdo_sqlsrv.
+- PDO_DBLIB sem timeout: passa a usar `query_timeout_seconds` (login e consultas).
+- Cache de memória do model com chave UUID: `find('abc…')` e o mesmo registro lido
+  do banco como `'ABC…'` usavam entradas diferentes e `find()` podia devolver dado
+  já alterado ou excluído.
+- `exists()` com JOIN: a PK sai qualificada com a tabela (antes, coluna ambígua).
+
+### Removido
+
+- `uploaded_file::store_as_guild_mark_bmp()`: era regra de um jogo específico e não
+  pertence ao framework. O equivalente genérico é
+  `$file->image()->cover(16, 12)->bmp()->save($caminho)`.
+
 ## [3.21.0] - 2026-12-12
 
 ### Alterado

@@ -23,6 +23,9 @@ use PDO;
  *   - Curinga:               '*'          → * (preservado)
  *   - Alias:                 'Col as c'   → [Col] AS [c]
  *   - Função agregada:       'COUNT(id)'  → COUNT([id])
+ *   - Collation:             'Tab.Col COLLATE DATABASE_DEFAULT' → [Tab].[Col] COLLATE DATABASE_DEFAULT
+ *
+ * Para SQL livre (funções, CASE, CAST...) use as variantes *_raw() ou raw().
  *
  * @property mixed $db Instância PDO — necessária para detectar o driver ativo.
  */
@@ -63,9 +66,9 @@ trait sanitize_identifier
             return "{$function}(" . $this->sanitize_identifier($column) . ")";
         }
 
-        // Procuramos " as " de forma insensível (Character.Name as name)
+        // Procuramos " as " de forma insensível (employees.name as employee_name)
         if (preg_match('/\s+as\s+/i', $identifier)) {
-            // Divide em: [0] => "Character.Name", [1] => "name"
+            // Divide em: [0] => "employees.name", [1] => "employee_name"
             $parts = preg_split('/\s+as\s+/i', $identifier);
 
             // Sanitiza a origem (pode ter ponto) e o apelido (não deve ter ponto)
@@ -73,6 +76,12 @@ trait sanitize_identifier
             $alias  = $this->sanitize_identifier(trim($parts[1]));
 
             return "{$origin} AS {$alias}";
+        }
+
+        // Coluna com COLLATE (employees.name COLLATE DATABASE_DEFAULT): a coluna é
+        // escapada e a collation vai depois, fora dos delimitadores.
+        if (preg_match('/^(.+?)\s+COLLATE\s+(\S+)$/i', trim($identifier), $matches)) {
+            return $this->sanitize_identifier(trim($matches[1])) . ' COLLATE ' . $this->sanitize_collation($matches[2], $driver);
         }
 
         if (str_contains($identifier, '.')) {
@@ -96,6 +105,32 @@ trait sanitize_identifier
         $clean = preg_replace('/[^a-zA-Z0-9_]/', '', $identifier);
 
         return "{$open}{$clean}{$close}";
+    }
+
+    /**
+     * Valida o nome da collation usada em "coluna COLLATE nome".
+     *
+     * MySQL e SQL Server recebem o nome puro (utf8mb4_bin, Latin1_General_CS_AS,
+     * DATABASE_DEFAULT). No PostgreSQL a collation é um identificador e vai entre
+     * aspas ("C", "pt_BR.utf8").
+     *
+     * @throws \InvalidArgumentException Se o nome tiver caracteres fora do permitido.
+     */
+    protected function sanitize_collation(string $collation, string $driver): string
+    {
+        if ($driver === 'pgsql') {
+            if (preg_match('/^[A-Za-z0-9_.\-]+$/', $collation) !== 1) {
+                throw new \InvalidArgumentException("Collation inválida: {$collation}");
+            }
+
+            return '"' . $collation . '"';
+        }
+
+        if (preg_match('/^[A-Za-z0-9_]+$/', $collation) !== 1) {
+            throw new \InvalidArgumentException("Collation inválida: {$collation}");
+        }
+
+        return $collation;
     }
 
     /**

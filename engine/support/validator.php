@@ -424,7 +424,7 @@ class validator
 
     /**
      * Verifica se o registro existe no banco de dados
-     * Ex: exists:MEMB_INFO,memb___id
+     * Ex: exists:customers,email
      *
      * @param mixed $value Valor a ser validado
      * @param array $params Tabela e coluna separadas por vírgula

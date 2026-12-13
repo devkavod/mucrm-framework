@@ -18,6 +18,7 @@ namespace MUCRM\engine\eloquent\concerns;
  * @property string       $primaryKey  Nome da coluna da chave primária.
  * @property array        $wheres      Condições WHERE registradas.
  * @property array        $bindings    Parâmetros vinculados (\? placeholders).
+ * @property array        $joinBindings Bindings dos JOINs (join_raw / left_join_raw).
  * @property string       $modelClass  FQCN da classe de model para hidratação.
  * @property array        $columns     Colunas selecionadas no SELECT.
  * @property array        $with        Relações para Eager Loading.
@@ -210,7 +211,7 @@ trait query_executor
 
         try {
             $stmt          = $this->db->prepare($sql);
-            $finalBindings = $this->get_where_bindings();
+            $finalBindings = array_merge($this->joinBindings, $this->get_where_bindings());
             $stmt->execute($finalBindings);
 
             $total = (int) $stmt->fetchColumn();
@@ -220,7 +221,7 @@ trait query_executor
         } catch (\Throwable $e) {
             \MUCRM\engine\support\log::error('builder@count falhou', [
                 'sql'      => $sql,
-                'bindings' => $this->get_where_bindings(),
+                'bindings' => array_merge($this->joinBindings, $this->get_where_bindings()),
                 'table'    => $this->table,
                 'message'  => $e->getMessage(),
             ]);
@@ -441,7 +442,7 @@ trait query_executor
     }
 
     /**
-     * Bindings na ordem do SQL: SELECT (select_raw) seguido de WHERE.
+     * Bindings na ordem do SQL: SELECT (select_raw), JOIN (join_raw) e WHERE.
      *
      * Grupos aninhados, EXISTS e subqueries têm seus bindings copiados para
      * $this->bindings no momento em que são adicionados (flag 'merged'),
@@ -451,11 +452,11 @@ trait query_executor
      */
     public function get_final_bindings(): array
     {
-        return array_merge($this->selectBindings, $this->get_where_bindings());
+        return array_merge($this->selectBindings, $this->joinBindings, $this->get_where_bindings());
     }
 
     /**
-     * Bindings apenas de WHERE/EXISTS (sem select_raw) — usado por count()/update.
+     * Bindings apenas de WHERE/EXISTS (sem select_raw e sem JOIN) — usado por count()/update.
      */
     public function get_where_bindings(): array
     {

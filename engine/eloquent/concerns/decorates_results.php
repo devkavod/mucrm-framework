@@ -62,8 +62,10 @@ trait decorates_results
         $q->group      = '';
         $q->with       = [];
         $q->withCounts = [];
-        // Sanitiza aqui: compile_columns assume identificadores já envelopados ([col] / `col`)
-        $q->columns = [$this->sanitize_identifier($this->primaryKey)];
+        // Sanitiza aqui: compile_columns assume identificadores já envelopados ([col] / `col`).
+        // Com JOIN a PK vai qualificada, senão a coluna fica ambígua (como em count()).
+        $pk         = empty($this->joins) ? $this->primaryKey : $this->table . '.' . $this->primaryKey;
+        $q->columns = [$this->sanitize_identifier($pk)];
 
         $sql = $q->grammar->compile_select($q);
 
@@ -374,6 +376,7 @@ trait decorates_results
         $this->bindings       = [];
         $this->selectBindings = [];
         $this->joins          = [];
+        $this->joinBindings   = [];
         $this->order          = "";
         $this->group          = "";
         $this->limit          = null;

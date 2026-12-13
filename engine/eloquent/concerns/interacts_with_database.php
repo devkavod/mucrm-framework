@@ -243,6 +243,20 @@ trait interacts_with_database
     }
 
     /**
+     * Chave do cache de memória para um ID. UUID em texto não diferencia maiúsculas
+     * (o SQL Server devolve UNIQUEIDENTIFIER em maiúsculas): find('abc...') e o
+     * mesmo registro lido do banco como 'ABC...' usam a mesma entrada do cache.
+     */
+    protected static function cache_key($id): string|int
+    {
+        if (\MUCRM\engine\support\str::is_uuid($id)) {
+            return strtolower($id);
+        }
+
+        return is_int($id) ? $id : (string) $id;
+    }
+
+    /**
      * Define o modelo no cache de memória.
      *
      * @param mixed $id ID primário do modelo.
@@ -254,7 +268,7 @@ trait interacts_with_database
             return;
         }
 
-        static::$modelCache[static::class][$id] = [
+        static::$modelCache[static::class][static::cache_key($id)] = [
             'data'       => clone $model,
             'expires_at' => time() + static::$cacheTTL,
         ];
@@ -272,14 +286,14 @@ trait interacts_with_database
             return null;
         }
 
-        $cache = static::$modelCache[static::class][$id] ?? null;
+        $cache = static::$modelCache[static::class][static::cache_key($id)] ?? null;
 
         if (!$cache) {
             return null;
         }
 
         if ($cache['expires_at'] < time()) {
-            unset(static::$modelCache[static::class][$id]);
+            unset(static::$modelCache[static::class][static::cache_key($id)]);
 
             return null;
         }
@@ -294,7 +308,7 @@ trait interacts_with_database
      */
     protected static function forget_cache($id): void
     {
-        unset(static::$modelCache[static::class][$id]);
+        unset(static::$modelCache[static::class][static::cache_key($id)]);
     }
 
     /**

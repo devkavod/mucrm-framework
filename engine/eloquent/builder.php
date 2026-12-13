@@ -70,6 +70,12 @@ class builder
     protected $joins = [];
 
     /**
+     * Bindings dos JOINs (join_raw / left_join_raw). No SQL os JOINs ficam entre
+     * o SELECT e o WHERE, então estes valores vão entre selectBindings e bindings.
+     */
+    protected array $joinBindings = [];
+
+    /**
      * Ordenação
      * @var string
      */

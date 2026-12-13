@@ -66,7 +66,7 @@ class belongs_to_many extends relation
         // sobrescreveria o "id" do registro relacionado.
         $this->ensure_pivot_join();
 
-        // O SEGREDO: Verificamos se o pai tem a LOCAL KEY (ex: id ou memb___id)
+        // O SEGREDO: Verificamos se o pai tem a LOCAL KEY (ex: id ou employee_code)
         // Se tentarmos acessar a foreignPivotKey no pai, daria erro de Lazy Loading.
         if (isset($this->parent->{$this->localKey})) {
             $this->add_constraints();

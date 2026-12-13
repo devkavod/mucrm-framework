@@ -11,11 +11,11 @@ use Stringable;
  * Lista de resultados (models, objetos ou arrays), devolvida por get(), relações
  * has_many/belongs_to_many e pelo helper collect().
  *
- *   $characters = character::query()->where('AccountID', $login)->get();
+ *   $orders = order::query()->where('customer_id', $customerId)->get();
  *
- *   $names = $characters->pluck('Name');
- *   $top   = $characters->sort_by('cLevel', 'desc')->take(5);
- *   $total = $characters->sum('Money');
+ *   $codes = $orders->pluck('code');
+ *   $top   = $orders->sort_by('total', 'desc')->take(5);
+ *   $total = $orders->sum('total');
  *
  * Os métodos que devolvem collection criam uma nova instância; a original não muda.
  * Os itens podem ser objetos ou arrays: as colunas são lidas dos dois formatos.
@@ -89,7 +89,7 @@ class collection extends ArrayObject implements Stringable, JsonSerializable
 
     /**
      * Exclui do banco cada model da collection. Com $childRelation, exclui antes os
-     * registros dessa relação (aceita caminho aninhado: 'characters.items').
+     * registros dessa relação (aceita caminho aninhado: 'orders.items').
      *
      * @param string|null $childRelation Relação a excluir antes de cada model.
      */
@@ -120,9 +120,9 @@ class collection extends ArrayObject implements Stringable, JsonSerializable
      * Carrega relações em TODOS os models da collection com uma consulta por relação
      * (evita N+1 ao percorrer a lista). Sempre consulta o banco.
      *
-     *   $characters = auth()->characters;
-     *   $characters->load('account');                 // 1 consulta para todos
-     *   $characters->load(['account' => fn ($q) => $q->select('memb___id', 'memb_name')]);
+     *   $orders = auth()->orders;
+     *   $orders->load('customer');                    // 1 consulta para todos
+     *   $orders->load(['customer' => fn ($q) => $q->select('id', 'name')]);
      *
      * Collections que não contêm models (ex.: collect([1, 2])) não são alteradas.
      *
@@ -172,7 +172,7 @@ class collection extends ArrayObject implements Stringable, JsonSerializable
 
     /**
      * Igual a load(), mas só para os models em que a relação ainda não foi carregada.
-     * Em caminhos aninhados ('characters.account') reaproveita os níveis já carregados.
+     * Em caminhos aninhados ('orders.customer') reaproveita os níveis já carregados.
      *
      * @param array|string ...$relations
      * @return static

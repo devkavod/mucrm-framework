@@ -97,8 +97,8 @@ trait has_relationships
      *
      * Sempre consulta o banco — use load_missing() para carregar só o que falta.
      * Aceita caminhos aninhados e closures, como with():
-     *   $user->load('characters', 'cash_shop_data');
-     *   $user->load(['characters' => fn ($q) => $q->where('CtlCode', 0), 'characters.account']);
+     *   $user->load('orders', 'profile');
+     *   $user->load(['orders' => fn ($q) => $q->where('status', 'paid'), 'orders.items']);
      *
      * Relações inexistentes no model são ignoradas (comportamento histórico).
      *
@@ -118,7 +118,7 @@ trait has_relationships
 
     /**
      * Carrega apenas as relações que ainda não foram carregadas neste model.
-     * Em caminhos aninhados ('characters.account'), reaproveita o primeiro nível
+     * Em caminhos aninhados ('orders.items'), reaproveita o primeiro nível
      * já carregado e carrega só o restante.
      *
      * @param array|string ...$relations

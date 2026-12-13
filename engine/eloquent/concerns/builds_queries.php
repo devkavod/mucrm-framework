@@ -4,12 +4,13 @@ namespace MUCRM\engine\eloquent\concerns;
 
 use Closure;
 use MUCRM\engine\eloquent\builder;
+use MUCRM\engine\eloquent\query\expression;
 
 /**
  * Trait builds_queries
  *
  * Fornece a interface fluente de construção de queries SQL ao Query builder:
- * JOIN, LEFT JOIN, GROUP BY, GROUP BY RAW, ORDER BY (acumulativo), ORDER BY RAW, LIMIT e OFFSET.
+ * JOIN, LEFT JOIN, JOIN RAW, GROUP BY, GROUP BY RAW, ORDER BY (acumulativo), ORDER BY RAW, LIMIT e OFFSET.
  * As condições WHERE ficam em {@see builds_wheres}.
  *
  * Utilizado exclusivamente por {@see \MUCRM\engine\eloquent\builder}.
@@ -18,6 +19,7 @@ use MUCRM\engine\eloquent\builder;
  * @property array        $wheres    Condições WHERE registradas na query.
  * @property array        $bindings  Parâmetros vinculados (ís placeholders).
  * @property array        $joins     Cláusulas JOIN (INNER, LEFT) registradas.
+ * @property array        $joinBindings Bindings dos JOINs (join_raw / left_join_raw).
  * @property array        $columns   Colunas do SELECT.
  * @property string       $order     Cláusula ORDER BY compilada (acumulativa).
  * @property string       $group     Cláusula GROUP BY compilada.
@@ -37,43 +39,119 @@ trait builds_queries
     /**
      * Adiciona uma cláusula INNER JOIN à query.
      *
-     * @param string $table A tabela a ser juntada.
-     * @param string $first A primeira coluna de comparação (ex: 'users.id').
+     * Tabela e colunas em texto são escapadas (aceitam alias e COLLATE). Para um
+     * trecho literal, passe raw():
+     *
+     *   ->join('departments', 'departments.name', '=', 'employees.department_name COLLATE DATABASE_DEFAULT')
+     *   → INNER JOIN [departments] ON [departments].[name] = [employees].[department_name] COLLATE DATABASE_DEFAULT
+     *
+     *   ->join('departments', 'departments.name', '=', raw('UPPER([employees].[department_name])'))
+     *   → INNER JOIN [departments] ON [departments].[name] = UPPER([employees].[department_name])
+     *
+     * @param string|expression $table A tabela a ser juntada.
+     * @param string|expression $first A primeira coluna de comparação (ex: 'users.id').
      * @param string $operator O operador da relação (ex: '=').
-     * @param string $second A segunda coluna de comparação (ex: 'posts.user_id').
+     * @param string|expression $second A segunda coluna de comparação (ex: 'posts.user_id').
      * @return builder
      */
-    public function join(string $table, string $first, string $operator, string $second): self
+    public function join($table, $first, string $operator, $second): self
     {
-        $table    = $this->sanitize_identifier($table);
-        $first    = $this->sanitize_identifier($first);
-        $second   = $this->sanitize_identifier($second);
-        $operator = $this->sanitize_operator($operator);
-
-        $this->joins[] = "INNER JOIN {$table} ON {$first} {$operator} {$second}";
-
-        return $this;
+        return $this->add_join('INNER JOIN', $table, $first, $operator, $second);
     }
 
     /**
      * Adiciona uma cláusula LEFT JOIN à query.
      *
-     * @param string $table A tabela a ser juntada à esquerda.
-     * @param string $first A primeira coluna de comparação.
+     * Mesmas regras de join(): texto é escapado, raw() entra literal.
+     *
+     * @param string|expression $table A tabela a ser juntada à esquerda.
+     * @param string|expression $first A primeira coluna de comparação.
      * @param string $operator O operador da relação.
-     * @param string $second A segunda coluna de comparação.
+     * @param string|expression $second A segunda coluna de comparação.
      * @return builder
      */
-    public function left_join(string $table, string $first, string $operator, string $second): self
+    public function left_join($table, $first, string $operator, $second): self
     {
-        $table    = $this->sanitize_identifier($table);
-        $first    = $this->sanitize_identifier($first);
-        $second   = $this->sanitize_identifier($second);
+        return $this->add_join('LEFT JOIN', $table, $first, $operator, $second);
+    }
+
+    /**
+     * INNER JOIN com a condição ON em SQL bruto.
+     *
+     * A tabela continua escapada; o ON entra literal. Valores vão sempre como ?
+     * no SQL e no array $bindings, nunca concatenados.
+     *
+     *   ->join_raw('project_members', '[project_members].[email] = [employees].[email] COLLATE DATABASE_DEFAULT AND [project_members].[active] = ?', [1])
+     *   → INNER JOIN [project_members] ON [project_members].[email] = [employees].[email] COLLATE DATABASE_DEFAULT AND [project_members].[active] = ?
+     *
+     * @param string|expression $table A tabela a ser juntada (aceita alias: 'departments as d').
+     * @param string $on Condição ON em SQL, com ? no lugar dos valores.
+     * @param array $bindings Valores dos ? do ON, na ordem.
+     * @return builder
+     */
+    public function join_raw($table, string $on, array $bindings = []): self
+    {
+        return $this->add_raw_join('INNER JOIN', $table, $on, $bindings);
+    }
+
+    /**
+     * LEFT JOIN com a condição ON em SQL bruto. Mesmas regras de join_raw().
+     *
+     *   ->left_join_raw('departments', '[departments].[name] = [employees].[department_name] COLLATE DATABASE_DEFAULT')
+     *
+     * @param string|expression $table
+     * @param string $on
+     * @param array $bindings
+     * @return builder
+     */
+    public function left_join_raw($table, string $on, array $bindings = []): self
+    {
+        return $this->add_raw_join('LEFT JOIN', $table, $on, $bindings);
+    }
+
+    /**
+     * Monta "TIPO JOIN tabela ON primeira operador segunda".
+     */
+    protected function add_join(string $type, $table, $first, string $operator, $second): self
+    {
+        $table    = $this->join_part($table);
+        $first    = $this->join_part($first);
+        $second   = $this->join_part($second);
         $operator = $this->sanitize_operator($operator);
 
-        $this->joins[] = "LEFT JOIN {$table} ON {$first} {$operator} {$second}";
+        $this->joins[] = "{$type} {$table} ON {$first} {$operator} {$second}";
 
         return $this;
+    }
+
+    /**
+     * Monta "TIPO JOIN tabela ON <sql>" e guarda os bindings do ON.
+     */
+    protected function add_raw_join(string $type, $table, string $on, array $bindings): self
+    {
+        if (trim($on) === '') {
+            throw new \InvalidArgumentException('A condição ON do JOIN não pode ser vazia.');
+        }
+
+        $this->joins[] = "{$type} " . $this->join_part($table) . " ON {$on}";
+
+        foreach ($bindings as $binding) {
+            $this->joinBindings[] = $binding;
+        }
+
+        return $this;
+    }
+
+    /**
+     * Tabela ou coluna de um JOIN: raw() entra literal, texto é escapado.
+     */
+    protected function join_part($value): string
+    {
+        if ($value instanceof expression) {
+            return $value->get_value();
+        }
+
+        return $this->sanitize_identifier(trim((string) $value));
     }
 
     /**

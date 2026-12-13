@@ -14,7 +14,7 @@ use GdImage;
  *       ->put('products');  // 'products/9f1c2e....webp' no disco padrão
  *
  *   ->cover(400, 400)       // corta no centro e fica exatamente 400 x 400
- *   ->jpg(85) / ->png()     // outro formato
+ *   ->jpg(85) / ->png() / ->bmp()   // outro formato
  *
  * Fotos de celular já chegam na posição certa (a rotação do EXIF é aplicada).
  * Nunca aumenta uma imagem pequena.
@@ -22,11 +22,11 @@ use GdImage;
 final class image
 {
     /** MIMEs que o GD abre. */
-    public const MIMES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+    public const MIMES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/bmp', 'image/x-ms-bmp'];
 
     private GdImage $gd;
 
-    /** Formato de saída: webp, jpg, png ou gif. */
+    /** Formato de saída: webp, jpg, png, gif ou bmp. */
     private string $format;
 
     private int $quality;
@@ -39,7 +39,7 @@ final class image
     }
 
     /**
-     * Abre uma imagem do disco do servidor (JPEG, PNG, GIF ou WebP).
+     * Abre uma imagem do disco do servidor (JPEG, PNG, GIF, WebP ou BMP).
      *
      * @throws \InvalidArgumentException Se o arquivo não for uma imagem válida.
      */
@@ -48,7 +48,7 @@ final class image
         $info = is_file($file) ? @getimagesize($file) : false;
 
         if ($info === false || !in_array($info['mime'], self::MIMES, true)) {
-            throw new \InvalidArgumentException('O arquivo não é uma imagem JPG, PNG, GIF ou WebP.');
+            throw new \InvalidArgumentException('O arquivo não é uma imagem JPG, PNG, GIF, WebP ou BMP.');
         }
 
         // Proteção contra "bombas" de pixels (ex.: 20000 x 20000) que estouram a memória.
@@ -61,6 +61,7 @@ final class image
             'image/png'  => @imagecreatefrompng($file),
             'image/gif'  => @imagecreatefromgif($file),
             'image/webp' => @imagecreatefromwebp($file),
+            'image/bmp', 'image/x-ms-bmp' => @imagecreatefrombmp($file),
         };
 
         if (!$gd instanceof GdImage) {
@@ -72,6 +73,7 @@ final class image
             'image/png'  => 'png',
             'image/gif'  => 'gif',
             'image/webp' => 'webp',
+            'image/bmp', 'image/x-ms-bmp' => 'bmp',
         };
 
         $image = new self(self::true_color($gd), $format);
@@ -174,7 +176,16 @@ final class image
         return $this->format('png', 100);
     }
 
-    /** Extensão do formato de saída (webp, jpg, png, gif). */
+    /**
+     * Grava em BMP de 24 bits, sem compressão (o fundo transparente vira branco).
+     * Para clientes e sistemas legados que só leem bitmap.
+     */
+    public function bmp(): self
+    {
+        return $this->format('bmp', 100);
+    }
+
+    /** Extensão do formato de saída (webp, jpg, png, gif, bmp). */
     public function extension(): string
     {
         return $this->format;
@@ -192,6 +203,7 @@ final class image
             'jpg'  => imagejpeg($this->flatten(), null, $this->quality),
             'png'  => imagepng($this->gd, null, 6),
             'gif'  => imagegif($this->gd),
+            'bmp'  => imagebmp($this->flatten(), null, false),
         };
 
         $bytes = (string) ob_get_clean();
