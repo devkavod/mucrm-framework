@@ -117,6 +117,65 @@ final class s3_client
     }
 
     /**
+     * Link pré-assinado: abre o arquivo privado até o prazo; depois o S3 responde 403.
+     *
+     * @param int                   $seconds Validade (até 7 dias).
+     * @param array<string, string> $params  Parâmetros de resposta assinados junto, ex.:
+     *                                       ['response-content-disposition' => 'attachment; ...'].
+     */
+    public function temporary_url(string $path, int $seconds, array $params = [], ?int $time = null): string
+    {
+        [$base, $host, $uri] = $this->target($path);
+
+        $query = aws_signature::presigned_query(
+            $this->key,
+            $this->secret,
+            $this->region,
+            's3',
+            'GET',
+            $host,
+            $uri,
+            $params,
+            $seconds,
+            $time ?? time()
+        );
+
+        return $base . $uri . '?' . $query;
+    }
+
+    /**
+     * O arquivo como stream, sem carregar na memória: o download vai para um arquivo
+     * temporário (php://temp guarda até 2 MB na memória e o resto em disco).
+     * null se não existir.
+     *
+     * @return resource|null
+     */
+    public function read_stream(string $path)
+    {
+        $stream = fopen('php://temp/maxmemory:2097152', 'w+b');
+
+        [$status] = $this->send('GET', $path, '', [], $stream);
+
+        if ($status === 404) {
+            fclose($stream);
+
+            return null;
+        }
+
+        if ($status !== 200) {
+            rewind($stream);
+            $body = (string) stream_get_contents($stream, 4096);
+            fclose($stream);
+
+            throw new \RuntimeException("S3 recusou a leitura de {$path} (HTTP {$status}): " . self::error_message($body));
+        }
+
+        rewind($stream);
+
+        return $stream;
+    }
+
+    /**
      * Cabeçalho Authorization da AWS Signature V4.
      *
      * @param array<string, string> $headers Cabeçalhos assinados (host, x-amz-date e x-amz-content-sha256 incluídos).
@@ -125,49 +184,17 @@ final class s3_client
      */
     public function authorization(string $method, string $uri, string $query, array $headers, string $payloadHash, int $time): string
     {
-        $headers = array_change_key_case($headers, CASE_LOWER);
-        ksort($headers);
-
-        $canonicalHeaders = '';
-
-        foreach ($headers as $name => $value) {
-            $canonicalHeaders .= $name . ':' . trim(preg_replace('/\s+/', ' ', (string) $value)) . "\n";
-        }
-
-        $signedHeaders = implode(';', array_keys($headers));
-
-        $canonicalRequest = implode("\n", [$method, $uri, $query, $canonicalHeaders, $signedHeaders, $payloadHash]);
-
-        $date  = gmdate('Ymd', $time);
-        $scope = "{$date}/{$this->region}/s3/aws4_request";
-
-        $stringToSign = implode("\n", [
-            'AWS4-HMAC-SHA256',
-            gmdate('Ymd\THis\Z', $time),
-            $scope,
-            hash('sha256', $canonicalRequest),
-        ]);
-
-        $signingKey = hash_hmac('sha256', 'aws4_request',
-            hash_hmac('sha256', 's3',
-                hash_hmac('sha256', $this->region,
-                    hash_hmac('sha256', $date, 'AWS4' . $this->secret, true),
-                true),
-            true),
-        true);
-
-        $signature = hash_hmac('sha256', $stringToSign, $signingKey);
-
-        return "AWS4-HMAC-SHA256 Credential={$this->key}/{$scope}, SignedHeaders={$signedHeaders}, Signature={$signature}";
+        return aws_signature::authorization($this->key, $this->secret, $this->region, 's3', $method, $uri, $query, $headers, $payloadHash, $time);
     }
 
     /**
      * Monta, assina e envia a requisição.
      *
      * @param array<string, string> $headers
-     * @return array{0: int, 1: string} Status HTTP e corpo da resposta.
+     * @param resource|null         $sink    Grava o corpo da resposta aqui em vez de devolver.
+     * @return array{0: int, 1: string} Status HTTP e corpo da resposta ('' com $sink).
      */
-    private function send(string $method, string $path, string $body = '', array $headers = []): array
+    private function send(string $method, string $path, string $body = '', array $headers = [], $sink = null): array
     {
         [$base, $host, $uri] = $this->target($path);
 
@@ -200,6 +227,10 @@ final class s3_client
             curl_setopt($curl, CURLOPT_POSTFIELDS, $body);
         }
 
+        if ($sink !== null) {
+            curl_setopt($curl, CURLOPT_FILE, $sink);
+        }
+
         $response = curl_exec($curl);
         $status   = (int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
         $error    = curl_error($curl);
@@ -209,7 +240,7 @@ final class s3_client
             throw new \RuntimeException("Falha de conexão com o S3: {$error}");
         }
 
-        return [$status, (string) $response];
+        return [$status, $sink !== null ? '' : (string) $response];
     }
 
     /**

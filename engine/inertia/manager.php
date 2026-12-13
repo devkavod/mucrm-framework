@@ -384,16 +384,16 @@ final class manager
      */
     public function location(string $url): never
     {
-        if (!headers_sent()) {
+        if (!\MUCRM\engine\http\headers::sent()) {
             if (self::is_inertia_request()) {
                 \MUCRM\engine\http\status::send(409);
-                header('X-Inertia-Location: ' . $url);
+                \MUCRM\engine\http\headers::set('X-Inertia-Location: ' . $url);
             } else {
-                header('Location: ' . $url, true, 302);
+                \MUCRM\engine\http\headers::set('Location: ' . $url, true, 302);
             }
         }
 
-        exit;
+        \MUCRM\engine\core\kernel::terminate();
     }
 
     /** A próxima página enviada limpa o histórico criptografado do navegador. */

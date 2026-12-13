@@ -60,13 +60,15 @@ final class http_fake
     /**
      * @param array<string, string> $headers
      */
-    public static function intercept(string $method, string $url, array $data, array $headers): response
+    public static function intercept(string $method, string $url, array $data, array $headers, ?string $body = null): response
     {
         self::$recorded[] = [
             'method'  => strtoupper($method),
             'url'     => $url,
             'data'    => $data,
             'headers' => $headers,
+            // O corpo como sairia no cURL (JSON, formulário ou o with_body()).
+            'body'    => $body,
         ];
 
         if (is_callable(self::$stub) && !is_array(self::$stub)) {

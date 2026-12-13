@@ -262,15 +262,15 @@ final class translator
             return $line;
         }
 
-        $search  = [];
-        $replaceValues = [];
+        $pairs = [];
 
         foreach ($replace as $key => $value) {
-            $search[]        = ':' . $key;
-            $replaceValues[] = (string) ($value ?? '');
+            $pairs[':' . $key] = (string) ($value ?? '');
         }
 
-        return str_replace($search, $replaceValues, $line);
+        // strtr troca o marcador mais longo primeiro (:values antes de :value) e
+        // não substitui de novo o texto que já entrou.
+        return strtr($line, $pairs);
     }
 
     private static function choose(string $line, int|float $number): string

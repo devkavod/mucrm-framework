@@ -90,8 +90,9 @@ abstract class data implements JsonSerializable
      * ['email' => 'required|email', 'price' => 'required|numeric'].
      *
      * Dentro dela, $this->campo lê o item que está sendo editado (null ao criar).
+     * Cada campo aceita texto ou lista (para regex com | e regras do app em objeto).
      *
-     * @return array<string, string>
+     * @return array<string, string|list<mixed>>
      */
     public function rules(): array
     {
@@ -104,6 +105,16 @@ abstract class data implements JsonSerializable
      * @return array<string, string>
      */
     public function messages(): array
+    {
+        return [];
+    }
+
+    /**
+     * Nome dos campos nas mensagens: ['document' => 'CNPJ', 'zip' => 'CEP'].
+     *
+     * @return array<string, string>
+     */
+    public function attributes(): array
     {
         return [];
     }
@@ -137,7 +148,7 @@ abstract class data implements JsonSerializable
             permissions::deny();
         }
 
-        return request()->check($data->rules(), $data->messages());
+        return request()->check($data->rules(), $data->messages(), $data->attributes());
     }
 
     /**

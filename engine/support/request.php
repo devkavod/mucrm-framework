@@ -36,6 +36,34 @@ class request
      */
     protected $user = null;
 
+    /** A requisição atual, devolvida por request(). */
+    private static ?self $current = null;
+
+    /** Corpo cru no teste (php://input não pode ser escrito no CLI). */
+    private static ?string $raw_body = null;
+
+    /** A requisição atual (criada na primeira chamada). */
+    public static function current(): self
+    {
+        return self::$current ??= new self();
+    }
+
+    /**
+     * Esquece a requisição atual: a próxima chamada de request() lê as superglobais
+     * de novo. Usado pelo test_case entre uma requisição e outra.
+     */
+    public static function forget_current(?string $rawBody = null): void
+    {
+        self::$current  = null;
+        self::$raw_body = $rawBody;
+    }
+
+    /** Corpo cru da requisição (o JSON de uma API, por exemplo). */
+    public static function raw_body(): string
+    {
+        return self::$raw_body ?? (string) file_get_contents('php://input');
+    }
+
     /**
      * Inicializa a requisição mesclando as entradas de dados.
      */
@@ -45,7 +73,7 @@ class request
         $contentType  = $this->server['CONTENT_TYPE'] ?? $this->server['HTTP_CONTENT_TYPE'] ?? '';
 
         if (str_contains($contentType, 'application/json')) {
-            $input      = file_get_contents('php://input');
+            $input      = self::raw_body();
             $json       = json_decode($input, true);
             $this->data = array_merge($_GET, (json_last_error() === JSON_ERROR_NONE ? $json : []));
         } else {
@@ -217,9 +245,9 @@ class request
     {
         $status = \MUCRM\engine\inertia\manager::redirect_status($url, $status);
 
-        header('Location: ' . $url, true, $status);
+        \MUCRM\engine\http\headers::set('Location: ' . $url, true, $status);
 
-        exit;
+        \MUCRM\engine\core\kernel::terminate();
     }
 
     /**
@@ -327,11 +355,12 @@ class request
      *
      * @param array $rules Regras opcionais para validação manual.
      * @param array $customMessages Mensagens customizadas de validação.
+     * @param array $attributes Nome dos campos nas mensagens ('document' => 'CNPJ').
      * @return array
      */
-    public function validate(array $rules = [], array $customMessages = []): array
+    public function validate(array $rules = [], array $customMessages = [], array $attributes = []): array
     {
-        return $this->check($rules, $customMessages);
+        return $this->check($rules, $customMessages, $attributes);
     }
 
     /**
@@ -340,17 +369,21 @@ class request
      * Em falha: web → redirect back com flash; API/JSON → HTTP 422.
      * Em sucesso: retorna array só com as chaves das regras (pode mutar depois).
      *
-     * @param array $rules
+     * Arquivos enviados ($_FILES) entram no campo de mesmo nome para as regras
+     * file, image, mimes, max_kb e dimensions.
+     *
+     * @param array $rules Campo => 'regra|regra' ou lista de regras (texto, validation\rule, closure).
      * @param array $customMessages
+     * @param array $attributes Nome dos campos nas mensagens ('document' => 'CNPJ').
      * @return array
      *
      * @example
      * $validate = $req->check(['name' => 'required']);
      * $validate['extra'] = 'valor'; // ok — acrescenta chave no array
      */
-    public function check(array $rules = [], array $customMessages = []): array
+    public function check(array $rules = [], array $customMessages = [], array $attributes = []): array
     {
-        if (!$this->passes($rules, $customMessages)) {
+        if (!$this->passes($rules, $customMessages, $attributes)) {
             $this->handle_validation_error();
         }
 
@@ -364,19 +397,61 @@ class request
      *
      * @param array $rules
      * @param array $customMessages
+     * @param array $attributes
      * @return bool true se todas as regras passaram
      */
-    protected function passes(array $rules = [], array $customMessages = []): bool
+    protected function passes(array $rules = [], array $customMessages = [], array $attributes = []): bool
     {
-        $ok = true;
+        $result = validator::validate($this->validation_data($rules), $rules, $customMessages, $attributes);
 
-        foreach ($rules as $field => $ruleString) {
-            if (!validator::make($this->data, $field, $ruleString, $customMessages)) {
-                $ok = false;
+        foreach ($result->errors() as $field => $message) {
+            $_SESSION['__flash_errors'][$field] = $message;
+        }
+
+        return $result->passes();
+    }
+
+    /**
+     * Dados da validação: a entrada e, nos campos com regra que não vieram nela,
+     * o arquivo de $_FILES (lista de uploaded_file em campo múltiplo). Um upload que
+     * chegou com erro (ex.: maior que o upload_max_filesize) entra mesmo assim, para
+     * a regra file recusar com a mensagem certa em vez de "obrigatório".
+     *
+     * @param array<string, mixed> $rules
+     * @return array<string, mixed>
+     */
+    protected function validation_data(array $rules): array
+    {
+        $data = $this->data;
+
+        foreach (array_keys($rules) as $field) {
+            $base  = explode('.', (string) $field)[0];
+            $entry = $_FILES[$base] ?? null;
+
+            if (array_key_exists($base, $data) || !is_array($entry) || !isset($entry['error'])) {
+                continue;
+            }
+
+            if (is_array($entry['error'])) {
+                $files = uploaded_file::many($base);
+
+                if ($files !== []) {
+                    $data[$base] = $files;
+                }
+            } elseif ($entry['error'] !== UPLOAD_ERR_NO_FILE) {
+                $data[$base] = new uploaded_file($entry);
             }
         }
 
-        return $ok;
+        return $data;
+    }
+
+    /**
+     * A requisição veio por uma URL assinada (to()->signed()) válida e no prazo?
+     */
+    public function has_valid_signature(): bool
+    {
+        return url_signer::valid_request($this->server);
     }
 
     /**
@@ -457,17 +532,26 @@ class request
         $_SESSION['__old_post'] = $this->data;
         $this->back();
 
-        exit;
+        \MUCRM\engine\core\kernel::terminate();
     }
 
     /**
-     * Retorna o endereço de IP real da requisição.
+     * IP real do cliente. Atrás de proxy listado em system.trusted_proxies, vem do
+     * X-Forwarded-For; sem a lista, é o REMOTE_ADDR.
      *
      * @return string
      */
     public function ip(): string
     {
-        return $this->server['REMOTE_ADDR'] ?? '127.0.0.1';
+        return \MUCRM\engine\http\trusted_proxy::client_ip($this->server);
+    }
+
+    /**
+     * A requisição chegou por HTTPS? Considera o TLS terminado num proxy confiável.
+     */
+    public function is_secure(): bool
+    {
+        return \MUCRM\engine\http\trusted_proxy::is_secure($this->server);
     }
 
     /**
@@ -560,6 +644,14 @@ class request
     }
 
     /**
+     * Usuário injetado pelo auth:api (set_user), sem consultar a sessão nem o banco.
+     */
+    public function api_user(): ?object
+    {
+        return $this->user;
+    }
+
+    /**
      * Retorna a entidade autenticada via API.
      * Em requests JSON/API não faz fallback para sessão web (evita misturar guards).
      * Sessão: use user('user') / user('admin').
@@ -597,10 +689,10 @@ class request
     {
         \MUCRM\engine\http\status::send($status);
 
-        header('Content-Type: application/json; charset=utf-8');
+        \MUCRM\engine\http\headers::set('Content-Type: application/json; charset=utf-8');
 
         foreach ($headers as $key => $value) {
-            header("{$key}: {$value}");
+            \MUCRM\engine\http\headers::set("{$key}: {$value}");
         }
 
         if (is_string($data)) {
@@ -609,6 +701,6 @@ class request
             echo json_encode($data);
         }
 
-        exit;
+        \MUCRM\engine\core\kernel::terminate();
     }
 }

@@ -21,6 +21,9 @@ final class idempotency
 
     private static bool $buffering = false;
 
+    /** Resposta 5xx desta chave não fica gravada (webhook: o remetente tenta de novo). */
+    private static bool $retryOnServerError = false;
+
     public static function store(): store
     {
         return self::$store ??= cache_manager::store('idempotency');
@@ -37,6 +40,7 @@ final class idempotency
         self::$fingerprint = null;
         self::$store       = null;
         self::$buffering   = false;
+        self::$retryOnServerError = false;
     }
 
     public static function cache_key(string $idempotencyKey): string
@@ -65,7 +69,7 @@ final class idempotency
     /**
      * Marca a chave como em andamento. false se outra requisição já a usa.
      */
-    public static function begin(string $idempotencyKey, string $fingerprint, int $ttl = 86400): bool
+    public static function begin(string $idempotencyKey, string $fingerprint, int $ttl = 86400, bool $retryOnServerError = false): bool
     {
         $payload = [
             'status'      => 'pending',
@@ -78,6 +82,7 @@ final class idempotency
 
         self::$activeKey   = $idempotencyKey;
         self::$fingerprint = $fingerprint;
+        self::$retryOnServerError = $retryOnServerError;
 
         // Buffer só em HTTP real (não no CLI / PHPUnit).
         if (PHP_SAPI !== 'cli' && !self::$buffering) {
@@ -89,16 +94,19 @@ final class idempotency
         return true;
     }
 
-    /** Persiste a resposta capturada (shutdown). */
-    public static function finish(): void
+    /**
+     * Persiste a resposta capturada (shutdown). O test_case passa o corpo que ele
+     * capturou: no teste não há o buffer nem o shutdown.
+     */
+    public static function finish(?string $capturedBody = null): void
     {
         if (self::$activeKey === null) {
             return;
         }
 
-        $body = '';
+        $body = $capturedBody ?? '';
 
-        if (self::$buffering && ob_get_level() > 0) {
+        if ($capturedBody === null && self::$buffering && ob_get_level() > 0) {
             $body = (string) ob_get_contents();
             ob_end_flush();
             self::$buffering = false;
@@ -106,7 +114,7 @@ final class idempotency
 
         $headers = [];
 
-        foreach (headers_list() as $line) {
+        foreach (headers::all() as $line) {
             if (str_contains($line, ':')) {
                 [$name, $value] = explode(':', $line, 2);
                 $headers[trim($name)] = trim($value);
@@ -116,15 +124,21 @@ final class idempotency
         $record = [
             'status'      => 'completed',
             'fingerprint' => self::$fingerprint,
-            'code'        => http_response_code() ?: 200,
+            'code'        => headers::status_code() ?: 200,
             'body'        => $body,
             'headers'     => $headers,
         ];
 
-        self::store()->set_seconds(self::cache_key(self::$activeKey), $record, 86400);
+        if (self::$retryOnServerError && $record['code'] >= 500) {
+            // Falhou do nosso lado: a próxima tentativa do remetente processa de novo.
+            self::store()->forget(self::cache_key(self::$activeKey));
+        } else {
+            self::store()->set_seconds(self::cache_key(self::$activeKey), $record, 86400);
+        }
 
         self::$activeKey   = null;
         self::$fingerprint = null;
+        self::$retryOnServerError = false;
     }
 
     /**
@@ -136,7 +150,7 @@ final class idempotency
     {
         $code = (int) ($record['code'] ?? 200);
 
-        if (!headers_sent()) {
+        if (!headers::sent()) {
             status::send($code);
 
             foreach ($record['headers'] ?? [] as $name => $value) {
@@ -144,14 +158,14 @@ final class idempotency
                     continue;
                 }
 
-                header($name . ': ' . $value);
+                headers::set($name . ': ' . $value);
             }
 
-            header('Idempotent-Replayed: true');
+            headers::set('Idempotent-Replayed: true');
         }
 
         echo (string) ($record['body'] ?? '');
 
-        exit;
+        \MUCRM\engine\core\kernel::terminate();
     }
 }

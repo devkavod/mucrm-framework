@@ -74,7 +74,29 @@ class mysql_grammar extends grammar
      */
     protected function compile_columns(\MUCRM\engine\eloquent\builder $query): string
     {
-        return "SELECT " . implode(', ', $query->get_columns());
+        return $this->select_keyword($query) . implode(', ', $query->get_columns());
+    }
+
+    /**
+     * INSERT ... ON DUPLICATE KEY UPDATE col = VALUES(col).
+     *
+     * O MySQL decide pelo índice único ou pela PK da tabela; $uniqueBy só entra
+     * quando não há coluna para atualizar (vira um UPDATE que não muda nada).
+     * VALUES(col) funciona no MySQL 5.7/8 e no MariaDB.
+     */
+    public function compile_upsert(string $table, array $columns, int $rows, array $uniqueBy, array $update): string
+    {
+        $sets = [];
+
+        foreach ($update as $column) {
+            $sets[] = "{$column} = VALUES({$column})";
+        }
+
+        if ($sets === []) {
+            $sets[] = "{$uniqueBy[0]} = {$uniqueBy[0]}";
+        }
+
+        return $this->compile_insert_many($table, $columns, $rows) . ' ON DUPLICATE KEY UPDATE ' . implode(', ', $sets);
     }
 
     protected function compile_limit_offset(\MUCRM\engine\eloquent\builder $query): string

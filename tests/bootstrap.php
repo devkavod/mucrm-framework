@@ -22,3 +22,7 @@ require dirname(__DIR__) . '/vendor/autoload.php';
     ->setValue(null, str_replace('\\', '/', $basePath));
 
 require_once dirname(__DIR__) . '/engine/core/helpers.php';
+
+// A janela de repetição do exception_reporter fica em memória: no cache em arquivo, ela
+// sobreviveria entre execuções da suíte e esconderia o relato no teste seguinte.
+\MUCRM\engine\support\exception_reporter::use_store(new \MUCRM\engine\cache\array_cache('exceptions'));

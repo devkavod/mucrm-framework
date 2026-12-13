@@ -60,6 +60,19 @@ final class to_url implements \Stringable, \JsonSerializable
         return $this->url;
     }
 
+    /**
+     * A URL assinada (ver url_signer): funciona sem login, só como foi gerada.
+     *
+     *   to('orders.approve', ['order' => 42])->signed(60);   // vale 60 minutos
+     *   to('newsletter.leave', ['customer' => 7])->signed(); // sem prazo
+     *
+     * @param int|\DateTimeInterface|null $expires Minutos, uma data, ou null (sem prazo).
+     */
+    public function signed(int|\DateTimeInterface|null $expires = null): string
+    {
+        return url_signer::sign($this->url, $expires);
+    }
+
     /** Em JSON (props do Inertia, respostas de API) vira a URL, não um objeto. */
     public function jsonSerialize(): string
     {

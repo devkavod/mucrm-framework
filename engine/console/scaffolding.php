@@ -280,6 +280,21 @@ final class scaffolding
                 continue;
             }
 
+            if (str_starts_with($arg, '--command=')) {
+                $flags['command'] = substr($arg, 10);
+                continue;
+            }
+
+            if ($arg === '--unit') {
+                $flags['unit'] = true;
+                continue;
+            }
+
+            if (str_starts_with($arg, '--model=')) {
+                $flags['model'] = substr($arg, 8);
+                continue;
+            }
+
             if (str_starts_with($arg, '--')) {
                 throw new \InvalidArgumentException("Flag desconhecida: {$arg}");
             }

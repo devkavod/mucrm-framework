@@ -87,11 +87,11 @@ final class status
      */
     public static function send(int $code): void
     {
-        if ($code < 100 || $code > 599 || headers_sent()) {
+        if ($code < 100 || $code > 599 || headers::sent()) {
             return;
         }
 
-        http_response_code($code);
+        headers::status($code);
 
         $protocol = (string) ($_SERVER['SERVER_PROTOCOL'] ?? 'HTTP/1.1');
 
@@ -99,7 +99,7 @@ final class status
             $protocol = 'HTTP/1.1';
         }
 
-        header(sprintf('%s %d %s', $protocol, $code, self::text($code)), true, $code);
+        headers::set(sprintf('%s %d %s', $protocol, $code, self::text($code)), true, $code);
     }
 
     /** Descrição do código (ex.: 419 → "Page Expired"). */

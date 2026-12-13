@@ -73,15 +73,19 @@ final class generator
 
     /** @var array<string, array{0: string, 1: string}> tipo => [pasta no projeto, namespace] */
     private const PLACES = [
-        'models'      => ['app/shared/models', 'MUCRM\\shared\\models'],
-        'jobs'        => ['app/shared/jobs', 'MUCRM\\shared\\jobs'],
-        'data'        => ['app/http/data', 'MUCRM\\http\\data'],
-        'middlewares' => ['app/http/middlewares', 'MUCRM\\http\\middlewares'],
-        'seeders'     => ['database/seeders', 'MUCRM\\database\\seeders'],
+        'models'        => ['app/shared/models', 'MUCRM\\shared\\models'],
+        'jobs'          => ['app/shared/jobs', 'MUCRM\\shared\\jobs'],
+        'data'          => ['app/http/data', 'MUCRM\\http\\data'],
+        'middlewares'   => ['app/http/middlewares', 'MUCRM\\http\\middlewares'],
+        'seeders'       => ['database/seeders', 'MUCRM\\database\\seeders'],
+        'commands'      => ['app/console/commands', 'MUCRM\\console\\commands'],
+        'mailers'       => ['app/shared/mailers', 'MUCRM\\shared\\mailers'],
+        'notifications' => ['app/shared/notifications', 'MUCRM\\shared\\notifications'],
     ];
 
     /**
-     * Onde nasce uma classe de um tipo (models, jobs, data, middlewares, seeders): no projeto
+     * Onde nasce uma classe de um tipo (models, jobs, data, middlewares, seeders, commands,
+     * mailers, notifications): no projeto
      * ou, com módulo, em app/modules/{modulo}/{tipo}.
      *
      * @return array{path: string, namespace: string}

@@ -33,34 +33,49 @@ class idempotency extends middleware
             return true;
         }
 
-        $path = (string) (parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH) ?: '/');
-        $body = (string) file_get_contents('php://input');
+        return self::guard($key);
+    }
+
+    /**
+     * Roda o pedido uma vez só por chave: a primeira passa (e a resposta fica gravada),
+     * a repetida recebe a mesma resposta sem rodar de novo, a que ainda está rodando
+     * recebe 409 e a mesma chave com outro corpo recebe 422. Também usado pelo
+     * webhook.signature, com o id do evento.
+     *
+     * @param string $label              Nome da chave nas mensagens (Idempotency-Key, X-Webhook-Id).
+     * @param bool   $retryOnServerError Resposta 5xx não fica gravada: a nova tentativa roda de novo.
+     */
+    public static function guard(string $key, string $label = store::HEADER, bool $retryOnServerError = false): bool
+    {
+        $method      = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+        $path        = (string) (parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH) ?: '/');
+        $body        = \MUCRM\engine\support\request::raw_body();
         $fingerprint = store::fingerprint($method, $path, $body);
 
         $existing = store::get($key);
 
         if (is_array($existing)) {
             if (($existing['fingerprint'] ?? null) !== $fingerprint) {
-                if (!headers_sent()) {
+                if (!\MUCRM\engine\http\headers::sent()) {
                     status::send(422);
-                    header('Content-Type: application/json; charset=UTF-8');
+                    \MUCRM\engine\http\headers::set('Content-Type: application/json; charset=UTF-8');
                 }
 
                 echo json_encode([
-                    'message' => 'Idempotency-Key já usada com outro pedido.',
+                    'message' => "{$label} já usada com outro pedido.",
                 ], JSON_UNESCAPED_UNICODE);
 
                 return false;
             }
 
             if (($existing['status'] ?? '') === 'pending') {
-                if (!headers_sent()) {
+                if (!\MUCRM\engine\http\headers::sent()) {
                     status::send(409);
-                    header('Content-Type: application/json; charset=UTF-8');
+                    \MUCRM\engine\http\headers::set('Content-Type: application/json; charset=UTF-8');
                 }
 
                 echo json_encode([
-                    'message' => 'Pedido com esta Idempotency-Key ainda em andamento.',
+                    'message' => "Pedido com esta {$label} ainda em andamento.",
                 ], JSON_UNESCAPED_UNICODE);
 
                 return false;
@@ -71,7 +86,7 @@ class idempotency extends middleware
             }
         }
 
-        if (!store::begin($key, $fingerprint)) {
+        if (!store::begin($key, $fingerprint, 86400, $retryOnServerError)) {
             // Corrida: outra requisição gravou pending neste instante.
             $again = store::get($key);
 
@@ -79,13 +94,13 @@ class idempotency extends middleware
                 store::replay($again);
             }
 
-            if (!headers_sent()) {
+            if (!\MUCRM\engine\http\headers::sent()) {
                 status::send(409);
-                header('Content-Type: application/json; charset=UTF-8');
+                \MUCRM\engine\http\headers::set('Content-Type: application/json; charset=UTF-8');
             }
 
             echo json_encode([
-                'message' => 'Pedido com esta Idempotency-Key ainda em andamento.',
+                'message' => "Pedido com esta {$label} ainda em andamento.",
             ], JSON_UNESCAPED_UNICODE);
 
             return false;

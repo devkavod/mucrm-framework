@@ -32,4 +32,34 @@ return [
     'cache_ttl_minutes'          => 5,
     // De quantos em quantos minutos o last_used_at do token é gravado.
     'last_used_throttle_minutes' => 5,
+
+    // Regra 'password' do validador (cadastro e troca de senha do make:auth).
+    // uncompromised: recusa senha que apareceu em vazamento (Have I Been Pwned; só os 5
+    // primeiros caracteres do SHA-1 saem do servidor). Sem resposta do serviço, aceita.
+    'password' => [
+        'min'           => 8,
+        'max'           => 255,
+        'letters'       => true,
+        'mixed_case'    => false,
+        'numbers'       => true,
+        'symbols'       => false,
+        'uncompromised' => false,
+    ],
+
+    // "Esqueci a senha": tabela dos tokens, minutos de validade do link e segundos entre
+    // dois e-mails para a mesma conta.
+    'passwords' => [
+        'table'    => 'password_reset_tokens',
+        'expire'   => 60,
+        'throttle' => 60,
+    ],
+
+    // Minutos de validade do link de confirmação de e-mail.
+    'verification' => [
+        'expire' => 60,
+    ],
+
+    // Papéis no banco (publish:roles + has_roles no user): minutos que as permissões de
+    // cada usuário ficam no cache. Mudar um papel limpa o cache de todos na hora.
+    'roles_cache_minutes' => 60,
 ];

@@ -34,6 +34,11 @@ use ReflectionFunction;
  *
  * Sem usuário logado a resposta é false, sem chamar a closure. Para liberar visitantes,
  * deixe o usuário anulável: fn (?user $user) => true.
+ *
+ * Papéis no banco (php mucrm publish:roles e a trait has_roles no user): a permissão que
+ * não tem closure é respondida pelos papéis do usuário, criados pelo admin sem deploy.
+ * A ordem é sempre: o '*' do app, o '*' do módulo, a closure da permissão e, só sem
+ * closure, os papéis. Assim uma closure ainda pode negar o que um papel daria.
  */
 final class permissions
 {
@@ -75,8 +80,10 @@ final class permissions
     public static function check(?object $user, string $ability, mixed ...$arguments): bool
     {
         $abilities = self::abilities();
+        $closure   = self::runs_before($ability) ? null : ($abilities[$ability] ?? null);
 
-        if (self::runs_before($ability) || !isset($abilities[$ability])) {
+        // Sem closure, quem responde são os papéis do banco (se o app usa has_roles).
+        if ($closure === null && (self::runs_before($ability) || !roles::in_use($user))) {
             log::warning("Permissão não definida: [{$ability}]. Defina em app/permissions.php ou no permissions.php do módulo.");
 
             return false;
@@ -95,11 +102,32 @@ final class permissions
             }
         }
 
-        if (!self::accepts($abilities[$ability], $user)) {
+        if ($closure === null) {
+            return $user !== null && roles::user_can($user, $ability);
+        }
+
+        if (!self::accepts($closure, $user)) {
             return false;
         }
 
-        return ($abilities[$ability])($user, ...$arguments) === true;
+        return $closure($user, ...$arguments) === true;
+    }
+
+    /**
+     * De onde vem a resposta da permissão: 'closure' (app/permissions.php ou de um
+     * módulo), 'papéis' (banco) ou null (não definida).
+     */
+    public static function source(string $ability): ?string
+    {
+        if (self::runs_before($ability)) {
+            return null;
+        }
+
+        if (isset(self::abilities()[$ability])) {
+            return 'closure';
+        }
+
+        return roles::in_use(null) ? 'papéis' : null;
     }
 
     /**
@@ -118,6 +146,15 @@ final class permissions
             }
 
             $result[$ability] = self::allows($ability);
+        }
+
+        // Permissões que só existem nos papéis do banco (as com nome exato).
+        if (self::uses_roles()) {
+            foreach (roles::permission_names() as $ability) {
+                if (!array_key_exists($ability, $result)) {
+                    $result[$ability] = self::allows($ability);
+                }
+            }
         }
 
         return $result;
@@ -293,6 +330,18 @@ final class permissions
         $file = str_replace('\\', '/', $file);
 
         return str_starts_with($file, $base) ? substr($file, strlen($base)) : $file;
+    }
+
+    /** Algum usuário logado (ou o model do login) usa papéis, e as tabelas existem? */
+    private static function uses_roles(): bool
+    {
+        $inUse = roles::in_use(null);
+
+        foreach (self::current_users() as $user) {
+            $inUse = $inUse || roles::in_use($user);
+        }
+
+        return $inUse && roles::tables_exist();
     }
 
     /**

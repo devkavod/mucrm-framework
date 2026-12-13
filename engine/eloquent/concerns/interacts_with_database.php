@@ -102,7 +102,7 @@ trait interacts_with_database
 
             $result = $builder
                 ->where($this->primaryKey, $originalId)
-                ->update($dirty);
+                ->update($this->attributes_for_database($dirty));
 
             if ($result) {
                 $this->sync_original();
@@ -117,7 +117,7 @@ trait interacts_with_database
                 return false;
             }
 
-            $result = $builder->insert($this->attributes);
+            $result = $builder->insert($this->attributes_for_database($this->attributes));
 
             if ($result) {
                 // Somente tenta obter o lastInsertId se o model usa auto-incremento.
@@ -299,6 +299,15 @@ trait interacts_with_database
         }
 
         return $cache['data'];
+    }
+
+    /**
+     * Esvazia o cache de memória do find() (de todos os models). Útil num worker
+     * de longa duração e entre testes.
+     */
+    public static function flush_model_cache(): void
+    {
+        static::$modelCache = [];
     }
 
     /**

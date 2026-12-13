@@ -10,6 +10,9 @@ use MUCRM\engine\queue\worker;
  *
  *   php mucrm jobs:run                 → todas as filas
  *   php mucrm jobs:run --queue=email   → só a fila email (coluna queue)
+ *   php mucrm jobs:run --queue=high,default → high esvazia antes de default
+ *
+ * Para um worker que fica de pé (supervisor, systemd), use jobs:work.
  */
 final class jobs_run_command
 {

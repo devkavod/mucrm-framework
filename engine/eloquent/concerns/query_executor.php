@@ -155,6 +155,18 @@ trait query_executor
     */
     public function insert(array $attributes): bool
     {
+        // Nada para gravar (lista de linhas vazia).
+        if ($attributes === []) {
+            $this->reset_builder();
+
+            return true;
+        }
+
+        // Lista de linhas: insert([[...], [...]]) grava em lote (ver handles_volume).
+        if (array_is_list($attributes) && is_array($attributes[0])) {
+            return $this->insert_many($attributes);
+        }
+
         $sanitizedColumns = [];
 
         foreach (array_keys($attributes) as $col) {
@@ -197,6 +209,11 @@ trait query_executor
      */
     public function count(): int
     {
+        // GROUP BY, HAVING ou DISTINCT: conta as linhas que a query devolveria.
+        if ($this->group !== '' || $this->havings !== [] || $this->distinct) {
+            return (int) $this->aggregate_over_subquery('COUNT', '*');
+        }
+
         $table = $this->sanitize_identifier($this->table);
         $joins = !empty($this->get_joins()) ? ' ' . implode(' ', $this->get_joins()) : '';
         $where = $this->grammar->compile_wheres($this);
@@ -286,12 +303,12 @@ trait query_executor
         }
 
         if ($id !== null) {
-            $this->wheres   = [];
-            $this->bindings = [];
+            $this->reset_wheres();
             $this->where($this->primaryKey, $id);
         }
 
-        if (empty($this->wheres)) {
+        // O escopo global sozinho não conta: update em massa precisa de condição.
+        if (!$this->has_user_wheres()) {
             throw new \Exception("Update sem WHERE!");
         }
 
@@ -354,7 +371,7 @@ trait query_executor
      */
     protected function adjust_column(string $column, int $amount): bool
     {
-        if (empty($this->wheres)) {
+        if (!$this->has_user_wheres()) {
             throw new \Exception('increment/decrement sem WHERE!');
         }
 
@@ -394,12 +411,11 @@ trait query_executor
     public function destroy($id = null): bool
     {
         if ($id !== null) {
-            $this->wheres   = [];
-            $this->bindings = [];
+            $this->reset_wheres();
             $this->where($this->primaryKey, $id);
         }
 
-        if (empty($this->wheres)) {
+        if (!$this->has_user_wheres()) {
             throw new \Exception("Delete sem WHERE!");
         }
 
@@ -442,7 +458,7 @@ trait query_executor
     }
 
     /**
-     * Bindings na ordem do SQL: SELECT (select_raw), JOIN (join_raw) e WHERE.
+     * Bindings na ordem do SQL: SELECT (select_raw), JOIN (join_raw), WHERE e HAVING.
      *
      * Grupos aninhados, EXISTS e subqueries têm seus bindings copiados para
      * $this->bindings no momento em que são adicionados (flag 'merged'),
@@ -452,7 +468,7 @@ trait query_executor
      */
     public function get_final_bindings(): array
     {
-        return array_merge($this->selectBindings, $this->joinBindings, $this->get_where_bindings());
+        return array_merge($this->selectBindings, $this->joinBindings, $this->get_where_bindings(), $this->havingBindings);
     }
 
     /**

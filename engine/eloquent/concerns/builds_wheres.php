@@ -915,6 +915,7 @@ trait builds_wheres
     {
         return match (true) {
             $value instanceof DateTimeInterface => $value->format('Y-m-d H:i:s'),
+            $value instanceof \BackedEnum        => $value->value,
             $value instanceof expression        => throw new InvalidArgumentException('Use where_raw() para expressões SQL brutas.'),
             $value instanceof Stringable        => (string) $value,
             is_bool($value)                     => (int) $value,

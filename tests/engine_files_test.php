@@ -70,6 +70,72 @@ class engine_files_test extends TestCase
         $this->addToAssertionCount(1);
     }
 
+    /**
+     * O composer.json pede PHP ^8.1: nada do que só existe a partir do 8.2 (tipos true,
+     * false e null sozinhos, Random\Randomizer, readonly class, tipos DNF).
+     */
+    #[DataProvider('engine_files')]
+    public function test_file_runs_on_php_81(string $relative): void
+    {
+        $tokens = array_values(array_filter(
+            token_get_all((string) file_get_contents(self::engine_path() . '/' . $relative)),
+            // Só o código: comentários podem falar de qualquer coisa.
+            static fn ($token) => !is_array($token) || !in_array($token[0], [T_COMMENT, T_DOC_COMMENT], true)
+        ));
+
+        $code = implode('', array_map(static fn ($token) => is_array($token) ? $token[1] : $token, $tokens));
+
+        $this->assertDoesNotMatchRegularExpression('/\bRandom\\\\(Randomizer|Engine)\b/', $code, "engine/{$relative}: Random\\Randomizer é do PHP 8.2.");
+        $this->assertDoesNotMatchRegularExpression('/\breadonly\s+(final\s+|abstract\s+)?class\b/i', $code, "engine/{$relative}: readonly class é do PHP 8.2.");
+
+        foreach (self::signatures($tokens) as $signature) {
+            // Os tipos, sem os valores padrão (um "= true" não é tipo).
+            $types = (string) preg_replace('/=\s*(\[[^\]]*\]|[^,()]+(\([^)]*\))?)/', '', $signature);
+
+            $this->assertDoesNotMatchRegularExpression('/\btrue\b/i', $types, "engine/{$relative}: o tipo true é do PHP 8.2 em [{$signature}].");
+            $this->assertDoesNotMatchRegularExpression('/\)\s*:\s*\??\s*(false|null)\s*$/i', $types, "engine/{$relative}: false ou null sozinho como retorno é do PHP 8.2 em [{$signature}].");
+            $this->assertDoesNotMatchRegularExpression('/[(,]\s*\??(false|null)\s+&?\.{0,3}\$/i', $types, "engine/{$relative}: false ou null sozinho como tipo é do PHP 8.2 em [{$signature}].");
+            $this->assertDoesNotMatchRegularExpression('/\(\s*\\\\?[A-Za-z_][\w\\\\]*\s*&/', preg_replace('/^[^(]*\(/', '', $types), "engine/{$relative}: tipo DNF é do PHP 8.2 em [{$signature}].");
+        }
+    }
+
+    /**
+     * Assinaturas das funções do arquivo: de "function"/"fn" até o "{", ";" ou "=>".
+     *
+     * @param list<array{0: int, 1: string, 2: int}|string> $tokens
+     * @return list<string>
+     */
+    private static function signatures(array $tokens): array
+    {
+        $signatures = [];
+        $count      = count($tokens);
+
+        for ($i = 0; $i < $count; $i++) {
+            if (!is_array($tokens[$i]) || !in_array($tokens[$i][0], [T_FUNCTION, T_FN], true)) {
+                continue;
+            }
+
+            $text  = '';
+            $depth = 0;
+
+            for ($j = $i + 1; $j < $count; $j++) {
+                $token = $tokens[$j];
+                $value = is_array($token) ? $token[1] : $token;
+
+                if ($depth === 0 && ($value === '{' || $value === ';' || (is_array($token) && $token[0] === T_DOUBLE_ARROW))) {
+                    break;
+                }
+
+                $depth += $value === '(' ? 1 : ($value === ')' ? -1 : 0);
+                $text  .= $value;
+            }
+
+            $signatures[] = trim((string) preg_replace('/\s+/', ' ', $text));
+        }
+
+        return $signatures;
+    }
+
     #[DataProvider('engine_files')]
     public function test_class_matches_psr4_path(string $relative): void
     {

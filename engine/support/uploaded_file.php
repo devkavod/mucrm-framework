@@ -244,6 +244,35 @@ class uploaded_file
     }
 
     /**
+     * Caminho do arquivo para leitura, ou null se não for um upload válido
+     * (enviado com erro, temporário sumido, caminho que não veio de upload).
+     */
+    public function readable_path(): ?string
+    {
+        try {
+            return $this->source_path();
+        } catch (\InvalidArgumentException) {
+            return null;
+        }
+    }
+
+    /**
+     * MIME real, lido do conteúdo (finfo), ou null se o arquivo não for legível.
+     */
+    public function real_mime(): ?string
+    {
+        $path = $this->readable_path();
+
+        if ($path === null) {
+            return null;
+        }
+
+        $mime = (new \finfo(FILEINFO_MIME_TYPE))->file($path);
+
+        return is_string($mime) ? $mime : null;
+    }
+
+    /**
      * Nome original do arquivo, como veio do navegador (não confiável).
      */
     public function get_client_original_name(): string

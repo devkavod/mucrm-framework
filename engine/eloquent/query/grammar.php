@@ -59,6 +59,8 @@ abstract class grammar
             $sql .= $query->get_group();
         }
 
+        $sql .= $this->compile_having($query);
+
         if ($query->get_order()) {
             $sql .= $query->get_order();
         }
@@ -100,6 +102,100 @@ abstract class grammar
 
     abstract protected function compile_columns(builder $query): string;
 
+    /**
+     * Cláusula HAVING (com o prefixo " HAVING "), ou '' quando não há condições.
+     * Cada condição já vem montada pelo builder, com ? no lugar dos valores.
+     */
+    public function compile_having(builder $query): string
+    {
+        $sql = '';
+
+        foreach ($query->get_havings() as $index => $having) {
+            $lead = $index === 0 ? '' : ' ' . $having['boolean'] . ' ';
+            $sql .= $lead . $having['sql'];
+        }
+
+        return $sql === '' ? '' : ' HAVING ' . $sql;
+    }
+
+    /**
+     * Início do SELECT: "SELECT " ou "SELECT DISTINCT ".
+     */
+    protected function select_keyword(builder $query): string
+    {
+        return $query->is_distinct() ? 'SELECT DISTINCT ' : 'SELECT ';
+    }
+
+    /**
+     * Expressão de um agregado: SUM(coluna), AVG(coluna), MIN, MAX, COUNT.
+     * A coluna já chega escapada. O SQL Server sobrescreve o AVG.
+     */
+    public function compile_aggregate(string $function, string $column): string
+    {
+        return "{$function}({$column})";
+    }
+
+    /**
+     * Quantos ? cabem num INSERT/upsert em lote. MySQL e PostgreSQL aceitam
+     * 65535; 30000 deixa folga e cabe também no SQLite dos testes.
+     */
+    public function max_insert_parameters(): int
+    {
+        return 30000;
+    }
+
+    /**
+     * Quantas linhas vão em um único INSERT/upsert em lote. O SQL Server não
+     * aceita mais de 1000 linhas num VALUES; os outros bancos usam o mesmo teto
+     * para o comando não ficar grande demais (max_allowed_packet do MySQL).
+     */
+    public function max_insert_rows(): int
+    {
+        return 1000;
+    }
+
+    /**
+     * true quando os valores de INSERT/upsert em lote devem ir como texto.
+     * Só o SQL Server precisa (ver sql_server_grammar).
+     */
+    public function binds_bulk_values_as_text(): bool
+    {
+        return false;
+    }
+
+    /**
+     * "(?, ?), (?, ?)": os placeholders de $rows linhas com $columns colunas.
+     */
+    public function compile_insert_values(int $columns, int $rows): string
+    {
+        $row = '(' . implode(', ', array_fill(0, $columns, '?')) . ')';
+
+        return implode(', ', array_fill(0, $rows, $row));
+    }
+
+    /**
+     * INSERT de várias linhas: INSERT INTO t (a, b) VALUES (?, ?), (?, ?).
+     *
+     * @param string       $table   Tabela já escapada.
+     * @param list<string> $columns Colunas já escapadas.
+     */
+    public function compile_insert_many(string $table, array $columns, int $rows): string
+    {
+        return "INSERT INTO {$table} (" . implode(', ', $columns) . ') VALUES '
+            . $this->compile_insert_values(count($columns), $rows);
+    }
+
+    /**
+     * Grava várias linhas atualizando as que já existem pela chave única.
+     *
+     * @param string       $table    Tabela já escapada.
+     * @param list<string> $columns  Colunas de cada linha, já escapadas.
+     * @param int          $rows     Quantas linhas vão no comando.
+     * @param list<string> $uniqueBy Colunas da chave única, já escapadas.
+     * @param list<string> $update   Colunas atualizadas quando a linha existe (pode ser vazia).
+     */
+    abstract public function compile_upsert(string $table, array $columns, int $rows, array $uniqueBy, array $update): string;
+
     abstract protected function compile_limit_offset(builder $query): string;
 
     /**
@@ -119,14 +215,37 @@ abstract class grammar
      */
     public function compile_wheres(builder $query): string
     {
-        $conditions = $this->compile_conditions($query);
+        // Escopos globais (ex.: a empresa) ficam no começo das condições, cada um
+        // entre parênteses; as condições da consulta vêm depois, também entre
+        // parênteses, para que um OR delas não "escape" do escopo.
+        $scopes = [];
+        $user   = [];
 
-        // Soft delete: as condições do usuário vão entre parênteses para que um
-        // OR dentro delas não "escape" do filtro deleted_at IS NULL.
+        foreach ($query->get_wheres() as $where) {
+            if (isset($where['scope'])) {
+                $scopes[] = $this->compile_where($where);
+            } else {
+                $user[] = $where;
+            }
+        }
+
+        $conditions = $this->compile_where_list($user);
+
+        if ($scopes !== []) {
+            $fixed      = implode(' AND ', $scopes);
+            $conditions = $conditions === '' ? $fixed : "{$fixed} AND ({$conditions})";
+        }
+
+        // Soft delete: pelo mesmo motivo, as condições do usuário vão entre
+        // parênteses antes do filtro deleted_at IS NULL.
         $softDelete = $query->soft_delete_condition();
 
         if ($softDelete !== '') {
-            $conditions = $conditions === '' ? $softDelete : "({$conditions}) AND {$softDelete}";
+            $conditions = match (true) {
+                $conditions === '' => $softDelete,
+                $scopes !== []     => "{$conditions} AND {$softDelete}",
+                default            => "({$conditions}) AND {$softDelete}",
+            };
         }
 
         return $conditions === '' ? '' : ' WHERE ' . $conditions;
@@ -138,9 +257,17 @@ abstract class grammar
      */
     public function compile_conditions(builder $query): string
     {
+        return $this->compile_where_list($query->get_wheres());
+    }
+
+    /**
+     * Junta uma lista de condições com os conectores AND/OR de cada uma.
+     */
+    protected function compile_where_list(array $wheres): string
+    {
         $sql = '';
 
-        foreach ($query->get_wheres() as $index => $where) {
+        foreach (array_values($wheres) as $index => $where) {
             $boolean = strtoupper((string) ($where['boolean'] ?? 'AND')) === 'OR' ? 'OR' : 'AND';
             $lead    = $index === 0 ? '' : " {$boolean} ";
 

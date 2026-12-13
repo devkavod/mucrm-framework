@@ -142,7 +142,7 @@ final class theme_preview
     /** Insere a barra de prévia antes de </body> nas respostas HTML. */
     public static function inject_bar(string $html): string
     {
-        foreach (headers_list() as $header) {
+        foreach (\MUCRM\engine\http\headers::all() as $header) {
             if (stripos($header, 'content-type:') === 0 && stripos($header, 'text/html') === false) {
                 return $html;
             }

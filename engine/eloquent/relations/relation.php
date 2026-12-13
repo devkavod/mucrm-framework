@@ -217,6 +217,16 @@ abstract class relation
     }
 
     /**
+     * Consulta do relacionado com as condições fixas da relação, sem o vínculo
+     * com um pai: o tipo da polimórfica, o soft delete da tabela do meio. Base do
+     * where_has(), where_doesnt_have() e with_count().
+     */
+    public function get_relation_query(): builder
+    {
+        return $this->get_query();
+    }
+
+    /**
      * Executa o drop em cascata diretamente nos registros carregados desta relação.
      *
      * @param string|null $childRelation Nome da relação filha para efeito dominó (opcional).

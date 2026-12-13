@@ -51,6 +51,9 @@ abstract class dispatch
     /** Nome da rota que atende a requisição (null antes do dispatch ou numa rota sem nome). */
     protected ?string $currentRouteName = null;
 
+    /** Padrão da rota que atende a requisição (ex.: /pedidos/{id}), ou null. */
+    protected ?string $currentRouteUri = null;
+
     /**
      * Lê o caminho da URL e o método HTTP da requisição atual.
      * Em POST, aceita _method = PUT, PATCH ou DELETE (formulários HTML).
@@ -60,6 +63,19 @@ abstract class dispatch
     public function __construct(string $projectUrl)
     {
         $this->projectUrl = rtrim($projectUrl, "/");
+
+        $this->prepare_request();
+    }
+
+    /**
+     * Lê de novo o caminho e o método e esquece o erro e a rota da requisição anterior.
+     * O kernel chama antes de cada requisição: no teste, várias passam pelo mesmo roteador.
+     */
+    public function prepare_request(): void
+    {
+        $this->error            = null;
+        $this->currentRouteName = null;
+        $this->currentRouteUri  = null;
 
         $this->path = url_manager::request_path();
 
@@ -142,6 +158,16 @@ abstract class dispatch
     }
 
     /**
+     * Padrão da rota que atende a requisição atual, como foi declarado (ex.: /pedidos/{id}),
+     * ou null antes do dispatch ou quando nenhuma rota casou. As métricas usam para agrupar
+     * por rota sem criar uma série por id.
+     */
+    public function current_route_uri(): ?string
+    {
+        return $this->currentRouteUri;
+    }
+
+    /**
      * Executa o roteamento da requisição atual.
      *
      * 1. Valida o token CSRF em POST, PUT, PATCH e DELETE (exceto grupos sem CSRF) → 419.
@@ -192,6 +218,7 @@ abstract class dispatch
                 array_shift($matches);
 
                 $this->currentRouteName = $data['name'] ?? null;
+                $this->currentRouteUri  = isset($data['uri']) ? (string) $data['uri'] : null;
 
                 /**
                  * Allowlist global da API (auth.allowed) — sempre em /api/*,
@@ -368,11 +395,11 @@ abstract class dispatch
     }
 
     /**
-     * Obtém o código de erro atual.
-     *
-     * @return int
+     * Código de erro do último dispatch() que devolveu false (404, 405, 419), ou null
+     * quando quem parou foi um middleware: aí ele já respondeu (403 do signed, 429 do
+     * throttle, redirect do login...) e a resposta dele vale.
      */
-    public function get_error(): int
+    public function get_error(): ?int
     {
         return $this->error;
     }

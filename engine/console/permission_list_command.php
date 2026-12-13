@@ -3,6 +3,7 @@
 namespace MUCRM\engine\console;
 
 use MUCRM\engine\auth\permissions;
+use MUCRM\engine\auth\roles;
 use ReflectionFunction;
 use ReflectionNamedType;
 
@@ -15,6 +16,10 @@ use ReflectionNamedType;
  * Mostra o nome completo (o que vai em can() e no middleware can:), o que a closure recebe
  * e o arquivo que a define. Quando o app/permissions.php substitui a regra de um módulo,
  * mostra também o arquivo substituído.
+ *
+ * Com papéis no banco (publish:roles + has_roles), entram também as permissões que só
+ * existem nos papéis ("banco: supervisor-vendas, financeiro"); uma permissão com closure
+ * que também está num papel avisa que a closure vence.
  */
 final class permission_list_command
 {
@@ -37,7 +42,8 @@ final class permission_list_command
             return 1;
         }
 
-        $rows = [];
+        $rows      = [];
+        $fromRoles = $this->role_permissions();
 
         foreach (permissions::definitions() as $name => $definition) {
             if ($filter !== null && !$this->matches($name, $filter)) {
@@ -50,8 +56,24 @@ final class permission_list_command
                 $file .= " (substitui {$definition['replaces']})";
             }
 
-            $rows[] = [$name, $this->receives($name, $definition['callback']), $file];
+            if (isset($fromRoles[$name])) {
+                $file .= ' (também no banco: ' . implode(', ', $fromRoles[$name]) . '; a closure vence)';
+            }
+
+            $rows[$name] = [$name, $this->receives($name, $definition['callback']), $file];
         }
+
+        // Permissões que só existem nos papéis do banco.
+        foreach ($fromRoles as $name => $roleNames) {
+            if (isset($rows[$name]) || ($filter !== null && !$this->matches($name, $filter))) {
+                continue;
+            }
+
+            $rows[$name] = [$name, $name === '*' || str_ends_with($name, '.*') ? 'grupo de permissões' : 'usuário', 'banco: ' . implode(', ', $roleNames)];
+        }
+
+        ksort($rows);
+        $rows = array_values($rows);
 
         if ($rows === []) {
             $out->line('Nenhuma permissão encontrada.');
@@ -78,6 +100,20 @@ final class permission_list_command
         $out->line(count($rows) === 1 ? '1 permissão.' : count($rows) . ' permissões.');
 
         return 0;
+    }
+
+    /**
+     * Permissão => papéis do banco que a têm; vazio sem papéis no banco.
+     *
+     * @return array<string, list<string>>
+     */
+    private function role_permissions(): array
+    {
+        if (!roles::in_use(null) || !roles::tables_exist()) {
+            return [];
+        }
+
+        return roles::permission_roles();
     }
 
     /**

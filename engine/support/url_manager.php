@@ -33,11 +33,11 @@ class url_manager
             return self::$cachedBaseUrl = 'http://127.0.0.1/';
         }
 
-        $protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
-            || (($_SERVER['SERVER_PORT'] ?? 80) == 443)
+        // HTTPS e host consideram o proxy confiável (system.trusted_proxies).
+        $protocol = \MUCRM\engine\http\trusted_proxy::is_secure() || (($_SERVER['SERVER_PORT'] ?? 80) == 443)
             ? 'https'
             : 'http';
-        $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
+        $host = \MUCRM\engine\http\trusted_proxy::host();
 
         return self::$cachedBaseUrl = "{$protocol}://{$host}" . self::base_path() . '/';
     }
@@ -134,7 +134,7 @@ class url_manager
             return self::$cachedDomain = $configured;
         }
 
-        $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
+        $host = \MUCRM\engine\http\trusted_proxy::host();
         $host = strtolower(preg_replace('/:\d+$/', '', $host) ?? $host);
 
         return self::$cachedDomain = $host;

@@ -26,6 +26,11 @@ class http
         return (new pending_request())->with_token($token, $type);
     }
 
+    public static function with_body(string $body, string $contentType = 'application/json'): pending_request
+    {
+        return (new pending_request())->with_body($body, $contentType);
+    }
+
     public static function as_form(): pending_request
     {
         return (new pending_request())->as_form();

@@ -2,7 +2,7 @@
 
 namespace MUCRM\engine\eloquent;
 
-use MUCRM\engine\eloquent\concerns\{builds_queries, decorates_results, query_executor, sanitize_identifier};
+use MUCRM\engine\eloquent\concerns\{aggregates_results, applies_scopes, builds_queries, decorates_results, handles_volume, query_executor, sanitize_identifier};
 use MUCRM\engine\support\log;
 use PDO;
 use stdClass;
@@ -21,6 +21,9 @@ class builder
     use decorates_results;
     use sanitize_identifier;
     use query_executor;
+    use aggregates_results;
+    use handles_volume;
+    use applies_scopes;
 
     /**
      * Conexão com o banco de dados
@@ -86,6 +89,22 @@ class builder
      * @var string
      */
     protected $group = "";
+
+    /**
+     * Condições HAVING: cada item tem 'sql' (com ? no lugar dos valores) e 'boolean' (AND/OR).
+     */
+    protected array $havings = [];
+
+    /**
+     * Bindings do HAVING. No SQL o HAVING vem depois do WHERE, então estes valores
+     * vão depois dos bindings de WHERE.
+     */
+    protected array $havingBindings = [];
+
+    /**
+     * SELECT DISTINCT.
+     */
+    protected bool $distinct = false;
 
     /**
      * Limite de registros
@@ -171,9 +190,12 @@ class builder
      */
     protected function resolve_grammar($db): \MUCRM\engine\eloquent\query\grammar
     {
-        $driver = $db instanceof PDO
-            ? $db->getAttribute(PDO::ATTR_DRIVER_NAME)
-            : config('system.database.default');
+        // PDO direto, proxy de uma conexão nomeada (sabe o próprio driver) ou o padrão.
+        $driver = match (true) {
+            $db instanceof PDO                    => $db->getAttribute(PDO::ATTR_DRIVER_NAME),
+            method_exists($db, 'driver_name')     => $db->driver_name(),
+            default                               => config('system.database.default'),
+        };
 
         return match ($driver) {
             'mysql' => new \MUCRM\engine\eloquent\query\mysql_grammar(),
@@ -190,9 +212,12 @@ class builder
      */
     public function table(string $table): builder
     {
-        // Outra tabela (ex.: a pivô de um belongs_to_many) não tem a coluna de soft delete.
+        // Outra tabela (ex.: a pivô de um belongs_to_many) não tem a coluna de soft
+        // delete nem as colunas dos escopos globais do model.
         if ($table !== $this->table) {
             $this->softDeleteColumn = null;
+            $this->remove_global_scopes(null);
+            $this->globalScopes = [];
         }
 
         $this->table = $table;
@@ -244,6 +269,23 @@ class builder
     public function get_group(): string
     {
         return $this->group;
+    }
+
+    /**
+     * Obtém as condições HAVING registradas.
+     * @return array<int, array{sql: string, boolean: string}>
+     */
+    public function get_havings(): array
+    {
+        return $this->havings;
+    }
+
+    /**
+     * Indica se a query usa SELECT DISTINCT.
+     */
+    public function is_distinct(): bool
+    {
+        return $this->distinct;
     }
 
     /**
@@ -340,6 +382,9 @@ class builder
         $this->wheres         = [];
         $this->bindings       = [];
         $this->selectBindings = [];
+
+        // Os escopos globais voltam: a relação limpa as condições, não o escopo da empresa.
+        $this->apply_global_scopes();
 
         return $this;
     }

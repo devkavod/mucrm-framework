@@ -62,6 +62,9 @@ class auth
         // Não persistir to_array() completo (hash/tokens podem vazar no storage de sessão)
         unset($_SESSION[$guard . '_attributes']);
 
+        // Marca da senha: se ela mudar em outro lugar, esta sessão cai (ver user()).
+        $_SESSION[$guard . '_password'] = self::password_fingerprint($user);
+
         $guards = is_array($_SESSION[self::GUARDS] ?? null) ? $_SESSION[self::GUARDS] : [];
         $_SESSION[self::GUARDS] = array_values(array_unique([...$guards, $guard]));
 
@@ -113,9 +116,25 @@ class auth
         $user = self::model()::find($_SESSION[$guard . '_id']);
 
         if (!$user) {
-            unset($_SESSION[$guard . '_id'], $_SESSION[$guard . '_attributes']);
+            unset($_SESSION[$guard . '_id'], $_SESSION[$guard . '_attributes'], $_SESSION[$guard . '_password']);
 
             return null;
+        }
+
+        // A senha mudou depois deste login (recuperação de senha, troca em outro aparelho,
+        // "sair dos outros dispositivos"): esta sessão não vale mais.
+        $fingerprint = self::password_fingerprint($user);
+        $stored      = $_SESSION[$guard . '_password'] ?? null;
+
+        if (is_string($stored) && !hash_equals($stored, $fingerprint)) {
+            self::forget_guard($guard);
+
+            return null;
+        }
+
+        // Sessão aberta antes desta marca existir: passa a ter.
+        if ($stored === null) {
+            $_SESSION[$guard . '_password'] = $fingerprint;
         }
 
         self::$cachedUsers[$guard] = $user;
@@ -145,6 +164,17 @@ class auth
 
         if (!$user || !hash::check((string) $credentials['password'], (string) $user->password)) {
             return false;
+        }
+
+        // Algoritmo ou custo do hash mudou desde que a senha foi gravada: regrava agora,
+        // que temos a senha em texto. Falha aqui não impede o login.
+        if (hash::needs_rehash((string) $user->password)) {
+            try {
+                self::force_fill($user, ['password' => hash::make((string) $credentials['password'])]);
+                $user->save();
+            } catch (\Throwable $e) {
+                \MUCRM\engine\support\log::warning('Não foi possível regravar o hash da senha no login: ' . $e->getMessage());
+            }
         }
 
         // Se o segundo argumento for uma string, ele representa o guard.
@@ -230,14 +260,94 @@ class auth
     {
         self::init();
 
-        unset($_SESSION[$guard . '_id']);
-        unset($_SESSION[$guard . '_attributes']);
+        self::forget_guard($guard);
+
+        session::regenerate();
+    }
+
+    /**
+     * "Sair dos outros dispositivos": confere a senha atual e regrava o hash dela (sal
+     * novo). As outras sessões do usuário caem no próximo acesso, em qualquer driver de
+     * sessão; esta continua.
+     *
+     * @return bool false sem login ou com a senha errada.
+     */
+    public static function logout_other_devices(string $password, string $guard = 'user'): bool
+    {
+        $user = self::user($guard);
+
+        if ($user === null || !hash::check($password, (string) $user->password)) {
+            return false;
+        }
+
+        self::update_password($user, $password, $guard);
+
+        return true;
+    }
+
+    /**
+     * Troca a senha do usuário (já em texto; o hash é feito aqui) mantendo esta sessão.
+     * As outras sessões dele caem no próximo acesso.
+     *
+     *   auth::update_password(auth('user'), $data['new_password']);
+     */
+    public static function update_password(object $user, string $password, string $guard = 'user'): void
+    {
+        self::force_fill($user, ['password' => hash::make($password)]);
+        $user->save();
+
+        $key = $user->get_primary_key();
+
+        if (isset($_SESSION[$guard . '_id']) && (string) $_SESSION[$guard . '_id'] === (string) $user->{$key}) {
+            $_SESSION[$guard . '_password'] = self::password_fingerprint($user);
+            self::$cachedUsers[$guard]      = $user;
+        }
+    }
+
+    /**
+     * Marca da senha guardada na sessão: SHA-256 do hash gravado (nunca o hash em si).
+     * Usuário sem coluna password (login só por OIDC): marca vazia, nada a conferir.
+     */
+    public static function password_fingerprint(object $user): string
+    {
+        $hash = (string) ($user->password ?? '');
+
+        return $hash === '' ? '' : hash('sha256', 'mucrm-session|' . $hash);
+    }
+
+    /**
+     * Grava atributos do usuário mesmo fora do $fillable do model (senha, data de
+     * confirmação do e-mail): quem chama é o framework, não um formulário.
+     *
+     * @param array<string, mixed> $attributes
+     */
+    public static function force_fill(object $user, array $attributes): void
+    {
+        if (method_exists($user, 'force_fill')) {
+            $user->force_fill($attributes);
+
+            return;
+        }
+
+        foreach ($attributes as $key => $value) {
+            $user->{$key} = $value;
+        }
+    }
+
+    /** Testes e workers: esquece os usuários guardados nesta requisição. */
+    public static function flush_cache(): void
+    {
+        self::$cachedUsers = [];
+    }
+
+    /** Tira o guard da sessão, sem trocar o id da sessão. */
+    private static function forget_guard(string $guard): void
+    {
+        unset($_SESSION[$guard . '_id'], $_SESSION[$guard . '_attributes'], $_SESSION[$guard . '_password']);
 
         if (is_array($_SESSION[self::GUARDS] ?? null)) {
             $_SESSION[self::GUARDS] = array_values(array_diff($_SESSION[self::GUARDS], [$guard]));
         }
-
-        session::regenerate();
 
         unset(self::$cachedUsers[$guard]);
     }

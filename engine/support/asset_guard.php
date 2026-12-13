@@ -47,7 +47,7 @@ class asset_guard
         if (in_array($extension, self::$flattened)) {
             \MUCRM\engine\http\status::send(404);
 
-            exit;
+            \MUCRM\engine\core\kernel::terminate();
         }
     }
 }

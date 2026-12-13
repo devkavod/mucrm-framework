@@ -90,7 +90,7 @@ trait queries_relationships
 
         $relationInstance = $model->$relation();
 
-        $relatedQuery = $relationInstance->get_query();
+        $relatedQuery = $relationInstance->get_relation_query();
 
         // callback do usuário
         $callback($relatedQuery);
@@ -156,7 +156,7 @@ trait queries_relationships
 
         $relationInstance = $model->$relation();
 
-        $relatedQuery = $relationInstance->get_query();
+        $relatedQuery = $relationInstance->get_relation_query();
 
         if ($callback) {
             $callback($relatedQuery);
@@ -341,6 +341,13 @@ trait queries_relationships
                 throw new Exception("MUCRM Error: [{$name}] não retorna uma relação.");
             }
 
+            // Polimórfica inversa: uma consulta por tipo de dono.
+            if ($relation instanceof \MUCRM\engine\eloquent\relations\morph_to) {
+                $relation->eager_load($models, $name, $node['constraint'], $this->nested_eager_list($node['nested']));
+
+                continue;
+            }
+
             $keys    = $relation->get_eager_keys($models);
             $matches = [];
 
@@ -468,14 +475,32 @@ trait queries_relationships
                 continue;
             }
 
+            if ($relation instanceof \MUCRM\engine\eloquent\relations\morph_to) {
+                throw new \LogicException("with_count('{$relationName}') não funciona em morph_to: o dono pode estar em qualquer tabela.");
+            }
+
             $column = $relation->get_eager_match_column();
             $table  = $relation->get_count_table();
             $keys   = $relation->get_eager_keys($models);
             $counts = [];
 
             try {
-                foreach (array_chunk($keys, $this->eager_chunk_size()) as $chunk) {
-                    $query = new \MUCRM\engine\eloquent\builder($this->db, $table);
+                foreach (array_chunk($keys, $this->eager_chunk_size()) as $chunkIndex => $chunk) {
+                    // A consulta da própria relação: conta com os escopos globais, o soft
+                    // delete e as condições fixas dela (tipo da polimórfica, junções).
+                    // Relação nova por bloco: get() limpa a consulta (e as junções).
+                    $chunkRelation = $chunkIndex === 0 ? $relation : $firstModel->$relationName();
+                    $query         = $chunkRelation->get_relation_query();
+
+                    // Só o agregado no SELECT.
+                    $query->columns        = ['*'];
+                    $query->selectBindings = [];
+                    $query->order          = '';
+                    $query->limit          = null;
+                    $query->offset         = null;
+                    $query->with           = [];
+                    $query->withCounts     = [];
+
                     $safe  = $this->sanitize_identifier($column);
                     $sums  = [];
 

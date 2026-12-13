@@ -2,15 +2,33 @@
 
 namespace MUCRM\engine\notification;
 
+use MUCRM\engine\mail\mail;
 use MUCRM\engine\mail\mailer;
+use MUCRM\engine\mail\message;
 use RuntimeException;
 
 /**
- * Entrega pelo mailer SMTP (ou mail_fake nos testes).
+ * Entrega pelo mailer (driver de system.mail.driver, ou mail_fake nos testes).
+ * Com $queue = true, vai por mailer::queue().
  */
-final class mail_channel implements channel
+final class mail_channel implements queueable_channel
 {
     public function send(object $notifiable, notification $notification): void
+    {
+        mailer::send(self::address($notifiable), self::mail($notifiable, $notification));
+    }
+
+    public function queue(object $notifiable, notification $notification): void
+    {
+        mailer::queue(self::address($notifiable), self::mail($notifiable, $notification), $notification->delay, $notification->onQueue);
+    }
+
+    public function deliver(array $prepared): void
+    {
+        mailer::send_message(message::from_array((array) ($prepared['message'] ?? [])));
+    }
+
+    private static function mail(object $notifiable, notification $notification): mail
     {
         $mail = $notification->to_mail($notifiable);
 
@@ -18,13 +36,7 @@ final class mail_channel implements channel
             throw new RuntimeException('Notificação sem to_mail() para o canal mail.');
         }
 
-        $to = self::address($notifiable);
-
-        if ($to === '') {
-            throw new RuntimeException('Notifiable sem endereço de e-mail (email ou route_notification_for_mail).');
-        }
-
-        mailer::send($to, $mail);
+        return $mail;
     }
 
     private static function address(object $notifiable): string
@@ -37,10 +49,10 @@ final class mail_channel implements channel
             }
         }
 
-        if (isset($notifiable->email) && is_string($notifiable->email)) {
+        if (isset($notifiable->email) && is_string($notifiable->email) && $notifiable->email !== '') {
             return $notifiable->email;
         }
 
-        return '';
+        throw new RuntimeException('Notifiable sem endereço de e-mail (email ou route_notification_for_mail).');
     }
 }

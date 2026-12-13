@@ -2,7 +2,7 @@
 
 namespace MUCRM\engine\eloquent\concerns;
 
-use MUCRM\engine\eloquent\relations\{belongs_to, belongs_to_many, collection, has_many, has_one};
+use MUCRM\engine\eloquent\relations\{belongs_to, belongs_to_many, collection, has_many, has_many_through, has_one, morph_many, morph_one, morph_to};
 
 /**
  * Trait has_relationships
@@ -105,6 +105,77 @@ trait has_relationships
      * @param array|string ...$relations Relações a serem carregadas.
      * @return static
      */
+    /**
+     * Relação "tem muitos através de": department → employees → time_entries.
+     *
+     *   return $this->has_many_through(time_entry::class, employee::class);
+     *
+     * @param string      $related        Model final (time_entry).
+     * @param string      $through        Model do meio (employee).
+     * @param string|null $firstKey       Chave no meio que aponta para este model (padrão: department_id).
+     * @param string|null $secondKey      Chave no final que aponta para o meio (padrão: employee_id).
+     * @param string|null $localKey       Chave deste model (padrão: a PK).
+     * @param string|null $secondLocalKey Chave do meio (padrão: a PK do meio).
+     */
+    protected function has_many_through($related, $through, $firstKey = null, $secondKey = null, $localKey = null, $secondLocalKey = null): has_many_through
+    {
+        $relatedInstance = new $related();
+        $throughInstance = new $through();
+
+        return new has_many_through(
+            $relatedInstance->new_query(),
+            $this,
+            $throughInstance,
+            $firstKey ?: $this->get_foreign_key(),
+            $secondKey ?: $throughInstance->get_foreign_key(),
+            $localKey ?: $this->primaryKey,
+            $secondLocalKey ?: $throughInstance->primaryKey
+        );
+    }
+
+    /**
+     * Polimórfica "um para muitos": anexos, comentários ou histórico deste model.
+     *
+     *   return $this->morph_many(attachment::class, 'attachable');   // attachable_type + attachable_id
+     *
+     * @param string      $related  Model relacionado (attachment).
+     * @param string      $name     Prefixo das colunas (attachable).
+     * @param string|null $type     Coluna do tipo (padrão: {name}_type).
+     * @param string|null $id       Coluna da chave (padrão: {name}_id).
+     * @param string|null $localKey Chave deste model (padrão: a PK).
+     */
+    protected function morph_many($related, string $name, ?string $type = null, ?string $id = null, ?string $localKey = null): morph_many
+    {
+        $instance = new $related();
+
+        return new morph_many($instance->new_query(), $this, $type ?: "{$name}_type", $id ?: "{$name}_id", $localKey ?: $this->primaryKey);
+    }
+
+    /**
+     * Polimórfica "um para um" (ex.: a foto de um funcionário).
+     */
+    protected function morph_one($related, string $name, ?string $type = null, ?string $id = null, ?string $localKey = null): morph_one
+    {
+        $instance = new $related();
+
+        return new morph_one($instance->new_query(), $this, $type ?: "{$name}_type", $id ?: "{$name}_id", $localKey ?: $this->primaryKey);
+    }
+
+    /**
+     * Lado inverso da polimórfica: o dono do anexo, de qualquer tipo.
+     *
+     *   public function attachable() { return $this->morph_to('attachable'); }
+     *
+     * @param string      $name     Nome da relação e prefixo das colunas (attachable).
+     * @param string|null $type     Coluna do tipo (padrão: {name}_type).
+     * @param string|null $id       Coluna da chave (padrão: {name}_id).
+     * @param string|null $ownerKey Chave do dono (padrão: a PK de cada tipo).
+     */
+    protected function morph_to(string $name, ?string $type = null, ?string $id = null, ?string $ownerKey = null): morph_to
+    {
+        return new morph_to($this, $name, $type ?: "{$name}_type", $id ?: "{$name}_id", $ownerKey);
+    }
+
     public function load($relations)
     {
         $relations = $this->only_defined_relations(is_string($relations) ? func_get_args() : (array) $relations);

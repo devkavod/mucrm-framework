@@ -130,7 +130,7 @@ class responder
     protected function apply_headers(): void
     {
         foreach ($this->headers as $key => $value) {
-            header("{$key}: {$value}");
+            \MUCRM\engine\http\headers::set("{$key}: {$value}");
         }
     }
 
@@ -140,5 +140,54 @@ class responder
         request()->with_input($name, $message);
 
         return $this;
+    }
+
+    /**
+     * Arquivo do servidor para baixar. Devolva com return no handler.
+     *
+     *   return res()->download(storage_path('app/notas/0042.pdf'), 'nota-0042.pdf');
+     *
+     * @param array<string, string> $headers Cabeçalhos extras.
+     */
+    public function download(string $path, ?string $name = null, array $headers = []): \MUCRM\engine\http\file_response
+    {
+        return new \MUCRM\engine\http\file_response($path, $name, $this->headers + $headers, 'attachment', $this->status);
+    }
+
+    /**
+     * Arquivo do servidor para abrir no navegador (PDF, imagem), sem forçar o download.
+     *
+     * @param array<string, string> $headers Cabeçalhos extras.
+     */
+    public function file(string $path, ?string $name = null, array $headers = []): \MUCRM\engine\http\file_response
+    {
+        return new \MUCRM\engine\http\file_response($path, $name, $this->headers + $headers, 'inline', $this->status);
+    }
+
+    /**
+     * Resposta gerada aos poucos: o callback imprime e cada pedaço sai na hora.
+     * Com $name, o navegador baixa como arquivo.
+     *
+     * @param callable(): void      $callback
+     * @param array<string, string> $headers
+     */
+    public function stream(callable $callback, ?string $name = null, array $headers = []): \MUCRM\engine\http\streamed_response
+    {
+        return new \MUCRM\engine\http\streamed_response($callback, $name, $this->headers + $headers, $this->status);
+    }
+
+    /**
+     * CSV linha a linha (use com lazy_by_id para relatórios grandes).
+     *
+     *   return res()->csv(customer::lazy_by_id(), 'clientes.csv', ['id' => 'Código', 'name' => 'Nome'],
+     *       ['delimiter' => ';', 'bom' => true]);   // Excel em português
+     *
+     * @param iterable<mixed>                $rows
+     * @param array<int|string, string>|null $columns
+     * @param array<string, mixed>           $options delimiter, bom, escape_formulas, header.
+     */
+    public function csv(iterable $rows, string $name, ?array $columns = null, array $options = []): \MUCRM\engine\http\streamed_response
+    {
+        return \MUCRM\engine\http\streamed_response::csv($rows, $name, $columns, $options, $this->headers);
     }
 }

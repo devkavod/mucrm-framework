@@ -2,12 +2,11 @@
 
 namespace MUCRM\engine\database;
 
-use MUCRM\engine\telemetry\tracer;
 use PDOStatement;
 
 /**
- * Decorador de PDOStatement: o span db.query cobre o execute().
- * Só é usado quando o tracer tem exportador.
+ * Decorador de PDOStatement: o span db.query e as métricas cobrem o execute().
+ * Só é usado quando o tracer tem exportador ou as métricas estão ligadas.
  */
 final class traced_statement
 {
@@ -19,13 +18,9 @@ final class traced_statement
 
     public function execute(?array $params = null): bool
     {
-        return tracer::measure(
-            'db.query',
-            fn (): bool => $this->inner->execute($params ?? []),
-            [
-                'db.system'    => 'sql',
-                'db.statement' => self::summarize($this->sql),
-            ]
+        return connection::measure_query(
+            $this->sql,
+            fn (): bool => $this->inner->execute($params ?? [])
         );
     }
 
@@ -37,16 +32,5 @@ final class traced_statement
     public function __get(string $name): mixed
     {
         return $this->inner->{$name};
-    }
-
-    private static function summarize(string $sql): string
-    {
-        $sql = preg_replace('/\s+/', ' ', trim($sql)) ?? $sql;
-
-        if (strlen($sql) > 200) {
-            return substr($sql, 0, 197) . '...';
-        }
-
-        return $sql;
     }
 }

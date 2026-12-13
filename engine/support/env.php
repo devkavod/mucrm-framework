@@ -27,6 +27,9 @@ use MUCRM\engine\core\kernel;
  *   export MAIL_PORT=587
  *
  * true, false, null e empty (com ou sem parênteses) viram true, false, null e ''.
+ *
+ * Nos testes (APP_ENV=testing no phpunit.xml), o .env.testing é lido por cima do .env:
+ * basta ele ter o que muda, como o banco de teste (DB_DATABASE=loja_test).
  */
 final class env
 {
@@ -58,11 +61,40 @@ final class env
      */
     public static function load(string $basePath): void
     {
-        $file = rtrim(str_replace('\\', '/', $basePath), '/') . '/.env';
+        self::$values = [];
 
-        self::$values = $basePath !== '' && is_file($file)
-            ? self::parse((string) file_get_contents($file))
-            : [];
+        if ($basePath === '') {
+            return;
+        }
+
+        foreach (self::files($basePath) as $file) {
+            if (is_file($file)) {
+                self::$values = array_merge(self::$values, self::parse((string) file_get_contents($file)));
+            }
+        }
+    }
+
+    /**
+     * Arquivos lidos, na ordem: o .env e, nos testes, o .env.testing.
+     *
+     * @return list<string>
+     */
+    public static function files(string $basePath): array
+    {
+        $base  = rtrim(str_replace('\\', '/', $basePath), '/');
+        $files = [$base . '/.env'];
+
+        if (self::testing()) {
+            $files[] = $base . '/.env.testing';
+        }
+
+        return $files;
+    }
+
+    /** APP_ENV=testing no ambiente do processo (o phpunit.xml define). */
+    public static function testing(): bool
+    {
+        return self::from_server('APP_ENV') === 'testing';
     }
 
     /** Esquece o que foi lido: a próxima chamada de env() lê o .env de novo. */

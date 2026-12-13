@@ -7,6 +7,7 @@ use MUCRM\engine\support\request_context;
 use MUCRM\engine\telemetry\array_exporter;
 use MUCRM\engine\telemetry\tracer;
 use MUCRM\engine\testing\http_fake;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -91,5 +92,99 @@ class tracer_test extends TestCase
         $jobs = $this->exporter->named('queue.job');
         $this->assertCount(1, $jobs);
         $this->assertSame('App\\Job', $jobs[0]->attributes['code.function'] ?? null);
+    }
+
+    // ─── traceparent recebido ────────────────────────────────────────────────
+
+    private const TRACE  = '4bf92f3577b34da6a3ce929d0e0e4736';
+    private const PARENT = '00f067aa0ba902b7';
+
+    public function test_incoming_traceparent_continues_the_trace(): void
+    {
+        tracer::set_exporter($this->exporter);
+        request_context::start('req-continua');
+
+        $this->assertTrue(tracer::continue_from('00-' . self::TRACE . '-' . self::PARENT . '-01'));
+
+        $root = tracer::start('http.request');
+        tracer::measure('db.query', fn () => true);
+
+        // Quem esta requisição chamar recebe o mesmo trace.
+        $this->assertSame('00-' . self::TRACE . '-' . $root->spanId . '-01', tracer::traceparent());
+
+        tracer::end($root);
+
+        $this->assertSame(self::TRACE, $root->traceId);
+        $this->assertSame(self::PARENT, $root->parentSpanId);
+        $this->assertSame(self::TRACE, $this->exporter->named('db.query')[0]->traceId);
+        $this->assertSame($root->spanId, $this->exporter->named('db.query')[0]->parentSpanId);
+    }
+
+    public function test_uppercase_and_future_version_are_accepted(): void
+    {
+        $this->assertSame([self::TRACE, self::PARENT], tracer::parse_traceparent('00-' . strtoupper(self::TRACE) . '-' . strtoupper(self::PARENT) . '-01'));
+        $this->assertSame([self::TRACE, self::PARENT], tracer::parse_traceparent(' 00-' . self::TRACE . '-' . self::PARENT . '-00 '));
+        // Versão futura pode trazer campos a mais depois das flags.
+        $this->assertSame([self::TRACE, self::PARENT], tracer::parse_traceparent('01-' . self::TRACE . '-' . self::PARENT . '-01-extra'));
+    }
+
+    /** @return array<string, array{string}> */
+    public static function invalid_traceparents(): array
+    {
+        $trace  = self::TRACE;
+        $parent = self::PARENT;
+
+        return [
+            'vazio'               => [''],
+            'lixo'                => ['qualquer-coisa'],
+            'versão ff'           => ["ff-{$trace}-{$parent}-01"],
+            'trace zerado'        => ['00-' . str_repeat('0', 32) . "-{$parent}-01"],
+            'span zerado'         => ["00-{$trace}-" . str_repeat('0', 16) . '-01'],
+            'trace curto'         => ['00-' . substr($trace, 1) . "-{$parent}-01"],
+            'span longo'          => ["00-{$trace}-{$parent}0-01"],
+            'não hexadecimal'     => ['00-' . str_repeat('z', 32) . "-{$parent}-01"],
+            'v00 com campo extra' => ["00-{$trace}-{$parent}-01-extra"],
+            'sem flags'           => ["00-{$trace}-{$parent}"],
+        ];
+    }
+
+    #[DataProvider('invalid_traceparents')]
+    public function test_invalid_traceparent_starts_a_new_trace(string $header): void
+    {
+        tracer::set_exporter($this->exporter);
+        request_context::start('req-invalido');
+
+        $this->assertNull(tracer::parse_traceparent($header));
+        $this->assertFalse(tracer::continue_from($header));
+
+        $root = tracer::start('http.request');
+        tracer::end($root);
+
+        $this->assertNotSame(self::TRACE, $root->traceId);
+        $this->assertNull($root->parentSpanId);
+    }
+
+    public function test_forget_remote_ends_the_continuation(): void
+    {
+        tracer::set_exporter($this->exporter);
+        tracer::continue_from('00-' . self::TRACE . '-' . self::PARENT . '-01');
+        tracer::forget_remote();
+
+        $root = tracer::start('http.request');
+        tracer::end($root);
+
+        $this->assertNotSame(self::TRACE, $root->traceId);
+        $this->assertNull($root->parentSpanId);
+
+        // null também esquece.
+        tracer::continue_from('00-' . self::TRACE . '-' . self::PARENT . '-01');
+        $this->assertFalse(tracer::continue_from(null));
+    }
+
+    public function test_without_exporter_continuing_costs_nothing(): void
+    {
+        $this->assertTrue(tracer::continue_from('00-' . self::TRACE . '-' . self::PARENT . '-01'));
+        $this->assertNull(tracer::start('http.request'));
+        $this->assertNull(tracer::traceparent());
     }
 }

@@ -55,6 +55,11 @@ trait decorates_results
      */
     public function exists(): bool
     {
+        // Com GROUP BY ou HAVING não dá para trocar as colunas pela PK: conta os grupos.
+        if ($this->group !== '' || $this->havings !== []) {
+            return $this->clone_query()->count() > 0;
+        }
+
         $q             = $this->clone_query();
         $q->limit      = 1;
         $q->offset     = null;
@@ -337,8 +342,8 @@ trait decorates_results
      */
     protected function ensure_stable_pagination_order(): void
     {
-        // Com GROUP BY a PK pode não ser válida na cláusula ORDER BY
-        if (!empty($this->group)) {
+        // Com GROUP BY ou DISTINCT a PK pode não ser válida na cláusula ORDER BY
+        if (!empty($this->group) || $this->distinct) {
             return;
         }
 
@@ -379,10 +384,16 @@ trait decorates_results
         $this->joinBindings   = [];
         $this->order          = "";
         $this->group          = "";
+        $this->havings        = [];
+        $this->havingBindings = [];
+        $this->distinct       = false;
         $this->limit          = null;
         $this->offset         = null;
         $this->with           = [];
         $this->withCounts     = [];
         $this->useLock        = false;
+
+        // A consulta limpa continua com os escopos globais do model.
+        $this->apply_global_scopes();
     }
 }

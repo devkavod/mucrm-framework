@@ -60,6 +60,10 @@ class publish_file_test extends console_case
             'cache_store'                => 'api_tokens',
             'cache_ttl_minutes'          => 5,
             'last_used_throttle_minutes' => 5,
+            'password'                   => \MUCRM\engine\auth\password_policy::DEFAULTS,
+            'passwords'                  => ['table' => 'password_reset_tokens', 'expire' => 60, 'throttle' => 60],
+            'verification'               => ['expire' => 60],
+            'roles_cache_minutes'        => 60,
         ], $this->load('config/auth.php'));
     }
 

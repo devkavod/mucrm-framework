@@ -8,7 +8,7 @@ use MUCRM\engine\eloquent\{container, model};
 use MUCRM\engine\providers\service_provider;
 use MUCRM\engine\router\router;
 use MUCRM\engine\support\config\config;
-use MUCRM\engine\support\{log, session};
+use MUCRM\engine\support\{exception_reporter, session};
 use MUCRM\engine\template\view;
 
 /**
@@ -112,8 +112,9 @@ class autoload_runtime
         $cacheFile  = self::$basePath . '/storage/framework/cache/config.php';
         $configPath = self::$basePath . '/config';
 
-        // Lê o cache compilado sem depender de config() (evita chicken-and-egg)
-        if (file_exists($cacheFile)) {
+        // Lê o cache compilado sem depender de config() (evita chicken-and-egg). Nos
+        // testes, nunca: o cache tem o banco do .env, e o teste usa o do .env.testing.
+        if (file_exists($cacheFile) && !\MUCRM\engine\support\env::testing()) {
             $cachedConfigs = require $cacheFile;
 
             if (
@@ -356,6 +357,9 @@ class autoload_runtime
                 ob_end_clean();
             }
 
+            // Log com stack trace e report_to (o kernel HTTP já relatou com o request_id; não repete).
+            exception_reporter::report($exception);
+
             if (php_sapi_name() === 'cli' || defined('STDIN')) {
                 echo "\n\e[41m MUCRM FATAL EXCEPTION \e[0m\n";
                 echo "Mensagem: " . $exception->getMessage() . "\n";
@@ -368,13 +372,6 @@ class autoload_runtime
             if (!headers_sent()) {
                 \MUCRM\engine\http\status::send(500);
             }
-
-            log::error('Fatal Exception', [
-                'message' => $exception->getMessage(),
-                'file'    => $exception->getFile(),
-                'line'    => $exception->getLine(),
-                'trace'   => $exception->getTraceAsString(),
-            ]);
 
             echo view::render_error('500', [
                 'message' => $exception->getMessage(),
@@ -394,6 +391,15 @@ class autoload_runtime
                     ob_end_clean();
                 }
 
+                // Erro fatal não tem objeto de exceção: monta um para o relato.
+                exception_reporter::report(new \ErrorException(
+                    (string) $error['message'],
+                    0,
+                    (int) $error['type'],
+                    (string) $error['file'],
+                    (int) $error['line']
+                ));
+
                 if (php_sapi_name() === 'cli' || defined('STDIN')) {
                     echo "\n\e[41m MUCRM FATAL SHUTDOWN \e[0m\n";
                     echo "Mensagem: " . $error['message'] . "\n";
@@ -405,13 +411,6 @@ class autoload_runtime
                 if (!headers_sent()) {
                     \MUCRM\engine\http\status::send(500);
                 }
-
-                log::error('Fatal Shutdown Error', [
-                    'type'    => $error['type'],
-                    'message' => $error['message'],
-                    'file'    => $error['file'],
-                    'line'    => $error['line'],
-                ]);
 
                 echo view::render_error('500', [
                     'message' => $error['message'],

@@ -21,8 +21,10 @@ class queue
     /**
      * Assina o corpo serializável do job (job + data + created_at).
      * request_id, chain e batch_id entram no MAC quando presentes.
+     *
+     * @param string|null $key Chave do HMAC; padrão: a app_key atual.
      */
-    public static function sign_payload(array $body): string
+    public static function sign_payload(array $body, ?string $key = null): string
     {
         // Jobs antigos (sem request_id/chain/batch_id) continuam com o mesmo MAC.
         $canonical = [
@@ -46,8 +48,29 @@ class queue
         return hash_hmac(
             'sha256',
             (string) json_encode($canonical, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-            self::signing_key()
+            $key ?? self::signing_key()
         );
+    }
+
+    /**
+     * A assinatura do job confere com a app_key atual ou com uma anterior
+     * (APP_PREVIOUS_KEYS)? Assim os jobs que estavam na fila durante um key:rotate
+     * continuam rodando.
+     *
+     * @param array<string, mixed> $payload
+     */
+    public static function verify_payload(array $payload, string $mac): bool
+    {
+        // Sem chave atual, o push já teria falhado: exige como antes.
+        self::signing_key();
+
+        foreach (\MUCRM\engine\support\app_key::all() as $key) {
+            if (hash_equals(self::sign_payload($payload, $key), $mac)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -108,9 +131,9 @@ class queue
      */
     public static function signing_key(): string
     {
-        $key = (string) (config('system.app_key') ?: '');
+        $key = \MUCRM\engine\support\app_key::current();
 
-        if ($key === '') {
+        if ($key === null) {
             throw new \RuntimeException('Chave de assinatura da fila ausente: defina system.app_key em config/system.php.');
         }
 

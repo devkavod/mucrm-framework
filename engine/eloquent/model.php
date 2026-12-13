@@ -30,6 +30,21 @@ abstract class model implements JsonSerializable
     protected static bool $globalPreventLazyLoading = false;
 
     /**
+     * Escopos globais por classe: [classe][nome] => callable(builder).
+     *
+     * @var array<string, array<string, callable>>
+     */
+    protected static array $globalScopes = [];
+
+    /**
+     * Apelidos das polimórficas: 'customer' => customer::class. O apelido é o que
+     * vai para a coluna *_type; sem ele vai o nome da classe.
+     *
+     * @var array<string, string>
+     */
+    protected static array $morphMap = [];
+
+    /**
      * Tempo de vida do cache em segundos.
      */
     protected static int $cacheTTL = 60;
@@ -141,6 +156,28 @@ abstract class model implements JsonSerializable
     protected $db;
 
     /**
+     * Conexão nomeada (system.database.connections); null usa a padrão.
+     *
+     *   class erp_customer extends model
+     *   {
+     *       protected ?string $connection = 'erp';
+     *       protected string $table = 'TB_CLIENTES';
+     *   }
+     *
+     * As relações entre models de conexões diferentes funcionam com consultas
+     * separadas (with/load); where_has e join entre bancos diferentes, não.
+     */
+    protected ?string $connection = null;
+
+    /**
+     * Factory do model, se não estiver no lugar de sempre (database/factories/{model}_factory.php
+     * ou app/modules/{módulo}/factories/{model}_factory.php).
+     *
+     * @var class-string<\MUCRM\engine\database\factories\factory>|null
+     */
+    protected static ?string $factory = null;
+
+    /**
      * Indica se o model já existe no banco de dados.
      */
     public bool $exists = false;
@@ -171,13 +208,13 @@ abstract class model implements JsonSerializable
      */
     public function __construct(array $attributes = [], bool $exists = false)
     {
-        $this->db     = container::get('db');
+        $this->db     = $this->resolve_connection();
         $this->exists = $exists;
 
         if ($exists) {
             // Se vem do banco, carrega tudo direto e aplica apenas o Cast
             foreach ($attributes as $key => $value) {
-                $castedValue            = $this->cast_attribute($key, $value);
+                $castedValue            = $this->cast_attribute($key, $value, true);
                 $this->attributes[$key] = $castedValue;
                 $this->original[$key]   = $castedValue;
             }
@@ -210,6 +247,25 @@ abstract class model implements JsonSerializable
     {
         return (new builder($this->db, $this->get_table(), static::class))
             ->set_primary_key($this->primaryKey);
+    }
+
+    /**
+     * Conexão deste model: a padrão vem do container (os testes trocam por lá); uma
+     * nomeada vem de connection::get_instance($nome).
+     */
+    protected function resolve_connection(): mixed
+    {
+        if ($this->connection === null || \MUCRM\engine\database\connection::canonical_name($this->connection) === 'default') {
+            return container::get('db');
+        }
+
+        return \MUCRM\engine\database\connection::get_instance($this->connection);
+    }
+
+    /** Nome da conexão do model (null = a padrão). */
+    public function get_connection_name(): ?string
+    {
+        return $this->connection;
     }
 
     /**
@@ -430,13 +486,122 @@ abstract class model implements JsonSerializable
     }
 
     /**
+     * Colunas de data que o model preenche sozinho ([criado, atualizado]), ou null
+     * quando $timestamps está desligado. Usado pelo upsert() do builder.
+     *
+     * @return array{0: string, 1: string}|null
+     */
+    public function timestamp_columns(): ?array
+    {
+        return $this->timestamps ? [$this->createdAt, $this->updatedAt] : null;
+    }
+
+    /**
      * Cria uma nova instância do builder para este model.
      *
      * @return builder
      */
     public function new_query(): builder
     {
-        return $this->new_base_query();
+        return $this->new_base_query()->with_global_scopes(static::get_global_scopes());
+    }
+
+    /**
+     * Registra um escopo global: a condição entra em toda consulta do model.
+     * Chame no booted() do model:
+     *
+     *   protected static function booted(): void
+     *   {
+     *       static::add_global_scope('company', fn (builder $q) => $q->where('company_id', tenant::id()));
+     *   }
+     *
+     * O callable recebe a consulta e só pode adicionar condições (where...).
+     * Ele roda a cada consulta nova, então lê o valor atual (a empresa logada).
+     */
+    public static function add_global_scope(string $name, callable $scope): void
+    {
+        static::$globalScopes[static::class][$name] = $scope;
+    }
+
+    /**
+     * Escopos globais do model (registra os do booted() na primeira chamada).
+     *
+     * @return array<string, callable>
+     */
+    public static function get_global_scopes(): array
+    {
+        static::boot_if_not_booted();
+
+        return static::$globalScopes[static::class] ?? [];
+    }
+
+    /**
+     * Indica se o model tem o escopo global.
+     */
+    public static function has_global_scope(string $name): bool
+    {
+        return array_key_exists($name, static::get_global_scopes());
+    }
+
+    /**
+     * Define (ou lê) os apelidos das polimórficas. Registre no boot da aplicação,
+     * antes de gravar o primeiro anexo: trocar depois exige atualizar a coluna *_type.
+     *
+     *   model::morph_map(['customer' => customer::class, 'invoice' => invoice::class]);
+     *
+     * Também lê system.database.morph_map do config.
+     *
+     * @param array<string, string>|null $map Apelido => classe; null só lê.
+     * @return array<string, string>
+     */
+    public static function morph_map(?array $map = null): array
+    {
+        if ($map !== null) {
+            foreach ($map as $alias => $class) {
+                if (!is_string($alias) || !is_subclass_of($class, self::class)) {
+                    throw new \InvalidArgumentException("morph_map: [{$alias}] precisa apontar para uma classe de model.");
+                }
+            }
+
+            self::$morphMap = array_merge(self::$morphMap, $map);
+        }
+
+        $fromConfig = function_exists('config') ? (config('system.database.morph_map') ?? []) : [];
+
+        return array_merge(is_array($fromConfig) ? $fromConfig : [], self::$morphMap);
+    }
+
+    /**
+     * Esquece os apelidos registrados por código (para testes).
+     */
+    public static function flush_morph_map(): void
+    {
+        self::$morphMap = [];
+    }
+
+    /**
+     * Valor gravado na coluna *_type para este model: o apelido do morph_map
+     * ou o nome da classe.
+     */
+    public function get_morph_class(): string
+    {
+        $alias = array_search(static::class, static::morph_map(), true);
+
+        return $alias === false ? static::class : (string) $alias;
+    }
+
+    /**
+     * Classe do model a partir do valor da coluna *_type.
+     */
+    public static function resolve_morph_class(string $type): string
+    {
+        $class = static::morph_map()[$type] ?? $type;
+
+        if (!is_subclass_of($class, self::class)) {
+            throw new \RuntimeException("Tipo polimórfico desconhecido: [{$type}]. Registre-o em model::morph_map().");
+        }
+
+        return $class;
     }
 
     /**
@@ -547,6 +712,12 @@ abstract class model implements JsonSerializable
     {
         $class = static::class;
 
+        // Com escopo global (ex.: a empresa) o cache não sabe para quem o registro
+        // foi lido: um cliente da empresa 2 voltaria para a empresa 1. Vai ao banco.
+        if (static::get_global_scopes() !== []) {
+            return static::query()->find($value);
+        }
+
         // Verifica cache
         $cached = static::get_cache($value);
 
@@ -582,6 +753,22 @@ abstract class model implements JsonSerializable
     public static function make(array $attributes = [])
     {
         return new static($attributes);
+    }
+
+    /**
+     * Factory do model, para testes e seeders.
+     *
+     *   customer::factory()->create();
+     *   customer::factory(10)->create();          // o mesmo que ->count(10)
+     *   customer::factory()->inactive()->make();
+     */
+    public static function factory(?int $count = null): \MUCRM\engine\database\factories\factory
+    {
+        $factory = static::$factory !== null
+            ? new (static::$factory)()
+            : \MUCRM\engine\database\factories\factory::for_model(static::class);
+
+        return $count === null ? $factory : $factory->count($count);
     }
 
     /**

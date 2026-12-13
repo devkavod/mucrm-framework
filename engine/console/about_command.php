@@ -233,6 +233,13 @@ final class about_command
             $this->problems[] = 'APP_KEY vazia: php mucrm key:generate';
         }
 
+        // Chaves anteriores (key:rotate): só leem; quando tudo foi regravado, podem sair.
+        $previous = \MUCRM\engine\support\app_key::previous();
+
+        if ($previous !== []) {
+            $this->row($out, 'Chaves anteriores', (string) count($previous) . (in_array(\MUCRM\engine\support\app_key::legacy(), $previous, true) ? ' (inclui legacy)' : ''));
+        }
+
         if (!$hasEnv || !is_file($examplePath)) {
             return;
         }

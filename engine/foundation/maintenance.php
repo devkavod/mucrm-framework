@@ -179,7 +179,7 @@ final class maintenance
         if ($decision === 'bypass') {
             $base = self::base_url_path();
 
-            setcookie(self::COOKIE, self::token((string) self::data()['secret']), [
+            \MUCRM\engine\http\headers::cookie(self::COOKIE, self::token((string) self::data()['secret']), [
                 'expires'  => time() + self::COOKIE_TTL,
                 'path'     => $base,
                 'secure'   => self::is_https(),
@@ -187,7 +187,7 @@ final class maintenance
                 'samesite' => 'Lax',
             ]);
 
-            header('Location: ' . $base, true, 302);
+            \MUCRM\engine\http\headers::set('Location: ' . $base, true, 302);
 
             return true;
         }
@@ -195,15 +195,15 @@ final class maintenance
         $retry = self::data()['retry'] ?? null;
 
         \MUCRM\engine\http\status::send(503);
-        header('Cache-Control: no-store');
+        \MUCRM\engine\http\headers::set('Cache-Control: no-store');
 
         if ($retry !== null) {
-            header('Retry-After: ' . $retry);
+            \MUCRM\engine\http\headers::set('Retry-After: ' . $retry);
         }
 
         [$type, $body] = self::page($path, (string) ($_SERVER['HTTP_ACCEPT'] ?? ''));
 
-        header("Content-Type: {$type}; charset=utf-8");
+        \MUCRM\engine\http\headers::set("Content-Type: {$type}; charset=utf-8");
         echo $body;
 
         return true;
@@ -243,9 +243,6 @@ final class maintenance
 
     private static function is_https(): bool
     {
-        $https = strtolower((string) ($_SERVER['HTTPS'] ?? ''));
-
-        return ($https !== '' && $https !== 'off')
-            || strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https';
+        return \MUCRM\engine\http\trusted_proxy::is_secure();
     }
 }

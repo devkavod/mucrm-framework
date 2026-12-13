@@ -28,7 +28,29 @@ class postgre_grammar extends grammar
      */
     protected function compile_columns(\MUCRM\engine\eloquent\builder $query): string
     {
-        return "SELECT " . implode(', ', $query->get_columns());
+        return $this->select_keyword($query) . implode(', ', $query->get_columns());
+    }
+
+    /**
+     * INSERT ... ON CONFLICT (chave) DO UPDATE SET col = EXCLUDED.col.
+     * Sem coluna para atualizar: ON CONFLICT (chave) DO NOTHING.
+     * A chave precisa ter um índice único (ou ser a PK).
+     */
+    public function compile_upsert(string $table, array $columns, int $rows, array $uniqueBy, array $update): string
+    {
+        $sql = $this->compile_insert_many($table, $columns, $rows) . ' ON CONFLICT (' . implode(', ', $uniqueBy) . ')';
+
+        if ($update === []) {
+            return $sql . ' DO NOTHING';
+        }
+
+        $sets = [];
+
+        foreach ($update as $column) {
+            $sets[] = "{$column} = EXCLUDED.{$column}";
+        }
+
+        return $sql . ' DO UPDATE SET ' . implode(', ', $sets);
     }
 
     protected function compile_limit_offset(\MUCRM\engine\eloquent\builder $query): string

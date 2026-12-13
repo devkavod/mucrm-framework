@@ -16,18 +16,22 @@ use Throwable;
  *   mucrm:queue:failed           — lista de falhas
  *   mucrm:queue:unique:{sig}     — marca de job único
  */
-final class redis_queue implements queue_driver
+final class redis_queue implements queue_driver, manages_failed_jobs, reports_queue_stats
 {
     private string $connection;
 
-    public function __construct(string $connection = 'default')
+    /** Cliente fixo (testes); null usa redis_connection. */
+    private ?\Redis $client;
+
+    public function __construct(string $connection = 'default', ?\Redis $client = null)
     {
         $this->connection = $connection !== '' ? $connection : 'default';
+        $this->client     = $client;
     }
 
     private function redis(): \Redis
     {
-        return redis_connection::client($this->connection);
+        return $this->client ?? redis_connection::client($this->connection);
     }
 
     public function push(job $job, int $delay = 0): bool
@@ -167,7 +171,7 @@ final class redis_queue implements queue_driver
                 'failed_at' => date('Y-m-d\TH:i:s'),
             ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
-            $redis->rPush('mucrm:queue:failed', (string) $failed);
+            $redis->rPush(self::FAILED_KEY, (string) $failed);
             $this->delete($jobRow);
 
             log::error('Job ' . ($jobRow->id ?? '?') . ' movido para mucrm:queue:failed.');
@@ -180,6 +184,203 @@ final class redis_queue implements queue_driver
         }
     }
 
+    // ─── Estatísticas (/up e /metrics) ───────────────────────────────────────
+
+    /**
+     * Jobs por fila. Os agendados que já venceram contam como prontos: sem worker
+     * rodando, ninguém os move para a lista, mas eles já estão atrasados.
+     */
+    public function stats(): array
+    {
+        $redis = $this->redis();
+        $now   = time();
+        $stats = [];
+
+        foreach ($this->queues_with_jobs($redis) as $queue) {
+            $ready   = (int) $redis->lLen($this->ready_key($queue));
+            $overdue = (int) $redis->zCount($this->delayed_key($queue), '-inf', (string) $now);
+            $delayed = (int) $redis->zCard($this->delayed_key($queue)) - $overdue;
+            $oldest  = null;
+
+            // O primeiro da lista é o que entrou primeiro (rPush/lPop).
+            $head = $redis->lRange($this->ready_key($queue), 0, 0);
+
+            if (is_array($head) && isset($head[0])) {
+                $row    = json_decode((string) $head[0], true);
+                $oldest = is_array($row) && isset($row['available_at']) ? (int) $row['available_at'] : null;
+            }
+
+            if ($overdue > 0) {
+                $first = $redis->zRangeByScore($this->delayed_key($queue), '-inf', (string) $now, ['limit' => [0, 1]]);
+                $row   = is_array($first) && isset($first[0]) ? json_decode((string) $first[0], true) : null;
+
+                if (is_array($row) && isset($row['available_at'])) {
+                    $oldest = $oldest === null ? (int) $row['available_at'] : min($oldest, (int) $row['available_at']);
+                }
+            }
+
+            $stats[$queue] = [
+                'size'               => $ready + $overdue,
+                'delayed'            => max(0, $delayed),
+                'reserved'           => (int) $redis->hLen($this->reserved_key($queue)),
+                'oldest_age_seconds' => $oldest !== null ? max(0, $now - $oldest) : 0,
+            ];
+        }
+
+        ksort($stats);
+
+        return $stats;
+    }
+
+    /**
+     * Filas com alguma chave (pronta, agendada ou em processamento).
+     *
+     * @return list<string>
+     */
+    private function queues_with_jobs(\Redis $redis): array
+    {
+        $keys   = $redis->keys('mucrm:queue:*');
+        $queues = [];
+
+        foreach (is_array($keys) ? $keys : [] as $key) {
+            if ($key === self::FAILED_KEY) {
+                continue;
+            }
+
+            if (preg_match('/^mucrm:queue:([^:]+)(?::delayed|:reserved)?$/', (string) $key, $m) && $m[1] !== 'unique') {
+                $queues[] = $m[1];
+            }
+        }
+
+        return array_values(array_unique($queues));
+    }
+
+    // ─── Jobs falhos (lista mucrm:queue:failed) ──────────────────────────────
+
+    private const FAILED_KEY = 'mucrm:queue:failed';
+
+    public function failed_jobs(int $limit = 50): array
+    {
+        // rPush grava no fim: o mais recente é o último da lista.
+        $rows = array_reverse(array_column($this->failed_entries(), 'row'));
+
+        return $limit > 0 ? array_slice($rows, 0, $limit) : $rows;
+    }
+
+    public function find_failed(string $id): ?object
+    {
+        return $this->failed_entry($id)['row'] ?? null;
+    }
+
+    public function retry_failed(string $id): bool
+    {
+        $entry = $this->failed_entry($id);
+
+        if ($entry === null) {
+            return false;
+        }
+
+        $redis = $this->redis();
+
+        // Tira da lista antes de enfileirar: dois operadores no mesmo id não duplicam o job.
+        if ((int) $redis->lRem(self::FAILED_KEY, $entry['raw'], 1) < 1) {
+            return false;
+        }
+
+        $row   = $entry['row'];
+        $queue = (string) ($row->queue ?? 'default');
+
+        $ready = json_encode([
+            'id'           => bin2hex(random_bytes(16)),
+            'queue'        => $queue,
+            'payload'      => (string) ($row->payload ?? ''),
+            'signature'    => null,
+            'attempts'     => 0,
+            'available_at' => time(),
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+        $redis->rPush($this->ready_key($queue), (string) $ready);
+
+        return true;
+    }
+
+    public function forget_failed(string $id): bool
+    {
+        $entry = $this->failed_entry($id);
+
+        if ($entry === null) {
+            return false;
+        }
+
+        return (int) $this->redis()->lRem(self::FAILED_KEY, $entry['raw'], 1) > 0;
+    }
+
+    public function flush_failed(?int $before = null): int
+    {
+        $redis = $this->redis();
+
+        if ($before === null) {
+            $count = (int) $redis->lLen(self::FAILED_KEY);
+            $redis->del(self::FAILED_KEY);
+
+            return $count;
+        }
+
+        $cutoff = date('Y-m-d\TH:i:s', $before);
+        $count  = 0;
+
+        foreach ($this->failed_entries() as $entry) {
+            $failedAt = str_replace(' ', 'T', (string) ($entry['row']->failed_at ?? ''));
+
+            if ($failedAt !== '' && $failedAt < $cutoff) {
+                $count += (int) $redis->lRem(self::FAILED_KEY, $entry['raw'], 1);
+            }
+        }
+
+        return $count;
+    }
+
+    /**
+     * Itens da lista de falhas: o JSON cru (para o lRem) e o objeto decodificado.
+     * Falhas antigas sem id ganham o md5 do JSON como id.
+     *
+     * @return list<array{raw: string, row: object}>
+     */
+    private function failed_entries(): array
+    {
+        $items   = $this->redis()->lRange(self::FAILED_KEY, 0, -1);
+        $entries = [];
+
+        foreach (is_array($items) ? $items : [] as $raw) {
+            $data = json_decode((string) $raw, true);
+
+            if (!is_array($data)) {
+                continue;
+            }
+
+            if (!isset($data['id']) || $data['id'] === '') {
+                $data['id'] = md5((string) $raw);
+            }
+
+            $entries[] = ['raw' => (string) $raw, 'row' => (object) $data];
+        }
+
+        return $entries;
+    }
+
+    /**
+     * @return array{raw: string, row: object}|null
+     */
+    private function failed_entry(string $id): ?array
+    {
+        foreach ($this->failed_entries() as $entry) {
+            if ((string) $entry['row']->id === $id) {
+                return $entry;
+            }
+        }
+
+        return null;
+    }
     private function ready_key(string $queue): string
     {
         return 'mucrm:queue:' . $queue;
@@ -213,7 +414,8 @@ final class redis_queue implements queue_driver
         }
 
         foreach ($keys as $key) {
-            if (preg_match('/^mucrm:queue:([^:]+)$/', (string) $key, $m)) {
+            // mucrm:queue:failed é a lista de falhas, não uma fila: o worker não pode consumi-la.
+            if (preg_match('/^mucrm:queue:([^:]+)$/', (string) $key, $m) && $key !== self::FAILED_KEY) {
                 $queues[] = $m[1];
             }
         }

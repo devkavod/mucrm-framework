@@ -18,6 +18,9 @@ class pending_request
 
     protected string $bodyFormat = 'json';
 
+    /** Corpo pronto (with_body): vai exatamente assim, sem codificar de novo. */
+    protected ?string $rawBody = null;
+
     /** Tempo máximo da requisição, em segundos (CURLOPT_TIMEOUT). */
     protected int $timeout = 30;
 
@@ -48,6 +51,20 @@ class pending_request
     public function as_form(): self
     {
         $this->bodyFormat = 'form';
+
+        return $this;
+    }
+
+    /**
+     * Envia este corpo exatamente como está (ex.: o JSON que foi assinado). Os dados
+     * passados ao post()/put() são ignorados.
+     *
+     *   http::with_body($json)->post($url);
+     */
+    public function with_body(string $body, string $contentType = 'application/json'): self
+    {
+        $this->rawBody = $body;
+        $this->headers['Content-Type'] = $contentType;
 
         return $this;
     }
@@ -153,7 +170,14 @@ class pending_request
         $headers = $this->headers;
         $body    = null;
 
-        if ($data !== []) {
+        if ($this->rawBody !== null) {
+            $body = $this->rawBody;
+            $headers['Content-Length'] = (string) strlen($body);
+
+            // O fake registra os dados: o JSON cru vira array para as asserções de sempre.
+            $decoded = json_decode($body, true);
+            $data    = is_array($decoded) ? $decoded : [];
+        } elseif ($data !== []) {
             if ($this->bodyFormat === 'json') {
                 $body = json_encode($data);
                 $headers['Content-Type']   = 'application/json';
@@ -180,7 +204,7 @@ class pending_request
             'http.client',
             function () use ($method, $url, $data, $headers, $body) {
                 if (http_fake::active()) {
-                    return http_fake::intercept($method, $url, $data, $headers);
+                    return http_fake::intercept($method, $url, $data, $headers, $body);
                 }
 
                 return $this->perform_curl($method, $url, $headers, $body);

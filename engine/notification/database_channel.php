@@ -8,13 +8,42 @@ use RuntimeException;
 /**
  * Grava uma linha na tabela notifications (id, type, notifiable_type,
  * notifiable_id, data, created_at). A migration fica no aplicativo.
+ * Com $queue = true, a linha é montada agora e gravada pelo worker.
  */
-final class database_channel implements channel
+final class database_channel implements queueable_channel
 {
     public function send(object $notifiable, notification $notification): void
     {
-        $data = $notification->to_array($notifiable);
+        $this->deliver(self::prepare($notifiable, $notification));
+    }
 
+    public function queue(object $notifiable, notification $notification): void
+    {
+        send_notification_job::push_for('database', self::prepare($notifiable, $notification), $notification);
+    }
+
+    public function deliver(array $prepared): void
+    {
+        connection::get_instance()->statement(
+            'INSERT INTO notifications (id, type, notifiable_type, notifiable_id, data, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+            [
+                bin2hex(random_bytes(16)),
+                (string) ($prepared['type'] ?? ''),
+                (string) ($prepared['notifiable_type'] ?? ''),
+                (string) ($prepared['notifiable_id'] ?? ''),
+                json_encode($prepared['data'] ?? [], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                (string) ($prepared['created_at'] ?? date('Y-m-d H:i:s')),
+            ]
+        );
+    }
+
+    /**
+     * Linha da notificação, em dados.
+     *
+     * @return array{type: string, notifiable_type: string, notifiable_id: string, data: array<string, mixed>, created_at: string}
+     */
+    private static function prepare(object $notifiable, notification $notification): array
+    {
         $type = method_exists($notifiable, 'route_notification_for_database_type')
             ? (string) $notifiable->route_notification_for_database_type()
             : get_class($notifiable);
@@ -31,18 +60,12 @@ final class database_channel implements channel
             throw new RuntimeException('Notifiable sem id para o canal database.');
         }
 
-        $db = connection::get_instance();
-
-        $db->statement(
-            'INSERT INTO notifications (id, type, notifiable_type, notifiable_id, data, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-            [
-                bin2hex(random_bytes(16)),
-                get_class($notification),
-                $type,
-                (string) $id,
-                json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-                date('Y-m-d H:i:s'),
-            ]
-        );
+        return [
+            'type'            => get_class($notification),
+            'notifiable_type' => $type,
+            'notifiable_id'   => (string) $id,
+            'data'            => $notification->to_array($notifiable),
+            'created_at'      => date('Y-m-d H:i:s'),
+        ];
     }
 }

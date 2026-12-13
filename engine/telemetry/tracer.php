@@ -21,12 +21,16 @@ final class tracer
     /** @var list<span> */
     private static array $stack = [];
 
+    /** Trace de quem chamou (cabeçalho traceparent recebido): [trace_id, span_id]. */
+    private static ?array $remote = null;
+
     public static function set_exporter(?span_exporter $exporter): void
     {
         self::$exporter = $exporter;
 
         if ($exporter === null) {
-            self::$stack = [];
+            self::$stack  = [];
+            self::$remote = null;
         }
     }
 
@@ -44,6 +48,52 @@ final class tracer
     {
         self::$exporter = null;
         self::$stack    = [];
+        self::$remote   = null;
+    }
+
+    /**
+     * Continua o trace de quem chamou: o kernel passa o cabeçalho traceparent recebido
+     * (W3C, 00-{trace_id}-{span_id}-{flags}). O span raiz da requisição usa o mesmo
+     * trace_id e fica como filho do span de quem chamou. Cabeçalho ausente ou inválido:
+     * começa um trace novo e devolve false.
+     */
+    public static function continue_from(?string $traceparent): bool
+    {
+        self::$remote = $traceparent !== null ? self::parse_traceparent($traceparent) : null;
+
+        return self::$remote !== null;
+    }
+
+    /** Esquece o trace recebido (fim da requisição). */
+    public static function forget_remote(): void
+    {
+        self::$remote = null;
+    }
+
+    /**
+     * [trace_id, span_id] de um traceparent válido, ou null. Recusa versão ff, ids
+     * zerados e tamanhos errados, como manda a especificação.
+     *
+     * @return array{0: string, 1: string}|null
+     */
+    public static function parse_traceparent(string $traceparent): ?array
+    {
+        $traceparent = strtolower(trim($traceparent));
+
+        if (preg_match('/^([0-9a-f]{2})-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})(-.*)?$/', $traceparent, $m) !== 1) {
+            return null;
+        }
+
+        // Versão 00 não admite nada depois das flags; ff é inválida.
+        if ($m[1] === 'ff' || ($m[1] === '00' && isset($m[5]) && $m[5] !== '')) {
+            return null;
+        }
+
+        if ($m[2] === str_repeat('0', 32) || $m[3] === str_repeat('0', 16)) {
+            return null;
+        }
+
+        return [$m[2], $m[3]];
     }
 
     /**
@@ -57,11 +107,14 @@ final class tracer
 
         $parent = self::$stack === [] ? null : self::$stack[array_key_last(self::$stack)];
 
+        // O primeiro span da requisição é filho do span de quem chamou (traceparent).
+        $parentId = $parent?->spanId ?? self::$remote[1] ?? null;
+
         $span = new span(
             $name,
             self::trace_id(),
             self::new_id(16),
-            $parent?->spanId,
+            $parentId,
             (float) hrtime(true),
             $attributes,
         );
@@ -145,6 +198,10 @@ final class tracer
 
     private static function trace_id(): string
     {
+        if (self::$remote !== null) {
+            return self::$remote[0];
+        }
+
         $requestId = request_context::id();
 
         if (is_string($requestId) && $requestId !== '') {

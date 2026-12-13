@@ -243,10 +243,15 @@ class security_headers_test extends TestCase
             $_SERVER['HTTPS'] = 'on';
             $this->assertTrue(security_headers::is_https());
 
-            $_SERVER = ['HTTPS' => 'off', 'HTTP_X_FORWARDED_PROTO' => 'https'];
+            // Cabeçalho de qualquer cliente não vale: só de proxy confiável.
+            $_SERVER = ['HTTPS' => 'off', 'REMOTE_ADDR' => '203.0.113.9', 'HTTP_X_FORWARDED_PROTO' => 'https'];
+            $this->assertFalse(security_headers::is_https());
+
+            config::set('system.trusted_proxies', ['203.0.113.9']);
             $this->assertTrue(security_headers::is_https());
         } finally {
             $_SERVER = $backup;
+            config::set('system.trusted_proxies', null);
         }
     }
 

@@ -23,19 +23,57 @@ trait has_attributes
 {
     /**
      * Converte um atributo para o tipo definido no array $casts.
-     * Suporta: int, bool, float, array/json, string, date/datetime.
+     * Suporta: int, bool, float, decimal (ou decimal:2), array/json, string, date/datetime,
+     * encrypted (ou encrypted:array) e backed enum (a classe do enum como cast).
      *
-     * @param string $key Nome do atributo.
-     * @param mixed $value Valor bruto.
+     * decimal devolve texto ('1234.50'), nunca float: dinheiro não pode perder centavo
+     * na conta do PHP. Com casas (decimal:2), arredonda no texto, metade para cima.
+     *
+     * encrypted fica em texto puro na memória e cifrado no banco: só o valor que
+     * vem do banco ($fromDatabase) é decifrado; attributes_for_database() cifra.
+     *
+     * @param string $key          Nome do atributo.
+     * @param mixed  $value        Valor bruto.
+     * @param bool   $fromDatabase true quando o valor veio de uma linha do banco.
      * @return mixed Valor convertido.
      */
-    protected function cast_attribute(string $key, $value)
+    protected function cast_attribute(string $key, $value, bool $fromDatabase = false)
     {
         if (!isset($this->casts[$key]) || is_null($value)) {
             return $value;
         }
 
-        switch ($this->casts[$key]) {
+        $cast = (string) $this->casts[$key];
+
+        // 'decimal:2' → tipo 'decimal', argumento '2'.
+        [$type, $argument] = array_pad(explode(':', $cast, 2), 2, null);
+
+        // Backed enum: 'status' => invoice_status::class (ou 'enum:' . invoice_status::class).
+        $enum = $type === 'enum' ? (string) $argument : (str_contains($cast, '\\') ? $cast : null);
+
+        if ($enum !== null && enum_exists($enum)) {
+            return $this->cast_to_enum($key, $enum, $value);
+        }
+
+        if ($type === 'enum') {
+            throw new \LogicException("O cast de [{$key}] aponta para um enum que não existe: {$enum}.");
+        }
+
+        if ($type === 'encrypted') {
+            if (!$fromDatabase) {
+                return $value;
+            }
+
+            $plain = $this->decrypt_attribute($key, (string) $value);
+
+            return in_array($argument, ['array', 'json'], true) ? json_decode($plain, true) : $plain;
+        }
+
+        if ($type === 'decimal') {
+            return self::decimal_string($value, $argument === null ? null : (int) $argument);
+        }
+
+        switch ($type) {
             case 'int':
             case 'integer':
                 return (int) $value;
@@ -47,7 +85,6 @@ trait has_attributes
 
             case 'float':
             case 'double':
-            case 'decimal':
                 return (float) $value;
 
             case 'array':
@@ -80,6 +117,51 @@ trait has_attributes
 
             default:
                 return $value;
+        }
+    }
+
+    /**
+     * Valor para o backed enum do cast. Aceita o próprio enum ou o valor que o banco
+     * guarda ('paid', 1). Valor que não existe no enum é recusado.
+     */
+    protected function cast_to_enum(string $key, string $enum, mixed $value): \BackedEnum
+    {
+        if ($value instanceof $enum) {
+            return $value;
+        }
+
+        if (!is_subclass_of($enum, \BackedEnum::class)) {
+            throw new \LogicException("O cast de [{$key}] precisa de um backed enum (enum {$enum}: string|int).");
+        }
+
+        if ($value instanceof \BackedEnum) {
+            throw new \InvalidArgumentException('[' . $key . '] espera ' . $enum . ', veio ' . get_class($value) . '.');
+        }
+
+        // Enum de inteiro: o banco pode devolver '1' em texto.
+        $cases = $enum::cases();
+
+        if ($cases !== [] && is_int($cases[0]->value) && is_numeric($value)) {
+            $value = (int) $value;
+        }
+
+        try {
+            return $enum::from($value);
+        } catch (\ValueError | \TypeError $e) {
+            throw new \InvalidArgumentException("Valor inválido para [{$key}]: " . var_export($value, true) . " não existe em {$enum}.", 0, $e);
+        }
+    }
+
+    /**
+     * Decifra um atributo encrypted vindo do banco. Falha com o nome do atributo
+     * (dado gravado sem cifra ou com outra chave), nunca devolve lixo.
+     */
+    protected function decrypt_attribute(string $key, string $payload): string
+    {
+        try {
+            return \MUCRM\engine\support\crypt::decrypt_string($payload);
+        } catch (\RuntimeException $e) {
+            throw new \RuntimeException("Não foi possível decifrar [{$key}] de " . static::class . ': ' . $e->getMessage(), 0, $e);
         }
     }
 
@@ -210,6 +292,109 @@ trait has_attributes
     public function get_attributes(): array
     {
         return $this->attributes;
+    }
+
+    /**
+     * Número em texto, sem passar por float: '1234.5' com 2 casas vira '1234.50',
+     * '0.125' vira '0.13'. Valor que não é número volta como texto, sem mudar.
+     *
+     * @param mixed    $value  Texto, inteiro ou float.
+     * @param int|null $places Casas decimais; null mantém as que vieram.
+     */
+    public static function decimal_string(mixed $value, ?int $places = null): string
+    {
+        if (is_float($value)) {
+            // Menor representação exata do float (10.1 → '10.1', não 10.0999...).
+            $value = var_export($value, true);
+        }
+
+        $text = trim((string) $value);
+
+        if (preg_match('/^([+-])?(\d*)(?:\.(\d*))?$/', $text, $m) !== 1 || ($m[2] === '' && ($m[3] ?? '') === '')) {
+            // Notação científica (1.0E+25) ou texto qualquer.
+            if ($places !== null && is_numeric($text)) {
+                return sprintf('%.' . max(0, $places) . 'F', (float) $text);
+            }
+
+            return $text;
+        }
+
+        $negative = ($m[1] ?? '') === '-';
+        $integer  = ltrim($m[2], '0') === '' ? '0' : ltrim($m[2], '0');
+        $fraction = $m[3] ?? '';
+
+        if ($places !== null) {
+            $places = max(0, $places);
+
+            if (strlen($fraction) > $places) {
+                $roundUp  = (int) $fraction[$places] >= 5;
+                $fraction = substr($fraction, 0, $places);
+
+                if ($roundUp) {
+                    // Soma 1 na última casa mantida, levando o "vai um" para a esquerda.
+                    $digits = $integer . $fraction;
+                    $i      = strlen($digits) - 1;
+
+                    while ($i >= 0 && $digits[$i] === '9') {
+                        $digits[$i] = '0';
+                        $i--;
+                    }
+
+                    $digits = $i < 0 ? '1' . $digits : substr_replace($digits, (string) ((int) $digits[$i] + 1), $i, 1);
+                    $integer  = substr($digits, 0, strlen($digits) - $places);
+                    $fraction = $places > 0 ? substr($digits, -$places) : '';
+                }
+            } else {
+                $fraction = str_pad($fraction, $places, '0');
+            }
+        }
+
+        $result = $fraction === '' ? $integer : $integer . '.' . $fraction;
+
+        // '-0.00' vira '0.00'.
+        if ($negative && trim($result, '0.') !== '') {
+            $result = '-' . $result;
+        }
+
+        return $result;
+    }
+
+    /**
+     * Atributos no formato que o banco recebe: array/json vira JSON, bool vira 0/1 e
+     * data vira ISO 8601 (Y-m-d\TH:i:s, lida igual em qualquer idioma do SQL Server).
+     * Antes, o PDO gravava o texto "Array" e o false como ''.
+     *
+     * @param array<string, mixed> $attributes
+     * @return array<string, mixed>
+     */
+    protected function attributes_for_database(array $attributes): array
+    {
+        foreach ($attributes as $key => $value) {
+            [$type, $argument] = array_pad(explode(':', (string) ($this->casts[$key] ?? ''), 2), 2, null);
+
+            // encrypted: cifra o texto (ou o JSON, em encrypted:array) com o crypt.
+            if ($type === 'encrypted' && $value !== null) {
+                $plain = in_array($argument, ['array', 'json'], true)
+                    ? json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)
+                    : (string) ($value instanceof \BackedEnum ? $value->value : $value);
+
+                $attributes[$key] = \MUCRM\engine\support\crypt::encrypt_string($plain);
+
+                continue;
+            }
+
+            if ($value instanceof \BackedEnum) {
+                $attributes[$key] = $value->value;
+            } elseif (is_array($value) && in_array($type, ['array', 'json'], true)) {
+                $attributes[$key] = json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+            } elseif (is_bool($value)) {
+                $attributes[$key] = $value ? 1 : 0;
+            } elseif ($value instanceof \DateTimeInterface) {
+                $attributes[$key] = $value->format('Y-m-d\TH:i:s');
+            }
+        }
+
+        return $attributes;
     }
 
     /**

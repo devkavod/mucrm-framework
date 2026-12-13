@@ -58,17 +58,17 @@ final class response
 
     private function send(string $body, string $contentType, int $status): never
     {
-        if (!headers_sent()) {
+        if (!\MUCRM\engine\http\headers::sent()) {
             \MUCRM\engine\http\status::send($status);
-            header('Content-Type: ' . $contentType);
+            \MUCRM\engine\http\headers::set('Content-Type: ' . $contentType);
 
             foreach ($this->headers as $name => $value) {
-                header($name . ': ' . $value);
+                \MUCRM\engine\http\headers::set($name . ': ' . $value);
             }
         }
 
         echo $body;
 
-        exit;
+        \MUCRM\engine\core\kernel::terminate();
     }
 }

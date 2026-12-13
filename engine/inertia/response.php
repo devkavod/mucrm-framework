@@ -147,15 +147,15 @@ final class response implements responsable
 
         $page = $this->to_page();
 
-        if (!headers_sent()) {
+        if (!\MUCRM\engine\http\headers::sent()) {
             \MUCRM\engine\http\status::send(200);
-            header('Vary: X-Inertia');
+            \MUCRM\engine\http\headers::set('Vary: X-Inertia');
         }
 
         if (manager::is_inertia_request()) {
-            if (!headers_sent()) {
-                header('X-Inertia: true');
-                header('Content-Type: application/json; charset=UTF-8');
+            if (!\MUCRM\engine\http\headers::sent()) {
+                \MUCRM\engine\http\headers::set('X-Inertia: true');
+                \MUCRM\engine\http\headers::set('Content-Type: application/json; charset=UTF-8');
             }
 
             echo json_encode(self::encode_page($page), self::JSON_FLAGS);
@@ -163,8 +163,8 @@ final class response implements responsable
             return;
         }
 
-        if (!headers_sent()) {
-            header('Content-Type: text/html; charset=UTF-8');
+        if (!\MUCRM\engine\http\headers::sent()) {
+            \MUCRM\engine\http\headers::set('Content-Type: text/html; charset=UTF-8');
         }
 
         echo $this->render_root_view($page);

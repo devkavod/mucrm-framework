@@ -110,9 +110,14 @@ class dblib_connection_test extends TestCase
         ], connection::pdo_options('pgsql', 30));
 
         if (defined('PDO::SQLSRV_ATTR_ENCODING')) {
-            $this->assertSame($base + [
-                PDO::SQLSRV_ATTR_ENCODING => PDO::SQLSRV_ENCODING_UTF8,
-            ], connection::pdo_options('sqlsrv', 30));
+            $sqlsrv = $base + [PDO::SQLSRV_ATTR_ENCODING => PDO::SQLSRV_ENCODING_UTF8];
+
+            // '0.30' em vez de '.30' em DECIMAL menor que 1 (pdo_sqlsrv 5.6+).
+            if (defined('PDO::SQLSRV_ATTR_FORMAT_DECIMALS')) {
+                $sqlsrv[PDO::SQLSRV_ATTR_FORMAT_DECIMALS] = true;
+            }
+
+            $this->assertSame($sqlsrv, connection::pdo_options('sqlsrv', 30));
         }
     }
 }

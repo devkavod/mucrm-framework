@@ -12,6 +12,10 @@ namespace MUCRM\engine\console;
  *
  * onde $argv segue o formato do CLI: [0 => 'mucrm', 1 => comando, 2.. => argumentos].
  *
+ * Os comandos do app (app/console/commands e app/modules/{modulo}/commands, classes que
+ * estendem console\command) entram junto: ver command_registry. Um nome do framework
+ * não pode ser usado pelo app.
+ *
  * A aplicação NÃO inicializa o engine: o CLI chama autoload_runtime::boot() antes
  * (quando requires_boot() indica), e uma requisição web já tem o engine inicializado.
  */
@@ -32,6 +36,10 @@ final class application
         'publish:auth'        => publish_file_command::class,
         'publish:permissions' => publish_file_command::class,
         'publish:security'    => publish_file_command::class,
+        'publish:cors'        => publish_file_command::class,
+        'publish:rate-limits' => publish_file_command::class,
+        'publish:audits'      => publish_file_command::class,
+        'publish:roles'       => publish_file_command::class,
         'route:list'       => route_list_command::class,
         'permission:list'  => permission_list_command::class,
         'serve'            => serve_command::class,
@@ -39,7 +47,14 @@ final class application
         'inertia:install'  => publish_inertia_command::class,
         'inertia:publish'  => publish_inertia_command::class,
         'jobs:run'         => jobs_run_command::class,
+        'jobs:work'        => jobs_work_command::class,
+        'jobs:failed'      => jobs_failed_command::class,
+        'jobs:retry'       => jobs_failed_command::class,
+        'jobs:forget'      => jobs_failed_command::class,
+        'jobs:flush'       => jobs_failed_command::class,
+        'jobs:restart'     => jobs_restart_command::class,
         'key:generate'     => key_generate_command::class,
+        'key:rotate'       => key_rotate_command::class,
         'storage:prepare'  => storage_prepare_command::class,
         'down'             => maintenance_command::class,
         'up'               => maintenance_command::class,
@@ -53,6 +68,11 @@ final class application
         'make:module'      => make_module_command::class,
         'make:seeder'      => make_seeder_command::class,
         'make:auth'        => make_auth_command::class,
+        'make:command'     => make_command_command::class,
+        'make:mail'        => make_mail_command::class,
+        'make:notification' => make_notification_command::class,
+        'make:test'        => make_test_command::class,
+        'make:factory'     => make_factory_command::class,
         'db:seed'          => db_seed_command::class,
         'migrate'          => migrate_command::class,
         'migrate:rollback' => migrate_command::class,
@@ -60,19 +80,28 @@ final class application
         'migrate:refresh'  => migrate_command::class,
         'migrate:fresh'    => migrate_command::class,
         'migrate:status'   => migrate_command::class,
+        'model:prune'       => model_prune_command::class,
+        'privacy:export'    => privacy_command::class,
+        'privacy:anonymize' => privacy_command::class,
     ];
+
+    /**
+     * Comandos do framework que o agendador pode pôr na fila (run_command_job).
+     */
+    private const SCHEDULABLE = ['model:prune'];
 
     /**
      * Comandos que não precisam do engine (como no CLI original).
      * cache:clear precisa funcionar mesmo com configuração indisponível;
-     * publish:*, make:page, make:module, make:auth e key:generate só geram arquivos, antes mesmo de o banco existir;
+     * publish:*, make:page, make:module, make:auth, key:generate e key:rotate só geram arquivos, antes mesmo de o banco existir;
+     * jobs:restart só grava storage/framework/queue-restart;
      * down e up só gravam ou apagam storage/framework/down; storage:prepare só mexe em storage;
      * assets:* só copiam ou apagam arquivos; serve só abre o servidor embutido.
      */
     private const WITHOUT_BOOT = [
-        'cache:clear', 'key:generate', 'storage:prepare', 'assets:publish', 'assets:clear', 'serve', 'down', 'up', 'publish:inertia', 'publish:view', 'inertia:install', 'inertia:publish',
-        'publish:storage', 'publish:auth', 'publish:permissions', 'publish:security',
-        'make:page', 'make:module', 'make:auth',
+        'cache:clear', 'key:generate', 'key:rotate', 'jobs:restart', 'storage:prepare', 'assets:publish', 'assets:clear', 'serve', 'down', 'up', 'publish:inertia', 'publish:view', 'inertia:install', 'inertia:publish',
+        'publish:storage', 'publish:auth', 'publish:permissions', 'publish:security', 'publish:cors', 'publish:rate-limits', 'publish:audits', 'publish:roles',
+        'make:page', 'make:module', 'make:auth', 'make:command', 'make:mail', 'make:notification', 'make:test', 'make:factory',
     ];
 
     /** Nome do comando em um argv no formato do CLI (padrão: help). */
@@ -81,22 +110,61 @@ final class application
         return (string) ($argv[1] ?? 'help');
     }
 
-    /** Indica se o comando existe. */
+    /** Indica se o comando existe (do framework ou do app). */
     public function has(string $command): bool
     {
-        return isset(self::COMMANDS[$command]);
+        return isset(self::COMMANDS[$command]) || $this->is_app_command($command);
     }
 
-    /** @return list<string> */
+    /** O comando é do app (app/console/commands ou de um módulo)? */
+    public function is_app_command(string $command): bool
+    {
+        // Nome do framework nunca é do app; e não procura o app à toa.
+        return !isset(self::COMMANDS[$command]) && isset($this->app_commands()['commands'][$command]);
+    }
+
+    /**
+     * O comando pode rodar pelo agendador (run_command_job)? Os do app e os do
+     * framework feitos para isso (model:prune).
+     */
+    public function is_schedulable(string $command): bool
+    {
+        return in_array($command, self::SCHEDULABLE, true) || $this->is_app_command($command);
+    }
+
+    /** @return list<string> Todos os comandos: os do framework e depois os do app. */
     public function commands(): array
+    {
+        return array_merge(array_keys(self::COMMANDS), array_keys($this->app_commands()['commands']));
+    }
+
+    /** @return list<string> Os nomes do framework. */
+    public static function engine_commands(): array
     {
         return array_keys(self::COMMANDS);
     }
 
-    /** Indica se o CLI deve inicializar o engine antes de executar o comando. */
+    /**
+     * Comandos do app e os avisos da descoberta.
+     *
+     * @return array{commands: array<string, class-string<command>>, problems: list<string>}
+     */
+    public function app_commands(): array
+    {
+        return command_registry::discover(array_keys(self::COMMANDS));
+    }
+
+    /**
+     * Indica se o CLI deve inicializar o engine antes de executar o comando. Comando do
+     * app sempre inicializa (banco, config, fila).
+     */
     public function requires_boot(string $command): bool
     {
-        return $this->has($command) && !in_array($command, self::WITHOUT_BOOT, true);
+        if (isset(self::COMMANDS[$command])) {
+            return !in_array($command, self::WITHOUT_BOOT, true);
+        }
+
+        return $this->is_app_command($command);
     }
 
     /**
@@ -113,10 +181,17 @@ final class application
             return 0;
         }
 
-        $class = self::COMMANDS[$command];
+        $class = self::COMMANDS[$command] ?? $this->app_commands()['commands'][$command];
 
         try {
-            return (new $class())->handle($argv, $out);
+            $instance = new $class();
+
+            // Comando do app: a base lê argumentos e opções e chama o handle() dele.
+            if ($instance instanceof command) {
+                return $instance->execute($argv, $out);
+            }
+
+            return $instance->handle($argv, $out);
         } catch (\Throwable $e) {
             $out->error("ERRO {$command}: " . $e->getMessage());
 
@@ -129,16 +204,25 @@ final class application
         $out->line('MUCRM CLI');
         $out->line('Uso: php mucrm [comando]');
         $out->line();
+        $this->help_app($out);
         $out->line('Cache / filas');
         $out->line('  cache:compile');
         $out->line('  cache:clear');
         $out->line('  cron:run');
-        $out->line('  jobs:run [--queue=nome]');
+        $out->line('  jobs:run [--queue=high,default]   processa até 100 jobs e sai (cron a cada minuto)');
+        $out->line('  jobs:work [--queue=high,default] [--sleep=3] [--max-time=] [--memory=128] [--max-jobs=] [--stop-when-empty]');
+        $out->line('                                worker de pé (supervisor/systemd); no SIGTERM termina o job atual');
+        $out->line('  jobs:failed [--limit=50]      jobs que falharam de vez');
+        $out->line('  jobs:retry {id|all}           devolve job falho à fila');
+        $out->line('  jobs:forget {id}              apaga um job falho');
+        $out->line('  jobs:flush [--older=7d]       apaga os jobs falhos (todos ou os mais antigos)');
+        $out->line('  jobs:restart                  cada jobs:work sai depois do job atual (o supervisor sobe outro)');
         $out->line('  docker [--publish-only]   sobe Redis + banco do system.database.default (PHP fica na máquina)');
         $out->line();
         $out->line('Aplicação');
         $out->line('  about                         versão, ambiente, banco, cache, pastas e .env: o que precisa de atenção');
         $out->line('  key:generate [--show]         gera a APP_KEY no .env (ou a app_key do config/system.php), se estiver vazia');
+        $out->line('  key:rotate [--keep=N]         chave nova; a atual vai para APP_PREVIOUS_KEYS e continua lendo o que já existe');
         $out->line('  serve [--host=] [--port=8000] servidor de desenvolvimento (public/ em http://127.0.0.1:8000)');
         $out->line('  storage:prepare               cria as pastas de storage e aplica 775 (pastas) e 664 (arquivos)');
         $out->line('  assets:publish                copia os assets de temas e módulos para public/ (deploy)');
@@ -148,11 +232,20 @@ final class application
         $out->line('  route:list [--name=admin.*] [--method=GET] [--path=/api*]');
         $out->line('  permission:list [--name=blog.*]  permissões, o que recebem e o arquivo de cada uma');
         $out->line();
+        $out->line('Auditoria, LGPD e retenção');
+        $out->line('  publish:audits                migration da tabela audits (trait auditable)');
+        $out->line('  privacy:export {titular} [--output=]   arquivo com os dados do titular (personal_data)');
+        $out->line('  privacy:anonymize {titular} [--force]  anonimiza o titular; sem --force só lista');
+        $out->line('  model:prune [--model=] [--pretend] [--chunk=1000]   apaga o que passou do prazo (prunable)');
+        $out->line();
         $out->line('Personalizar (cria o arquivo com os valores padrão; sem ele tudo funciona igual)');
         $out->line('  publish:auth                  config/auth.php (model do login, tokens e IPs da API)');
         $out->line('  publish:storage               config/storage.php, se o projeto não tiver (o skeleton já traz)');
         $out->line('  publish:permissions           app/permissions.php, se o projeto não tiver (o skeleton já traz)');
         $out->line('  publish:security              config/security.php (CSP, HSTS e cabeçalhos de resposta)');
+        $out->line('  publish:cors                  config/cors.php (origens que podem chamar a API de outro domínio)');
+        $out->line('  publish:rate-limits           app/http/rate_limits.php (limitadores com nome: throttle:api)');
+        $out->line('  publish:roles                 migration dos papéis no banco (roles, permission_role, role_user)');
         $out->line();
         $out->line('Frontend');
         $out->line('  publish:inertia {vue|react}   Inertia no tema ativo e config/inertia.php; grava a stack');
@@ -170,7 +263,12 @@ final class application
         $out->line('  make:page {Nome} | {Pasta/Nome}  [--module=]      view (php) ou página (vue/react)');
         $out->line('  make:migration --create=tabela | add_x_to_users | --table=tabela  [--module=]');
         $out->line('  make:seeder {nome} [--module=]');
-        $out->line('  make:auth                                           login, cadastro e sair (/entrar, /cadastro, /sair)');
+        $out->line('  make:auth                                           login, cadastro, sair, esqueci a senha e confirmação de e-mail');
+        $out->line('  make:command {nome} [--command=grupo:acao] [--module=]   comando do app no CLI (agendável)');
+        $out->line('  make:mail {nome} [--module=]                        e-mail (classe + view)');
+        $out->line('  make:notification {nome} [--module=]                notificação com o e-mail dela');
+        $out->line('  make:test {nome} [--unit]                           teste em tests/feature (ou tests/unit)');
+        $out->line('  make:factory {model} [--module=]                    factory do model (testes e seeders)');
         $out->line();
         $out->line('Migrations e seeders');
         $out->line('  migrate [--path=dir] [--seed] [--pretend] [--force]');
@@ -180,5 +278,32 @@ final class application
         $out->line('  migrate:fresh [--seed] [--pretend] [--force]');
         $out->line('  migrate:status');
         $out->line('  db:seed [--class=brand_seeder] [--force]   roda database/seeders/database_seeder.php');
+    }
+
+    /**
+     * Seção "Comandos do app" da ajuda: nome e descrição, e os avisos da descoberta.
+     */
+    private function help_app(output $out): void
+    {
+        $found = $this->app_commands();
+
+        if ($found['commands'] === [] && $found['problems'] === []) {
+            return;
+        }
+
+        $out->line('Comandos do app');
+
+        $width = max(array_map('strlen', array_keys($found['commands'])) ?: [0]);
+
+        foreach ($found['commands'] as $name => $class) {
+            $description = (string) ((new \ReflectionClass($class))->getDefaultProperties()['description'] ?? '');
+            $out->line($description !== '' ? '  ' . str_pad($name, $width) . '   ' . $description : '  ' . $name);
+        }
+
+        foreach ($found['problems'] as $problem) {
+            $out->line('  ! ' . $problem);
+        }
+
+        $out->line();
     }
 }

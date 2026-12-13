@@ -56,12 +56,206 @@ class sqlsrv_session_test extends TestCase
 
     public function test_other_drivers_do_not_run_sqlsrv_options(): void
     {
-        foreach (['mysql', 'pgsql', 'dblib', 'sqlite', ''] as $driver) {
+        foreach (['mysql', 'pgsql', 'sqlite', ''] as $driver) {
             $pdo = new recording_pdo();
 
             $this->configure($pdo, $driver);
 
             $this->assertSame([], $pdo->executed, "Driver {$driver} não deve receber SET do SQL Server.");
+            $this->assertSame([], $pdo->queries, "Driver {$driver} não deve conferir a sessão do SQL Server.");
+        }
+    }
+
+    public function test_dblib_receives_the_same_options_and_checks_the_session(): void
+    {
+        // O FreeTDS abre a sessão com ANSI_NULLS, ANSI_PADDING, ANSI_WARNINGS, ARITHABORT e
+        // CONCAT_NULL_YIELDS_NULL desligados: sem os SET, o INSERT com índice filtrado falha.
+        $pdo = new recording_pdo();
+
+        $this->configure($pdo, 'dblib');
+
+        $this->assertSame($this->options(), $pdo->executed);
+        $this->assertCount(1, $pdo->queries);
+        $this->assertStringContainsString("CAST(SESSIONPROPERTY('ANSI_NULLS') AS int)", $pdo->queries[0]);
+        $this->assertStringContainsString('@@OPTIONS', $pdo->queries[0]);
+    }
+
+    public function test_option_the_server_did_not_keep_is_a_clear_error(): void
+    {
+        foreach (['sqlsrv', 'dblib'] as $driver) {
+            $pdo = new recording_pdo();
+            $pdo->session['ARITHABORT']         = 0;
+            $pdo->session['NUMERIC_ROUNDABORT'] = 1;
+
+            try {
+                $this->configure($pdo, $driver);
+                $this->fail('Sessão sem as opções deveria lançar.');
+            } catch (\RuntimeException $e) {
+                $this->assertStringContainsString("SQL Server ({$driver})", $e->getMessage());
+                $this->assertStringContainsString('ARITHABORT = OFF (esperado ON)', $e->getMessage());
+                $this->assertStringContainsString('NUMERIC_ROUNDABORT = ON (esperado OFF)', $e->getMessage());
+                $this->assertStringNotContainsString('ANSI_NULLS', $e->getMessage());
+            }
+        }
+    }
+
+    public function test_set_that_fails_names_the_option(): void
+    {
+        $pdo = new recording_pdo();
+        $pdo->fail_on = 'SET ANSI_PADDING ON';
+
+        try {
+            $this->configure($pdo, 'dblib');
+            $this->fail('SET recusado deveria lançar.');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('o comando [SET ANSI_PADDING ON] falhou', $e->getMessage());
+            $this->assertInstanceOf(\PDOException::class, $e->getPrevious());
+        }
+    }
+
+    public function test_session_check_that_fails_is_a_clear_error(): void
+    {
+        $pdo = new recording_pdo();
+        $pdo->fail_query = true;
+
+        try {
+            $this->configure($pdo, 'dblib');
+            $this->fail('Conferência recusada deveria lançar.');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('SQL Server (dblib)', $e->getMessage());
+            $this->assertStringContainsString('não foi possível conferir a sessão', $e->getMessage());
+            $this->assertInstanceOf(\PDOException::class, $e->getPrevious());
+        }
+    }
+
+    public function test_options_bits_are_used_when_sessionproperty_does_not_answer(): void
+    {
+        // Bits do @@OPTIONS: ANSI_WARNINGS 8, ANSI_PADDING 16, ANSI_NULLS 32, ARITHABORT 64,
+        // QUOTED_IDENTIFIER 256, CONCAT_NULL_YIELDS_NULL 4096 (NUMERIC_ROUNDABORT 8192 desligado).
+        $pdo = new recording_pdo();
+        $pdo->session = array_fill_keys(array_keys($pdo->session), null);
+        $pdo->bits    = 8 | 16 | 32 | 64 | 256 | 4096;
+
+        $this->configure($pdo, 'dblib');
+
+        $this->assertSame([
+            'ANSI_NULLS'              => 1,
+            'QUOTED_IDENTIFIER'       => 1,
+            'ANSI_PADDING'            => 1,
+            'ANSI_WARNINGS'           => 1,
+            'ARITHABORT'              => 1,
+            'CONCAT_NULL_YIELDS_NULL' => 1,
+            'NUMERIC_ROUNDABORT'      => 0,
+        ], connection::sqlsrv_session_options($pdo));
+
+        // Sem o bit do QUOTED_IDENTIFIER, o erro aponta ele.
+        $pdo->bits = 8 | 16 | 32 | 64 | 4096;
+        $this->expectExceptionMessage('QUOTED_IDENTIFIER = OFF (esperado ON)');
+        $this->configure($pdo, 'dblib');
+    }
+
+    public function test_freetds_like_session_is_fixed_and_accepts_insert_with_filtered_index(): void
+    {
+        $admin = $this->admin_pdo('SQLSRV');
+        $database = 'mucrm_sess_' . bin2hex(random_bytes(4));
+        $dsn = (string) preg_replace('/Database=[^;]+/i', 'Database=' . $database, (string) getenv('MUCRM_TEST_SQLSRV_DSN'));
+
+        $admin->exec('CREATE DATABASE [' . $database . ']');
+
+        try {
+            // A tabela do fórum, criada pela migration numa sessão configurada.
+            $migration = new PDO($dsn, $this->credential('SQLSRV', 'USER') ?: null, $this->credential('SQLSRV', 'PASS') ?: null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+            $this->configure($migration, 'sqlsrv');
+            $migration->exec('CREATE TABLE mucrm_forum_members (id INT IDENTITY PRIMARY KEY, account NVARCHAR(50) NOT NULL, nickname NVARCHAR(50) NULL, role_id INT NOT NULL)');
+            $migration->exec('CREATE UNIQUE INDEX mucrm_forum_members_nickname_unique ON mucrm_forum_members (nickname) WHERE nickname IS NOT NULL');
+            $migration = null;
+
+            // A requisição HTTP: sessão nova no estado em que o FreeTDS entrega.
+            $web = new PDO($dsn, $this->credential('SQLSRV', 'USER') ?: null, $this->credential('SQLSRV', 'PASS') ?: null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+            foreach (['ANSI_NULLS', 'ANSI_PADDING', 'ANSI_WARNINGS', 'ARITHABORT', 'CONCAT_NULL_YIELDS_NULL'] as $option) {
+                $web->exec("SET {$option} OFF");
+            }
+
+            $insert = "INSERT INTO mucrm_forum_members (account, role_id) VALUES (N'cliente-1', 1)";
+
+            try {
+                $web->exec($insert);
+                $this->fail('Sem os SET, o SQL Server deveria recusar o INSERT.');
+            } catch (\PDOException $e) {
+                $this->assertStringContainsString('INSERT failed because the following SET options have incorrect settings', $e->getMessage());
+            }
+
+            $this->configure($web, 'dblib');
+
+            $this->assertSame(['ANSI_NULLS' => 1, 'QUOTED_IDENTIFIER' => 1, 'ANSI_PADDING' => 1, 'ANSI_WARNINGS' => 1, 'ARITHABORT' => 1, 'CONCAT_NULL_YIELDS_NULL' => 1, 'NUMERIC_ROUNDABORT' => 0], connection::sqlsrv_session_options($web));
+
+            $web->exec($insert);
+            $web->exec("INSERT INTO mucrm_forum_members (account, role_id) VALUES (N'cliente-2', 1)");
+            $web->exec("INSERT INTO mucrm_forum_members (account, nickname, role_id) VALUES (N'cliente-3', N'Mercado Bom Preço', 1)");
+
+            try {
+                $web->exec("INSERT INTO mucrm_forum_members (account, nickname, role_id) VALUES (N'cliente-4', N'Mercado Bom Preço', 1)");
+                $this->fail('O índice filtrado deveria barrar o nickname repetido.');
+            } catch (\PDOException $e) {
+                $this->assertStringContainsString('mucrm_forum_members_nickname_unique', $e->getMessage());
+            }
+
+            $this->assertSame(3, (int) $web->query('SELECT COUNT(*) FROM mucrm_forum_members')->fetchColumn());
+            $web = null;
+        } finally {
+            try {
+                $admin->exec('ALTER DATABASE [' . $database . '] SET SINGLE_USER WITH ROLLBACK IMMEDIATE');
+            } catch (\Throwable) {
+            }
+
+            $admin->exec('DROP DATABASE [' . $database . ']');
+        }
+    }
+
+    public function test_sqlsrv_write_and_read_connections_are_checked(): void
+    {
+        $admin = $this->admin_pdo('SQLSRV');
+        [$host, $port] = $this->sqlsrv_server();
+        $database = 'mucrm_sess_' . bin2hex(random_bytes(4));
+
+        $admin->exec('CREATE DATABASE [' . $database . ']');
+
+        try {
+            $this->use_database('sqlsrv', $host, $port, $database, $this->credential('SQLSRV', 'USER'), $this->credential('SQLSRV', 'PASS'));
+            // Duas réplicas de leitura (o mesmo servidor, para o teste).
+            config::set('system.database.sqlsrv.read', ['host' => [$host, $host]]);
+            $this->reset_connection();
+
+            $db = connection::get_instance();
+            $reads = (new ReflectionProperty($db, 'reads'))->getValue($db);
+
+            $this->assertCount(2, $reads);
+            $this->assertSessionOptions($db);
+
+            foreach ([$db->getPdo(), ...$reads] as $pdo) {
+                $this->assertSame(
+                    ['ANSI_NULLS' => 1, 'QUOTED_IDENTIFIER' => 1, 'ANSI_PADDING' => 1, 'ANSI_WARNINGS' => 1, 'ARITHABORT' => 1, 'CONCAT_NULL_YIELDS_NULL' => 1, 'NUMERIC_ROUNDABORT' => 0],
+                    connection::sqlsrv_session_options($pdo)
+                );
+            }
+
+            // Reconexão: PDOs novos, conferidos de novo.
+            $first = $db->getPdo();
+            $this->reset_connection();
+            $again = connection::get_instance();
+
+            $this->assertNotSame($first, $again->getPdo());
+            $this->assertSessionOptions($again);
+        } finally {
+            config::set('system.database.sqlsrv.read', null);
+            $this->reset_connection();
+
+            try {
+                $admin->exec('ALTER DATABASE [' . $database . '] SET SINGLE_USER WITH ROLLBACK IMMEDIATE');
+            } catch (\Throwable) {
+            }
+
+            $admin->exec('DROP DATABASE [' . $database . ']');
         }
     }
 
@@ -119,7 +313,7 @@ class sqlsrv_session_test extends TestCase
         $source = (string) file_get_contents((string) (new ReflectionClass(connection::class))->getFileName());
 
         $this->assertMatchesRegularExpression(
-            '/\$pdo\s*=\s*self::make_pdo\(\$driver,\s*\$write\)[\s\S]*?self::configure_session\(\$pdo,\s*\$driver\)[\s\S]*?self::\$pdo\s*=\s*\$pdo[\s\S]*?self::\$instance\s*=\s*new class \(\$pdo, self::\$read_pdos, \$repair\)/',
+            '/\$pdo\s*=\s*self::make_pdo\(\$driver,\s*\$write[^)]*\)[\s\S]*?self::configure_session\(\$pdo,\s*\$driver\)[\s\S]*?self::\$instances\[\$name\]\s*=\s*new connection_proxy\(/',
             $source
         );
     }
@@ -222,6 +416,7 @@ class sqlsrv_session_test extends TestCase
             $rows = $reconnected->select('SELECT signature FROM queue_jobs');
             $this->assertSame('sess-check', (string) $this->fields($rows[0])['signature']);
         } finally {
+            config::set('system.database.sqlsrv.read', null);
             $this->reset_connection();
 
             try {
@@ -433,12 +628,36 @@ PHP);
 }
 
 /**
- * PDO que guarda cada exec() em vez de mandar SET/DDL do SQL Server ao SQLite.
+ * PDO que guarda cada exec() em vez de mandar SET/DDL do SQL Server ao SQLite, e
+ * responde a conferência da sessão com $session e $bits (o "servidor").
  */
 final class recording_pdo extends PDO
 {
     /** @var list<string> */
     public array $executed = [];
+
+    /** @var list<string> */
+    public array $queries = [];
+
+    /** @var array<string, int|null> O que o SESSIONPROPERTY devolve (null: não informa). */
+    public array $session = [
+        'ANSI_NULLS'              => 1,
+        'QUOTED_IDENTIFIER'       => 1,
+        'ANSI_PADDING'            => 1,
+        'ANSI_WARNINGS'           => 1,
+        'ARITHABORT'              => 1,
+        'CONCAT_NULL_YIELDS_NULL' => 1,
+        'NUMERIC_ROUNDABORT'      => 0,
+    ];
+
+    /** O @@OPTIONS do "servidor". */
+    public int $bits = 0;
+
+    /** exec() deste comando lança, como um servidor que recusa o SET. */
+    public ?string $fail_on = null;
+
+    /** query() lança, como um servidor que não responde a conferência. */
+    public bool $fail_query = false;
 
     public function __construct()
     {
@@ -448,8 +667,29 @@ final class recording_pdo extends PDO
 
     public function exec(string $statement): int|false
     {
+        if ($statement === $this->fail_on) {
+            throw new \PDOException("SQLSTATE[HY000]: comando recusado: {$statement}");
+        }
+
         $this->executed[] = $statement;
 
         return 0;
+    }
+
+    public function query(string $query, ?int $fetchMode = null, mixed ...$fetchModeArgs): \PDOStatement|false
+    {
+        $this->queries[] = $query;
+
+        if ($this->fail_query) {
+            throw new \PDOException('SQLSTATE[HY000]: conferência recusada');
+        }
+
+        $columns = [];
+
+        foreach ($this->session as $option => $value) {
+            $columns[] = ($value === null ? 'NULL' : (int) $value) . ' AS ' . $option;
+        }
+
+        return parent::query('SELECT ' . implode(', ', $columns) . ', ' . $this->bits . ' AS OPTIONS_BITS');
     }
 }

@@ -9,22 +9,42 @@ namespace MUCRM\engine\support;
 class session
 {
     private static bool $xsrf_shared = false;
+
+    /** Motivo de a sessão ter sido encerrada nesta requisição ('idle' ou 'absolute'), ou null. */
+    private static ?string $expired = null;
+
     /**
      * Inicia a sessão definindo flags de segurança e gera o token CSRF.
+     *
+     * Com system.session.idle_minutes (tempo parado) ou absolute_minutes (duração
+     * máxima desde o login), a sessão que passou do tempo é zerada aqui: o usuário sai
+     * de todos os guards e session::expired() diz o motivo.
      */
     public static function start(): void
     {
-        if (session_status() === PHP_SESSION_NONE) {
+        if (\MUCRM\engine\core\kernel::running_in_process()) {
+            // Teste de feature: a sessão é o array $_SESSION, guardado pelo test_case
+            // entre uma requisição e outra (no CLI não há cookie nem arquivo de sessão).
+            if (!isset($_SESSION) || !is_array($_SESSION)) {
+                $_SESSION = [];
+            }
+
+            self::enforce_lifetime();
+        } elseif (session_status() === PHP_SESSION_NONE) {
+            // Antes do driver: o Redis lê o TTL do gc_maxlifetime ao ser criado.
+            self::configure_lifetime();
             self::configure_driver();
 
             // Configurações de segurança do cookie de sessão
             session_start([
                 'cookie_httponly'  => true,
-                'cookie_secure'    => isset($_SERVER['HTTPS']),
+                'cookie_secure'    => \MUCRM\engine\http\trusted_proxy::is_secure(),
                 'cookie_samesite'  => 'Lax',
                 'use_only_cookies' => true,
                 'use_strict_mode'  => true,
             ]);
+
+            self::enforce_lifetime();
         }
 
         // Token único de CSRF para formulários (compatível com legado _csrf_token)
@@ -110,7 +130,10 @@ class session
      */
     public static function regenerate(): void
     {
-        session_regenerate_id(true);
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_regenerate_id(true);
+        }
+
         self::set('_token', bin2hex(random_bytes(32)));
         self::$xsrf_shared = false;
         self::share_xsrf_cookie();
@@ -122,7 +145,9 @@ class session
      */
     private static function share_xsrf_cookie(): void
     {
-        if (self::$xsrf_shared || PHP_SAPI === 'cli' || headers_sent()) {
+        $cli = PHP_SAPI === 'cli' && !\MUCRM\engine\core\kernel::running_in_process();
+
+        if (self::$xsrf_shared || $cli || \MUCRM\engine\http\headers::sent()) {
             return;
         }
 
@@ -138,13 +163,122 @@ class session
             }
         }
 
-        setcookie('XSRF-TOKEN', self::token(), [
+        \MUCRM\engine\http\headers::cookie('XSRF-TOKEN', self::token(), [
             'expires'  => 0,
             'path'     => $path,
-            'secure'   => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+            'secure'   => \MUCRM\engine\http\trusted_proxy::is_secure(),
             'httponly' => false,
             'samesite' => 'Lax',
         ]);
+    }
+
+    /**
+     * Tempos da sessão em minutos: [parada, máxima]. 0 = sem limite.
+     *
+     * @return array{0: int, 1: int}
+     */
+    public static function limits(): array
+    {
+        if (!function_exists('config')) {
+            return [0, 0];
+        }
+
+        return [
+            max(0, (int) (config('system.session.idle_minutes') ?: 0)),
+            max(0, (int) (config('system.session.absolute_minutes') ?: 0)),
+        ];
+    }
+
+    /**
+     * A sessão passou do tempo? 'idle' (parada há mais de $idle minutos), 'absolute'
+     * (aberta há mais de $absolute minutos) ou null. Sessão sem marcas (nova) não vence.
+     *
+     * @param array<string, mixed> $session
+     */
+    public static function lifetime_exceeded(array $session, int $now, int $idle, int $absolute): ?string
+    {
+        $started = isset($session['__started_at']) ? (int) $session['__started_at'] : null;
+        $last    = isset($session['__last_activity']) ? (int) $session['__last_activity'] : null;
+
+        if ($absolute > 0 && $started !== null && $now - $started > $absolute * 60) {
+            return 'absolute';
+        }
+
+        if ($idle > 0 && $last !== null && $now - $last > $idle * 60) {
+            return 'idle';
+        }
+
+        return null;
+    }
+
+    /**
+     * Confere os tempos da sessão aberta e marca a atividade. Vencida: zera os dados,
+     * troca o id e devolve o motivo. Chamado pelo start(); público para os testes.
+     */
+    public static function enforce_lifetime(?int $now = null): ?string
+    {
+        $now              = $now ?? time();
+        [$idle, $absolute] = self::limits();
+
+        if (!isset($_SESSION) || !is_array($_SESSION)) {
+            $_SESSION = [];
+        }
+
+        $reason = self::lifetime_exceeded($_SESSION, $now, $idle, $absolute);
+
+        if ($reason !== null) {
+            $_SESSION = [];
+
+            if (session_status() === PHP_SESSION_ACTIVE && !\MUCRM\engine\http\headers::sent()) {
+                session_regenerate_id(true);
+            }
+
+            self::$expired = $reason;
+        }
+
+        $_SESSION['__started_at'] ??= $now;
+        $_SESSION['__last_activity'] = $now;
+
+        return $reason;
+    }
+
+    /**
+     * A sessão desta requisição foi encerrada por tempo? 'idle', 'absolute' ou null.
+     * Útil para avisar: "Sua sessão expirou por inatividade. Entre de novo."
+     */
+    public static function expired(): ?string
+    {
+        return self::$expired;
+    }
+
+    /** Testes: esquece o motivo de expiração da requisição anterior. */
+    public static function reset_expired(): void
+    {
+        self::$expired = null;
+    }
+
+    /**
+     * Testes de feature: esquece o que é de uma requisição só (o cookie XSRF-TOKEN já
+     * enviado e o motivo de expiração). Os dados de $_SESSION continuam.
+     */
+    public static function forget_request_state(): void
+    {
+        self::$expired     = null;
+        self::$xsrf_shared = false;
+    }
+
+    /**
+     * Com tempos configurados, o PHP (e o TTL do Redis) guarda a sessão pelo menos esse
+     * tempo; sem isso o coletor de lixo apagaria antes (padrão do PHP: 24 minutos).
+     */
+    private static function configure_lifetime(): void
+    {
+        [$idle, $absolute] = self::limits();
+        $needed            = max($idle, $absolute) * 60;
+
+        if ($needed > (int) ini_get('session.gc_maxlifetime')) {
+            ini_set('session.gc_maxlifetime', (string) $needed);
+        }
     }
 
     /**
@@ -190,7 +324,10 @@ class session
      */
     public static function destroy(): void
     {
-        session_destroy();
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_destroy();
+        }
+
         unset($_SESSION);
     }
 

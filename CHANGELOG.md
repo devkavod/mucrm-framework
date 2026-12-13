@@ -5,6 +5,681 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [3.42.0] - 2026-12-13
+
+### Adicionado
+
+- Webhook de saída assinado: com `'secret'` no `to_webhook()` (ou o método
+  `webhook_secret()` do notifiable), cada tentativa leva `X-Webhook-Id` (o mesmo em todas
+  as tentativas), `X-Timestamp` (a hora daquela tentativa) e `X-Signature`
+  (`sha256=` + HMAC-SHA256 de `{X-Timestamp}.{corpo}`). O corpo assinado é exatamente o
+  que sai pelo cURL.
+- Pela fila, o segredo vai cifrado com a `APP_KEY` no payload, e o envio tenta de novo com
+  espera crescente: padrão 5 tentativas com 30 s, 2 min, 10 min e 1 h
+  (`system.webhooks.tries` e `system.webhooks.backoff`, ou `tries` e `backoff` na
+  mensagem). A mensagem também aceita `headers` e `id`.
+- `http\webhook_signature`: `sign()`, `headers()` e `check()` (janela de 300 s, vários
+  segredos para a troca, várias assinaturas no cabeçalho).
+- Middleware `webhook.signature:{nome}` para webhook de entrada, com o segredo em
+  `system.webhooks.incoming.{nome}.secret`: recusa com 401 o que vier sem assinatura, com
+  assinatura errada, com o corpo trocado ou com `X-Timestamp` fora da janela. O mesmo
+  evento (`X-Webhook-Id`; sem ele, a assinatura) roda uma vez só: a repetição recebe a
+  resposta da primeira. Erro 5xx no handler não fica guardado, e a nova tentativa do
+  remetente processa.
+- `http::with_body()` / `pending_request::with_body()`: envia o corpo exatamente como
+  está. O `http_fake::recorded()` ganhou a chave `body`.
+- `middleware\idempotency::guard()`: o guarda de idempotência para outras chaves.
+
+### Mudado
+
+- O canal `webhook` envia o JSON pelo corpo pronto (mesmo conteúdo de antes) e manda
+  `User-Agent: MUCRM-Webhook`. O envio preparado para a fila ganhou `headers`, `id`,
+  `tries` e `backoff`.
+- `send_notification_job` usa as tentativas e as esperas que o canal pedir.
+
+### Corrigido
+
+- SQL Server pelo `dblib` (FreeTDS): a sessão não recebia as opções SET (só o `sqlsrv`
+  recebia). O FreeTDS abre a conexão com `ANSI_NULLS`, `ANSI_PADDING`, `ANSI_WARNINGS`,
+  `ARITHABORT` e `CONCAT_NULL_YIELDS_NULL` desligados, e todo INSERT numa tabela com
+  índice filtrado (ex.: `UNIQUE ... WHERE nickname IS NOT NULL`) falhava com "INSERT
+  failed because the following SET options have incorrect settings". A migration passava
+  porque o reparo de `ANSI_NULLS` aplicava as opções naquela sessão; as requisições não.
+  Agora `dblib` recebe as mesmas opções do `sqlsrv` na conexão de escrita, em cada réplica
+  de leitura e em toda reconexão.
+- Depois dos SET, a sessão do SQL Server é conferida (`SESSIONPROPERTY`, com o
+  `@@OPTIONS` quando ele não responde). Se o servidor não ficou com alguma opção, a
+  conexão não é usada e o erro diz qual (ex.: `ARITHABORT = OFF (esperado ON)`).
+  `connection::sqlsrv_session_options($pdo)` mostra o estado da sessão.
+
+## [3.41.0] - 2026-12-13
+
+### Adicionado
+
+- `/up` com checagens: `database`, `cache` (com Redis: grava e lê uma chave), `queue`
+  (a fila responde; job pronto esperando mais que `queue_max_delay_seconds`, padrão 300,
+  vira alerta), `storage` (grava e apaga um arquivo) e `disk` (menos que
+  `disk_min_free_mb` livre, padrão 500, vira alerta). Escolha em
+  `system.health.checks`; sem a chave, valem `database`, `cache` e `queue`.
+- Checagens do projeto em `app/health.php` (nome ⇒ função, ou
+  `['check' => função, 'critical' => false]`) ou com `health::register()`. A função
+  devolve `true`/`null` (ok), `false` ou um texto (falhou) ou um array com `status`.
+  Exceção conta como falha.
+- Status geral: `ok`, `degraded` (alerta, ou falha de checagem não crítica; continua
+  200) e `down` (falha crítica: 503). O Redis caiu, o `/up` responde 503.
+- `/up?detail=1` mostra mensagem, tempo e números de cada checagem (tamanho e atraso de
+  cada fila, MB livres). Pede `system.health.token` (`Authorization: Bearer`,
+  `X-Health-Token` ou `?token=`); sem token configurado, fica fechado.
+- Métricas para o Prometheus: `metrics::increment()`, `metrics::timing()`,
+  `metrics::gauge()` e `metrics::measure()`. Os valores ficam em memória e vão para o
+  store `metrics` uma vez por requisição (ou por job), com trava curta; com o cache no
+  Redis, os servidores somam no mesmo lugar.
+- `GET /metrics` no formato texto do Prometheus, desligado por padrão
+  (`system.metrics.enabled`) e protegido por `system.metrics.token`. Rota própria do
+  projeto em `/metrics` vence.
+- Métricas automáticas: `http_requests_total` e `http_request_duration_ms` por método e
+  rota (o padrão declarado, `/pedidos/{id}`, não uma série por id), `db_queries_total` e
+  `db_query_duration_ms` por operação, `queue_jobs_total` e `queue_job_duration_ms` por
+  fila e job, e `queue_size` e `queue_oldest_job_age_seconds` lidos na hora da leitura.
+- Interface `queue\reports_queue_stats` (`stats()`: prontos, agendados, em processamento
+  e a espera do mais velho por fila), nos drivers database e redis.
+- O kernel lê o `traceparent` recebido (W3C) e continua o trace de quem chamou: o span
+  raiz usa o mesmo trace_id e fica como filho do span de quem chamou. Cabeçalho inválido
+  começa um trace novo. `tracer::continue_from()` e `tracer::parse_traceparent()`.
+- `router::current_route_uri()`: o padrão da rota que atendeu.
+
+### Mudado
+
+- O kernel fecha o span `http.request` também quando a requisição termina com `exit`
+  (antes o `finally` não rodava e o span raiz não era exportado). O span ganha
+  `http.status_code` e fica marcado com erro numa exceção.
+
+## [3.40.0] - 2026-12-13
+
+### Adicionado
+
+- Papéis no banco: o admin da empresa cria o papel ("supervisor-vendas"), marca as
+  permissões e dá o papel aos usuários, sem deploy. `php mucrm publish:roles` cria a
+  migration das tabelas `roles`, `permission_role` e `role_user` (o vínculo guarda o tipo
+  e o id do usuário: serve para qualquer guard e para chave UUID).
+- Model `auth\role`: `role::named()`, `give_permission`, `revoke_permission`,
+  `sync_permissions`, `permission_names` e `grants`. Uma permissão do papel vale para o
+  nome exato (`invoice.approve`), para um grupo (`invoice.*`) ou para tudo (`*`). Nome
+  inválido é recusado. Apagar o papel tira ele de todos os usuários.
+- Trait `auth\has_roles` no user: `assign_role`, `remove_role`, `sync_roles` (confere
+  todos os nomes antes de mexer), `has_role` (um ou uma lista), `roles`, `role_names` e
+  `role_permissions`.
+- `can()`, o middleware `can:` e o `page.props.can` do Inertia consultam os papéis
+  quando a permissão não tem closure. A ordem é sempre o `'*'` do app, o `'*'` do módulo,
+  a closure da permissão e, só sem closure, os papéis: uma closure em
+  `app/permissions.php` ainda pode negar (ou liberar) o que o papel diria.
+- Cache das permissões de cada usuário no store `roles` (`auth.roles_cache_minutes`,
+  padrão 60). Qualquer mudança feita pelos models troca a versão do cache e vale na
+  próxima verificação; mudança direta no SQL pede `roles::flush_cache()`.
+- `permission:list` mostra de onde vem cada permissão: o arquivo da closure, `banco:`
+  com os papéis, ou o aviso de que a closure vence o papel.
+- `permissions::source()`: `closure`, `papéis` ou `null`.
+
+### Mudado
+
+- Com `has_roles` no model do login, pedir uma permissão sem closure não grava mais o
+  aviso "Permissão não definida" no log: quem responde são os papéis.
+
+## [3.39.0] - 2026-12-13
+
+### Adicionado
+
+- Auditoria: trait `audit\auditable` no model. Cada criação, alteração, exclusão e
+  restauração grava uma linha em `audits` com o model (apelido do `morph_map` ou a
+  classe), o id, o evento (`created`, `updated`, `deleted`, `restored`, `anonymized`),
+  os campos que mudaram (antes e depois), o autor, o IP real (proxies confiáveis) e o
+  `request_id` da requisição. Nunca entram os campos de `$hidden`, a chave e os
+  timestamps; `protected array $auditExclude` tira outros; campo com cast `encrypted`
+  aparece como `[cifrado]`. Um `save()` que só muda o `updated_at` ou que troca o valor
+  pelo mesmo em outro formato (`'5000.00'` e `5000`) não gera linha. Leitura com
+  `$cliente->audits` (na ordem, com `with('audits')` numa consulta), `$audit->changes()`,
+  `$audit->user` e `$audit->auditable`.
+- Model `audit\audit`: `audit::as_user($usuario, fn)` (comando e job agindo por alguém),
+  `audit::resolve_user_using(fn)`, `audit::without_auditing(fn)`, `audit::scrub()` e
+  `audit::record()`. O autor vem do token da API ou da sessão; no CLI, de `as_user`. Erro
+  ao gravar a auditoria não é engolido: numa transação, a alteração volta junto.
+- `php mucrm publish:audits`: migration da tabela `audits` com a data de agora (nunca
+  publica duas vezes). Config `system.audit.connection` (outro banco) e
+  `system.audit.retention_days` (o `model:prune` apaga as mais velhas).
+- LGPD: contrato `privacy\personal_data` (`of_subject`, `export_personal_data`,
+  `anonymize`), com `retention_reason()` opcional para o registro que a lei manda guardar.
+  `php mucrm privacy:export {titular}` grava o arquivo do titular em
+  `storage/app/privacy` (o nome não leva o CPF ou o e-mail; `--output=` escolhe outro).
+  `php mucrm privacy:anonymize {titular}` lista o que faria; com `--force` anonimiza numa
+  transação, troca nas auditorias antigas os valores pessoais por `[anonimizado]` e grava
+  uma linha `anonymized` só com os valores novos. `privacy\privacy::export()` e
+  `privacy::anonymize()` para uma tela do encarregado.
+- Retenção: trait `eloquent\concerns\prunable` com `prunable()` (a consulta do que
+  apagar) e `pruning()` opcional. `php mucrm model:prune [--model=] [--pretend]
+  [--chunk=1000]` apaga em lotes, pelo `delete()` de cada registro (os eventos e a
+  auditoria rodam; com `soft_deletes` a linha sai de verdade, inclusive da lixeira).
+  O `cron:run` põe o `model:prune` na fila em `system.prune.schedule` (padrão
+  `0 3 * * *`; `null` desliga) quando há algo para podar.
+- `eloquent\model_finder`: acha os models do app (toda pasta `models` dentro de `app/`),
+  os que usam uma trait e os que implementam uma interface.
+
+### Mudado
+
+- O `run_command_job` aceita também os comandos do framework feitos para o agendador
+  (hoje, só o `model:prune`); `application::is_schedulable()`.
+
+## [3.38.0] - 2026-12-13
+
+### Adicionado
+
+- `testing\test_case`: teste de feature que chama as rotas pelo kernel inteiro, dentro do
+  PHPUnit, sem servidor (rota, middleware, sessão, CSRF, validação, Inertia e cabeçalhos
+  de segurança). `get`, `post`, `put`, `patch` e `delete` mandam formulário (com
+  `_method`); `get_json`, `post_json`, `put_json`, `patch_json` e `delete_json` mandam o
+  método de verdade e o corpo em JSON; `get_inertia` faz a visita Inertia; `call` monta
+  qualquer uma. A sessão e os cookies continuam entre as requisições do mesmo teste e o
+  token CSRF vai sozinho (`without_csrf_token()` tira). `acting_as($user, $guard)`,
+  `with_token`, `with_header(s)`, `with_cookie`, `with_session`, `from` (Referer) e
+  `without_exception_handling()`. Erro no app vira resposta 500 com a exceção guardada
+  na resposta. `assert_database_has`, `assert_database_missing` e `assert_database_count`.
+- `testing\test_response`: `assert_status`, `assert_ok`, `assert_created`,
+  `assert_no_content`, `assert_forbidden`, `assert_not_found`, `assert_unprocessable`,
+  `assert_redirect`, `assert_see`, `assert_dont_see`, `assert_json` (chaves com ponto),
+  `assert_exact_json`, `assert_json_path`, `assert_json_count`, `assert_json_missing_path`,
+  `assert_header`, `assert_header_missing`, `assert_cookie`, `assert_session_has`,
+  `assert_session_missing`, `assert_validation_error` (JSON 422 ou sessão), `assert_valid`,
+  `assert_inertia` e `assert_inertia_missing`. Asserts de status que falham mostram o erro
+  do app, o redirect e os erros de validação.
+- `testing\refresh_database`: `migrate:fresh` uma vez por processo no banco de teste
+  (`protected bool $seed = true` roda os seeders) e cada teste numa transação desfeita no
+  fim; `connections_to_transact()` inclui conexões nomeadas. Para antes de mexer no banco
+  sem `APP_ENV=testing`, sem `DB_DATABASE` no `.env.testing` (ou no ambiente do CI) ou com
+  o mesmo banco do `.env`.
+- `.env.testing` lido por cima do `.env` quando `APP_ENV=testing`; nos testes, o cache
+  de config compilado é ignorado.
+- Factories: `database\factories\factory` com `definition()`, `count`, `state` (array ou
+  função), estados com nome, `sequence`, `raw`, `make`, `create`, `after_making`,
+  `after_creating`, outra factory como valor (cria o registro relacionado e usa a chave)
+  e funções calculadas com os outros atributos. `model::factory($count)` acha
+  `database/factories/{model}_factory.php` ou `app/modules/{módulo}/factories/`
+  (ou `protected static ?string $factory`).
+- `database\factories\fake`: nomes, empresas, e-mails únicos em `example.com`, CNPJ e CPF
+  com dígitos certos, celular, CEP, endereço, valores em texto, datas e UUID, sem
+  biblioteca de fora; com semente (`new fake(2026)`), os mesmos valores em toda execução.
+- `make:factory {model} [--module=] [--model=]`: a definição sai do `$fillable` do model,
+  com o valor falso adivinhado pelo nome do campo.
+- `connection_proxy::begin_test_transaction()` e `rollback_test_transaction()`: na
+  transação do teste, o commit da transação do app roda os `after_commit` dela.
+
+### Mudado
+
+- `make:test` (feature) gera a classe estendendo `testing\test_case`, com
+  `$this->get('/')->assert_ok()`.
+- As respostas terminam por `kernel::terminate()`: `exit` no site, `http\response_finished`
+  no teste. `redirect()`, `abort()`, `json()`, `res()->to()`, `back()`, a validação e o
+  `location()` do Inertia passam por ele.
+- `http\headers` concentra `header()`, `setcookie()`, `http_response_code()`,
+  `headers_list()` e `headers_sent()` do motor; no teste, guarda tudo em memória.
+- `request()` vem de `request::current()` (renovado por `request::forget_current()`);
+  `request::raw_body()` lê o corpo cru. O roteador relê caminho e método em
+  `prepare_request()` antes de cada requisição.
+- `session::regenerate()` e `session::destroy()` só mexem no ID com sessão ativa.
+
+### Corrigido
+
+- `url_signer::check()`, `url_signer::check_request()`, `password_reset::check()` e
+  `password_reset::reset()` declaravam o tipo `true|string`, que só existe no PHP 8.2 (o
+  framework pede ^8.1): agora `bool|string`, com o mesmo valor. Um teste novo barra no
+  motor o que só roda no PHP 8.2 (tipos `true`, `false` ou `null` sozinhos, DNF,
+  `readonly class`, `Random\Randomizer`).
+
+## [3.37.0] - 2026-12-13
+
+### Adicionado
+
+- Comandos do app no CLI: classe que estende `console\command` em `app/console/commands`
+  (namespace `MUCRM\console\commands`) ou `app/modules/{modulo}/commands`, sem registro.
+  `$name` (`grupo:acao`), `$description`, `$arguments` (`'x?'` opcional) e `$options`
+  (`'x='` recebe valor); `handle(): int` devolve o código de saída (`SUCCESS`, `FAILURE`,
+  `INVALID`). `--help`/`-h` mostra o uso; opção desconhecida, argumento faltando ou a mais
+  dá o erro e o uso em STDERR com código 2; `--` encerra as opções. `argument()` e
+  `option()` com nome não declarado lançam exceção. Ajudantes `line`, `error`, `table` e
+  `call` (outro comando, do app ou do framework).
+- `php mucrm` sem argumento lista os comandos do app ("Comandos do app"). Classe não
+  encontrada, `$name` inválido, repetido ou do framework e argumento obrigatório depois de
+  um opcional aparecem na lista com `!` e o motivo.
+- `schedule()` e `scheduled_arguments()` no comando: o `cron:run` põe na fila um
+  `run_command_job` (uma tentativa, mesma trava por minuto dos jobs); o worker roda o
+  comando, guarda no log as últimas 50 linhas da saída, o código e o tempo, e um código
+  diferente de 0 vira falha da fila com a última linha de erro.
+- Geradores `make:command {nome} [--command=grupo:acao] [--module=]`,
+  `make:mail {nome} [--module=]` (classe e view em `emails.{nome}`),
+  `make:notification {nome} [--module=]` (pela fila, `via ['mail']`, usa o e-mail que já
+  existe) e `make:test {nome} [--unit]` (`tests/feature` ou `tests/unit`).
+
+## [3.36.0] - 2026-12-13
+
+### Adicionado
+
+- `make:auth` também gera "esqueci a senha" e "nova senha" (`password_handler`),
+  "confirme seu e-mail" (`verification_handler`), `forgot_password_data`,
+  `reset_password_data`, os e-mails `reset_password_mail` e `verify_email_mail` (em
+  `app/shared/mailers`, corpo em `themes/{tema}/emails/auth`), as páginas nas três stacks,
+  as migrations `create_password_reset_tokens_table` e
+  `add_email_verified_at_to_users_table` (pula a que o projeto já tem) e as rotas
+  `password.*` e `verification.*`. O cadastro manda o link de confirmação.
+- `auth\password_reset`: token de uso único guardado só como SHA-256, prazo
+  (`auth.passwords.expire`, 60 min), intervalo entre e-mails da mesma conta
+  (`auth.passwords.throttle`, 60 s), um token por e-mail, `prune()` dos vencidos. O
+  handler gerado responde igual com ou sem conta e limita 5 pedidos por minuto por IP.
+- `auth\email_verification` (link assinado, `auth.verification.expire`) e o middleware
+  `verified` (`verified:guard`): no site leva a `verification.notice`, na API dá 403 JSON.
+- Regra `password` do validador com a política de `auth.password` (`min`, `max`,
+  `letters`, `mixed_case`, `numbers`, `symbols`, `uncompromised`), parâmetros por
+  formulário (`password:14,symbols`) e mensagem com tudo o que falta, em pt_BR e en.
+  `uncompromised` consulta o Have I Been Pwned por k-anonimato (5 caracteres do SHA-1);
+  serviço fora do ar não bloqueia. `auth.password_pwned_endpoint` troca o endereço.
+- `system.session.idle_minutes` e `absolute_minutes` (no skeleton,
+  `SESSION_IDLE_MINUTES=120` e `SESSION_ABSOLUTE_MINUTES=0`), em qualquer driver de
+  sessão; `session::expired()` diz se a sessão caiu por `idle` ou `absolute`.
+- A sessão guarda uma marca da senha: trocar a senha (reset, outro aparelho) derruba as
+  sessões abertas antes. `auth::update_password()` mantém a sessão atual;
+  `auth::logout_other_devices($senha)` derruba as outras. `auth::force_fill()` grava senha
+  e `email_verified_at` mesmo fora do `$fillable`.
+- `auth::attempt()` regrava o hash da senha quando `hash::needs_rehash()`.
+- `publish:auth`: `config/auth.php` com `password`, `passwords` e `verification`.
+
+### Corrigido
+
+- Middleware que para a requisição e já respondeu (`signed` 403, `throttle` 429,
+  `verified`, `idempotency`) virava erro 500 no kernel: `dispatch::get_error()` devolvia
+  `null` com retorno `int`. Agora `get_error()` é `?int` e o kernel mantém a resposta do
+  middleware, sem trocar pela página de erro.
+
+## [3.35.0] - 2026-12-13
+
+### Adicionado
+
+- `support\app_key`: a chave atual (`system.app_key`) e as anteriores
+  (`system.previous_keys`, lista ou texto separado por vírgula; no skeleton,
+  `APP_PREVIOUS_KEYS`). Grava sempre com a atual; lê tentando a atual e depois cada
+  anterior, na ordem.
+- `crypt::is_current($payload)` e `crypt::reencrypt($payload)`, para regravar aos poucos
+  o que ainda está numa chave anterior. `crypt::check()` aceita HMAC das anteriores.
+- `queue::verify_payload()`: o worker aceita job assinado com uma chave anterior;
+  `queue::sign_payload()` ganhou o parâmetro opcional `$key`.
+- A URL assinada (`url_signer`) confere com as chaves anteriores.
+- `php mucrm key:rotate [--keep=N]`: gera a chave nova e passa a atual para as anteriores,
+  no `.env` (`APP_KEY` / `APP_PREVIOUS_KEYS`) ou no `config/system.php`; recusa sem
+  `previous_keys` configurado, para a chave atual não se perder.
+- `php mucrm jobs:restart` (`worker::request_restart()`): cada `jobs:work` sai com o
+  motivo `restart` depois do job atual. O `key:rotate` já pede o reinício.
+- `about` mostra quantas chaves anteriores estão configuradas.
+
+### Alterado
+
+- `crypt` (e o cast `encrypted`) cifra com a `app_key`, não mais com uma chave fixa
+  no código, igual em todo projeto. Sem `app_key`, continua com a fixa. Dados cifrados
+  com a fixa num projeto que tem `app_key`: ponha `legacy` em `APP_PREVIOUS_KEYS` até
+  regravar (`crypt::reencrypt()`). `crypt::make()` também passa a usar a `app_key`.
+
+### Corrigido
+
+- O docblock de `worker::process()` estava colado na assinatura do método.
+
+## [3.34.0] - 2026-12-13
+
+### Adicionado
+
+- `res()->download($caminho, $nome)` e `res()->file($caminho)` devolvem um
+  `http\file_response`: o arquivo sai em blocos de 64 KB, com `Content-Disposition` em
+  ASCII e UTF-8 (RFC 6266; quebra de linha, aspas e barras saem do nome), `ETag`,
+  `Last-Modified`, `Range` de um intervalo (206, 416 fora do arquivo, `If-Range`) e HEAD
+  sem corpo.
+- `res()->stream($callback, $nome)` (`http\streamed_response`) e
+  `res()->csv($linhas, $nome, $colunas, $opcoes)`: CSV linha a linha a partir de qualquer
+  iterável (o generator do `lazy_by_id` mantém a memória constante), com colunas
+  `campo => título`, `relacao.campo`, separador, BOM para o Excel, sem cabeçalho e
+  proteção contra fórmula (`=`, `+`, `-`, `@` ganham apóstrofo; número negativo não).
+  O buffer aberto pelo kernel é fechado antes de enviar e a resposta leva
+  `X-Accel-Buffering: no`.
+- `storage::read_stream()`, `storage::download()` e `storage::local_file()`. No S3, o
+  objeto vem para um `php://temp` (2 MB na memória, o resto em disco).
+- `storage::temporary_url($caminho, $minutos, $disco, ['download' => $nome])`: URL
+  pré-assinada AWS V4 no S3 (`s3_client::temporary_url()`, até 7 dias) e, no disco local,
+  link assinado servido em `/_files/{disco}/{caminho}` antes do roteador
+  (`foundation\temporary_files`). HTML, SVG e XML desse caminho sempre baixam.
+- `aws_signature::presigned_query()` e `canonical_query()`; o teste confere o exemplo
+  oficial da AWS.
+- URL assinada: `support\url_signer` (`sign`, `valid`, `check`, `valid_request`),
+  `to('rota')->signed($minutos)`, `request()->has_valid_signature()` e o middleware
+  `signed` (403 com "Link inválido." ou "Este link expirou.", JSON na API). HMAC-SHA256
+  da `app_key` sobre caminho e query, sem o domínio.
+
+### Alterado
+
+- `str::LATIN_ASCII` agora é público (usado no nome ASCII do `Content-Disposition`).
+## [3.33.0] - 2026-12-13
+
+### Adicionado
+
+- `mail` com vários destinatários, `cc()`, `bcc()`, `reply_to()` e remetente próprio
+  (`from()`; sem ele vale `system.mail.from`). Endereço inválido lança exceção e o nome
+  perde quebras de linha; o assunto também.
+- Anexos: `attach($caminho, $nome, $mime)`, `attach_data($conteudo, $nome, $mime)` e
+  `attach_from_storage($caminho, $disco)`; o MIME vem do conteúdo quando não é informado.
+- Versão em texto puro: `text_view()` com uma view própria ou, sem ela, o texto gerado do
+  HTML por `html_to_text::convert()`.
+- `mailer::queue($para, $mail, $atraso, $fila)` empurra um `send_mail_job` (3 tentativas,
+  backoff 30/120/600 s) com a mensagem pronta; anexos de arquivo vão embutidos no
+  payload, os do storage vão por referência. Fila padrão em `system.mail.queue`.
+- Drivers em `system.mail.driver`: `smtp`, `log` (registra quem receberia, assunto, anexos
+  e texto, sem enviar), `array` (guarda em memória) e `http` com Postmark, Resend ou
+  Amazon SES v2 (bloco `system.mail.http`). Driver do app com `mailer::extend()`;
+  `mailer::use_driver()` troca em tempo de execução.
+- `aws_signature::authorization()`: assinatura SigV4 compartilhada entre o S3 e o SES.
+- Notificações pela fila: `$queue`, `$onQueue` e `$delay` na `notification`; os canais
+  `mail`, `database` e `webhook` implementam `queueable_channel` e entregam por
+  `send_notification_job`.
+- `mail_fake::queued()`, `assert_queued_to()` (confere to, cc e bcc) e
+  `assert_queued_count()`; `assert_sent_to()` também olha cc e bcc.
+- O worker aceita os jobs do próprio motor (`send_mail_job`, `send_notification_job`)
+  além dos prefixos do app.
+
+### Alterado
+
+- `system.mail.driver` substitui `system.mail.mailer`, que continua lido como reserva.
+- SMTP sem `username` não tenta autenticar.
+- O canal webhook lança exceção em resposta fora de 2xx, para a fila tentar de novo.
+- `mail_fake` monta a mensagem antes de registrar: a view do e-mail precisa existir no
+  teste.
+## [3.32.0] - 2026-12-13
+
+### Adicionado
+
+- `validator::validate($dados, $regras, $mensagens, $nomes)` devolve um
+  `validation\result` (`passes`, `fails`, `errors`, `first`, `has`, `validated`) sem
+  tocar na sessão; cada chamada é uma instância própria.
+- Regras condicionais: `required_if`, `required_unless`, `required_with`,
+  `required_without`, `prohibited_if`, `prohibited` e `sometimes`. Quando a condição não
+  pede o campo e ele veio vazio, as outras regras do campo não rodam.
+- Comparação: `confirmed`, `same`, `different`, `before`, `after`, `before_or_equal`,
+  `after_or_equal` (outro campo ou data; com `date_format` no campo, as datas são lidas
+  nesse formato), `gt`, `gte`, `lt` e `lte` (outro campo ou número, comparados como texto
+  decimal exato).
+- Formato: `regex`, `not_regex`, `uuid`, `ip`, `ipv4`, `ipv6`, `json`, `date_format`
+  (estrito: 31/02 não passa) e `digits`.
+- Arquivo, pelo conteúdo: `file`, `image` (sem SVG), `mimes`, `mimetypes`, `max_kb` e
+  `dimensions`. `request()->check()` coloca o arquivo de `$_FILES` no campo de mesmo nome
+  (lista em campo múltiplo); upload recusado pelo PHP cai na mensagem de `file`.
+  `uploaded_file::readable_path()` e `real_mime()`.
+- Brasil: `cpf`, `cnpj` (numérico e o alfanumérico da Receita de 2026), `cpf_cnpj`, `cep`
+  e `phone_br`, com ou sem máscara; o cálculo fica em `validation\brazil`.
+- Regras do app: objeto que implementa `validation\rule` (`passes`/`message`), closure na
+  lista de regras ou `validator::extend($nome, $fn, $mensagem)`. Regras em lista, além de
+  texto, para regex com `|`.
+- Campos aninhados e listas no meio do caminho (`items.*.price`, `address.zip`), com
+  `:index` nas mensagens.
+- Nome dos campos nas mensagens: terceiro parâmetro de `check()`/`validate()` e
+  `data::attributes()`. Novos marcadores `:date`, `:format`, `:kb` e `:mimes`.
+
+### Alterado
+
+- Regra com nome desconhecido gera `InvalidArgumentException`; antes era ignorada e o campo
+  ficava sem validação.
+- `in` compara como texto (`true` não passa mais por `in:pf,pj`) e `integer` recusa
+  booleano. As regras antigas recusam lista sem gerar aviso do PHP.
+- `exists`/`unique` usam a conexão do container (a mesma do `DB::`), sem depender do alias
+  global, e não gravam mais o valor pesquisado no log de erro.
+
+### Corrigido
+
+- Os erros da sessão (`error()`, `validation_errors()`) ficavam num estático lido uma vez:
+  num worker de processo longo, a requisição seguinte via os erros da primeira. Agora são
+  relidos a cada requisição.
+- O tradutor trocava `:value` dentro de `:values`; agora troca o marcador mais longo primeiro.
+- `field.*` validava cada item sem os outros dados (`match` e afins não achavam o outro
+  campo) e parava no primeiro item com erro.
+
+## [3.31.0] - 2026-12-13
+
+### Adicionado
+
+- Escopos locais: método `scope_nome(builder $q, ...)` no model (public ou protected),
+  chamado como `->nome(...)`; o valor devolvido pelo escopo segue na cadeia.
+- Escopos globais: `model::add_global_scope($nome, $fn)` no `booted()`. O escopo entra como
+  um grupo próprio antes das condições da consulta (`WHERE escopo AND (usuário)`), então um
+  `or_where` não escapa dele. Vale em leitura, agregados, `update`/`delete` em massa, `find`,
+  relações, `with_count`, `where_has`, `chunk_by_id` e `first_or_create`; `update`/`destroy`
+  por id também mantêm o escopo. `find()` de model com escopo global não usa o cache de
+  memória, para um registro lido por uma empresa não aparecer para outra no mesmo processo.
+  `without_global_scope(...$nomes)`, `without_global_scopes()` e `applied_global_scopes()`.
+  Escopo global com JOIN, ORDER BY, GROUP BY, HAVING ou LIMIT gera `LogicException`.
+- `has_many_through($final, $meio, $fkMeio, $fkFinal, $chaveLocal, $chaveMeio)`: um JOIN
+  pela tabela do meio, que respeita soft delete; funciona com `with`, `with_count` e
+  `where_has`.
+- Relações polimórficas `morph_many`, `morph_one` e `morph_to` (`associate`/`dissociate`;
+  eager loading com uma consulta por tipo, em blocos de 1000 ids). `model::morph_map()` e
+  `system.database.morph_map` gravam um apelido em `*_type` no lugar do nome da classe; tipo
+  desconhecido gera `RuntimeException`. `where_has`/`with_count` em `morph_to` geram
+  `LogicException`.
+- Casts `encrypted` e `encrypted:array` (cifra ao gravar, decifra só o que veio do banco;
+  falha ao decifrar gera `RuntimeException` com o nome do campo) e enum com valor
+  (`status => customer_status::class` ou `'enum:Classe'`; valor inválido gera
+  `InvalidArgumentException`, enum sem valor gera `LogicException`).
+- `where()` aceita enum com valor (usa o `->value`).
+
+### Corrigido
+
+- `with_count` montava a contagem sem o soft delete e sem os escopos do model relacionado.
+
+## [3.30.0] - 2026-12-13
+
+### Adicionado
+
+- Agregados no SQL: `sum`, `avg`/`average`, `min`, `max` e `aggregate()`, com WHERE, JOIN
+  e soft delete. `sum` devolve int em coluna inteira e o texto exato em DECIMAL (`'.30'`
+  do SQL Server vira `'0.30'`); sem linhas, `sum` dá 0 e os outros null. No SQL Server o
+  AVG usa `* 1.0` para não truncar coluna inteira.
+- `pluck($col, $key)` e `value($col)` leem colunas sem montar models.
+- `distinct()`, `having()`, `or_having()`, `having_raw()` e `or_having_raw()` (bindings
+  depois dos do WHERE), `when()` e `unless()`. Com GROUP BY, HAVING ou DISTINCT, `count()`,
+  `exists()` e os agregados calculam sobre as linhas da query (subquery). No SQL Server um
+  `distinct()` paginado vira GROUP BY dentro do ROW_NUMBER().
+- `chunk_by_id()` e `lazy_by_id()` (generator): andam pela PK (`WHERE id > último`) sem
+  OFFSET, com as condições existentes entre parênteses. Coluna e apelido configuráveis.
+- `insert()` com lista de linhas: comandos de até 1000 linhas dentro do limite de
+  parâmetros (2000 no SQL Server, 30000 nos outros), numa transação quando há mais de um.
+  No SQL Server os valores do lote vão como texto (o VALUES de várias linhas não mistura
+  tipos).
+- `upsert($linhas, $chave, $colunas)`: MySQL `ON DUPLICATE KEY UPDATE`, PostgreSQL
+  `ON CONFLICT`, SQL Server `MERGE ... WITH (HOLDLOCK)`. Chave repetida na lista vale a
+  última; model com timestamps preenche `created_at`/`updated_at`.
+- `first_or_new()`, `first_or_create()` e `update_or_create()`: pelo `save()` do model; o
+  erro de chave duplicada de uma criação simultânea é tratado buscando de novo.
+- `model::timestamp_columns()`.
+
+### Corrigido
+
+- `count()` e `paginate()` de query com GROUP BY contavam as linhas da tabela, não os grupos.
+- `insert([])` gerava SQL inválido; agora não faz nada.
+
+## [3.29.0] - 2026-12-13
+
+### Adicionado
+
+- CORS: `http\cors` com a política de `config/cors.php` (`paths`, `allowed_origins` com
+  curinga de subdomínio, `allowed_methods`, `allowed_headers`, `exposed_headers`,
+  `max_age`, `supports_credentials`). O kernel atende antes do roteador e da manutenção:
+  o preflight dos caminhos de `paths` volta 204 sem passar por middleware nem handler,
+  e as demais respostas levam os cabeçalhos. Origem fora da lista não recebe
+  `Access-Control-Allow-Origin`; com credenciais a origem é ecoada, nunca `*`; `Vary`
+  sempre. Middleware `cors` para uma rota fora de `paths`. `php mucrm publish:cors`.
+- Middleware `throttle`: `throttle:60,1` (60 por minuto), `throttle:30` e limitadores com
+  nome (`throttle:api`) declarados em `app/http/rate_limits.php`
+  (`php mucrm publish:rate-limits`) ou com `rate_limits::define()`. `rate_limit` com
+  `per_second`, `per_minute`, `per_hour`, `per_day`, `none`, `by_ip`, `by_user` e
+  `by(fn)`; vários limites por nome; função que decide por requisição. Janela fixa no
+  cache (`system.cache.default`), conta por usuário do `auth:api`, login da sessão ou IP
+  real (proxies confiáveis). `X-RateLimit-Limit`/`Remaining` em toda resposta; 429 com
+  `Retry-After` e `X-RateLimit-Reset`, JSON em `/api` e em pedidos JSON.
+- `request()->api_user()`: o usuário injetado pelo `auth:api`, sem consultar a sessão.
+
+## [3.28.0] - 2026-12-13
+
+### Adicionado
+
+- Os oito níveis do PSR-3 em `log` e `log_writer` (`debug`, `info`, `notice`, `warning`,
+  `error`, `critical`, `alert`, `emergency`) e `system.log.level` como nível mínimo.
+  Um nível fora do PSR-3 conta como info.
+- `system.log.driver`: `file` (como antes), `daily` (`{canal}-AAAA-MM-DD.log`, apagando os
+  de mais de `system.log.days` dias, padrão 14) e `stderr` (contêiner).
+- `system.log.format`: `line` (como antes) ou `json`, um objeto por linha com
+  `timestamp`, `level`, `channel`, `message`, `request_id`, `trace_id`, `user_id` e `context`.
+- Toda linha leva `request_id`, `trace_id` (com tracing) e `user_id`
+  (`request_context::set('user_id')` ou o login da sessão, sem consultar o banco).
+- Redação: as chaves do contexto que contêm um item de `system.log.redact` (padrão
+  `password`, `secret`, `token`, `authorization`, `cookie`, `api_key`, `cpf`, `card`, `cvv`...)
+  são gravadas como `***`, em qualquer profundidade.
+- Contexto normalizado para JSON: exceção, data, objeto com `__toString`, recurso e UTF-8
+  inválido não quebram mais a linha.
+- `support\exception_reporter`: ponto único de relato. Grava classe, arquivo, linha,
+  código, stack trace, exceções anteriores e o método e caminho da requisição; relata a
+  mesma exceção (classe + arquivo + linha) uma vez por `system.log.dedupe_seconds` (60),
+  com `repeated` na próxima; ignora `system.log.dont_report`; com `system.log.report_to`
+  envia para uma DSN do Sentry (endpoint store) ou um webhook JSON, pelo cliente HTTP do
+  motor, sem SDK. Nunca lança.
+- `log::settings()`, `log::ambient()`, `log::redact()`, `log::normalize()` e, para testes,
+  `log::use_stderr_for_test()`, `log_writer::forget_pruning()`,
+  `exception_reporter::use_store()` e `exception_reporter::flush_for_test()`.
+
+### Alterado
+
+- `report($e)` passa pelo `exception_reporter` (antes: só mensagem, arquivo e linha).
+- O kernel HTTP relata a exceção não capturada antes de fechar o `request_context`; antes,
+  o manipulador global gravava o erro já sem `request_id`. Exceção não capturada no CLI e
+  erro fatal (shutdown) também são relatados.
+- O worker relata a falha definitiva de um job, com `job_id`, fila e classe.
+## [3.27.0] - 2026-12-13
+
+### Adicionado
+
+- `php mucrm jobs:work`: worker que fica de pé para Supervisor, systemd ou Kubernetes.
+  Dorme quando a fila está vazia (`--sleep=3`) e sai sozinho em `--max-time`,
+  `--memory` (padrão 128 MB) ou `--max-jobs`, para o gerenciador subir um processo
+  novo; `--stop-when-empty` sai quando a fila esvazia. Com pcntl, SIGTERM, SIGINT e
+  SIGQUIT terminam o job atual antes de sair. Em manutenção, espera sem pegar jobs.
+- Prioridade entre filas: `--queue=high,default,low` no `jobs:work` e no `jobs:run`.
+  A fila seguinte só é olhada quando as anteriores não têm job, e a ordem recomeça
+  a cada job.
+- `worker::work()`, `worker::stop()`, `worker::parse_queues()` e `worker::queues()`.
+- Jobs falhos: `jobs:failed [--limit=50]`, `jobs:retry {id|all}`, `jobs:forget {id}` e
+  `jobs:flush [--older=7d]`, sobre a classe `queue\failed_jobs` (`all`, `find`, `count`,
+  `retry`, `retry_all`, `forget`, `flush`) que um painel também pode chamar.
+  O job volta para a fila de origem com o mesmo payload assinado e tentativas zeradas.
+- Interface `queue\manages_failed_jobs`, implementada pelos drivers database e redis.
+  Um driver próprio sem ela continua funcionando; só os comandos de falha explicam
+  que ele não guarda jobs falhos.
+- `redis_queue` aceita um cliente `\Redis` no construtor (testes).
+
+### Corrigido
+
+- Redis: o worker sem `--queue` tratava a lista `mucrm:queue:failed` como uma fila
+  chamada "failed" e reexecutava os jobs falhos sem ninguém pedir.
+## [3.26.0] - 2026-12-13
+
+### Adicionado
+
+- Conexões nomeadas em `system.database.connections` (`driver`, `host`, `port`,
+  `database`, `username`, `password` e, opcionais, `read`, `lock_timeout_ms`,
+  `query_timeout_seconds`, e `charset`/`version` no dblib). Cada uma com driver,
+  gramática, réplicas e transação próprios.
+- `DB::connection('erp')` e `connection::get_instance('erp')`; no model,
+  `protected ?string $connection = 'erp'` e `get_connection_name()`.
+- O nome de um bloco de driver também serve (`DB::connection('sqlsrv')` usa
+  `system.database.sqlsrv`), e `system.database.default` pode apontar para uma
+  conexão nomeada.
+- `connection::after_commit($callback, 'erp')`: os callbacks ficam separados por
+  conexão; o commit de uma não dispara os da outra.
+- `connection::swap_for_test($pdo, [], 'erp')` substitui uma conexão nomeada nos
+  testes; `connection::pdo('erp')`.
+
+### Alterado
+
+- O proxy de conexão virou a classe `database\connection_proxy` (antes, duas classes
+  anônimas quase iguais: a real e a dos testes). Mesmos métodos; o de testes ganhou
+  `grammar()`, `statement()` e `query()` com span. O Query builder pega a gramática
+  do driver da conexão que recebeu.
+
+## [3.25.0] - 2026-12-13
+
+### Adicionado
+
+- Transação dentro de transação: as de dentro viram `SAVEPOINT` (SQL Server:
+  `SAVE TRANSACTION`). Erro numa de dentro desfaz só até o savepoint dela e relança;
+  sem captura, a de fora desfaz o resto. Vale para `DB::transaction()` e para
+  `beginTransaction()`/`commit()`/`rollBack()` manuais. `transaction_level()` diz o
+  nível atual.
+- `DB::transaction($callback, attempts: 3)`: repete a transação inteira quando o
+  banco a escolhe como vítima de deadlock (SQLSTATE 40001/40P01, MySQL 1213, SQL
+  Server 1205). Só a transação de fora repete.
+- O proxy de testes (`connection::swap_for_test()`) ganhou `transaction()`.
+
+### Corrigido
+
+- `DB::transaction()` dentro de outra quebrava com "There is already an active
+  transaction".
+- `connection::after_commit()` (o outbox da fila) passa a saber o nível: roda uma
+  vez no commit da transação de fora, e o rollback de uma aninhada descarta só o que
+  ela agendou.
+
+## [3.24.0] - 2026-12-13
+
+### Corrigido
+
+- Cast `decimal` virava `float`: `DECIMAL(15,2)` lido pelo model perdia o formato e
+  a conta em PHP podia errar centavo. Agora devolve texto normalizado; `decimal:2`
+  arredonda no texto, metade para cima (`0.125` → `0.13`), sem passar por float.
+- `save()` com cast `json`/`array` gravava o texto `"Array"` no banco (o dado se
+  perdia). Agora grava JSON.
+- `bool` `false` era gravado como texto vazio (MySQL strict e SQL Server recusam).
+  Agora grava `0`/`1`.
+- Datas (`DateTimeInterface`, inclusive `DateTimeImmutable`) gravam em ISO 8601
+  (`Y-m-d\TH:i:s`), o mesmo formato dos timestamps.
+- SQL Server: `DECIMAL` menor que 1 voltava como `.30` no `pdo_sqlsrv`. A conexão liga
+  `PDO::SQLSRV_ATTR_FORMAT_DECIMALS` (pdo_sqlsrv 5.6+) e devolve `0.30`.
+
+### Adicionado
+
+- `model::decimal_string($valor, $casas)`: o arredondamento do cast, para usar fora
+  do model.
+
+## [3.23.0] - 2026-12-13
+
+### Adicionado
+
+- Proxy confiável: `system.trusted_proxies` (IP, CIDR, `'private'`, `'cloudflare'` ou
+  `'*'`, em array ou texto separado por vírgula, ex.: `TRUSTED_PROXIES=cloudflare`).
+  Só de um proxy da lista o motor aceita `X-Forwarded-For`, `-Proto`, `-Host`, `-Port`
+  e `-Ssl`. Nova classe `http\trusted_proxy` (`client_ip()`, `is_secure()`, `host()`).
+- `request()->is_secure()`.
+
+### Corrigido
+
+- `request()->ip()` atrás de balanceador ou Cloudflare devolvia o IP do proxy para todo
+  mundo: o `rate_limiter` bloqueava todos de uma vez e o log gravava o IP errado. Com o
+  proxy na lista, vem o IP real (lido da direita para a esquerda no `X-Forwarded-For`,
+  então o valor que o cliente escreve à esquerda não engana).
+- Cookie de sessão e o `XSRF-TOKEN` saíam sem `Secure` com o TLS terminando no
+  balanceador.
+- URL base e domínio (`to()`, cookies) passam a usar o host e o HTTPS do proxy confiável.
+
+### Alterado
+
+- `X-Forwarded-Proto` deixou de valer vindo de qualquer cliente (HSTS e modo
+  manutenção). Quem está atrás de balanceador precisa listar o proxy em
+  `system.trusted_proxies`; sem isso, o motor usa só o que o servidor viu.
+
 ## [3.22.0] - 2026-12-12
 
 ### Adicionado

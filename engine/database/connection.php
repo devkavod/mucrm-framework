@@ -11,7 +11,8 @@ use PDOException;
  * Conexão com o banco, configurada em system.database.
  *
  * Drivers: mysql (padrão), sqlsrv, dblib e pgsql. get_instance() devolve o proxy
- * usado pelo ORM e pela facade DB: table(), select(), statement(), transaction().
+ * (connection_proxy) usado pelo ORM e pela facade DB: table(), select(), statement(),
+ * transaction().
  *
  * Sem réplica, leitura e escrita usam o mesmo PDO. Com system.database.{driver}.read,
  * SELECT fora de transação vai para a réplica; escrita e tudo dentro de
@@ -21,18 +22,30 @@ use PDOException;
  *       DB::table('accounts')->where('id', 1)->update(['balance' => 0]);
  *   });
  *
- * No sqlsrv, a sessão nasce com as opções SET exigidas para índices.
+ * Conexões nomeadas, para falar com mais de um banco no mesmo request:
+ *
+ *   'database' => [
+ *       'default' => 'mysql',
+ *       'mysql'   => ['connection' => [...]],
+ *       'connections' => [
+ *           'erp' => ['driver' => 'sqlsrv', 'host' => '10.0.0.9', 'port' => '1433',
+ *                     'database' => 'ERP', 'username' => 'site', 'password' => '...'],
+ *       ],
+ *   ],
+ *
+ *   DB::connection('erp')->table('TB_CLIENTES')->get();
+ *   class erp_customer extends model { protected ?string $connection = 'erp'; }
+ *
+ * O nome de um bloco de driver também serve: com system.database.sqlsrv preenchido,
+ * DB::connection('sqlsrv') abre essa conexão.
+ *
+ * No sqlsrv e no dblib, a sessão nasce com as opções SET exigidas para índices,
+ * conferidas logo depois.
  */
 final class connection
 {
-    /** Proxy PDO */
-    private static ?object $instance = null;
-
-    /** PDO de escrita (primário). Também usado por pdo(). */
-    private static ?PDO $pdo = null;
-
-    /** @var list<PDO> PDOs de leitura; sem réplica, aponta para o de escrita. */
-    private static array $read_pdos = [];
+    /** @var array<string, connection_proxy> Conexões abertas, pelo nome ('default' é a padrão). */
+    private static array $instances = [];
 
     /**
      * Tempo máximo (ms) esperando lock dentro de DB::transaction().
@@ -43,7 +56,7 @@ final class connection
     /** Timeout de query PDO sqlsrv (segundos). */
     public const DEFAULT_QUERY_TIMEOUT_SECONDS = 30;
 
-    /** @var list<callable(): void> Callbacks após commit bem-sucedido. */
+    /** @var array<string, list<array{0: int, 1: callable(): void}>> Callbacks após o commit de fora, por conexão e com o nível em que foram agendados. */
     private static array $after_commit = [];
 
     /**
@@ -68,393 +81,168 @@ final class connection
     ];
 
     /**
+     * Drivers que falam com o SQL Server: pdo_sqlsrv (ODBC da Microsoft) e pdo_dblib
+     * (FreeTDS). Os dois recebem as opções acima. Uma sessão do FreeTDS começa com
+     * ANSI_NULLS, ANSI_PADDING, ANSI_WARNINGS, ARITHABORT e CONCAT_NULL_YIELDS_NULL
+     * desligados, e sem elas o INSERT numa tabela com índice filtrado é recusado.
+     *
+     * @var list<string>
+     */
+    private const SQLSRV_DRIVERS = ['sqlsrv', 'dblib'];
+
+    /**
+     * Como cada opção precisa ficar na sessão (1 ligada, 0 desligada), e o bit dela
+     * no @@OPTIONS, usado quando o servidor não informa a opção pelo SESSIONPROPERTY.
+     *
+     * @var array<string, array{0: int, 1: int}>
+     */
+    private const SQLSRV_EXPECTED_OPTIONS = [
+        'ANSI_NULLS'              => [1, 32],
+        'QUOTED_IDENTIFIER'       => [1, 256],
+        'ANSI_PADDING'            => [1, 16],
+        'ANSI_WARNINGS'           => [1, 8],
+        'ARITHABORT'              => [1, 64],
+        'CONCAT_NULL_YIELDS_NULL' => [1, 4096],
+        'NUMERIC_ROUNDABORT'      => [0, 8192],
+    ];
+
+    /**
      * Proxy da conexão, criado na primeira chamada e reaproveitado depois.
      *
+     * @param string|null $name Nome da conexão; null ou 'default' = a padrão.
      * @throws \RuntimeException Se não for possível conectar (detalhes vão para o log).
+     * @throws \InvalidArgumentException Se a conexão não estiver configurada.
      */
-    public static function get_instance(): object
+    public static function get_instance(?string $name = null): connection_proxy
     {
-        if (self::$instance !== null) {
-            return self::$instance;
+        $name = self::canonical_name($name);
+
+        if (isset(self::$instances[$name])) {
+            return self::$instances[$name];
         }
 
-        try {
-            $driver = (string) config('system.database.default');
-            $write  = self::write_config($driver);
-            $host   = $write['host'];
-            $dbname = $write['database'];
+        $settings = self::settings($name);
+        $driver   = $settings['driver'];
+        $write    = $settings['write'];
 
-            $pdo = self::make_pdo($driver, $write);
+        try {
+            $pdo = self::make_pdo($driver, $write, $settings['query_timeout'], $settings['dblib']);
             self::configure_session($pdo, $driver);
-            self::$pdo = $pdo;
 
             $reads = [];
-            foreach (self::read_configs($driver, $write) as $read) {
-                $read_pdo = self::make_pdo($driver, $read);
+            foreach ($settings['reads'] as $read) {
+                $read_pdo = self::make_pdo($driver, $read, $settings['query_timeout'], $settings['dblib']);
                 self::configure_session($read_pdo, $driver);
                 $reads[] = $read_pdo;
             }
-            self::$read_pdos = $reads === [] ? [$pdo] : $reads;
 
             $repair = static function (PDO $pdo, PDOException $exception): bool {
                 return self::repaired_ansi_nulls_table($pdo, $exception);
             };
 
-            self::$instance = new class ($pdo, self::$read_pdos, $repair) {
-                /** @param list<PDO> $reads */
-                public function __construct(
-                    private readonly PDO $pdo,
-                    private array $reads,
-                    private \Closure $repair
-                ) {
-                }
-
-                /** PDO de escrita (primário). */
-                public function getPdo(): PDO
-                {
-                    return $this->pdo;
-                }
-
-                /** PDO de leitura (réplica ou o mesmo do primário). */
-                public function getReadPdo(): PDO
-                {
-                    return $this->pick_read();
-                }
-
-                /** Gramática SQL do driver configurado. */
-                public function grammar(): object
-                {
-                    $driver = (string) config('system.database.default');
-
-                    return match ($driver) {
-                        'mysql' => new \MUCRM\engine\eloquent\query\mysql_grammar(
-                            \MUCRM\engine\eloquent\query\mysql_grammar::supports_skip_locked(
-                                (string) $this->pdo->getAttribute(PDO::ATTR_SERVER_VERSION)
-                            )
-                        ),
-                        'pgsql' => new \MUCRM\engine\eloquent\query\postgre_grammar(),
-                        'sqlsrv', 'dblib' => new \MUCRM\engine\eloquent\query\sql_server_grammar(),
-                        default => throw new \RuntimeException("grammar não suportado para driver {$driver}"),
-                    };
-                }
-
-                /** Query builder para a tabela; os resultados são objetos stdClass. */
-                public function table(string $table): builder
-                {
-                    return new builder($this, $table, \stdClass::class);
-                }
-
-                /**
-                 * Cria uma expressão SQL bruta, inserida na query sem escape.
-                 *
-                 * @param string $value Expressão SQL (ex: "SUM(price) as total").
-                 */
-                public function raw(string $value): \MUCRM\engine\eloquent\query\expression
-                {
-                    return new \MUCRM\engine\eloquent\query\expression($value);
-                }
-
-                /**
-                 * Executa SQL com bindings (INSERT/UPDATE/DELETE/DDL parametrizado).
-                 */
-                public function statement(string $sql, array $bindings = []): bool
-                {
-                    return $this->attempt(function () use ($sql, $bindings): bool {
-                        $statement = $this->prepare($sql);
-
-                        return $statement !== false && $statement->execute(array_values($bindings));
-                    });
-                }
-
-                /**
-                 * Executa SQL sem prepare (DDL multi-statement quando o driver exige).
-                 */
-                public function unprepared(string $sql): bool
-                {
-                    return $this->attempt(function () use ($sql): bool {
-                        return $this->pdo->exec($sql) !== false;
-                    });
-                }
-
-                /**
-                 * Se o SQL Server recusar o índice porque a tabela nasceu com ANSI_NULLS
-                 * desligado, recria a tabela na sessão atual (que está com a opção ligada)
-                 * e tenta o comando de novo. Uma vez só.
-                 */
-                private function attempt(callable $run): mixed
-                {
-                    try {
-                        return $run();
-                    } catch (PDOException $exception) {
-                        if (!($this->repair)($this->pdo, $exception)) {
-                            throw $exception;
-                        }
-
-                        return $run();
-                    }
-                }
-
-                /**
-                 * SELECT com bindings; retorna lista de objetos.
-                 *
-                 * @return list<object>
-                 */
-                public function select(string $sql, array $bindings = []): array
-                {
-                    $statement = $this->prepare($sql);
-
-                    if ($statement === false) {
-                        return [];
-                    }
-
-                    $statement->execute(array_values($bindings));
-
-                    $rows = $statement->fetchAll(PDO::FETCH_OBJ);
-
-                    return is_array($rows) ? $rows : [];
-                }
-
-                /** Indica se há uma transação aberta. */
-                public function inTransaction(): bool
-                {
-                    return $this->pdo->inTransaction();
-                }
-
-                /**
-                 * Executa o callback em uma transação, com lock timeout. Em caso de exceção,
-                 * faz rollback, registra no log e relança a exceção.
-                 *
-                 * SQL Server: SET LOCK_TIMEOUT {ms}
-                 * MySQL:      innodb_lock_wait_timeout {s}
-                 */
-                public function transaction(callable $callback): mixed
-                {
-                    $driver        = (string) config('system.database.default');
-                    $lockTimeoutMs = (int) (config('system.database.lock_timeout_ms') ?? connection::DEFAULT_LOCK_TIMEOUT_MS);
-                    $lockTimeoutMs = max(0, $lockTimeoutMs);
-                    $applied       = false;
-
-                    try {
-                        $applied = $this->apply_lock_timeout($driver, $lockTimeoutMs);
-
-                        $this->pdo->beginTransaction();
-
-                        try {
-                            $result = $callback();
-                            $this->pdo->commit();
-                            connection::run_after_commit();
-
-                            return $result;
-                        } catch (\Throwable $e) {
-                            if ($this->pdo->inTransaction()) {
-                                $this->pdo->rollBack();
-                            }
-
-                            connection::clear_after_commit();
-
-                            $e = $this->normalize_lock_timeout_exception($e, $lockTimeoutMs);
-
-                            log::error('Transaction falhou e foi revertida', [
-                                'message' => $e->getMessage(),
-                                'file'    => $e->getFile(),
-                                'line'    => $e->getLine(),
-                            ]);
-
-                            throw $e;
-                        }
-                    } finally {
-                        if ($applied) {
-                            $this->restore_lock_timeout($driver);
-                        }
-                    }
-                }
-
-                private function apply_lock_timeout(string $driver, int $lockTimeoutMs): bool
-                {
-                    if ($lockTimeoutMs <= 0) {
-                        return false;
-                    }
-
-                    try {
-                        if (in_array($driver, ['sqlsrv', 'dblib'], true)) {
-                            // ms — default do SQL Server é -1 (infinito)
-                            $this->pdo->exec('SET LOCK_TIMEOUT ' . $lockTimeoutMs);
-
-                            return true;
-                        }
-
-                        if ($driver === 'mysql') {
-                            $seconds = max(1, (int) ceil($lockTimeoutMs / 1000));
-                            $this->pdo->exec('SET SESSION innodb_lock_wait_timeout = ' . $seconds);
-
-                            return true;
-                        }
-                    } catch (\Throwable $e) {
-                        log::warning('Não foi possível aplicar lock timeout', [
-                            'driver'  => $driver,
-                            'message' => $e->getMessage(),
-                        ]);
-                    }
-
-                    return false;
-                }
-
-                private function restore_lock_timeout(string $driver): void
-                {
-                    try {
-                        if (in_array($driver, ['sqlsrv', 'dblib'], true)) {
-                            $this->pdo->exec('SET LOCK_TIMEOUT -1');
-                        } elseif ($driver === 'mysql') {
-                            $this->pdo->exec('SET SESSION innodb_lock_wait_timeout = 50');
-                        }
-                    } catch (\Throwable) {
-                        // Conexão pode já ter caído após timeout — ignore.
-                    }
-                }
-
-                private function normalize_lock_timeout_exception(\Throwable $e, int $lockTimeoutMs): \Throwable
-                {
-                    if (!$this->is_lock_timeout($e)) {
-                        return $e;
-                    }
-
-                    return new \RuntimeException(
-                        "Lock timeout: outra operação está usando este registro e a espera passou de {$lockTimeoutMs}ms. "
-                        . 'Atualize a página e tente novamente (evite clicar várias vezes).',
-                        1205,
-                        $e
-                    );
-                }
-
-                private function is_lock_timeout(\Throwable $e): bool
-                {
-                    $code = (int) $e->getCode();
-                    $msg  = strtolower($e->getMessage());
-
-                    // SQL Server 1222 | MySQL 1205 | Postgres lock timeouts
-                    if (in_array($code, [1222, 1205], true)) {
-                        return true;
-                    }
-
-                    if ($e instanceof PDOException && isset($e->errorInfo[1])) {
-                        if (in_array((int) $e->errorInfo[1], [1222, 1205], true)) {
-                            return true;
-                        }
-                    }
-
-                    return str_contains($msg, 'lock request time out')
-                        || str_contains($msg, 'lock wait timeout')
-                        || str_contains($msg, 'could not obtain lock')
-                        || str_contains($msg, 'deadlock');
-                }
-
-                /**
-                 * prepare() escolhe leitura ou escrita pelo SQL.
-                 * Demais métodos do PDO vão para o primário.
-                 */
-                public function prepare(string $query, array $options = []): \PDOStatement|traced_statement|false
-                {
-                    $stmt = $this->pdo_for_sql($query)->prepare($query, $options);
-
-                    return connection::trace_statement($stmt, $query);
-                }
-
-                public function query(string $query, ?int $fetchMode = null, mixed ...$fetchModeArgs): \PDOStatement|false
-                {
-                    return \MUCRM\engine\telemetry\tracer::measure(
-                        'db.query',
-                        function () use ($query, $fetchMode, $fetchModeArgs) {
-                            $pdo = $this->pdo_for_sql($query);
-
-                            if ($fetchMode === null) {
-                                return $pdo->query($query);
-                            }
-
-                            return $pdo->query($query, $fetchMode, ...$fetchModeArgs);
-                        },
-                        [
-                            'db.system'    => 'sql',
-                            'db.statement' => connection::span_sql($query),
-                        ]
-                    );
-                }
-
-                private function pick_read(): PDO
-                {
-                    if ($this->reads === []) {
-                        return $this->pdo;
-                    }
-
-                    return $this->reads[array_rand($this->reads)];
-                }
-
-                private function pdo_for_sql(string $sql): PDO
-                {
-                    if ($this->pdo->inTransaction()) {
-                        return $this->pdo;
-                    }
-
-                    return connection::is_read_sql($sql) ? $this->pick_read() : $this->pdo;
-                }
-
-                public function beginTransaction(): bool
-                {
-                    return $this->pdo->beginTransaction();
-                }
-
-                public function commit(): bool
-                {
-                    $ok = $this->pdo->commit();
-
-                    if ($ok) {
-                        connection::run_after_commit();
-                    }
-
-                    return $ok;
-                }
-
-                public function rollBack(): bool
-                {
-                    $ok = $this->pdo->rollBack();
-                    connection::clear_after_commit();
-
-                    return $ok;
-                }
-
-                /** Repassa ao PDO de escrita os métodos não definidos no proxy. */
-                public function __call(string $method, array $args): mixed
-                {
-                    return $this->pdo->{$method}(...$args);
-                }
-            };
+            return self::$instances[$name] = new connection_proxy(
+                $pdo,
+                $reads,
+                $driver,
+                $name,
+                $repair,
+                $settings['lock_timeout_ms']
+            );
         } catch (PDOException $exception) {
             log::error('Falha na conexão com o banco de dados', [
-                'message' => $exception->getMessage(),
-                'driver'  => $driver ?? 'unknown',
-                'host'    => $host ?? 'unknown',
-                'dbname'  => $dbname ?? 'unknown',
+                'connection' => $name,
+                'message'    => $exception->getMessage(),
+                'driver'     => $driver,
+                'host'       => $write['host'],
+                'dbname'     => $write['database'],
             ]);
 
             throw new \RuntimeException('Erro ao conectar ao banco de dados', 500, $exception);
         }
-
-        return self::$instance;
     }
 
+    /**
+     * Nome único de cada conexão: null, 'default' e o próprio nome da padrão
+     * (ex.: 'mysql' quando default = 'mysql') apontam para a mesma.
+     */
+    public static function canonical_name(?string $name): string
+    {
+        $name = trim((string) $name);
+
+        if ($name === '' || $name === 'default') {
+            return 'default';
+        }
+
+        return $name === (string) config('system.database.default') ? 'default' : $name;
+    }
 
     /**
-     * Configuração do primário (escrita).
+     * Configuração resolvida de uma conexão.
      *
-     * @return array{host: string, port: string, database: string, username: string, password: string}
+     * 'default' usa system.database.default: o nome de um bloco de driver
+     * (system.database.mysql, como sempre foi) ou de uma conexão nomeada.
+     * Outro nome procura em system.database.connections e, depois, num bloco de driver.
+     *
+     * @return array{driver: string, write: array{host: string, port: string, database: string, username: string, password: string}, reads: list<array{host: string, port: string, database: string, username: string, password: string}>, query_timeout: int, lock_timeout_ms: int, dblib: array<string, mixed>}
      */
-    private static function write_config(string $driver): array
+    public static function settings(string $name): array
     {
+        $target = $name === 'default' ? (string) config('system.database.default') : $name;
+        $named  = config("system.database.connections.{$target}");
+
+        if (is_array($named)) {
+            // Conexão nomeada: tudo no mesmo array.
+            $driver = (string) ($named['driver'] ?? '');
+            $base   = $named;
+            $read   = $named['read'] ?? null;
+        } elseif (is_array(config("system.database.{$target}.connection"))) {
+            // Bloco de driver (formato de sempre): system.database.{driver}.connection.
+            $driver = $target;
+            $base   = (array) config("system.database.{$target}.connection");
+            $read   = config("system.database.{$target}.read");
+            $named  = [];
+        } elseif ($name === 'default') {
+            // Sem bloco: mantém o comportamento antigo (conecta com o que houver).
+            $driver = $target;
+            $base   = [];
+            $read   = null;
+            $named  = [];
+        } else {
+            throw new \InvalidArgumentException("Conexão [{$name}] não configurada em system.database.connections.");
+        }
+
+        if (!in_array($driver, ['mysql', 'pgsql', 'sqlsrv', 'dblib'], true)) {
+            throw new \InvalidArgumentException("Conexão [{$name}]: driver [{$driver}] não suportado (mysql, pgsql, sqlsrv ou dblib).");
+        }
+
+        $write = [
+            'host'     => (string) ($base['host'] ?? ''),
+            'port'     => (string) ($base['port'] ?? ''),
+            'database' => (string) ($base['database'] ?? ''),
+            'username' => (string) ($base['username'] ?? ''),
+            'password' => (string) ($base['password'] ?? ''),
+        ];
+
+        $queryTimeout = $named['query_timeout_seconds']
+            ?? config('system.database.query_timeout_seconds')
+            ?? self::DEFAULT_QUERY_TIMEOUT_SECONDS;
+
+        $lockTimeout = $named['lock_timeout_ms']
+            ?? config('system.database.lock_timeout_ms')
+            ?? self::DEFAULT_LOCK_TIMEOUT_MS;
+
+        // dblib: charset/version no array da conexão nomeada, ou no bloco dblib.
+        $dblib = is_array($named) && $named !== []
+            ? array_intersect_key($named, ['charset' => true, 'version' => true])
+            : (array) (config('system.database.dblib.connection') ?? []);
+
         return [
-            'host'     => (string) config("system.database.{$driver}.connection.host"),
-            'port'     => (string) config("system.database.{$driver}.connection.port"),
-            'database' => (string) config("system.database.{$driver}.connection.database"),
-            'username' => (string) config("system.database.{$driver}.connection.username"),
-            'password' => (string) config("system.database.{$driver}.connection.password"),
+            'driver'          => $driver,
+            'write'           => $write,
+            'reads'           => self::read_configs($read, $write),
+            'query_timeout'   => max(1, (int) $queryTimeout),
+            'lock_timeout_ms' => max(0, (int) $lockTimeout),
+            'dblib'           => $dblib,
         ];
     }
 
@@ -466,13 +254,12 @@ final class connection
      *   'read' => ['host' => ['replica-1', 'replica-2']]
      *   'read' => ['host' => 'replica-1']
      *
+     * @param mixed $read Valor de 'read' na configuração.
      * @param array{host: string, port: string, database: string, username: string, password: string} $write
      * @return list<array{host: string, port: string, database: string, username: string, password: string}>
      */
-    private static function read_configs(string $driver, array $write): array
+    private static function read_configs(mixed $read, array $write): array
     {
-        $read = config("system.database.{$driver}.read");
-
         if (!is_array($read) || $read === []) {
             return [];
         }
@@ -493,7 +280,8 @@ final class connection
         if (isset($read['host'])) {
             $hosts = is_array($read['host']) ? $read['host'] : [$read['host']];
             $base  = array_merge($write, array_intersect_key($read, $write));
-            $out   = [];
+            unset($base['host']);
+            $out = [];
 
             foreach ($hosts as $host) {
                 $out[] = array_merge($base, ['host' => (string) $host]);
@@ -507,8 +295,9 @@ final class connection
 
     /**
      * @param array{host: string, port: string, database: string, username: string, password: string} $cfg
+     * @param array<string, mixed> $dblib charset/version do PDO_DBLIB.
      */
-    private static function make_pdo(string $driver, array $cfg): PDO
+    private static function make_pdo(string $driver, array $cfg, int $queryTimeout, array $dblib = []): PDO
     {
         $host     = $cfg['host'];
         $port     = $cfg['port'];
@@ -516,10 +305,8 @@ final class connection
         $username = $cfg['username'];
         $password = $cfg['password'];
 
-        $queryTimeout = max(1, (int) (config('system.database.query_timeout_seconds') ?? self::DEFAULT_QUERY_TIMEOUT_SECONDS));
-
         $dsn = match ($driver) {
-            'dblib'  => self::dblib_dsn($host, $port, $dbname),
+            'dblib'  => self::dblib_dsn($host, $port, $dbname, $dblib),
             'sqlsrv' => "sqlsrv:Server={$host},{$port};Database={$dbname}",
             'pgsql'  => "pgsql:host={$host};port={$port};dbname={$dbname}",
             default  => "mysql:host={$host};port={$port};dbname={$dbname};charset=utf8mb4",
@@ -569,6 +356,12 @@ final class connection
             }
         } elseif ($driver === 'sqlsrv') {
             $options[PDO::SQLSRV_ATTR_ENCODING] = PDO::SQLSRV_ENCODING_UTF8;
+
+            // DECIMAL/NUMERIC menor que 1: sem isto o pdo_sqlsrv devolve '.30' em vez
+            // de '0.30' (relatório e comparação de texto erram). Existe desde o 5.6.
+            if (defined('PDO::SQLSRV_ATTR_FORMAT_DECIMALS')) {
+                $options[PDO::SQLSRV_ATTR_FORMAT_DECIMALS] = true;
+            }
         } elseif ($driver === 'pgsql') {
             $options[PDO::ATTR_STRINGIFY_FETCHES] = false;
             $options[PDO::ATTR_EMULATE_PREPARES]  = true;
@@ -586,7 +379,7 @@ final class connection
     /**
      * DSN do PDO_DBLIB (FreeTDS).
      *
-     * Opções lidas de system.database.dblib.connection:
+     * Opções em $options (padrão: system.database.dblib.connection):
      *   - charset: padrão 'UTF-8', como o pdo_sqlsrv. Sem ele o FreeTDS usa o
      *     "client charset" do freetds.conf (muitas vezes ISO-8859-1) e acentos chegam
      *     quebrados. Use '' para deixar o freetds.conf decidir.
@@ -595,14 +388,17 @@ final class connection
      *
      * @throws \InvalidArgumentException Se charset ou version tiverem caracteres inválidos.
      */
-    public static function dblib_dsn(string $host, string $port, string $dbname): string
+    public static function dblib_dsn(string $host, string $port, string $dbname, ?array $options = null): string
     {
+        $options ??= (array) (config('system.database.dblib.connection') ?? []);
+
         $dsn = "dblib:host={$host}:{$port};dbname={$dbname}";
 
-        $charset = config('system.database.dblib.connection.charset');
-        $charset = $charset === null ? 'UTF-8' : trim((string) $charset);
+        $charset = array_key_exists('charset', $options) && $options['charset'] !== null
+            ? trim((string) $options['charset'])
+            : 'UTF-8';
 
-        $version = trim((string) (config('system.database.dblib.connection.version') ?? ''));
+        $version = trim((string) ($options['version'] ?? ''));
 
         foreach (['charset' => $charset, 'version' => $version] as $option => $value) {
             if ($value === '') {
@@ -660,17 +456,70 @@ final class connection
     }
 
     /**
-     * Envolve o statement com span de execute quando o tracer está ligado.
+     * Envolve o statement com span de execute quando o tracer está ligado, e com a
+     * medição quando as métricas estão ligadas.
      *
      * @return \PDOStatement|traced_statement|false
      */
     public static function trace_statement(\PDOStatement|false $statement, string $sql): \PDOStatement|traced_statement|false
     {
-        if ($statement === false || !\MUCRM\engine\telemetry\tracer::enabled()) {
+        if ($statement === false || (!\MUCRM\engine\telemetry\tracer::enabled() && !\MUCRM\engine\telemetry\metrics::enabled())) {
             return $statement;
         }
 
         return new traced_statement($statement, $sql);
+    }
+
+    /**
+     * Roda uma consulta dentro do span db.query e conta nas métricas
+     * (db_queries_total e db_query_duration_ms, por operação).
+     *
+     * @template T
+     * @param callable(): T $run
+     * @return T
+     */
+    public static function measure_query(string $sql, callable $run): mixed
+    {
+        if (!\MUCRM\engine\telemetry\metrics::enabled()) {
+            return \MUCRM\engine\telemetry\tracer::measure('db.query', $run, [
+                'db.system'    => 'sql',
+                'db.statement' => self::span_sql($sql),
+            ]);
+        }
+
+        $labels = ['operation' => self::sql_operation($sql)];
+        $start  = hrtime(true);
+        $status = 'ok';
+
+        try {
+            return \MUCRM\engine\telemetry\tracer::measure('db.query', $run, [
+                'db.system'    => 'sql',
+                'db.statement' => self::span_sql($sql),
+            ]);
+        } catch (\Throwable $e) {
+            $status = 'error';
+
+            throw $e;
+        } finally {
+            \MUCRM\engine\telemetry\metrics::increment('db_queries_total', $labels + ['status' => $status]);
+            \MUCRM\engine\telemetry\metrics::timing('db_query_duration_ms', (hrtime(true) - $start) / 1_000_000, $labels);
+        }
+    }
+
+    /** select, insert, update, delete ou other: a primeira palavra do SQL (WITH conta como select). */
+    public static function sql_operation(string $sql): string
+    {
+        if (preg_match('/^\s*(\w+)/', $sql, $m) !== 1) {
+            return 'other';
+        }
+
+        $word = strtolower($m[1]);
+
+        if ($word === 'with') {
+            return preg_match('/\b(INSERT|UPDATE|DELETE|MERGE)\b/i', $sql, $w) === 1 ? strtolower($w[1]) : 'select';
+        }
+
+        return in_array($word, ['select', 'insert', 'update', 'delete', 'merge'], true) ? $word : 'other';
     }
 
     public static function span_sql(string $sql): string
@@ -685,164 +534,185 @@ final class connection
     }
 
     /**
-     * Injeta PDOs nos testes (SQLite em memória, etc.).
+     * Injeta PDOs nos testes (SQLite em memória, etc.). Sem lock timeout.
      *
      * @param list<PDO> $reads
+     * @param string    $name  Conexão a substituir ('default' ou uma nomeada).
      */
-    public static function swap_for_test(PDO $write, array $reads = []): object
+    public static function swap_for_test(PDO $write, array $reads = [], string $name = 'default'): connection_proxy
     {
-        self::$pdo       = $write;
-        self::$read_pdos = $reads === [] ? [$write] : array_values($reads);
+        $name = self::canonical_name($name);
 
         $repair = static function (PDO $pdo, PDOException $exception): bool {
             return self::repaired_ansi_nulls_table($pdo, $exception);
         };
 
-        self::$instance = new class ($write, self::$read_pdos, $repair) {
-            /** @param list<PDO> $reads */
-            public function __construct(
-                private readonly PDO $pdo,
-                private array $reads,
-                private \Closure $repair
-            ) {
-            }
-
-            public function getPdo(): PDO
-            {
-                return $this->pdo;
-            }
-
-            public function getReadPdo(): PDO
-            {
-                return $this->reads === [] ? $this->pdo : $this->reads[array_rand($this->reads)];
-            }
-
-            public function prepare(string $query, array $options = []): \PDOStatement|traced_statement|false
-            {
-                $pdo = $this->pdo->inTransaction() || !connection::is_read_sql($query)
-                    ? $this->pdo
-                    : $this->getReadPdo();
-
-                return connection::trace_statement($pdo->prepare($query, $options), $query);
-            }
-
-            public function select(string $sql, array $bindings = []): array
-            {
-                $statement = $this->prepare($sql);
-                $statement->execute(array_values($bindings));
-                $rows = $statement->fetchAll(PDO::FETCH_OBJ);
-
-                return is_array($rows) ? $rows : [];
-            }
-
-            public function table(string $table): builder
-            {
-                return new builder($this, $table, \stdClass::class);
-            }
-
-            public function inTransaction(): bool
-            {
-                return $this->pdo->inTransaction();
-            }
-
-            public function beginTransaction(): bool
-            {
-                return $this->pdo->beginTransaction();
-            }
-
-            public function commit(): bool
-            {
-                $ok = $this->pdo->commit();
-
-                if ($ok) {
-                    connection::run_after_commit();
-                }
-
-                return $ok;
-            }
-
-            public function rollBack(): bool
-            {
-                $ok = $this->pdo->rollBack();
-                connection::clear_after_commit();
-
-                return $ok;
-            }
-
-            public function exec(string $statement): int|false
-            {
-                return $this->pdo->exec($statement);
-            }
-
-            public function __call(string $method, array $args): mixed
-            {
-                return $this->pdo->{$method}(...$args);
-            }
-        };
-
-        return self::$instance;
+        return self::$instances[$name] = new connection_proxy(
+            $write,
+            array_values($reads),
+            (string) $write->getAttribute(PDO::ATTR_DRIVER_NAME),
+            $name,
+            $repair,
+            0
+        );
     }
 
-    /** Limpa a conexão em cache (testes). */
+    /** Limpa as conexões em cache (testes). */
     public static function flush(): void
     {
-        self::$instance  = null;
-        self::$pdo       = null;
-        self::$read_pdos = [];
+        self::$instances    = [];
         self::$after_commit = [];
     }
 
     /**
-     * Agenda um callback para depois do commit. Sem transação aberta, roda na hora.
-     * Em rollback, a fila é descartada.
+     * Agenda um callback para depois do commit da transação de fora da conexão. Sem
+     * transação aberta, roda na hora. Em rollback, o callback é descartado; no rollback
+     * de uma transação aninhada, só os que ela agendou.
      *
      * @param callable(): void $callback
+     * @param string|null      $connection Conexão cuja transação manda (padrão: a padrão).
      */
-    public static function after_commit(callable $callback): void
+    public static function after_commit(callable $callback, ?string $connection = null): void
     {
-        $instance = self::$instance;
+        $name     = self::canonical_name($connection);
+        $instance = self::$instances[$name] ?? null;
+        $level    = $instance !== null && $instance->inTransaction() ? max(1, $instance->transaction_level()) : 0;
 
-        if ($instance === null || !method_exists($instance, 'inTransaction') || !$instance->inTransaction()) {
+        // Na transação do teste (e fora de transação), não há commit para esperar.
+        if ($level <= ($instance?->transaction_base() ?? 0)) {
             $callback();
 
             return;
         }
 
-        self::$after_commit[] = $callback;
+        self::$after_commit[$name][] = [$level, $callback];
     }
 
-    /** @internal */
-    public static function run_after_commit(): void
+    /** @internal Commit da transação de fora: roda tudo o que foi agendado nela. */
+    public static function run_after_commit(string $connection = 'default'): void
     {
-        $callbacks = self::$after_commit;
-        self::$after_commit = [];
+        $callbacks = self::$after_commit[$connection] ?? [];
+        unset(self::$after_commit[$connection]);
 
-        foreach ($callbacks as $callback) {
+        foreach ($callbacks as [, $callback]) {
             $callback();
         }
     }
 
-    /** @internal */
-    public static function clear_after_commit(): void
+    /** @internal Rollback da transação de fora: descarta tudo o que foi agendado nela. */
+    public static function clear_after_commit(string $connection = 'default'): void
     {
-        self::$after_commit = [];
+        unset(self::$after_commit[$connection]);
     }
+
+    /** @internal Commit de um savepoint: o que ele agendou passa para o nível de cima. */
+    public static function merge_after_commit_level(int $level, string $connection = 'default'): void
+    {
+        foreach (self::$after_commit[$connection] ?? [] as $i => [$scheduled, $callback]) {
+            if ($scheduled >= $level) {
+                self::$after_commit[$connection][$i] = [$level - 1, $callback];
+            }
+        }
+    }
+
+    /** @internal Rollback de um savepoint: descarta o que ele (e os de dentro) agendou. */
+    public static function discard_after_commit_level(int $level, string $connection = 'default'): void
+    {
+        self::$after_commit[$connection] = array_values(array_filter(
+            self::$after_commit[$connection] ?? [],
+            static fn (array $item): bool => $item[0] < $level
+        ));
+    }
+
     /**
      * Aplica as opções de sessão do driver nesta conexão PDO.
      *
-     * Só o sqlsrv recebe comandos do SQL Server. MySQL, PostgreSQL, dblib e os
-     * demais seguem sem alteração. Cada PDO novo passa por aqui, então uma
-     * reconexão (get_instance() com a instância anterior descartada) aplica de novo.
+     * sqlsrv e dblib (os dois falam com o SQL Server) recebem os SET de
+     * SQLSRV_SESSION_OPTIONS, e a sessão é conferida em seguida: se o servidor não
+     * ficou com alguma opção, a conexão não é usada e o erro diz qual. MySQL,
+     * PostgreSQL e os demais seguem sem alteração. Cada PDO novo (escrita, cada
+     * leitura e toda reconexão por get_instance()) passa por aqui.
+     *
+     * @throws \RuntimeException Se um SET falhar ou o servidor não mantiver a opção.
      */
     private static function configure_session(PDO $pdo, string $driver): void
     {
-        if ($driver !== 'sqlsrv') {
+        if (!in_array($driver, self::SQLSRV_DRIVERS, true)) {
             return;
         }
 
         foreach (self::SQLSRV_SESSION_OPTIONS as $statement) {
-            $pdo->exec($statement);
+            try {
+                $pdo->exec($statement);
+            } catch (PDOException $exception) {
+                throw self::session_error($driver, "o comando [{$statement}] falhou: " . $exception->getMessage(), $exception);
+            }
         }
+
+        try {
+            $current = self::sqlsrv_session_options($pdo);
+        } catch (PDOException $exception) {
+            throw self::session_error($driver, 'não foi possível conferir a sessão: ' . $exception->getMessage(), $exception);
+        }
+
+        $wrong = [];
+
+        foreach ($current as $option => $value) {
+            $expected = self::SQLSRV_EXPECTED_OPTIONS[$option][0];
+
+            if ($value !== $expected) {
+                $wrong[] = "{$option} = " . ($value === null ? 'desconhecido' : ($value === 1 ? 'ON' : 'OFF'))
+                    . ' (esperado ' . ($expected === 1 ? 'ON' : 'OFF') . ')';
+            }
+        }
+
+        if ($wrong !== []) {
+            throw self::session_error($driver, 'o servidor não manteve as opções: ' . implode(', ', $wrong));
+        }
+    }
+
+    /**
+     * Como a sessão desta PDO do SQL Server está agora: opção => 1 (ON), 0 (OFF) ou
+     * null (o servidor não informou). Lê SESSIONPROPERTY e, para a opção que ele não
+     * responder, o bit do @@OPTIONS (os dois existem desde o SQL Server 2000).
+     *
+     * @return array<string, int|null>
+     */
+    public static function sqlsrv_session_options(PDO $pdo): array
+    {
+        $columns = [];
+
+        foreach (array_keys(self::SQLSRV_EXPECTED_OPTIONS) as $option) {
+            // CAST: o SESSIONPROPERTY devolve sql_variant, que o FreeTDS não lê bem.
+            $columns[] = "CAST(SESSIONPROPERTY('{$option}') AS int) AS [{$option}]";
+        }
+
+        $row = $pdo->query('SELECT ' . implode(', ', $columns) . ', @@OPTIONS AS [OPTIONS_BITS]')->fetch(PDO::FETCH_ASSOC);
+        $row = is_array($row) ? array_change_key_case($row, CASE_UPPER) : [];
+        $bits = isset($row['OPTIONS_BITS']) ? (int) $row['OPTIONS_BITS'] : null;
+
+        $options = [];
+
+        foreach (self::SQLSRV_EXPECTED_OPTIONS as $option => [, $bit]) {
+            $value = $row[$option] ?? null;
+
+            if ($value === null && $bits !== null) {
+                $value = ($bits & $bit) === $bit ? 1 : 0;
+            }
+
+            $options[$option] = $value === null ? null : (int) $value;
+        }
+
+        return $options;
+    }
+
+    private static function session_error(string $driver, string $detail, ?\Throwable $previous = null): \RuntimeException
+    {
+        $message = "SQL Server ({$driver}): a sessão não ficou com as opções SET exigidas por índices filtrados: {$detail}";
+
+        log::error($message, ['driver' => $driver]);
+
+        return new \RuntimeException($message, 500, $previous);
     }
 
     /**
@@ -1157,16 +1027,11 @@ final class connection
     /**
      * PDO bruto (modo associativo) para queries diretas.
      */
-    public static function pdo(): PDO
+    public static function pdo(?string $name = null): PDO
     {
-        self::get_instance();
+        $pdo = self::get_instance($name)->getPdo();
+        $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
 
-        if (self::$pdo === null) {
-            throw new \RuntimeException('PDO não inicializado.');
-        }
-
-        self::$pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
-
-        return self::$pdo;
+        return $pdo;
     }
 }

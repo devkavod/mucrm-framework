@@ -115,7 +115,7 @@ class read_write_connection_test extends TestCase
             ['host' => 'r1'],
             ['host' => 'r2', 'port' => '3307'],
         ]);
-        $list = $method->invoke(null, 'mysql', $write);
+        $list = $method->invoke(null, \MUCRM\engine\core\config::get('system.database.mysql.read'), $write);
         $this->assertCount(2, $list);
         $this->assertSame('r1', $list[0]['host']);
         $this->assertSame('3306', $list[0]['port']);
@@ -126,11 +126,11 @@ class read_write_connection_test extends TestCase
             'host' => ['a', 'b'],
             'port' => '3308',
         ]);
-        $hosts = $method->invoke(null, 'mysql', $write);
+        $hosts = $method->invoke(null, \MUCRM\engine\core\config::get('system.database.mysql.read'), $write);
         $this->assertSame(['a', 'b'], array_column($hosts, 'host'));
         $this->assertSame('3308', $hosts[0]['port']);
 
         \MUCRM\engine\core\config::set('system.database.mysql.read', []);
-        $this->assertSame([], $method->invoke(null, 'mysql', $write));
+        $this->assertSame([], $method->invoke(null, \MUCRM\engine\core\config::get('system.database.mysql.read'), $write));
     }
 }

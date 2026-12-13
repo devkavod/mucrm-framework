@@ -180,11 +180,7 @@ if (!function_exists('request')) {
      */
     function request(?string $key = null, mixed $default = null)
     {
-        static $instance = null;
-
-        if ($instance === null) {
-            $instance = new request();
-        }
+        $instance = request::current();
 
         if ($key !== null) {
             return $instance->input($key, $default);
@@ -497,7 +493,7 @@ if (!function_exists('abort')) {
 
         echo mucrm_view::render_error($code);
 
-        exit;
+        mucrm_kernel::terminate();
     }
 }
 
@@ -674,9 +670,9 @@ if (!function_exists('redirect')) {
     {
         $status = \MUCRM\engine\inertia\manager::redirect_status($url, $status);
 
-        header('Location: ' . $url, true, $status);
+        \MUCRM\engine\http\headers::set('Location: ' . $url, true, $status);
 
-        exit;
+        mucrm_kernel::terminate();
     }
 }
 
@@ -1672,7 +1668,11 @@ if (!function_exists('info')) {
 }
 
 if (!function_exists('report')) {
-    /** Registra uma exceção (ou mensagem) no log de erros sem interromper a execução. */
+    /**
+     * Relata uma exceção sem interromper a execução: log com stack trace, uma vez por
+     * janela, e envio para system.log.report_to quando configurado (exception_reporter).
+     * Uma mensagem (string) vai direto para o log como error.
+     */
     function report(\Throwable|string $exception, array $context = []): void
     {
         if (is_string($exception)) {
@@ -1681,11 +1681,7 @@ if (!function_exists('report')) {
             return;
         }
 
-        mucrm_log::error($exception->getMessage(), array_merge([
-            'exception' => get_class($exception),
-            'file'      => $exception->getFile(),
-            'line'      => $exception->getLine(),
-        ], $context));
+        \MUCRM\engine\support\exception_reporter::report($exception, $context);
     }
 }
 

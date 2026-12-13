@@ -113,6 +113,8 @@ class sql_server_grammar extends grammar
             $sql .= $query->get_group();
         }
 
+        $sql .= $this->compile_having($query);
+
         if ($query->get_order()) {
             $sql .= $query->get_order();
         }
@@ -156,6 +158,15 @@ class sql_server_grammar extends grammar
         // Colunas já sanitizadas/wrapadas pelo sanitize_identifier() — não chamar wrap() de novo.
         $outerColumns = implode(', ', $query->get_columns());
 
+        // DISTINCT com ROW_NUMBER() não funciona: o número de cada linha é único e
+        // o DISTINCT não descarta nada. Agrupar pelas mesmas colunas dá o mesmo
+        // resultado, e o ROW_NUMBER() é calculado depois do GROUP BY.
+        $group = $query->get_group();
+
+        if ($query->is_distinct()) {
+            $group = $this->distinct_as_group_by($query);
+        }
+
         // Colunas da subquery interna: mesmas + ROW_NUMBER() como coluna extra
         $innerColumns = $outerColumns
             . ', ROW_NUMBER() OVER (ORDER BY '
@@ -171,10 +182,8 @@ class sql_server_grammar extends grammar
         }
 
         $inner .= $this->compile_wheres($query);
-
-        if ($query->get_group()) {
-            $inner .= $query->get_group();
-        }
+        $inner .= $group;
+        $inner .= $this->compile_having($query);
 
         // Query externa — ORDER BY __row_num__ garante a mesma ordem do OVER()
         // (SQL Server não preserva ordem da subquery sem ORDER BY na query externa).
@@ -198,9 +207,104 @@ class sql_server_grammar extends grammar
      * pelo compile_select — a subquery em compile_row_number_select constrói
      * suas próprias colunas manualmente.
      */
+    /**
+     * " GROUP BY col1, col2" com as colunas do SELECT, para paginar um distinct().
+     * Precisa de colunas simples: com * ou expressão não há como agrupar.
+     */
+    protected function distinct_as_group_by(builder $query): string
+    {
+        if ($query->get_group() !== '') {
+            throw new \LogicException('distinct() com group_by() não pode ser paginado no SQL Server: use só um dos dois.');
+        }
+
+        $columns = [];
+
+        foreach ($query->get_columns() as $column) {
+            // Tira o apelido: "[name] AS [customer]" agrupa por [name].
+            $column = trim(preg_replace('/\s+AS\s+\S+$/i', '', $column));
+
+            if ($column === '*' || str_ends_with($column, '.*') || str_contains($column, '(')) {
+                throw new \LogicException('distinct() paginado no SQL Server precisa de colunas simples no select() (sem * nem expressão).');
+            }
+
+            $columns[] = $column;
+        }
+
+        return ' GROUP BY ' . implode(', ', $columns);
+    }
+
+    /**
+     * AVG de coluna inteira no SQL Server devolve inteiro (AVG de 1 e 2 dá 1).
+     * Multiplicar por 1.0 faz a média sair com casas decimais em qualquer coluna.
+     */
+    public function compile_aggregate(string $function, string $column): string
+    {
+        if ($function === 'AVG') {
+            return "AVG({$column} * 1.0)";
+        }
+
+        return parent::compile_aggregate($function, $column);
+    }
+
+    /**
+     * O VALUES de várias linhas escolhe um tipo por coluna olhando todas as
+     * linhas. Se uma linha manda texto ('10.50') e outra inteiro (10), o SQL
+     * Server tenta converter o texto para inteiro e falha. Mandando tudo como
+     * texto, a conversão acontece na hora de gravar, já com o tipo da coluna.
+     */
+    public function binds_bulk_values_as_text(): bool
+    {
+        return true;
+    }
+
+    /**
+     * O SQL Server aceita no máximo 2100 parâmetros por comando; 2000 deixa folga.
+     */
+    public function max_insert_parameters(): int
+    {
+        return 2000;
+    }
+
+    /**
+     * MERGE ... WITH (HOLDLOCK): atualiza quem casa pela chave e insere o resto.
+     * O HOLDLOCK impede que duas gravações simultâneas insiram a mesma chave.
+     * O MERGE precisa terminar com ponto e vírgula.
+     */
+    public function compile_upsert(string $table, array $columns, int $rows, array $uniqueBy, array $update): string
+    {
+        $on = [];
+
+        foreach ($uniqueBy as $column) {
+            $on[] = "[mucrm_target].{$column} = [mucrm_source].{$column}";
+        }
+
+        $sql = "MERGE {$table} WITH (HOLDLOCK) AS [mucrm_target]"
+            . ' USING (VALUES ' . $this->compile_insert_values(count($columns), $rows) . ')'
+            . ' AS [mucrm_source] (' . implode(', ', $columns) . ')'
+            . ' ON ' . implode(' AND ', $on);
+
+        if ($update !== []) {
+            $sets = [];
+
+            foreach ($update as $column) {
+                $sets[] = "[mucrm_target].{$column} = [mucrm_source].{$column}";
+            }
+
+            $sql .= ' WHEN MATCHED THEN UPDATE SET ' . implode(', ', $sets);
+        }
+
+        $values = [];
+
+        foreach ($columns as $column) {
+            $values[] = "[mucrm_source].{$column}";
+        }
+
+        return $sql . ' WHEN NOT MATCHED THEN INSERT (' . implode(', ', $columns) . ') VALUES (' . implode(', ', $values) . ');';
+    }
+
     protected function compile_columns(builder $query): string
     {
-        $select = "SELECT ";
+        $select = $query->is_distinct() ? 'SELECT DISTINCT ' : 'SELECT ';
 
         // TOP N: apenas quando há limit mas não há offset (cenário 2)
         if ($query->get_limit() > 0 && !($query->get_offset() > 0)) {

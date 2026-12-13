@@ -211,17 +211,13 @@ final class security_headers
         return $value;
     }
 
+    /**
+     * HTTPS direto ou por proxy confiável (X-Forwarded-Proto só vale de proxy listado
+     * em system.trusted_proxies).
+     */
     public static function is_https(): bool
     {
-        $https = $_SERVER['HTTPS'] ?? '';
-
-        if (is_string($https) && $https !== '' && strtolower($https) !== 'off') {
-            return true;
-        }
-
-        $forwarded = $_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '';
-
-        return is_string($forwarded) && strtolower($forwarded) === 'https';
+        return trusted_proxy::is_secure();
     }
 
     public static function is_html_content_type(string $content_type): bool
@@ -241,7 +237,7 @@ final class security_headers
      */
     public static function register(): void
     {
-        if (self::$registered || PHP_SAPI === 'cli' || headers_sent()) {
+        if (self::$registered || PHP_SAPI === 'cli' || headers::sent()) {
             return;
         }
 
@@ -265,7 +261,7 @@ final class security_headers
                 continue;
             }
 
-            header($name . ': ' . $value, true);
+            headers::set($name . ': ' . $value, true);
         }
     }
 
@@ -279,7 +275,7 @@ final class security_headers
 
     private static function current_content_type(): string
     {
-        foreach (headers_list() as $line) {
+        foreach (headers::all() as $line) {
             if (stripos($line, 'Content-Type:') === 0) {
                 return trim(substr($line, strlen('Content-Type:')));
             }
@@ -292,7 +288,7 @@ final class security_headers
     {
         $prefix = strtolower($name) . ':';
 
-        foreach (headers_list() as $line) {
+        foreach (headers::all() as $line) {
             if (str_starts_with(strtolower($line), $prefix)) {
                 return true;
             }

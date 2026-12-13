@@ -19,6 +19,11 @@ class middleware_registry
         'can'              => authorize::class,
         'security.headers' => security_headers::class,
         'idempotency'      => idempotency::class,
+        'cors'             => cors::class,
+        'throttle'         => throttle::class,
+        'signed'           => signed::class,
+        'verified'         => verified::class,
+        'webhook.signature' => verify_webhook::class,
     ];
 
     /**

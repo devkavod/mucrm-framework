@@ -5,25 +5,26 @@ namespace MUCRM\engine\support;
 use RuntimeException;
 
 /**
- * Criptografia simétrica AES (MUCRM v3).
+ * Criptografia simétrica AES-256-CBC com HMAC-SHA256 (encrypt-then-MAC).
  *
- * Cipher e chave ficam internos à Engine — não expostos em config.
+ * A chave é a system.app_key (ver app_key): cifra sempre com a atual e decifra tentando
+ * a atual e depois as anteriores (APP_PREVIOUS_KEYS). Depois de php mucrm key:rotate, o
+ * que foi cifrado antes continua legível; o que for regravado sai com a chave nova.
  *
  * Uso:
- *   Crypt::encrypt('texto');
- *   Crypt::decrypt($payload);
- *   Crypt::encrypt_string('texto');
- *   Crypt::decrypt_string($payload);
+ *   crypt::encrypt(['cpf' => '123.456.789-09']);
+ *   crypt::decrypt($payload);
+ *   crypt::encrypt_string('texto');
+ *   crypt::decrypt_string($payload);
+ *   crypt::is_current($payload);    // já está na chave atual?
+ *   crypt::reencrypt($payload);     // decifra com a antiga e cifra com a atual
+ *
+ * Projeto sem app_key continua com a chave fixa de antes (igual em todo projeto, não
+ * protege nada de verdade): gere uma com php mucrm key:generate.
  */
 class crypt
 {
     private const CIPHER = 'AES-256-CBC';
-
-    /**
-     * Chave interna da Engine (32 bytes em base64).
-     * Não alterar sem recriptografar todos os dados existentes.
-     */
-    private const KEY = 'base64:ldEX/MiUand9MLOcISMn2PI/z5XXBCHRGBQCRVZl5fA=';
 
     /**
      * Criptografa um valor (serializa arrays/objetos automaticamente).
@@ -47,13 +48,13 @@ class crypt
     }
 
     /**
-     * Criptografa uma string pura (sem serialize).
+     * Criptografa uma string pura (sem serialize), com a chave atual.
      *
      * @throws RuntimeException
      */
     public static function encrypt_string(string $value): string
     {
-        $key   = self::key();
+        $key   = self::encryption_key();
         $ivLen = openssl_cipher_iv_length(self::CIPHER);
 
         if ($ivLen === false || $ivLen < 1) {
@@ -84,35 +85,19 @@ class crypt
     }
 
     /**
-     * Descriptografa um payload gerado por encrypt_string().
+     * Descriptografa um payload gerado por encrypt_string(), com a chave atual ou uma
+     * anterior.
      *
      * @throws RuntimeException
      */
     public static function decrypt_string(string $payload): string
     {
-        $key = self::key();
+        [$iv, $raw, $mac] = self::parse($payload);
 
-        $decoded = base64_decode($payload, true);
+        $key = self::key_for($iv . $raw, $mac);
 
-        if ($decoded === false) {
-            throw new RuntimeException('MUCRM Crypt: payload inválido.');
-        }
-
-        $data = json_decode($decoded, true);
-
-        if (!is_array($data) || !isset($data['iv'], $data['value'], $data['mac'])) {
-            throw new RuntimeException('MUCRM Crypt: payload corrompido.');
-        }
-
-        $iv  = base64_decode($data['iv'], true);
-        $raw = base64_decode($data['value'], true);
-
-        if ($iv === false || $raw === false) {
-            throw new RuntimeException('MUCRM Crypt: payload corrompido.');
-        }
-
-        if (!hash_equals(self::hash($iv . $raw, $key), (string) $data['mac'])) {
-            throw new RuntimeException('MUCRM Crypt: MAC inválido (payload adulterado).');
+        if ($key === null) {
+            throw new RuntimeException('MUCRM Crypt: MAC inválido (payload adulterado ou de outra chave).');
         }
 
         $decrypted = openssl_decrypt($raw, self::CIPHER, $key, OPENSSL_RAW_DATA, $iv);
@@ -125,50 +110,136 @@ class crypt
     }
 
     /**
-     * Hash HMAC one-way com a chave da Engine.
-     * Ex.: Crypt::make('valor')
+     * O payload foi cifrado com a chave atual? false para chave anterior ou payload
+     * inválido. Serve para achar o que falta regravar depois de uma rotação.
      */
-    public static function make(string $value): string
+    public static function is_current(string $payload): bool
     {
-        return self::hash($value, self::key());
+        try {
+            [$iv, $raw, $mac] = self::parse($payload);
+        } catch (RuntimeException) {
+            return false;
+        }
+
+        return hash_equals(self::hash($iv . $raw, self::encryption_key()), $mac);
     }
 
     /**
-     * Compara um valor em texto com um HMAC gerado por make().
-     */
-    public static function check(string $value, string $hashedValue): bool
-    {
-        return hash_equals(self::make($value), $hashedValue);
-    }
-
-    /**
-     * Chave binária de 32 bytes (AES-256).
+     * Decifra (com qualquer chave aceita) e cifra de novo com a atual. Um payload que já
+     * está na chave atual volta igual, sem custo de gravação.
      *
      * @throws RuntimeException
      */
+    public static function reencrypt(string $payload): string
+    {
+        if (self::is_current($payload)) {
+            return $payload;
+        }
+
+        return self::encrypt_string(self::decrypt_string($payload));
+    }
+
+    /**
+     * Hash HMAC one-way com a chave atual.
+     * Ex.: crypt::make('valor')
+     */
+    public static function make(string $value): string
+    {
+        return self::hash($value, self::encryption_key());
+    }
+
+    /**
+     * Compara um valor em texto com um HMAC gerado por make(), com a chave atual ou uma
+     * anterior.
+     */
+    public static function check(string $value, string $hashedValue): bool
+    {
+        foreach (self::decryption_keys() as $key) {
+            if (hash_equals(self::hash($value, $key), $hashedValue)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Chave binária (32 bytes) para cifrar: a app_key atual ou, sem ela, a fixa antiga.
+     */
+    protected static function encryption_key(): string
+    {
+        return app_key::material(app_key::current() ?? app_key::legacy());
+    }
+
+    /**
+     * Chaves binárias aceitas para decifrar, na ordem: atual e anteriores. Sem app_key,
+     * a fixa antiga e as anteriores.
+     *
+     * @return list<string>
+     */
+    protected static function decryption_keys(): array
+    {
+        $keys = app_key::current() === null
+            ? array_merge([app_key::legacy()], app_key::previous())
+            : app_key::all();
+
+        return array_values(array_unique(array_map([app_key::class, 'material'], $keys)));
+    }
+
+    /**
+     * Mantido para quem estendia a classe: a chave binária atual.
+     */
     protected static function key(): string
     {
-        $key = self::KEY;
-
-        if (str_starts_with($key, 'base64:')) {
-            $decoded = base64_decode(substr($key, 7), true);
-
-            if ($decoded === false || $decoded === '') {
-                throw new RuntimeException('MUCRM Crypt: chave interna inválida.');
-            }
-
-            $key = $decoded;
-        }
-
-        if (strlen($key) !== 32) {
-            $key = hash('sha256', $key, true);
-        }
-
-        return $key;
+        return self::encryption_key();
     }
 
     protected static function hash(string $value, string $key): string
     {
         return hash_hmac('sha256', $value, $key);
+    }
+
+    /**
+     * A chave cujo HMAC confere, ou null.
+     */
+    private static function key_for(string $data, string $mac): ?string
+    {
+        foreach (self::decryption_keys() as $key) {
+            if (hash_equals(self::hash($data, $key), $mac)) {
+                return $key;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * IV, texto cifrado e MAC do payload.
+     *
+     * @return array{0: string, 1: string, 2: string}
+     * @throws RuntimeException
+     */
+    private static function parse(string $payload): array
+    {
+        $decoded = base64_decode($payload, true);
+
+        if ($decoded === false) {
+            throw new RuntimeException('MUCRM Crypt: payload inválido.');
+        }
+
+        $data = json_decode($decoded, true);
+
+        if (!is_array($data) || !isset($data['iv'], $data['value'], $data['mac']) || !is_string($data['mac'])) {
+            throw new RuntimeException('MUCRM Crypt: payload corrompido.');
+        }
+
+        $iv  = base64_decode((string) $data['iv'], true);
+        $raw = base64_decode((string) $data['value'], true);
+
+        if ($iv === false || $raw === false) {
+            throw new RuntimeException('MUCRM Crypt: payload corrompido.');
+        }
+
+        return [$iv, $raw, $data['mac']];
     }
 }

@@ -38,7 +38,14 @@ final class notifier
             }
 
             try {
-                self::$channels[$name]->send($notifiable, $notification);
+                $channel = self::$channels[$name];
+
+                // Canal sem fila (do app) segue na hora mesmo com $queue = true.
+                if ($notification->queue && $channel instanceof queueable_channel) {
+                    $channel->queue($notifiable, $notification);
+                } else {
+                    $channel->send($notifiable, $notification);
+                }
             } catch (Throwable $e) {
                 self::$failures[] = [
                     'channel' => $name,
@@ -52,6 +59,14 @@ final class notifier
     public static function extend(string $name, channel $channel): void
     {
         self::$channels[strtolower($name)] = $channel;
+    }
+
+    /** Canal registrado com o nome (os padrões incluídos), ou null. */
+    public static function channel(string $name): ?channel
+    {
+        self::boot_defaults();
+
+        return self::$channels[strtolower(trim($name))] ?? null;
     }
 
     /**

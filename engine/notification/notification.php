@@ -28,6 +28,18 @@ use MUCRM\engine\mail\mail;
 abstract class notification
 {
     /**
+     * true: os canais que sabem (mail, database, webhook) vão pela fila. O conteúdo
+     * é montado na hora do envio e só os dados entram no payload assinado.
+     */
+    public bool $queue = false;
+
+    /** Fila usada quando $queue = true. */
+    public string $onQueue = 'default';
+
+    /** Segundos de espera antes do envio pela fila. */
+    public int $delay = 0;
+
+    /**
      * Canais a usar: mail, database, webhook (e os registrados em notifier).
      *
      * @return list<string>
