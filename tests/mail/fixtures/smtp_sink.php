@@ -65,5 +65,8 @@ while (($line = fgets($connection)) !== false) {
     }
 }
 
-file_put_contents($output, json_encode($received));
+// Grava num temporário e renomeia: o teste espera o arquivo aparecer e lê na hora,
+// então ele nunca pode existir pela metade.
+file_put_contents($output . '.tmp', json_encode($received));
+rename($output . '.tmp', $output);
 fclose($connection);
