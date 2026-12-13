@@ -42,6 +42,9 @@ final class command_registry
         $commands = [];
         $problems = [];
 
+        // Arquivo de cada comando aceito, relativo à raiz (para o aviso de nome repetido).
+        $sources = [];
+
         foreach (self::files($basePath) as $file => $class) {
             $relative = ltrim(substr($file, strlen($basePath)), '/');
 
@@ -80,7 +83,7 @@ final class command_registry
             }
 
             if (isset($commands[$name])) {
-                $problems[] = "{$relative}: [{$name}] repetido (vale o de " . self::relative_of($commands[$name], $basePath) . ')';
+                $problems[] = "{$relative}: [{$name}] repetido (vale o de {$sources[$name]})";
 
                 continue;
             }
@@ -94,6 +97,7 @@ final class command_registry
             }
 
             $commands[$name] = $class;
+            $sources[$name]  = $relative;
         }
 
         ksort($commands);
@@ -163,10 +167,4 @@ final class command_registry
         return null;
     }
 
-    private static function relative_of(string $class, string $basePath): string
-    {
-        $file = str_replace('\\', '/', (string) (new ReflectionClass($class))->getFileName());
-
-        return str_starts_with($file, $basePath . '/') ? substr($file, strlen($basePath) + 1) : $file;
-    }
 }

@@ -5,6 +5,14 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [3.42.1] - 2026-12-13
+
+### Corrigido
+
+- `php mucrm`: o aviso de comando do app com nome repetido mostrava o caminho completo
+  do arquivo que vale quando a pasta do projeto chegava com nome curto do Windows
+  (`C:\Users\RUNNER~1\...`); agora mostra o caminho relativo, como os outros avisos.
+
 ## [3.42.0] - 2026-12-13
 
 ### Adicionado
