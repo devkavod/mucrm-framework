@@ -47,7 +47,7 @@ class response
      * @param string|null $key Chave específica desejada (dot-notation não suportado nesta versão básica).
      * @return mixed Array associativo completo ou apenas o valor da chave solicitada.
      */
-    public function json(string $key = null)
+    public function json(?string $key = null)
     {
         $decoded = json_decode($this->body, true) ?? [];
 

@@ -52,6 +52,8 @@ adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
   loading (o banco devolve o UUID em maiúsculas).
 - `where_has()` / `where_doesnt_have()` no SQL Server: um `order_by()` na relação ia
   para dentro do `EXISTS` e o banco recusava a consulta.
+- PHP 8.4: `http\response::json()` gerava o aviso "Implicitly marking parameter $key as
+  nullable is deprecated" (o parâmetro agora é `?string`).
 
 ## [3.42.1] - 2026-12-13
 
