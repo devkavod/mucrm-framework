@@ -74,7 +74,7 @@ class url_manager
 
     /**
      * Path of the current request, without the site folder and without the query string:
-     * '/', '/produtos', '/admin/entrar'. This is the path the router looks up.
+     * '/', '/produtos', '/admin/login'. This is the path the router looks up.
      *
      * @param array<string, mixed>|null $server $_SERVER (default) or another array, for tests.
      */

@@ -11,10 +11,10 @@ const PATTERNS = {
  * Named-route URL, same idea as PHP to().
  *
  *   to('home')                                  // http://site.com/
- *   to('servers.show', { slug: 'flame' })        // http://site.com/servidores/flame
+ *   to('servers.show', { slug: 'flame' })        // http://site.com/servers/flame
  *   to('servers.show', 'flame')                  // positional param
  *   to('servers.index', { page: 2 })             // leftover becomes query: ?page=2
- *   to('servers.index', {}, false)               // path only: /servidores
+ *   to('servers.index', {}, false)               // path only: /servers
  */
 export function to(name, params = {}, absolute = true) {
     const definition = find(name)

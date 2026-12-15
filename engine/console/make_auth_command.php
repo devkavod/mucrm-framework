@@ -101,7 +101,7 @@ final class make_auth_command
             $this->add_routes($out);
 
             $out->line();
-            $out->line('Ready: /entrar, /cadastro, /sair, /esqueci-a-senha and /email/verificar.');
+            $out->line('Ready: /login, /register, /logout, /forgot-password and /email/verify.');
             $out->line('Run php mucrm migrate and keep php mucrm jobs:work running (the emails go through the queue).');
             $out->line("Protect routes with the 'auth:user' middleware and, to require a confirmed email, 'verified'.");
 
@@ -173,29 +173,29 @@ final class make_auth_command
         $contents = rtrim($contents) . $eol . $eol . str_replace("\n", $eol, $routes) . $eol;
 
         file_put_contents($file, $contents);
-        $out->line('Routes: routes/web.php (/entrar, /cadastro, /sair, /esqueci-a-senha, /redefinir-senha, /email/verificar)');
+        $out->line('Routes: routes/web.php (/login, /register, /logout, /forgot-password, /reset-password, /email/verify)');
     }
 
     private function routes(): string
     {
         return <<<'PHP'
 // Login, register and logout (php mucrm make:auth)
-uri::get('/entrar', [auth_handler::class, 'login'])->name('login');
-uri::post('/entrar', [auth_handler::class, 'authenticate'])->name('login.store');
-uri::get('/cadastro', [auth_handler::class, 'register'])->name('register');
-uri::post('/cadastro', [auth_handler::class, 'store'])->name('register.store');
-uri::post('/sair', [auth_handler::class, 'logout'])->name('logout');
+uri::get('/login', [auth_handler::class, 'login'])->name('login');
+uri::post('/login', [auth_handler::class, 'authenticate'])->name('login.store');
+uri::get('/register', [auth_handler::class, 'register'])->name('register');
+uri::post('/register', [auth_handler::class, 'store'])->name('register.store');
+uri::post('/logout', [auth_handler::class, 'logout'])->name('logout');
 
 // Forgot password: a one-time email link that expires
-uri::get('/esqueci-a-senha', [password_handler::class, 'forgot'])->name('password.request');
-uri::post('/esqueci-a-senha', [password_handler::class, 'send'])->name('password.email');
-uri::get('/redefinir-senha/{token}', [password_handler::class, 'edit'])->name('password.reset');
-uri::post('/redefinir-senha', [password_handler::class, 'update'])->name('password.update');
+uri::get('/forgot-password', [password_handler::class, 'forgot'])->name('password.request');
+uri::post('/forgot-password', [password_handler::class, 'send'])->name('password.email');
+uri::get('/reset-password/{token}', [password_handler::class, 'edit'])->name('password.reset');
+uri::post('/reset-password', [password_handler::class, 'update'])->name('password.update');
 
 // Email confirmation (routes that require it: middleware 'verified')
-uri::get('/email/verificar', [verification_handler::class, 'notice'])->name('verification.notice')->middleware('auth:user');
-uri::get('/email/verificar/{id:int}/{hash}', [verification_handler::class, 'verify'])->name('verification.verify')->middleware('signed');
-uri::post('/email/reenviar', [verification_handler::class, 'resend'])->name('verification.send')->middleware('auth:user');
+uri::get('/email/verify', [verification_handler::class, 'notice'])->name('verification.notice')->middleware('auth:user');
+uri::get('/email/verify/{id:int}/{hash}', [verification_handler::class, 'verify'])->name('verification.verify')->middleware('signed');
+uri::post('/email/resend', [verification_handler::class, 'resend'])->name('verification.send')->middleware('auth:user');
 PHP;
     }
 
@@ -233,7 +233,7 @@ class auth_handler extends handler
     /** How many failed login attempts per minute, by email and IP. */
     private const MAX_ATTEMPTS = 5;
 
-    /** GET /entrar */
+    /** GET /login */
     public function login()
     {
         if (auth::check('user')) {
@@ -243,7 +243,7 @@ class auth_handler extends handler
         {$showLogin}
     }
 
-    /** POST /entrar */
+    /** POST /login */
     public function authenticate()
     {
         \$data    = login_data::validate();
@@ -252,7 +252,7 @@ class auth_handler extends handler
 
         if (\$limiter->too_many_attempts(\$key, self::MAX_ATTEMPTS)) {
             \$seconds = \$limiter->available_in(\$key);
-            res()->with_input('email', "Muitas tentativas. Tente de novo em {\$seconds} segundos.")->back();
+            res()->with_input('email', "Too many attempts. Try again in {\$seconds} seconds.")->back();
         }
 
         if (!auth::attempt(['email' => \$data['email'], 'password' => \$data['password']], (bool) request('remember'))) {
@@ -262,10 +262,10 @@ class auth_handler extends handler
 
         \$limiter->clear(\$key);
 
-        res()->success('Bem-vindo, ' . auth('user')->name . '!')->to('home');
+        res()->success('Welcome, ' . auth('user')->name . '!')->to('home');
     }
 
-    /** GET /cadastro */
+    /** GET /register */
     public function register()
     {
         if (auth::check('user')) {
@@ -275,7 +275,7 @@ class auth_handler extends handler
         {$showRegister}
     }
 
-    /** POST /cadastro */
+    /** POST /register */
     public function store()
     {
         \$data = register_data::validate();
@@ -294,7 +294,7 @@ class auth_handler extends handler
         res()->success('Account created. We sent a link to confirm your email.')->to('home');
     }
 
-    /** POST /sair */
+    /** POST /logout */
     public function logout()
     {
         auth::logout('user');

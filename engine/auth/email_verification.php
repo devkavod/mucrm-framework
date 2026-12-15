@@ -12,7 +12,7 @@ use MUCRM\engine\support\to_url;
  *   // on signup:
  *   mailer::queue($user->email, new verify_email_mail($user, email_verification::url($user)));
  *
- *   // GET /email/verificar/{id}/{hash}, with the 'signed' middleware:
+ *   // GET /email/verify/{id}/{hash}, with the 'signed' middleware:
  *   email_verification::verify($user, $hash);
  *
  *   // routes that require a confirmed email:

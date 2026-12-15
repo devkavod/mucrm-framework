@@ -15,8 +15,8 @@ final class make_auth_stubs
     // Handlers
 
     /**
-     * password_handler: request the link (GET/POST /esqueci-a-senha) and change the password
-     * (GET /redefinir-senha/{token}, POST /redefinir-senha).
+     * password_handler: request the link (GET/POST /forgot-password) and change the password
+     * (GET /reset-password/{token}, POST /reset-password).
      */
     public static function password_handler(string $stack, string $forgotPage, string $resetPage): string
     {
@@ -56,13 +56,13 @@ class password_handler extends handler
     /** Link requests per minute, per IP. */
     private const MAX_REQUESTS = 5;
 
-    /** GET /esqueci-a-senha */
+    /** GET /forgot-password */
     public function forgot()
     {
         {$showForgot}
     }
 
-    /** POST /esqueci-a-senha */
+    /** POST /forgot-password */
     public function send()
     {
         \$data    = forgot_password_data::validate();
@@ -88,13 +88,13 @@ class password_handler extends handler
         res()->success('If there is an account with this email, we sent a link to create a new password.')->back();
     }
 
-    /** GET /redefinir-senha/{token}?email=... */
+    /** GET /reset-password/{token}?email=... */
     public function edit(string \$token)
     {
         {$showReset}
     }
 
-    /** POST /redefinir-senha */
+    /** POST /reset-password */
     public function update()
     {
         \$data   = reset_password_data::validate();
@@ -160,7 +160,7 @@ class verification_handler extends handler
         mailer::queue(\$user->email, new verify_email_mail((string) \$user->name, email_verification::url(\$user)));
     }
 
-    /** GET /email/verificar (with login) */
+    /** GET /email/verify (with login) */
     public function notice()
     {
         \$user = auth::user('user');
@@ -173,7 +173,7 @@ class verification_handler extends handler
     }
 
     /**
-     * GET /email/verificar/{id}/{hash} (signed link from the email; works without login,
+     * GET /email/verify/{id}/{hash} (signed link from the email; works without login,
      * for example when someone opens the email on a phone).
      */
     public function verify(int \$id, string \$hash)
@@ -187,7 +187,7 @@ class verification_handler extends handler
         res()->success('Email confirmed. Thank you!')->to('home');
     }
 
-    /** POST /email/reenviar (with login) */
+    /** POST /email/resend (with login) */
     public function resend()
     {
         \$user = auth::user('user');

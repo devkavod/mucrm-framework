@@ -137,11 +137,11 @@ class auth_flow_server_test extends TestCase
         $this->register($office, 'Ana Lima', $email, 'Contrato2026');
 
         // Logada, mas sem e-mail confirmado: a rota com 'verified' manda para o aviso.
-        $panel = $this->get($office, '/painel');
+        $panel = $this->get($office, '/dashboard');
         $this->assertSame(302, $panel['status']);
-        $this->assertStringEndsWith('/email/verificar', $panel['location']);
+        $this->assertStringEndsWith('/email/verify', $panel['location']);
 
-        $notice = $this->get($office, '/email/verificar');
+        $notice = $this->get($office, '/email/verify');
         $this->assertSame(200, $notice['status']);
         $this->assertStringContainsString($email, $notice['body']);
 
@@ -160,7 +160,7 @@ class auth_flow_server_test extends TestCase
         $this->assertNotNull($this->db()->query("SELECT email_verified_at FROM users WHERE email = '{$email}'")->fetchColumn());
 
         // No escritório, a rota passa.
-        $this->assertSame(200, $this->get($office, '/painel')['status']);
+        $this->assertSame(200, $this->get($office, '/dashboard')['status']);
     }
 
     public function test_tampered_or_expired_verification_link_is_refused(): void
@@ -174,7 +174,7 @@ class auth_flow_server_test extends TestCase
         $id   = (int) $this->db()->query("SELECT id FROM users WHERE email = '{$email}'")->fetchColumn();
 
         // Outro id na URL: a assinatura não confere.
-        $tampered = str_replace("/email/verificar/{$id}/", '/email/verificar/' . ($id + 1000) . '/', $link);
+        $tampered = str_replace("/email/verify/{$id}/", '/email/verify/' . ($id + 1000) . '/', $link);
         $this->assertSame(403, $this->get($this->device(), $this->path($tampered))['status']);
 
         // Assinatura cortada.
@@ -184,7 +184,7 @@ class auth_flow_server_test extends TestCase
 
         // Reenviar: manda outro link.
         $token  = $this->csrf($office);
-        $resend = $this->post($office, '/email/reenviar', ['_token' => $token], '/email/verificar');
+        $resend = $this->post($office, '/email/resend', ['_token' => $token], '/email/verify');
         $this->assertSame(302, $resend['status']);
         $this->assertSame(1, $this->mails('Confirme seu e-mail', $email));
         $this->work();
@@ -221,7 +221,7 @@ class auth_flow_server_test extends TestCase
 
         $reset = $this->reset($home, $links[0], $email, 'Nova2026senha');
         $this->assertSame(302, $reset['status']);
-        $this->assertStringEndsWith('/entrar', $reset['location']);
+        $this->assertStringEndsWith('/login', $reset['location']);
 
         // O mesmo link de novo: não vale mais.
         $again = $this->reset($home, $links[0], $email, 'Outra2026senha');
@@ -230,9 +230,9 @@ class auth_flow_server_test extends TestCase
 
         // O escritório, que estava logado com a senha antiga, caiu.
         $this->assertNull($this->home($office)['user']);
-        $panel = $this->get($office, '/painel');
+        $panel = $this->get($office, '/dashboard');
         $this->assertSame(302, $panel['status']);
-        $this->assertStringEndsWith('/entrar', $panel['location']);
+        $this->assertStringEndsWith('/login', $panel['location']);
 
         // A senha nova entra; a antiga e a da segunda tentativa, não.
         $this->assertFalse($this->login($this->device(), $email, 'Antiga2025'));
@@ -289,13 +289,13 @@ class auth_flow_server_test extends TestCase
         $this->home($visitor);
         $blocked = $this->forgot($visitor, 'x3@empresa.com.br');
         $this->assertSame(302, $blocked['status']);
-        $this->assertStringContainsString('Muitos pedidos', html_entity_decode($this->get($visitor, '/esqueci-a-senha')['body']));
+        $this->assertStringContainsString('Too many requests', html_entity_decode($this->get($visitor, '/forgot-password')['body']));
     }
 
     public function test_kernel_keeps_the_answer_of_a_middleware_that_stops_the_request(): void
     {
         // signed: a página 403 do site, não um 500 nem a página 404.
-        $bad = $this->get($this->device(), '/email/verificar/1/' . sha1('x') . '?expires=1&signature=' . str_repeat('0', 64));
+        $bad = $this->get($this->device(), '/email/verify/1/' . sha1('x') . '?expires=1&signature=' . str_repeat('0', 64));
         $this->assertSame(403, $bad['status']);
         $this->assertStringContainsString('Acesso negado', $bad['body']);
 
@@ -310,7 +310,7 @@ class auth_flow_server_test extends TestCase
         // verified num pedido JSON: 403 em JSON.
         $office = $this->device();
         $this->register($office, 'Helena Dias', 'helena.dias@empresa.com.br', 'Contrato2026');
-        $json = $this->request($office, 'GET', '/painel', [], null, ['Accept: application/json']);
+        $json = $this->request($office, 'GET', '/dashboard', [], null, ['Accept: application/json']);
         $this->assertSame(403, $json['status']);
         $this->assertSame('{"message":"Confirme seu e-mail para continuar."}', trim($json['body']));
     }
@@ -320,16 +320,16 @@ class auth_flow_server_test extends TestCase
         $visitor = $this->device();
         $token   = $this->csrf($visitor);
 
-        $weak = $this->post($visitor, '/cadastro', [
+        $weak = $this->post($visitor, '/register', [
             '_token'                => $token,
             'name'                  => 'Fábio Nunes',
             'email'                 => 'fabio.nunes@empresa.com.br',
             'password'              => 'curta',
             'password_confirmation' => 'curta',
-        ], '/cadastro');
+        ], '/register');
 
         $this->assertSame(302, $weak['status']);
-        $this->assertStringContainsString('pelo menos 8 caracteres', html_entity_decode($this->get($visitor, '/cadastro')['body']));
+        $this->assertStringContainsString('pelo menos 8 caracteres', html_entity_decode($this->get($visitor, '/register')['body']));
         $this->assertSame(0, (int) $this->db()->query("SELECT COUNT(*) FROM users WHERE email = 'fabio.nunes@empresa.com.br'")->fetchColumn());
     }
 
@@ -363,13 +363,13 @@ class auth_flow_server_test extends TestCase
 
     private function register(string $jar, string $name, string $email, string $password): void
     {
-        $response = $this->post($jar, '/cadastro', [
+        $response = $this->post($jar, '/register', [
             '_token'                => $this->csrf($jar),
             'name'                  => $name,
             'email'                 => $email,
             'password'              => $password,
             'password_confirmation' => $password,
-        ], '/cadastro');
+        ], '/register');
 
         $this->assertSame(302, $response['status'], $response['body']);
         $this->assertSame($email, $this->home($jar)['user'], 'cadastro deixa logado');
@@ -378,13 +378,13 @@ class auth_flow_server_test extends TestCase
     /** @return array{status: int, location: string, body: string} */
     private function forgot(string $jar, string $email): array
     {
-        return $this->post($jar, '/esqueci-a-senha', ['_token' => $this->csrf($jar), 'email' => $email], '/esqueci-a-senha');
+        return $this->post($jar, '/forgot-password', ['_token' => $this->csrf($jar), 'email' => $email], '/forgot-password');
     }
 
     /** @return array{status: int, location: string, body: string} */
     private function reset(string $jar, string $link, string $email, string $password): array
     {
-        return $this->post($jar, '/redefinir-senha', [
+        return $this->post($jar, '/reset-password', [
             '_token'                => $this->csrf($jar),
             'token'                 => basename((string) parse_url($link, PHP_URL_PATH)),
             'email'                 => $email,
@@ -395,7 +395,7 @@ class auth_flow_server_test extends TestCase
 
     private function login(string $jar, string $email, string $password): bool
     {
-        $this->post($jar, '/entrar', ['_token' => $this->csrf($jar), 'email' => $email, 'password' => $password], '/entrar');
+        $this->post($jar, '/login', ['_token' => $this->csrf($jar), 'email' => $email, 'password' => $password], '/login');
 
         return $this->home($jar)['user'] === $email;
     }
@@ -411,7 +411,7 @@ class auth_flow_server_test extends TestCase
     /** @return list<string> */
     private function reset_links(string $email): array
     {
-        $pattern = '#http://127\.0\.0\.1:' . self::$port . '/redefinir-senha/[a-f0-9]{64}\?email=' . preg_quote(rawurlencode($email), '#') . '(?![\w%.])#';
+        $pattern = '#http://127\.0\.0\.1:' . self::$port . '/reset-password/[a-f0-9]{64}\?email=' . preg_quote(rawurlencode($email), '#') . '(?![\w%.])#';
 
         return $this->links($pattern);
     }
@@ -419,7 +419,7 @@ class auth_flow_server_test extends TestCase
     /** @return list<string> */
     private function verification_links(string $email): array
     {
-        $pattern = '#http://127\.0\.0\.1:' . self::$port . '/email/verificar/\d+/' . sha1($email) . '\?expires=\d+&signature=[a-f0-9]{64}#';
+        $pattern = '#http://127\.0\.0\.1:' . self::$port . '/email/verify/\d+/' . sha1($email) . '\?expires=\d+&signature=[a-f0-9]{64}#';
 
         return $this->links($pattern);
     }
@@ -676,7 +676,7 @@ use MUCRM\engine\support\facades\uri;
 use MUCRM\http\web\handlers\home_handler;
 
 uri::get('/', [home_handler::class, 'index'])->name('home');
-uri::get('/painel', [home_handler::class, 'panel'])->name('panel')->middleware('auth:user', 'verified');
+uri::get('/dashboard', [home_handler::class, 'panel'])->name('panel')->middleware('auth:user', 'verified');
 uri::get('/relatorio', [home_handler::class, 'panel'])->name('report')->middleware('throttle:2,1');
 PHP,
             'app/http/handler.php' => <<<'PHP'

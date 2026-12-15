@@ -27,7 +27,7 @@ use PHPUnit\Framework\TestCase;
  *           customer::factory()->count(10)->create();
  *
  *           $this->acting_as(user::factory()->create())
- *               ->get_json('/clientes')
+ *               ->get_json('/customers')
  *               ->assert_ok()
  *               ->assert_json_count(10, 'data');
  *       }

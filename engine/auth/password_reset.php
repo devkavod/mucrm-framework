@@ -10,12 +10,12 @@ use MUCRM\engine\support\hash;
 /**
  * Password recovery: a single-use token, stored only as a hash, with a short lifetime.
  *
- *   // POST /esqueci-a-senha: the same answer whether the account exists or not.
+ *   // POST /forgot-password: the same answer whether the account exists or not.
  *   password_reset::send_link($email, function (object $user, string $token): void {
  *       mailer::queue($user->email, new password_reset_mail($user, $token));
  *   });
  *
- *   // POST /redefinir-senha
+ *   // POST /reset-password
  *   $result = password_reset::reset($email, $token, $newPassword);   // true, 'invalid', or 'expired'
  *
  * Table password_reset_tokens (email, token, created_at); make:auth creates the migration.

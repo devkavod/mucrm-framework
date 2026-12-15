@@ -5,6 +5,15 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [3.45.0] - 2026-12-15
+
+### Alterado
+
+- `make:auth` gera rotas e textos em inglês: `/login`, `/register`, `/logout`,
+  `/forgot-password`, `/reset-password`, `/email/verify` e `/email/resend`
+  (antes `/entrar`, `/cadastro`, `/sair`, etc.). Stubs, URLs assinadas, helpers
+  JS de URL e testes alinhados aos novos paths.
+
 ## [3.44.0] - 2026-12-15
 
 ### Adicionado

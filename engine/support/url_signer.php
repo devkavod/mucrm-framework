@@ -8,9 +8,9 @@ namespace MUCRM\engine\support;
  * unsubscribe from a newsletter, or download an invoice.
  *
  *   $link = to('orders.approve', ['order' => 42])->signed(60);   // valid for 60 minutes
- *   // https://empresa.com.br/pedidos/42/aprovar?expires=1765000000&signature=9f2c...
+ *   // https://empresa.com.br/orders/42/aprovar?expires=1765000000&signature=9f2c...
  *
- *   uri::get('/pedidos/{order}/aprovar', [...])->middleware('signed');
+ *   uri::get('/orders/{order}/approve', [...])->middleware('signed');
  *
  * The signature is an HMAC-SHA256 of the app key over the path and query (no host,
  * so it still works behind a proxy and on more than one domain). Changing any

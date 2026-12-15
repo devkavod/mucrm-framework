@@ -11,8 +11,8 @@ export interface To {
     /**
      * Named-route URL, same idea as PHP to(). Leftover params become the query string.
      *
-     *   to('servers.show', { slug: 'flame' })   // http://site.com/servidores/flame
-     *   to('servers.index', {}, false)           // path only: /servidores
+     *   to('servers.show', { slug: 'flame' })   // http://site.com/servers/flame
+     *   to('servers.index', {}, false)           // path only: /servers
      *
      * @throws Error when the route is missing or a required param is absent.
      */

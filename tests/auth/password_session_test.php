@@ -402,7 +402,7 @@ class password_session_test extends TestCase
 
         $url = email_verification::url($user);
 
-        $this->assertStringStartsWith('https://portal.empresa.com.br/email/verificar/' . $user->id . '/' . sha1('fiscal@empresa.com.br') . '?expires=', $url);
+        $this->assertStringStartsWith('https://portal.empresa.com.br/email/verify/' . $user->id . '/' . sha1('fiscal@empresa.com.br') . '?expires=', $url);
         $this->assertTrue(url_signer::valid($url));
         // Trocar o id na URL quebra a assinatura.
         $this->assertFalse(url_signer::valid(str_replace('/verificar/' . $user->id . '/', '/verificar/999/', $url)));
@@ -463,7 +463,7 @@ class password_session_test extends TestCase
 
         // Sem e-mail confirmado e sem a página "confirme seu e-mail": 403 em JSON.
         $previousUri            = $_SERVER['REQUEST_URI'] ?? null;
-        $_SERVER['REQUEST_URI'] = '/api/pedidos';
+        $_SERVER['REQUEST_URI'] = '/api/orders';
 
         try {
             ob_start();
@@ -713,7 +713,7 @@ class password_session_test extends TestCase
     private function routes(): void
     {
         $router = new router('https://portal.empresa.com.br');
-        $router->get('/email/verificar/{id:int}/{hash}', fn () => '')->name(email_verification::ROUTE);
+        $router->get('/email/verify/{id:int}/{hash}', fn () => '')->name(email_verification::ROUTE);
         container::set('router', $router);
     }
 }

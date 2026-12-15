@@ -132,7 +132,7 @@ PHP);
     private function seed_logs(): void
     {
         $this->pdo->exec("INSERT INTO au_access_logs (path, created_at) VALUES
-            ('/clientes', '2026-01-10'), ('/pedidos', '2026-02-10'), ('/faturas', '2026-11-10')");
+            ('/customers', '2026-01-10'), ('/orders', '2026-02-10'), ('/invoices', '2026-11-10')");
     }
 
     private function logs(): int

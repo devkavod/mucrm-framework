@@ -136,12 +136,12 @@ PHP;
         $routes = str_replace("\r\n", "\n", $this->read('routes/web.php'));
 
         $this->assertStringContainsString("use MUCRM\\http\\web\\handlers\\auth_handler;\nuse MUCRM\\http\\web\\handlers\\password_handler;\nuse MUCRM\\http\\web\\handlers\\verification_handler;", $routes);
-        $this->assertStringContainsString("uri::get('/esqueci-a-senha', [password_handler::class, 'forgot'])->name('password.request');", $routes);
-        $this->assertStringContainsString("uri::post('/esqueci-a-senha', [password_handler::class, 'send'])->name('password.email');", $routes);
-        $this->assertStringContainsString("uri::get('/redefinir-senha/{token}', [password_handler::class, 'edit'])->name('password.reset');", $routes);
-        $this->assertStringContainsString("uri::post('/redefinir-senha', [password_handler::class, 'update'])->name('password.update');", $routes);
+        $this->assertStringContainsString("uri::get('/forgot-password', [password_handler::class, 'forgot'])->name('password.request');", $routes);
+        $this->assertStringContainsString("uri::post('/forgot-password', [password_handler::class, 'send'])->name('password.email');", $routes);
+        $this->assertStringContainsString("uri::get('/reset-password/{token}', [password_handler::class, 'edit'])->name('password.reset');", $routes);
+        $this->assertStringContainsString("uri::post('/reset-password', [password_handler::class, 'update'])->name('password.update');", $routes);
         $this->assertStringContainsString("->name('verification.notice')->middleware('auth:user');", $routes);
-        $this->assertStringContainsString("uri::get('/email/verificar/{id:int}/{hash}', [verification_handler::class, 'verify'])->name('verification.verify')->middleware('signed');", $routes);
+        $this->assertStringContainsString("uri::get('/email/verify/{id:int}/{hash}', [verification_handler::class, 'verify'])->name('verification.verify')->middleware('signed');", $routes);
         $this->assertStringContainsString("->name('verification.send')->middleware('auth:user');", $routes);
         $this->assertSame(\MUCRM\engine\auth\email_verification::ROUTE, 'verification.verify');
     }
@@ -158,8 +158,8 @@ PHP;
         $normalized = str_replace("\r\n", "\n", $routes);
 
         $this->assertStringContainsString("use MUCRM\\http\\web\\handlers\\home_handler;\nuse MUCRM\\http\\web\\handlers\\auth_handler;", $normalized);
-        $this->assertStringContainsString("uri::get('/entrar', [auth_handler::class, 'login'])->name('login');", $normalized);
-        $this->assertStringContainsString("uri::post('/sair', [auth_handler::class, 'logout'])->name('logout');", $normalized);
+        $this->assertStringContainsString("uri::get('/login', [auth_handler::class, 'login'])->name('login');", $normalized);
+        $this->assertStringContainsString("uri::post('/logout', [auth_handler::class, 'logout'])->name('logout');", $normalized);
         $this->assert_php_lint('routes/web.php');
 
         // Segunda vez: os arquivos já existem, nada muda.

@@ -7,7 +7,7 @@ use PHPUnit\Framework\Assert;
 /**
  * Response from a request made in the test ($this->get(), $this->post_json()...).
  *
- *   $this->get('/clientes')
+ *   $this->get('/customers')
  *       ->assert_ok()
  *       ->assert_json(['total' => 10])
  *       ->assert_json_count(10, 'data');
@@ -125,7 +125,7 @@ final class test_response
 
     /**
      * Redirect (3xx with Location). With a target, checks the path (the full URL or
-     * just the path: '/clientes').
+     * just the path: '/customers').
      */
     public function assert_redirect(?string $to = null): self
     {
