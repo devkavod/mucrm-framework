@@ -5,7 +5,7 @@ namespace MUCRM\engine\notification;
 use MUCRM\engine\mail\mail;
 
 /**
- * Mensagem única com um ou mais canais.
+ * One message, one or more channels.
  *
  *   class order_shipped extends notification
  *   {
@@ -28,19 +28,19 @@ use MUCRM\engine\mail\mail;
 abstract class notification
 {
     /**
-     * true: os canais que sabem (mail, database, webhook) vão pela fila. O conteúdo
-     * é montado na hora do envio e só os dados entram no payload assinado.
+     * true: channels that know how (mail, database, webhook) go through the queue.
+     * The content is built at send time; only data goes into the signed payload.
      */
     public bool $queue = false;
 
-    /** Fila usada quando $queue = true. */
+    /** Queue used when $queue = true. */
     public string $onQueue = 'default';
 
-    /** Segundos de espera antes do envio pela fila. */
+    /** Seconds to wait before the queued send. */
     public int $delay = 0;
 
     /**
-     * Canais a usar: mail, database, webhook (e os registrados em notifier).
+     * Channels to use: mail, database, webhook (and any registered on notifier).
      *
      * @return list<string>
      */
@@ -52,7 +52,7 @@ abstract class notification
     }
 
     /**
-     * Payload gravado pelo canal database.
+     * Payload stored by the database channel.
      *
      * @return array<string, mixed>
      */
@@ -62,7 +62,7 @@ abstract class notification
     }
 
     /**
-     * Destino HTTP: ['url' => string, 'payload' => array, 'method'?: string].
+     * HTTP target: ['url' => string, 'payload' => array, 'method'?: string].
      *
      * @return array{url: string, payload?: array<string, mixed>, method?: string}|null
      */

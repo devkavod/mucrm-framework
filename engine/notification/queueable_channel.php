@@ -3,16 +3,17 @@
 namespace MUCRM\engine\notification;
 
 /**
- * Canal que sabe ir pela fila. Com $queue = true na notificação, o notifier chama
- * queue() em vez de send(): o canal prepara o envio agora (lendo o notifiable e a
- * notificação) e enfileira só o resultado, em dados. O worker chama deliver().
+ * A channel that can go through the queue. With $queue = true on the notification,
+ * the notifier calls queue() instead of send(): the channel prepares the delivery
+ * now (reading the notifiable and the notification) and queues only the result, as
+ * data. The worker calls deliver().
  */
 interface queueable_channel extends channel
 {
     public function queue(object $notifiable, notification $notification): void;
 
     /**
-     * Executa um envio preparado por queue().
+     * Runs a delivery prepared by queue().
      *
      * @param array<string, mixed> $prepared
      */

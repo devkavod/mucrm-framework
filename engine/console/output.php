@@ -3,14 +3,14 @@
 namespace MUCRM\engine\console;
 
 /**
- * Saída dos comandos de console.
+ * Output for console commands.
  *
- * - output::cli():    saída normal no terminal (echo, como sempre foi) e erros em STDERR.
- * - output::buffer(): guarda as mensagens em memória, marcadas como 'out' ou 'err',
- *                     para quem executa os comandos pelo PHP web (ex.: MUCRM Studio).
+ * - output::cli():    normal terminal output (echo, as it always was) and errors on STDERR.
+ * - output::buffer(): keeps the messages in memory, marked 'out' or 'err',
+ *                     for whoever runs commands from web PHP (e.g. MUCRM Studio).
  *
- * Os comandos nunca usam echo/STDERR diretamente: as constantes STDIN/STDOUT/STDERR
- * só existem no PHP CLI e causam erro fatal no PHP web.
+ * Commands never use echo/STDERR directly: the STDIN/STDOUT/STDERR constants
+ * only exist in the PHP CLI and cause a fatal error in web PHP.
  */
 final class output
 {
@@ -27,7 +27,7 @@ final class output
     {
     }
 
-    /** Terminal: stdout via echo e erros em php://stderr. */
+    /** Terminal: stdout via echo and errors on php://stderr. */
     public static function cli(): self
     {
         $output         = new self(false);
@@ -36,13 +36,13 @@ final class output
         return $output;
     }
 
-    /** Memória: para execução pelo PHP web. */
+    /** Memory: for running from web PHP. */
     public static function buffer(): self
     {
         return new self(true);
     }
 
-    /** Saída normal (uma linha). */
+    /** Normal output (one line). */
     public function line(string $text = ''): void
     {
         if ($this->buffered) {
@@ -54,7 +54,7 @@ final class output
         echo $text . "\n";
     }
 
-    /** Saída de erro (uma linha). */
+    /** Error output (one line). */
     public function error(string $text): void
     {
         if ($this->buffered) {
@@ -69,7 +69,7 @@ final class output
     }
 
     /**
-     * Mensagens guardadas (somente no modo buffer).
+     * Stored messages (buffer mode only).
      *
      * @return list<array{stream: string, text: string}>
      */

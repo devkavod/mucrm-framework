@@ -1,38 +1,38 @@
 <?php
 
 /**
- * Permissões: quem pode o quê.
+ * Permissions: who can do what.
  *
- * Cada permissão é uma closure que recebe o usuário logado (e, se precisar, o item) e
- * devolve true ou false. Use assim:
+ * Each permission is a closure that receives the signed-in user (and the item, when you need it)
+ * and returns true or false. Use it like this:
  *
- *   can('product.edit', $product)              no handler e na view (cannot() é o contrário)
- *   ->middleware('can:admin.access')           na rota: 403 para quem não pode
- *   props.can['admin.access']                  no Vue/React (só as que recebem apenas o usuário)
+ *   can('product.edit', $product)              in the handler and the view (cannot() is the opposite)
+ *   ->middleware('can:admin.access')           on the route: 403 for anyone who cannot
+ *   props.can['admin.access']                  in Vue/React (only those that receive just the user)
  *
- * Sem usuário logado a resposta é false, sem chamar a closure. Para liberar visitantes,
- * deixe o usuário anulável: fn (?user $user) => ...
+ * With nobody signed in, the answer is false and the closure is not called. To allow guests,
+ * make the user nullable: fn (?user $user) => ...
  *
- * Cada módulo pode ter o próprio app/modules/{módulo}/permissions.php, e os nomes de lá
- * ganham o prefixo do módulo ('post.edit' no módulo blog é 'blog.post.edit'). Para trocar
- * a regra de um módulo, escreva aqui o nome completo: este arquivo vence.
- * Todas as permissões: php mucrm permission:list
+ * Each module can have its own app/modules/{module}/permissions.php, and names there
+ * get the module prefix ('post.edit' in the blog module becomes 'blog.post.edit'). To replace
+ * a module rule, write the full name here: this file wins.
+ * Every permission: php mucrm permission:list
  *
- * Documentação: https://mucrm.com.br/docs/core/permissions
+ * Docs: https://mucrm.com.br/docs/core/permissions
  */
 
 // use MUCRM\shared\models\{product, user};
 
 return [
-    // Roda antes de todas: true libera tudo, false nega tudo, null segue para a permissão.
+    // Runs before the rest: true allows everything, false denies everything, null falls through.
     // '*' => fn (user $user) => $user->role === 'admin' ? true : null,
 
-    // Só o usuário:
+    // User only:
     // 'admin.access' => fn (user $user) => $user->role === 'admin',
 
-    // Usuário e o item:
+    // User and the item:
     // 'product.edit' => fn (user $user, product $product) => $product->user_id === $user->id,
 
-    // Visitantes também:
+    // Guests too:
     // 'catalog.view' => fn (?user $user) => true,
 ];

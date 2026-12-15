@@ -3,27 +3,26 @@
 namespace MUCRM\engine\support;
 
 /**
- * Assinatura AWS Signature V4, sem SDK. Usada pelo cliente S3 e pelo driver de
- * e-mail SES.
+ * AWS Signature V4, with no SDK. Used by the S3 client and the SES mail driver.
  *
  *   $auth = aws_signature::authorization($key, $secret, 'sa-east-1', 'ses',
  *       'POST', '/v2/email/outbound-emails', '', $headers, hash('sha256', $body), time());
  *
- *   // Link pré-assinado (S3): a assinatura vai na query, não no cabeçalho.
+ *   // Presigned link (S3): the signature goes on the query, not the header.
  *   $query = aws_signature::presigned_query($key, $secret, 'us-east-1', 's3',
  *       'GET', 'minha-loja.s3.amazonaws.com', '/notas/0042.pdf', [], 600, time());
  */
 final class aws_signature
 {
-    /** Prazo máximo de um link pré-assinado na AWS: 7 dias. */
+    /** Maximum lifetime of an AWS presigned link: 7 days. */
     public const MAX_EXPIRES = 604800;
 
     /**
-     * Cabeçalho Authorization.
+     * Authorization header.
      *
-     * @param array<string, string> $headers Cabeçalhos assinados (inclua host e x-amz-date).
-     * @param string                $uri     Caminho já codificado.
-     * @param string                $query   Query string canônica ('' quando não há).
+     * @param array<string, string> $headers Signed headers (include host and x-amz-date).
+     * @param string                $uri     Already-encoded path.
+     * @param string                $query   Canonical query string ('' when there is none).
      */
     public static function authorization(
         string $key,
@@ -43,13 +42,13 @@ final class aws_signature
     }
 
     /**
-     * Query string de um link pré-assinado (X-Amz-Algorithm ... X-Amz-Signature), já
-     * ordenada e codificada. Só o host é assinado e o corpo fica UNSIGNED-PAYLOAD,
-     * como a AWS pede para links de navegador.
+     * Query string of a presigned link (X-Amz-Algorithm ... X-Amz-Signature), already
+     * sorted and encoded. Only the host is signed and the body stays UNSIGNED-PAYLOAD,
+     * as AWS requires for browser links.
      *
-     * @param array<string, string> $params  Parâmetros extras assinados junto
-     *                                       (ex.: response-content-disposition).
-     * @param int                   $expires Segundos de validade (1 a 604800).
+     * @param array<string, string> $params  Extra parameters signed along with it
+     *                                       (for example response-content-disposition).
+     * @param int                   $expires Lifetime in seconds (1 to 604800).
      */
     public static function presigned_query(
         string $key,
@@ -83,7 +82,7 @@ final class aws_signature
     }
 
     /**
-     * Query canônica: chaves e valores codificados (RFC 3986) e em ordem.
+     * Canonical query: keys and values encoded (RFC 3986) and sorted.
      *
      * @param array<string, string> $params
      */
@@ -107,7 +106,7 @@ final class aws_signature
     }
 
     /**
-     * Assinatura, escopo e lista de cabeçalhos assinados.
+     * Signature, scope, and the list of signed headers.
      *
      * @param array<string, string> $headers
      * @return array{0: string, 1: string, 2: string}
@@ -145,7 +144,7 @@ final class aws_signature
             hash('sha256', $canonicalRequest),
         ]);
 
-        // Chave derivada: data -> região -> serviço -> 'aws4_request'.
+        // Derived key: date -> region -> service -> 'aws4_request'.
         $signingKey = hash_hmac('sha256', 'aws4_request',
             hash_hmac('sha256', $service,
                 hash_hmac('sha256', $region,

@@ -3,7 +3,7 @@
 namespace MUCRM\engine\telemetry;
 
 /**
- * Trecho medido: nome, ids, início/fim e atributos.
+ * A measured stretch: name, ids, start/end and attributes.
  */
 final class span
 {

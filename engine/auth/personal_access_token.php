@@ -5,11 +5,11 @@ namespace MUCRM\engine\auth;
 use MUCRM\engine\eloquent\model;
 
 /**
- * Model dos tokens de acesso pessoal da API (tabela `api_tokens`).
+ * Model for personal API access tokens (table `api_tokens`).
  *
- * Faz parte da infraestrutura do engine: a aplicação não precisa declará-lo.
- * O token em texto puro só existe no momento da criação (new_access_token);
- * aqui fica apenas o hash.
+ * Part of the engine infrastructure: the application does not need to declare it.
+ * The plaintext token exists only at creation time (new_access_token);
+ * only the hash is stored here.
  *
  * @property int         $id
  * @property string      $tokenable_type
@@ -32,8 +32,8 @@ class personal_access_token extends model
     protected array $guarded = [];
 
     /**
-     * Mantém scalars no attributes para insert/update PDO.
-     * abilities é JSON string; decode em can() / get_abilities().
+     * Keeps scalars in attributes for PDO insert/update.
+     * abilities is a JSON string; decoded in can() / get_abilities().
      */
     protected $casts = [];
 
@@ -42,7 +42,7 @@ class personal_access_token extends model
     ];
 
     /**
-     * Abilities decodificadas.
+     * Decoded abilities.
      */
     public function get_abilities(): array
     {
@@ -60,7 +60,7 @@ class personal_access_token extends model
     }
 
     /**
-     * Localiza um token pelo hash SHA-256 do plain text.
+     * Finds a token by the SHA-256 hash of the plaintext.
      */
     public static function find_by_token_hash(string $hash): ?self
     {
@@ -68,7 +68,7 @@ class personal_access_token extends model
     }
 
     /**
-     * Verifica se o token expirou.
+     * Whether the token has expired.
      */
     public function is_expired(): bool
     {
@@ -86,7 +86,7 @@ class personal_access_token extends model
     }
 
     /**
-     * Verifica se o token possui a ability informada.
+     * Whether the token has the given ability.
      */
     public function can(string $ability): bool
     {
@@ -100,7 +100,7 @@ class personal_access_token extends model
     }
 
     /**
-     * Resolve a entidade tokenable (User, etc).
+     * Resolves the tokenable entity (User, and so on).
      */
     public function resolve_tokenable(): ?object
     {

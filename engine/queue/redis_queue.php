@@ -7,20 +7,20 @@ use MUCRM\engine\support\redis_connection;
 use Throwable;
 
 /**
- * Driver de fila no Redis (listas + zset de delayed).
+ * Redis queue driver (lists + a delayed zset).
  *
- * Chaves:
- *   mucrm:queue:{name}           — lista de jobs prontos (JSON)
- *   mucrm:queue:{name}:delayed   — zset score = available_at (unix)
- *   mucrm:queue:{name}:reserved  — hash id → JSON enquanto processa
- *   mucrm:queue:failed           — lista de falhas
- *   mucrm:queue:unique:{sig}     — marca de job único
+ * Keys:
+ *   mucrm:queue:{name}           — list of ready jobs (JSON)
+ *   mucrm:queue:{name}:delayed   — zset, score = available_at (unix)
+ *   mucrm:queue:{name}:reserved  — hash id → JSON while it runs
+ *   mucrm:queue:failed           — failed-job list
+ *   mucrm:queue:unique:{sig}     — unique-job mark
  */
 final class redis_queue implements queue_driver, manages_failed_jobs, reports_queue_stats
 {
     private string $connection;
 
-    /** Cliente fixo (testes); null usa redis_connection. */
+    /** Fixed client (tests); null uses redis_connection. */
     private ?\Redis $client;
 
     public function __construct(string $connection = 'default', ?\Redis $client = null)
@@ -45,9 +45,9 @@ final class redis_queue implements queue_driver, manages_failed_jobs, reports_qu
             $signature = $job->signature();
             $uniqueKey = 'mucrm:queue:unique:' . $signature;
 
-            // SET NX: só grava se a chave ainda não existir (job único). No phpredis o
-            // NX vai como valor da lista (['nx']); ['nx' => true] é ignorado e a chave
-            // seria sobrescrita.
+            // SET NX: writes only if the key is not there yet (unique job). In phpredis,
+            // NX is a list value (['nx']); ['nx' => true] is ignored and the key
+            // would be overwritten.
             if (!$redis->set($uniqueKey, '1', ['nx'])) {
                 return false;
             }
@@ -186,11 +186,11 @@ final class redis_queue implements queue_driver, manages_failed_jobs, reports_qu
         }
     }
 
-    // ─── Estatísticas (/up e /metrics) ───────────────────────────────────────
+    // Stats (/up and /metrics)
 
     /**
-     * Jobs por fila. Os agendados que já venceram contam como prontos: sem worker
-     * rodando, ninguém os move para a lista, mas eles já estão atrasados.
+     * Jobs per queue. Scheduled ones that are already due count as ready: with no
+     * worker running, nobody moves them onto the list, but they are already late.
      */
     public function stats(): array
     {
@@ -204,7 +204,7 @@ final class redis_queue implements queue_driver, manages_failed_jobs, reports_qu
             $delayed = (int) $redis->zCard($this->delayed_key($queue)) - $overdue;
             $oldest  = null;
 
-            // O primeiro da lista é o que entrou primeiro (rPush/lPop).
+            // The first item on the list is the one that arrived first (rPush/lPop).
             $head = $redis->lRange($this->ready_key($queue), 0, 0);
 
             if (is_array($head) && isset($head[0])) {
@@ -235,7 +235,7 @@ final class redis_queue implements queue_driver, manages_failed_jobs, reports_qu
     }
 
     /**
-     * Filas com alguma chave (pronta, agendada ou em processamento).
+     * Queues that have any key (ready, scheduled or in progress).
      *
      * @return list<string>
      */
@@ -257,13 +257,13 @@ final class redis_queue implements queue_driver, manages_failed_jobs, reports_qu
         return array_values(array_unique($queues));
     }
 
-    // ─── Jobs falhos (lista mucrm:queue:failed) ──────────────────────────────
+    // Failed jobs (list mucrm:queue:failed)
 
     private const FAILED_KEY = 'mucrm:queue:failed';
 
     public function failed_jobs(int $limit = 50): array
     {
-        // rPush grava no fim: o mais recente é o último da lista.
+        // rPush writes at the end: the newest is the last item on the list.
         $rows = array_reverse(array_column($this->failed_entries(), 'row'));
 
         return $limit > 0 ? array_slice($rows, 0, $limit) : $rows;
@@ -284,7 +284,7 @@ final class redis_queue implements queue_driver, manages_failed_jobs, reports_qu
 
         $redis = $this->redis();
 
-        // Tira da lista antes de enfileirar: dois operadores no mesmo id não duplicam o job.
+        // Remove it from the list before queueing: two operators on the same id don't duplicate the job.
         if ((int) $redis->lRem(self::FAILED_KEY, $entry['raw'], 1) < 1) {
             return false;
         }
@@ -343,8 +343,8 @@ final class redis_queue implements queue_driver, manages_failed_jobs, reports_qu
     }
 
     /**
-     * Itens da lista de falhas: o JSON cru (para o lRem) e o objeto decodificado.
-     * Falhas antigas sem id ganham o md5 do JSON como id.
+     * Items on the failed list: the raw JSON (for lRem) and the decoded object.
+     * Old failures with no id get the JSON's md5 as their id.
      *
      * @return list<array{raw: string, row: object}>
      */
@@ -416,7 +416,7 @@ final class redis_queue implements queue_driver, manages_failed_jobs, reports_qu
         }
 
         foreach ($keys as $key) {
-            // mucrm:queue:failed é a lista de falhas, não uma fila: o worker não pode consumi-la.
+            // mucrm:queue:failed is the failure list, not a queue: the worker must not consume it.
             if (preg_match('/^mucrm:queue:([^:]+)$/', (string) $key, $m) && $key !== self::FAILED_KEY) {
                 $queues[] = $m[1];
             }
@@ -458,8 +458,8 @@ final class redis_queue implements queue_driver, manages_failed_jobs, reports_qu
                 continue;
             }
 
-            // Dois workers podem achar o mesmo job abandonado ao mesmo tempo. Só quem
-            // conseguir tirá-lo do hash devolve à fila; senão ele rodaria duas vezes.
+            // Two workers can find the same abandoned job at the same time. Only the one
+            // that manages to take it off the hash puts it back; otherwise it would run twice.
             $removed = (int) $redis->hDel($this->reserved_key($queue), (string) $id);
             $redis->zRem($this->reserved_index_key($queue), (string) $id);
 

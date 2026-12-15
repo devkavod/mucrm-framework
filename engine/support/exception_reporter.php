@@ -9,42 +9,42 @@ use Throwable;
 use WeakMap;
 
 /**
- * Ponto único de relato de exceções: report(), o manipulador global de erros, o
- * kernel HTTP e o worker da fila passam por aqui.
+ * Single place exceptions are reported: report(), the global error handler, the
+ * HTTP kernel, and the queue worker all come through here.
  *
  *   report($e);                                   // helper
  *   exception_reporter::report($e, ['invoice_id' => 77]);
  *
- * O que faz:
- *   - grava no log (nível error) a classe, a mensagem, o arquivo, a linha, o stack
- *     trace, as exceções anteriores (getPrevious), o método e o caminho da requisição;
- *     o log acrescenta request_id, trace_id e user_id;
- *   - a mesma exceção (classe + arquivo + linha) é relatada uma vez por janela
- *     (system.log.dedupe_seconds, padrão 60); a próxima depois da janela leva
- *     'repeated' com quantas foram suprimidas;
- *   - com system.log.report_to, envia também por HTTP: uma DSN do Sentry
- *     (https://chave@o1.ingest.sentry.io/123) ou a URL de um webhook, que recebe JSON;
- *   - ignora as classes de system.log.dont_report;
- *   - nunca lança: um erro ao relatar vira error_log() do PHP.
+ * What it does:
+ *   - writes to the log (error level) the class, message, file, line, stack
+ *     trace, previous exceptions (getPrevious), and the request method and path;
+ *     the log adds request_id, trace_id, and user_id;
+ *   - the same exception (class + file + line) is reported once per window
+ *     (system.log.dedupe_seconds, default 60); the next one after the window carries
+ *     'repeated' with how many were suppressed;
+ *   - with system.log.report_to, it also sends over HTTP: a Sentry DSN
+ *     (https://key@o1.ingest.sentry.io/123) or a webhook URL, which receives JSON;
+ *   - ignores the classes in system.log.dont_report;
+ *   - never throws: a failure while reporting becomes PHP's error_log().
  */
 final class exception_reporter
 {
-    /** Exceções já relatadas nesta requisição (o kernel e o manipulador global não repetem). */
+    /** Exceptions already reported on this request (the kernel and the global handler do not repeat them). */
     private static ?WeakMap $reported = null;
 
-    /** Store da janela de repetição trocado nos testes. */
+    /** Repeat-window store swapped in tests. */
     private static ?store $store = null;
 
-    /** Máximo de quadros do stack trace enviados ao Sentry. */
+    /** Maximum stack-trace frames sent to Sentry. */
     private const MAX_FRAMES = 50;
 
-    /** Máximo de caracteres do stack trace gravado no log. */
+    /** Maximum characters of the stack trace written to the log. */
     private const MAX_TRACE = 16000;
 
     /**
-     * Relata a exceção. Seguro de chamar em qualquer lugar: nunca lança.
+     * Reports the exception. Safe to call anywhere: it never throws.
      *
-     * @param array<string, mixed> $context Dados extras (as chaves sensíveis viram ***).
+     * @param array<string, mixed> $context Extra data (sensitive keys become ***).
      */
     public static function report(Throwable $exception, array $context = []): void
     {
@@ -56,7 +56,7 @@ final class exception_reporter
     }
 
     /**
-     * Se esta instância de exceção já foi relatada.
+     * Whether this exception instance was already reported.
      */
     public static function reported(Throwable $exception): bool
     {
@@ -64,7 +64,7 @@ final class exception_reporter
     }
 
     /**
-     * Testes: troca o store da janela de repetição (null volta ao cache 'exceptions').
+     * Tests: swaps the repeat-window store (null goes back to the 'exceptions' cache).
      */
     public static function use_store(?store $store): void
     {
@@ -72,7 +72,7 @@ final class exception_reporter
     }
 
     /**
-     * Testes: esquece as exceções já relatadas e zera a janela de repetição do store trocado.
+     * Tests: forgets the exceptions already reported and clears the repeat window of the swapped store.
      */
     public static function flush_for_test(): void
     {
@@ -129,7 +129,7 @@ final class exception_reporter
     }
 
     /**
-     * system.log.dont_report: classes (ou classes-mãe) que não são relatadas.
+     * system.log.dont_report: classes (or parent classes) that are not reported.
      */
     private static function ignored(Throwable $exception): bool
     {
@@ -143,8 +143,8 @@ final class exception_reporter
     }
 
     /**
-     * Janela de repetição: [é a primeira da janela?, quantas foram suprimidas antes].
-     * Sem store disponível, relata sempre.
+     * Repeat window: [is this the first in the window?, how many were suppressed before].
+     * With no store available, it always reports.
      *
      * @return array{0: bool, 1: int}
      */
@@ -174,14 +174,14 @@ final class exception_reporter
 
             return [false, 0];
         } catch (Throwable) {
-            // Cache fora do ar não pode esconder o erro.
+            // A cache that is down must not hide the error.
             return [true, 0];
         }
     }
 
     /**
-     * Identidade da exceção para a janela de repetição: classe, arquivo e linha (a
-     * mensagem costuma trazer ids que mudam a cada ocorrência).
+     * Identity of the exception for the repeat window: class, file, and line (the
+     * message often carries ids that change on every occurrence).
      */
     public static function fingerprint(Throwable $exception): string
     {
@@ -189,7 +189,7 @@ final class exception_reporter
     }
 
     /**
-     * O que vai para o log.
+     * What goes to the log.
      *
      * @return array<string, mixed>
      */
@@ -233,7 +233,7 @@ final class exception_reporter
     }
 
     /**
-     * Método e caminho da requisição HTTP atual (sem a query string, que pode ter token).
+     * Method and path of the current HTTP request (without the query string, which may hold a token).
      *
      * @return array{method?: string, path?: string}
      */
@@ -251,7 +251,7 @@ final class exception_reporter
         ];
     }
 
-    // ─── Envio por HTTP ──────────────────────────────────────────────────────
+    // HTTP delivery
 
     /**
      * @param array<string, mixed> $details
@@ -289,8 +289,8 @@ final class exception_reporter
     }
 
     /**
-     * DSN do Sentry (https://chave@host/123 ou https://chave:segredo@host/prefixo/123)
-     * → URL do endpoint store e o cabeçalho X-Sentry-Auth; null se não for uma DSN.
+     * Sentry DSN (https://key@host/123 or https://key:secret@host/prefix/123)
+     * → store endpoint URL and the X-Sentry-Auth header; null when it is not a DSN.
      *
      * @return array{url: string, auth: string}|null
      */
@@ -327,7 +327,7 @@ final class exception_reporter
     }
 
     /**
-     * Evento no formato do Sentry (também aceito por GlitchTip e Bugsink).
+     * Event in Sentry's format (also accepted by GlitchTip and Bugsink).
      *
      * @param array<string, mixed> $details
      * @param array<string, mixed> $context
@@ -335,7 +335,7 @@ final class exception_reporter
      */
     public static function sentry_event(Throwable $exception, array $details, array $context): array
     {
-        // O Sentry quer a causa primeiro e a exceção lançada por último.
+        // Sentry wants the cause first and the thrown exception last.
         $chain = [];
 
         for ($current = $exception; $current !== null && count($chain) < 6; $current = $current->getPrevious()) {
@@ -377,8 +377,8 @@ final class exception_reporter
     }
 
     /**
-     * Quadros do stack trace do mais antigo para o mais recente (ordem do Sentry),
-     * terminando no ponto do throw.
+     * Stack-trace frames from oldest to newest (Sentry's order),
+     * ending at the throw point.
      *
      * @return list<array{filename: string, lineno: int, function?: string}>
      */
@@ -402,7 +402,7 @@ final class exception_reporter
     }
 
     /**
-     * JSON enviado para um webhook qualquer.
+     * JSON sent to any webhook.
      *
      * @param array<string, mixed> $details
      * @param array<string, mixed> $context

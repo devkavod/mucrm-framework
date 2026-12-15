@@ -3,11 +3,11 @@
 namespace MUCRM\engine\database\seeders;
 
 /**
- * Seeder: grava dados no banco (dados iniciais, dados de teste), como no Laravel.
+ * Seeder: writes rows to the database (seed data, test data), the Laravel way.
  *
- * Os do projeto ficam em database/seeders, no namespace MUCRM\database\seeders; os de um
- * módulo, em app/modules/{modulo}/seeders. O php mucrm db:seed roda o database_seeder, que
- * chama os outros na ordem certa:
+ * Project seeders live in database/seeders, under MUCRM\database\seeders; a
+ * module's seeders live in app/modules/{module}/seeders. php mucrm db:seed runs
+ * database_seeder, which calls the others in order:
  *
  *   class database_seeder extends seeder
  *   {
@@ -20,21 +20,21 @@ namespace MUCRM\engine\database\seeders;
  *       }
  *   }
  *
- * Para rodar um só: php mucrm db:seed --class=brand_seeder
+ * To run just one: php mucrm db:seed --class=brand_seeder
  */
 abstract class seeder
 {
-    /** Namespace dos seeders do projeto (pasta database/seeders). */
+    /** Namespace of the project's seeders (database/seeders). */
     public const NAMESPACE = 'MUCRM\\database\\seeders\\';
 
-    /** Recebe as linhas de progresso ("Seeding: ...") — no db:seed, o terminal. */
+    /** Receives progress lines ("Seeding: ...") — the terminal, during db:seed. */
     private ?\Closure $note = null;
 
-    /** Grava os dados. */
+    /** Writes the data. */
     abstract public function run(): void;
 
     /**
-     * Roda outros seeders, na ordem dada.
+     * Runs other seeders, in the given order.
      *
      * @param class-string<seeder>|list<class-string<seeder>> $classes
      */
@@ -46,11 +46,11 @@ abstract class seeder
     }
 
     /**
-     * Cria o seeder pelo nome curto (brand_seeder, em database/seeders) ou pela classe completa
-     * (MUCRM\modules\blog\seeders\post_seeder).
+     * Builds a seeder from the short name (brand_seeder, in database/seeders) or the
+     * full class (MUCRM\modules\blog\seeders\post_seeder).
      *
-     * @param \Closure(string): void|null $note Recebe as linhas de progresso.
-     * @throws \InvalidArgumentException Se a classe não existir ou não for um seeder.
+     * @param \Closure(string): void|null $note Receives the progress lines.
+     * @throws \InvalidArgumentException If the class does not exist or is not a seeder.
      */
     public static function make(string $class, ?\Closure $note = null): self
     {
@@ -76,7 +76,7 @@ abstract class seeder
         return $seeder;
     }
 
-    /** Roda o seeder, avisando o início e o fim (com o tempo gasto). */
+    /** Runs the seeder and reports the start and the end (with the time spent). */
     public function execute(): void
     {
         $name  = static::class;
@@ -96,9 +96,9 @@ abstract class seeder
     }
 
     /**
-     * database/seeders não está no autoload do Composer (MUCRM\ → app/): o engine carrega
-     * MUCRM\database\seeders\brand_seeder de database/seeders/brand_seeder.php.
-     * Os seeders de módulo (app/modules/...) já vêm pelo Composer.
+     * database/seeders is not in the Composer autoload (MUCRM\ → app/): the engine loads
+     * MUCRM\database\seeders\brand_seeder from database/seeders/brand_seeder.php.
+     * Module seeders (app/modules/...) already come through Composer.
      */
     private static function register_autoload(): void
     {

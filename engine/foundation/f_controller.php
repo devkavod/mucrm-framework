@@ -5,7 +5,7 @@ namespace MUCRM\engine\foundation;
 use MUCRM\engine\template\view;
 
 /**
- * Base de handlers que renderizam views.
+ * Base for handlers that render views.
  *
  *   class news_handler extends f_controller
  *   {
@@ -13,12 +13,12 @@ use MUCRM\engine\template\view;
  *
  *       public function index()
  *       {
- *           return $this->title('Notícias')->view('news.index', ['news' => news::query()->get()]);
+ *           return $this->title('News')->view('news.index', ['news' => news::query()->get()]);
  *       }
  *   }
  *
- * A view é renderizada uma única vez, por send_response() ou automaticamente
- * quando o handler é destruído.
+ * The view is rendered once, by send_response() or automatically when the
+ * handler is destroyed.
  */
 abstract class f_controller
 {
@@ -60,7 +60,7 @@ abstract class f_controller
     }
 
     /**
-     * Define título, descrição e imagem da página (guardados na sessão para o layout).
+     * Sets the page title, description, and image (stored in the session for the layout).
      */
     public function title(?string $title = null, ?string $description = null, ?string $image = null): static
     {
@@ -76,7 +76,7 @@ abstract class f_controller
     private bool $responseSent = false;
 
     /**
-     * Renderiza a view definida por view(), se houver, uma única vez.
+     * Renders the view set by view(), if any, exactly once.
      */
     public function send_response(): void
     {
@@ -93,7 +93,7 @@ abstract class f_controller
     }
 
     /**
-     * Garante a renderização caso send_response() não tenha sido chamado.
+     * Renders the view if send_response() was never called.
      */
     public function __destruct()
     {

@@ -6,11 +6,11 @@ use MUCRM\engine\core\config;
 use InvalidArgumentException;
 
 /**
- * Cabeçalhos de segurança da resposta: CSP (opcional), HSTS e
- * X-Content-Type-Options. CSP vem desativado por padrão; HSTS só em HTTPS;
- * CSP só em HTML. API/JSON não recebe a política de página.
+ * Security headers on the response: CSP (optional), HSTS, and
+ * X-Content-Type-Options. CSP is off by default; HSTS only on HTTPS;
+ * CSP only on HTML. API/JSON does not get the page policy.
  *
- * O kernel registra o envio. Ajuste em config/security.php
+ * The kernel registers the send. Adjust it in config/security.php
  * (php mucrm publish:security).
  */
 final class security_headers
@@ -18,9 +18,9 @@ final class security_headers
     private static bool $registered = false;
 
     /**
-     * Política CSP restritiva nativa (origem própria).
-     * Usada quando o CSP está ativo e nenhuma policy válida foi informada.
-     * Não inclui 'unsafe-inline', 'unsafe-eval' nem curingas amplos.
+     * Built-in restrictive CSP (own origin).
+     * Used when CSP is on and no valid policy was given.
+     * Does not include 'unsafe-inline', 'unsafe-eval', or broad wildcards.
      */
     public static function default_csp(): string
     {
@@ -39,7 +39,7 @@ final class security_headers
     }
 
     /**
-     * Monta os cabeçalhos para o tipo de resposta e o esquema da requisição.
+     * Builds the headers for the response type and the request scheme.
      *
      * @return array<string, string>
      */
@@ -84,7 +84,7 @@ final class security_headers
     }
 
     /**
-     * Resolve o cabeçalho CSP a partir da configuração.
+     * Resolves the CSP header from config.
      *
      * @return array{name: string, value: string}|null
      */
@@ -98,7 +98,7 @@ final class security_headers
 
         $policy = $cfg['policy'];
 
-        // null = política restritiva nativa. String vazia/whitespace = inválida.
+        // null = the built-in restrictive policy. Empty string or whitespace = invalid.
         if ($policy === null) {
             $policy = self::default_csp();
         } elseif (!is_string($policy) || trim($policy) === '') {
@@ -120,14 +120,14 @@ final class security_headers
     }
 
     /**
-     * Normaliza a configuração CSP (formato novo e legado).
+     * Normalizes the CSP config (current format and the legacy one).
      *
-     * Novo:
+     * Current:
      *   ['enabled' => false, 'mode' => 'enforce', 'policy' => null]
      *
-     * Legado:
-     *   string não vazia → CSP enforce com essa política
-     *   null → desativado (padrão atual)
+     * Legacy:
+     *   non-empty string → CSP enforce with that policy
+     *   null → off (the current default)
      *
      * @return array{enabled: bool, mode: string, policy: ?string}
      */
@@ -164,7 +164,7 @@ final class security_headers
             ];
         }
 
-        // Legado: string = política customizada (enforce).
+        // Legacy: string = custom policy (enforce).
         if (is_string($raw) && trim($raw) !== '') {
             return [
                 'enabled' => true,
@@ -173,7 +173,7 @@ final class security_headers
             ];
         }
 
-        // null / vazio / tipos inesperados → CSP desligado.
+        // null / empty / unexpected types → CSP off.
         return [
             'enabled' => false,
             'mode'    => 'enforce',
@@ -182,7 +182,7 @@ final class security_headers
     }
 
     /**
-     * Valida a política CSP: não vazia e sem CRLF / bytes de controle.
+     * Validates the CSP policy: not empty, and no CRLF or control bytes.
      */
     public static function sanitize_csp_policy(string $policy): string
     {
@@ -198,7 +198,7 @@ final class security_headers
     }
 
     /**
-     * Impede injeção de novos cabeçalhos via CRLF / NUL.
+     * Blocks injecting extra headers through CRLF or NUL.
      */
     public static function sanitize_header_value(string $value, string $header_name): string
     {
@@ -212,8 +212,8 @@ final class security_headers
     }
 
     /**
-     * HTTPS direto ou por proxy confiável (X-Forwarded-Proto só vale de proxy listado
-     * em system.trusted_proxies).
+     * HTTPS directly, or through a trusted proxy (X-Forwarded-Proto only counts from a
+     * proxy listed in system.trusted_proxies).
      */
     public static function is_https(): bool
     {
@@ -232,8 +232,8 @@ final class security_headers
     }
 
     /**
-     * Registra o envio dos cabeçalhos no momento em que o PHP manda a resposta.
-     * Pode ser chamado mais de uma vez; só registra uma.
+     * Registers header sending for the moment PHP sends the response.
+     * Can be called more than once; it registers only once.
      */
     public static function register(): void
     {
@@ -249,8 +249,8 @@ final class security_headers
     }
 
     /**
-     * Envia os cabeçalhos com base no Content-Type já definido (ou HTML por padrão).
-     * Não duplica nomes já presentes na resposta.
+     * Sends the headers based on the Content-Type already set (or HTML by default).
+     * Does not duplicate names already on the response.
      */
     public static function send(): void
     {
@@ -266,7 +266,7 @@ final class security_headers
     }
 
     /**
-     * Só para testes: limpa o flag de registro.
+     * Tests only: clears the registration flag.
      */
     public static function reset(): void
     {

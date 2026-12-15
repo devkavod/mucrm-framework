@@ -7,17 +7,17 @@ use MUCRM\engine\eloquent\relations\{belongs_to, belongs_to_many, collection, ha
 /**
  * Trait has_relationships
  *
- * Define e gerencia os relacionamentos do Eloquent (has_one, has_many, belongs_to, belongs_to_many),
- * incluindo o carregamento dinâmico (lazy loading) e o gerenciamento do estado das relações carregadas.
+ * Defines and manages Eloquent relationships (has_one, has_many, belongs_to, belongs_to_many),
+ * including lazy loading and the state of relations already loaded.
  */
 trait has_relationships
 {
     /**
-     * Define uma relação "um para muitos".
+     * Defines a one-to-many relation.
      *
-     * @param string $related Classe do model relacionado.
-     * @param string|null $foreignKey Chave estrangeira na tabela filha.
-     * @param string|null $localKey Chave local na tabela pai.
+     * @param string $related Related model class.
+     * @param string|null $foreignKey Foreign key on the child table.
+     * @param string|null $localKey Local key on the parent table.
      * @return has_many
      */
     protected function has_many($related, $foreignKey = null, $localKey = null): has_many
@@ -30,11 +30,11 @@ trait has_relationships
     }
 
     /**
-     * Define uma relação "pertence a" (inverso de has_one/has_many).
+     * Defines a belongs-to relation (the inverse of has_one/has_many).
      *
-     * @param string $related Classe do model pai.
-     * @param string|null $foreignKey Chave estrangeira na tabela atual.
-     * @param string|null $ownerKey Chave primária na tabela pai.
+     * @param string $related Parent model class.
+     * @param string|null $foreignKey Foreign key on the current table.
+     * @param string|null $ownerKey Primary key on the parent table.
      * @return belongs_to
      */
     protected function belongs_to($related, $foreignKey = null, $ownerKey = null): belongs_to
@@ -47,11 +47,11 @@ trait has_relationships
     }
 
     /**
-     * Define uma relação "um para um".
+     * Defines a one-to-one relation.
      *
-     * @param string $related Classe do model relacionado.
-     * @param string|null $foreignKey Chave estrangeira na tabela filha.
-     * @param string|null $localKey Chave local na tabela pai.
+     * @param string $related Related model class.
+     * @param string|null $foreignKey Foreign key on the child table.
+     * @param string|null $localKey Local key on the parent table.
      * @return has_one
      */
     protected function has_one($related, $foreignKey = null, $localKey = null): has_one
@@ -64,12 +64,12 @@ trait has_relationships
     }
 
     /**
-     * Define uma relação "muitos para muitos" via tabela pivô.
+     * Defines a many-to-many relation through a pivot table.
      *
-     * @param string $related Classe do model relacionado.
-     * @param string|null $table Nome da tabela pivô (auto-gerado se null).
-     * @param string|null $foreignPivotKey Chave do model atual na tabela pivô.
-     * @param string|null $relatedPivotKey Chave do model relacionado na tabela pivô.
+     * @param string $related Related model class.
+     * @param string|null $table Pivot table name (generated when null).
+     * @param string|null $foreignPivotKey This model's key on the pivot table.
+     * @param string|null $relatedPivotKey The related model's key on the pivot table.
      * @return belongs_to_many
      */
     protected function belongs_to_many($related, $table = null, $foreignPivotKey = null, $relatedPivotKey = null): belongs_to_many
@@ -93,29 +93,29 @@ trait has_relationships
     }
 
     /**
-     * Carrega (ou recarrega) relações do modelo.
+     * Loads (or reloads) relations on the model.
      *
-     * Sempre consulta o banco — use load_missing() para carregar só o que falta.
-     * Aceita caminhos aninhados e closures, como with():
+     * Always hits the database — use load_missing() to load only what is missing.
+     * Accepts nested paths and closures, like with():
      *   $user->load('orders', 'profile');
      *   $user->load(['orders' => fn ($q) => $q->where('status', 'paid'), 'orders.items']);
      *
-     * Relações inexistentes no model são ignoradas (comportamento histórico).
+     * Relations that do not exist on the model are ignored (historical behavior).
      *
-     * @param array|string ...$relations Relações a serem carregadas.
+     * @param array|string ...$relations Relations to load.
      * @return static
      */
     /**
-     * Relação "tem muitos através de": department → employees → time_entries.
+     * Has-many-through: department → employees → time_entries.
      *
      *   return $this->has_many_through(time_entry::class, employee::class);
      *
-     * @param string      $related        Model final (time_entry).
-     * @param string      $through        Model do meio (employee).
-     * @param string|null $firstKey       Chave no meio que aponta para este model (padrão: department_id).
-     * @param string|null $secondKey      Chave no final que aponta para o meio (padrão: employee_id).
-     * @param string|null $localKey       Chave deste model (padrão: a PK).
-     * @param string|null $secondLocalKey Chave do meio (padrão: a PK do meio).
+     * @param string      $related        Far model (time_entry).
+     * @param string      $through        Middle model (employee).
+     * @param string|null $firstKey       Key on the middle table that points at this model (default: department_id).
+     * @param string|null $secondKey      Key on the far table that points at the middle one (default: employee_id).
+     * @param string|null $localKey       This model's key (default: the primary key).
+     * @param string|null $secondLocalKey Middle model's key (default: the middle primary key).
      */
     protected function has_many_through($related, $through, $firstKey = null, $secondKey = null, $localKey = null, $secondLocalKey = null): has_many_through
     {
@@ -134,15 +134,15 @@ trait has_relationships
     }
 
     /**
-     * Polimórfica "um para muitos": anexos, comentários ou histórico deste model.
+     * One-to-many polymorphic: attachments, comments, or history of this model.
      *
      *   return $this->morph_many(attachment::class, 'attachable');   // attachable_type + attachable_id
      *
-     * @param string      $related  Model relacionado (attachment).
-     * @param string      $name     Prefixo das colunas (attachable).
-     * @param string|null $type     Coluna do tipo (padrão: {name}_type).
-     * @param string|null $id       Coluna da chave (padrão: {name}_id).
-     * @param string|null $localKey Chave deste model (padrão: a PK).
+     * @param string      $related  Related model (attachment).
+     * @param string      $name     Column prefix (attachable).
+     * @param string|null $type     Type column (default: {name}_type).
+     * @param string|null $id       Key column (default: {name}_id).
+     * @param string|null $localKey This model's key (default: the primary key).
      */
     protected function morph_many($related, string $name, ?string $type = null, ?string $id = null, ?string $localKey = null): morph_many
     {
@@ -152,7 +152,7 @@ trait has_relationships
     }
 
     /**
-     * Polimórfica "um para um" (ex.: a foto de um funcionário).
+     * One-to-one polymorphic (an employee's photo, for example).
      */
     protected function morph_one($related, string $name, ?string $type = null, ?string $id = null, ?string $localKey = null): morph_one
     {
@@ -162,14 +162,14 @@ trait has_relationships
     }
 
     /**
-     * Lado inverso da polimórfica: o dono do anexo, de qualquer tipo.
+     * Inverse side of a polymorphic relation: the owner of the attachment, of any type.
      *
      *   public function attachable() { return $this->morph_to('attachable'); }
      *
-     * @param string      $name     Nome da relação e prefixo das colunas (attachable).
-     * @param string|null $type     Coluna do tipo (padrão: {name}_type).
-     * @param string|null $id       Coluna da chave (padrão: {name}_id).
-     * @param string|null $ownerKey Chave do dono (padrão: a PK de cada tipo).
+     * @param string      $name     Relation name and column prefix (attachable).
+     * @param string|null $type     Type column (default: {name}_type).
+     * @param string|null $id       Key column (default: {name}_id).
+     * @param string|null $ownerKey Owner key (default: each type's primary key).
      */
     protected function morph_to(string $name, ?string $type = null, ?string $id = null, ?string $ownerKey = null): morph_to
     {
@@ -188,9 +188,9 @@ trait has_relationships
     }
 
     /**
-     * Carrega apenas as relações que ainda não foram carregadas neste model.
-     * Em caminhos aninhados ('orders.items'), reaproveita o primeiro nível
-     * já carregado e carrega só o restante.
+     * Loads only the relations that are not loaded on this model yet.
+     * On nested paths ('orders.items'), it reuses the first level already
+     * loaded and loads only the rest.
      *
      * @param array|string ...$relations
      * @return static
@@ -205,7 +205,7 @@ trait has_relationships
     }
 
     /**
-     * Remove as entradas cujo primeiro nível não é um método do model.
+     * Drops entries whose first segment is not a method on the model.
      */
     protected function only_defined_relations(array $relations): array
     {
@@ -228,8 +228,8 @@ trait has_relationships
     }
 
     /**
-     * Remove as colunas técnicas de pareamento do Eager Loading (mucrm_eager_*)
-     * para que não apareçam em to_array()/JSON nem sejam salvas.
+     * Removes the eager-loading match columns (mucrm_eager_*) so they do not
+     * show up in to_array()/JSON and are not saved.
      *
      * @internal
      * @return static
@@ -246,8 +246,8 @@ trait has_relationships
     }
 
     /**
-     * Marca o model como hidratado em uma consulta com mais de um resultado.
-     * Em modo debug, o lazy loading é bloqueado só nesses models (risco de N+1).
+     * Marks the model as hydrated from a query that returned more than one row.
+     * In debug mode, lazy loading is blocked only on those models (N+1 risk).
      *
      * @internal
      * @return static
@@ -260,7 +260,7 @@ trait has_relationships
     }
 
     /**
-     * true quando o model veio de uma consulta com mais de um resultado.
+     * True when the model came from a query that returned more than one row.
      */
     public function is_batch_hydrated(): bool
     {
@@ -268,10 +268,10 @@ trait has_relationships
     }
 
     /**
-     * Define manualmente o valor de uma relação já carregada.
+     * Sets the value of an already loaded relation by hand.
      *
-     * @param string $name  Nome da relação.
-     * @param mixed  $value model, collection ou null.
+     * @param string $name  Relation name.
+     * @param mixed  $value model, collection, or null.
      * @return static
      */
     public function set_relation(string $name, $value)
@@ -282,7 +282,7 @@ trait has_relationships
     }
 
     /**
-     * Descarta uma relação carregada (o próximo acesso consulta o banco de novo).
+     * Drops a loaded relation (the next access queries the database again).
      *
      * @return static
      */
@@ -294,7 +294,7 @@ trait has_relationships
     }
 
     /**
-     * Indica se a relação já foi carregada (por with(), load() ou acesso anterior).
+     * Whether the relation is already loaded (by with(), load(), or an earlier access).
      */
     public function relation_loaded(string $key): bool
     {
@@ -302,7 +302,7 @@ trait has_relationships
     }
 
     /**
-     * @return array<string, mixed> Relações carregadas, por nome.
+     * @return array<string, mixed> Loaded relations, by name.
      */
     public function get_relations(): array
     {

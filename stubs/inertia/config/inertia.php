@@ -1,33 +1,34 @@
 <?php
 
 /**
- * Inertia (Vue ou React). Criado pelo "php mucrm publish:inertia". Sem este arquivo,
- * valem os mesmos padrões abaixo.
+ * Inertia (Vue or React). Published by "php mucrm publish:inertia". Without this file,
+ * the same defaults below still apply.
  *
- * Não há middleware para registrar. Toda página já recebe errors, auth (um item
- * por guard logado: auth.user, auth.admin...) e app.name.
+ * There is no middleware to register. Every page already receives errors, auth (one entry
+ * per signed-in guard: auth.user, auth.admin...), app.name, locale, and fallbackLocale.
  *
- * Documentação: https://mucrm.com.br/docs
+ * Docs: https://mucrm.com.br/docs
  */
 
 return [
-    // Props que toda página recebe, além das padrão. No Vue: usePage().props.store.
+    // Props every page receives, on top of the built-in ones. In Vue: usePage().props.store.
     //
-    // Sempre com fn () => ...: o valor é calculado na hora em que a página é montada.
-    // Sem o fn, ele seria calculado ao carregar o config, em toda requisição (até no
-    // CLI e no php mucrm migrate), antes de todos os configs estarem lidos, e o
-    // cache:compile de produção guardaria o valor daquele momento para sempre.
+    // Always use fn () => ...: the value is computed when the page is rendered.
+    // Without fn, it would run when the config loads, on every request (the CLI and
+    // php mucrm migrate included), before every config has been read, and a production
+    // cache:compile would freeze that moment's value forever.
     //
     //   'store' => fn () => [
     //       'name'     => config('app.server.name'),
     //       'whatsapp' => config('app.store.whatsapp'),
     //   ],
-    //   'menu' => fn () => category::menu(),   // use MUCRM\shared\models\category; no topo
+    //   'menu' => fn () => category::menu(),   // use MUCRM\shared\models\category; at the top
     'shared' => [
-        //
+        // locale and fallbackLocale already come from the engine; availableLocales feeds the switcher.
+        'availableLocales' => fn () => \MUCRM\engine\support\translator::available_locales(),
     ],
 
-    // View da primeira visita: themes/{tema}/app.mucrm.php (sem ela, a do tema default
-    // e, por último, a do framework).
+    // Root view for the first visit: themes/{theme}/app.mucrm.php (if it is missing, the
+    // default theme's view, then the framework's).
     'root_view' => 'app',
 ];

@@ -3,8 +3,8 @@
 namespace MUCRM\engine\inertia\props;
 
 /**
- * O cliente concatena o valor novo ao que já tem, em vez de substituir
- * (paginação infinita, feeds). deep_merge() mescla objetos aninhados.
+ * The client appends the new value to what it already has, instead of replacing
+ * it (infinite pagination, feeds). deep_merge() also merges nested objects.
  */
 trait mergeable
 {

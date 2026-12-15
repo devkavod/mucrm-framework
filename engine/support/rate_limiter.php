@@ -6,16 +6,16 @@ use MUCRM\engine\cache\cache_manager;
 use MUCRM\engine\cache\store;
 
 /**
- * Gerencia a limitação de taxa (rate limiting) de ações no sistema.
- * Ideal para evitar força-bruta em logins, spam em formulários ou excesso de requisições em APIs.
- * O store vem do cache_manager (file ou redis, conforme system.cache.default).
+ * Rate-limits actions in the system.
+ * Useful against brute-force logins, form spam, or too many API requests.
+ * The store comes from cache_manager (file or redis, per system.cache.default).
  */
 class rate_limiter
 {
     protected store $cache;
 
     /**
-     * @param store|null $cache Store injetável; padrão: cache_manager::store('default').
+     * @param store|null $cache Injectable store; default: cache_manager::store('default').
      */
     public function __construct(?store $cache = null)
     {
@@ -23,11 +23,11 @@ class rate_limiter
     }
 
     /**
-     * Verifica se uma determinada chave (ex: IP, ID do usuário) excedeu o limite máximo de tentativas.
+     * Whether a key (for example an IP or user id) has passed the attempt limit.
      *
-     * @param string $key Identificador único da ação (Ex: 'login_attempts:192.168.0.1').
-     * @param int $maxAttempts Quantidade máxima de vezes que a ação pode ser realizada.
-     * @return bool Retorna true se o limite foi atingido ou ultrapassado, false caso contrário.
+     * @param string $key Unique id of the action (example: 'login_attempts:192.168.0.1').
+     * @param int $maxAttempts Maximum number of times the action may run.
+     * @return bool True when the limit has been reached or passed.
      */
     public function too_many_attempts(string $key, int $maxAttempts): bool
     {
@@ -37,12 +37,12 @@ class rate_limiter
     }
 
     /**
-     * Registra uma nova tentativa para a chave informada e renova o tempo de expiração (castigo).
-     * Se a chave já existir, incrementa o número de tentativas e reseta o cronômetro para o tempo definido.
+     * Records a new attempt for the key and refreshes the lockout window.
+     * If the key already exists, the attempt count goes up and the timer restarts.
      *
-     * @param string $key Identificador único da ação.
-     * @param int $decaySeconds Tempo de expiração em SEGUNDOS (mínimo: 1). Após esse tempo sem novas tentativas, o contador zera.
-     * @return int O número atualizado de tentativas registradas.
+     * @param string $key Unique id of the action.
+     * @param int $decaySeconds Expiry in seconds (minimum 1). After that long with no new attempts, the counter resets.
+     * @return int Updated number of recorded attempts.
      */
     public function hit(string $key, int $decaySeconds = 1): int
     {
@@ -57,10 +57,10 @@ class rate_limiter
     }
 
     /**
-     * Limpa completamente os registros de tentativas e de tempo (timer) de uma chave.
-     * Deve ser chamado sempre que uma ação for bem-sucedida (ex: login efetuado com sucesso).
+     * Clears the attempt count and timer for a key.
+     * Call this when the action succeeds (for example a successful login).
      *
-     * @param string $key Identificador único da ação.
+     * @param string $key Unique id of the action.
      */
     public function clear(string $key): void
     {
@@ -69,10 +69,10 @@ class rate_limiter
     }
 
     /**
-     * Calcula quantos segundos restam para que a punição/castigo de uma chave expire.
+     * Seconds left until the lockout for a key expires.
      *
-     * @param string $key Identificador único da ação.
-     * @return int Quantidade de segundos restantes (retorna 0 se já tiver expirado).
+     * @param string $key Unique id of the action.
+     * @return int Seconds remaining (0 if it has already expired).
      */
     public function available_in(string $key): int
     {

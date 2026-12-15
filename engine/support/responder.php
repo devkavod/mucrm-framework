@@ -3,12 +3,12 @@
 namespace MUCRM\engine\support;
 
 /**
- * builder fluente de respostas HTTP de saída (MUCRM v3).
+ * Fluent builder for outgoing HTTP responses (MUCRM v3).
  *
- * Uso:
+ * Usage:
  *   res()->status(201)->json(['ok' => true]);
- *   res()->success('Salvo com sucesso!')->to('dashboard');
- *   res()->error('Erro ao processar')->back();
+ *   res()->success('Saved.')->to('dashboard');
+ *   res()->error('Could not process.')->back();
  */
 class responder
 {
@@ -18,7 +18,7 @@ class responder
     protected array $headers = [];
 
     /**
-     * Define o código de status HTTP da resposta.
+     * Sets the HTTP status code of the response.
      */
     public function status(int $code): self
     {
@@ -28,7 +28,7 @@ class responder
     }
 
     /**
-     * Adiciona (ou sobrescreve) um cabeçalho HTTP.
+     * Adds (or overwrites) an HTTP header.
      */
     public function header(string $key, string $value): self
     {
@@ -38,10 +38,10 @@ class responder
     }
 
     /**
-     * Define uma mensagem flash na sessão (mesmo contrato de request::message).
+     * Sets a flash message on the session (same contract as request::message).
      *
-     * @param string $text Mensagem a ser exibida.
-     * @param string $type Tipo do alerta (success, error, warning, info).
+     * @param string $text Message to show.
+     * @param string $type Alert type (success, error, warning, info).
      */
     public function message(string $text, string $type = 'success'): self
     {
@@ -51,7 +51,7 @@ class responder
     }
 
     /**
-     * Flash de sucesso.
+     * Success flash.
      */
     public function success(string $text): self
     {
@@ -59,7 +59,7 @@ class responder
     }
 
     /**
-     * Flash de erro.
+     * Error flash.
      */
     public function error(string $text): self
     {
@@ -67,7 +67,7 @@ class responder
     }
 
     /**
-     * Flash de aviso.
+     * Warning flash.
      */
     public function warning(string $text): self
     {
@@ -75,7 +75,7 @@ class responder
     }
 
     /**
-     * Flash de informação.
+     * Info flash.
      */
     public function info(string $text): self
     {
@@ -83,7 +83,7 @@ class responder
     }
 
     /**
-     * Redireciona para uma rota nomeada (ou path/URL segura via request::redirect).
+     * Redirects to a named route (or a safe path/URL via request::redirect).
      *
      * @return never
      */
@@ -94,7 +94,7 @@ class responder
     }
 
     /**
-     * Redireciona para a página anterior (com validação de Referer) ou rota nomeada.
+     * Redirects back to the previous page (with Referer checks) or a named route.
      *
      * @return never
      */
@@ -105,10 +105,10 @@ class responder
     }
 
     /**
-     * Emite JSON e encerra a requisição.
+     * Sends JSON and ends the request.
      *
-     * @param mixed    $data   Dados a serializar.
-     * @param int|null $status Status HTTP; null usa o definido no responder.
+     * @param mixed    $data   Data to serialize.
+     * @param int|null $status HTTP status; null uses the one set on the responder.
      */
     public function json(mixed $data, ?int $status = null): never
     {
@@ -116,7 +116,7 @@ class responder
     }
 
     /**
-     * Aplica cabeçalhos e status HTTP antes de um redirect.
+     * Applies headers and the HTTP status before a redirect.
      */
     protected function prepare_redirect(): void
     {
@@ -125,7 +125,7 @@ class responder
     }
 
     /**
-     * Aplica os cabeçalhos registrados.
+     * Applies the registered headers.
      */
     protected function apply_headers(): void
     {
@@ -134,7 +134,7 @@ class responder
         }
     }
 
-    /** Registra um erro de validação para o campo e guarda o valor enviado (old input). */
+    /** Records a validation error for the field and keeps the submitted value (old input). */
     public function with_input(string $name, string $message): self
     {
         request()->with_input($name, $message);
@@ -143,11 +143,11 @@ class responder
     }
 
     /**
-     * Arquivo do servidor para baixar. Devolva com return no handler.
+     * A server file to download. Return it from the handler.
      *
      *   return res()->download(storage_path('app/notas/0042.pdf'), 'nota-0042.pdf');
      *
-     * @param array<string, string> $headers Cabeçalhos extras.
+     * @param array<string, string> $headers Extra headers.
      */
     public function download(string $path, ?string $name = null, array $headers = []): \MUCRM\engine\http\file_response
     {
@@ -155,9 +155,9 @@ class responder
     }
 
     /**
-     * Arquivo do servidor para abrir no navegador (PDF, imagem), sem forçar o download.
+     * A server file to open in the browser (PDF, image), without forcing a download.
      *
-     * @param array<string, string> $headers Cabeçalhos extras.
+     * @param array<string, string> $headers Extra headers.
      */
     public function file(string $path, ?string $name = null, array $headers = []): \MUCRM\engine\http\file_response
     {
@@ -165,8 +165,8 @@ class responder
     }
 
     /**
-     * Resposta gerada aos poucos: o callback imprime e cada pedaço sai na hora.
-     * Com $name, o navegador baixa como arquivo.
+     * A response built in pieces: the callback prints and each chunk goes out immediately.
+     * With $name, the browser downloads it as a file.
      *
      * @param callable(): void      $callback
      * @param array<string, string> $headers
@@ -177,10 +177,10 @@ class responder
     }
 
     /**
-     * CSV linha a linha (use com lazy_by_id para relatórios grandes).
+     * CSV row by row (use with lazy_by_id for large reports).
      *
      *   return res()->csv(customer::lazy_by_id(), 'clientes.csv', ['id' => 'Código', 'name' => 'Nome'],
-     *       ['delimiter' => ';', 'bom' => true]);   // Excel em português
+     *       ['delimiter' => ';', 'bom' => true]);   // Excel in Portuguese
      *
      * @param iterable<mixed>                $rows
      * @param array<int|string, string>|null $columns

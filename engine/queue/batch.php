@@ -6,17 +6,17 @@ use MUCRM\engine\cache\cache_manager;
 use MUCRM\engine\cache\store;
 
 /**
- * Progresso de um lote de jobs (quantos terminaram, quantos falharam, se fechou).
- * O estado vive no store de cache (file ou redis), não na tabela da fila.
+ * Progress of a job batch (how many finished, how many failed, whether it closed).
+ * State lives in the cache store (file or redis), not in the queue table.
  *
  *   $lote = queue::batch([$a, $b, $c])->name('import')->dispatch();
  *   batch::find($lote->id())->pending();
  */
 final class batch
 {
-    private const TTL = 604800; // 7 dias
+    private const TTL = 604800; // 7 days
 
-    /** Quanto tempo a trava do lote vale (se o processo morrer, ela some sozinha). */
+    /** How long the batch lock lasts (if the process dies, it expires on its own). */
     private const LOCK_SECONDS = 5;
 
     private static ?store $store = null;
@@ -44,7 +44,7 @@ final class batch
     }
 
     /**
-     * Cria o registro do lote antes de enfileirar os jobs.
+     * Creates the batch record before the jobs are queued.
      */
     public static function create(string $id, string $name, int $total): self
     {
@@ -85,7 +85,7 @@ final class batch
     }
 
     /**
-     * Job do lote terminou com sucesso.
+     * A job in the batch finished successfully.
      */
     public static function record_finished(string $id): void
     {
@@ -96,7 +96,7 @@ final class batch
     }
 
     /**
-     * Job do lote falhou de forma definitiva (esgotou $tries).
+     * A job in the batch failed for good (it used up $tries).
      */
     public static function record_failed(string $id): void
     {
@@ -111,8 +111,8 @@ final class batch
      */
     private static function mutate(string $id, callable $callback): void
     {
-        // Vários workers terminam jobs do mesmo lote ao mesmo tempo: sem a trava,
-        // dois leem "finished = 10", os dois gravam 11 e um job some da conta.
+        // Several workers finish jobs from the same batch at once: without the lock,
+        // two of them read "finished = 10", both write 11, and one job drops out of the count.
         $locked = self::lock($id);
 
         try {
@@ -133,9 +133,9 @@ final class batch
     }
 
     /**
-     * Espera a trava do lote. A trava expira em LOCK_SECONDS, então esperar um pouco
-     * mais que isso basta: se ainda assim não veio, grava sem trava (melhor que perder
-     * o registro do job).
+     * Waits for the batch lock. The lock expires in LOCK_SECONDS, so waiting a bit
+     * longer than that is enough: if it still doesn't come, write without the lock
+     * (better than losing the job's record).
      */
     private static function lock(string $id): bool
     {
@@ -188,7 +188,7 @@ final class batch
     }
 
     /**
-     * True quando nenhum job do lote ainda está pendente.
+     * True when no job in the batch is still pending.
      */
     public function closed(): bool
     {
@@ -196,7 +196,7 @@ final class batch
     }
 
     /**
-     * Percentual 0–100 dos jobs que já saíram da pendência (sucesso ou falha).
+     * Percent 0–100 of jobs that have left pending (success or failure).
      */
     public function progress(): float
     {
@@ -212,7 +212,7 @@ final class batch
     }
 
     /**
-     * Relê o store (útil depois que o worker avançou o lote).
+     * Reads the store again (useful after the worker has moved the batch forward).
      */
     public function refresh(): self
     {

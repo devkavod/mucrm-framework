@@ -3,38 +3,38 @@
 namespace MUCRM\engine\http;
 
 /**
- * Proxy confiável: IP real do cliente, HTTPS e host atrás de balanceador, Cloudflare
- * ou ingress.
+ * Trusted proxy: the client's real IP, HTTPS, and host behind a load balancer,
+ * Cloudflare, or an ingress.
  *
- * Os cabeçalhos X-Forwarded-* só valem quando a conexão vem de um proxy listado em
- * system.trusted_proxies. Sem a lista, o motor usa só o que o próprio servidor viu
- * (REMOTE_ADDR, HTTPS, HTTP_HOST) e ignora os cabeçalhos, que qualquer cliente pode
- * mandar.
+ * X-Forwarded-* headers count only when the connection comes from a proxy listed in
+ * system.trusted_proxies. Without the list, the engine uses only what the server
+ * itself saw (REMOTE_ADDR, HTTPS, HTTP_HOST) and ignores the headers, which any
+ * client can send.
  *
  *   // config/system.php
  *   'trusted_proxies' => ['10.0.0.0/8', '192.168.1.10'],
- *   'trusted_proxies' => 'private',             // redes internas (Docker, VPC, localhost)
- *   'trusted_proxies' => 'cloudflare',          // faixas publicadas pela Cloudflare
+ *   'trusted_proxies' => 'private',             // internal networks (Docker, VPC, localhost)
+ *   'trusted_proxies' => 'cloudflare',          // ranges published by Cloudflare
  *   'trusted_proxies' => ['cloudflare', '10.0.0.5'],
- *   'trusted_proxies' => '*',                   // qualquer origem (só se o servidor não
- *                                               // aceita conexão direta de fora)
- *   'trusted_proxies' => '10.0.0.0/8,cloudflare' // texto separado por vírgula (vem do .env)
+ *   'trusted_proxies' => '*',                   // any origin (only if the server does not
+ *                                               // accept a direct connection from outside)
+ *   'trusted_proxies' => '10.0.0.0/8,cloudflare' // comma-separated text (comes from .env)
  *
- *   trusted_proxy::client_ip();   // '200.150.10.20' em vez do IP do balanceador
- *   trusted_proxy::is_secure();   // true com TLS terminando no balanceador
- *   trusted_proxy::host();        // 'loja.com.br' vindo do X-Forwarded-Host
+ *   trusted_proxy::client_ip();   // '200.150.10.20' instead of the balancer's IP
+ *   trusted_proxy::is_secure();   // true with TLS ending at the balancer
+ *   trusted_proxy::host();        // 'shop.example.com' from X-Forwarded-Host
  */
 final class trusted_proxy
 {
-    /** Redes internas: loopback, privadas (RFC 1918), link-local e IPv6 locais. */
+    /** Internal networks: loopback, private (RFC 1918), link-local, and local IPv6. */
     private const PRIVATE_RANGES = [
         '127.0.0.0/8', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '169.254.0.0/16',
         '::1/128', 'fc00::/7', 'fe80::/10',
     ];
 
     /**
-     * Faixas da Cloudflare (https://www.cloudflare.com/ips/). Mudam raramente; se a
-     * Cloudflare publicar uma faixa nova, ela entra numa versão do motor.
+     * Cloudflare ranges (https://www.cloudflare.com/ips/). They change rarely; if
+     * Cloudflare publishes a new range, it lands in an engine release.
      */
     private const CLOUDFLARE_RANGES = [
         '173.245.48.0/20', '103.21.244.0/22', '103.22.200.0/22', '103.31.4.0/22',
@@ -46,13 +46,13 @@ final class trusted_proxy
     ];
 
     /**
-     * IP real do cliente.
+     * The client's real IP.
      *
-     * Atrás de proxy confiável, lê o X-Forwarded-For da direita para a esquerda e
-     * devolve o primeiro IP que não é proxy confiável (o da esquerda pode ter sido
-     * escrito pelo próprio cliente, por isso não é lido primeiro).
+     * Behind a trusted proxy, reads X-Forwarded-For from right to left and returns
+     * the first IP that is not a trusted proxy (the leftmost one may have been
+     * written by the client, so it is not read first).
      *
-     * @param array<string, mixed>|null $server $_SERVER (padrão) ou outro, para testes.
+     * @param array<string, mixed>|null $server $_SERVER (default) or another one, for tests.
      */
     public static function client_ip(?array $server = null): string
     {
@@ -65,12 +65,12 @@ final class trusted_proxy
 
         $chain = self::header_list($server, 'HTTP_X_FORWARDED_FOR');
 
-        // Da direita (proxy mais perto) para a esquerda (cliente).
+        // From the right (nearest proxy) to the left (the client).
         for ($i = count($chain) - 1; $i >= 0; $i--) {
             $ip = self::clean_ip($chain[$i]);
 
             if ($ip === null) {
-                // Valor inválido no meio da cadeia: não dá para confiar no que vem antes.
+                // An invalid value in the middle of the chain: what comes before it cannot be trusted.
                 break;
             }
 
@@ -81,12 +81,12 @@ final class trusted_proxy
             $remote = $ip;
         }
 
-        // Todos eram proxies confiáveis: o mais à esquerda válido é o melhor palpite.
+        // They were all trusted proxies: the leftmost valid one is the best guess.
         return $remote;
     }
 
     /**
-     * A requisição chegou por HTTPS (direto no PHP ou no proxy confiável)?
+     * Did the request arrive over HTTPS (directly in PHP, or at a trusted proxy)?
      *
      * @param array<string, mixed>|null $server
      */
@@ -117,10 +117,10 @@ final class trusted_proxy
     }
 
     /**
-     * Host pedido pelo cliente, com porta quando não é a padrão.
+     * Host the client asked for, with the port when it is not the default.
      *
-     * Atrás de proxy confiável usa X-Forwarded-Host (e X-Forwarded-Port). Host com
-     * caractere estranho é descartado e cai no HTTP_HOST.
+     * Behind a trusted proxy, uses X-Forwarded-Host (and X-Forwarded-Port). A host
+     * with a strange character is dropped and HTTP_HOST is used instead.
      *
      * @param array<string, mixed>|null $server
      */
@@ -153,7 +153,7 @@ final class trusted_proxy
     }
 
     /**
-     * A conexão TCP veio de um proxy da lista?
+     * Did the TCP connection come from a proxy on the list?
      *
      * @param array<string, mixed>|null $server
      */
@@ -166,7 +166,7 @@ final class trusted_proxy
     }
 
     /**
-     * O IP está na lista de proxies confiáveis?
+     * Is the IP on the trusted-proxy list?
      */
     public static function is_trusted(string $ip): bool
     {
@@ -186,9 +186,9 @@ final class trusted_proxy
     }
 
     /**
-     * Lista de faixas configurada, com os atalhos expandidos.
+     * Configured range list, with the shortcuts expanded.
      *
-     * @return list<string> ['*'] quando qualquer origem é confiável.
+     * @return list<string> ['*'] when any origin is trusted.
      */
     public static function ranges(): array
     {
@@ -228,7 +228,7 @@ final class trusted_proxy
     }
 
     /**
-     * IP dentro da faixa? Aceita IP exato ou CIDR, IPv4 e IPv6.
+     * Is the IP inside the range? Accepts an exact IP or CIDR, IPv4 and IPv6.
      */
     public static function ip_in_range(string $ip, string $range): bool
     {
@@ -237,7 +237,7 @@ final class trusted_proxy
         $ipBin     = @inet_pton($ip);
         $subnetBin = @inet_pton($subnet);
 
-        // Tipos diferentes (IPv4 x IPv6) ou valor inválido nunca casam.
+        // Different types (IPv4 vs IPv6) or an invalid value never match.
         if ($ipBin === false || $subnetBin === false || strlen($ipBin) !== strlen($subnetBin)) {
             return false;
         }
@@ -249,7 +249,7 @@ final class trusted_proxy
             return false;
         }
 
-        // Compara byte a byte só os $bits iniciais.
+        // Compares only the first $bits, byte by byte.
         $fullBytes = intdiv($bits, 8);
 
         if (strncmp($ipBin, $subnetBin, $fullBytes) !== 0) {
@@ -267,14 +267,14 @@ final class trusted_proxy
         return (ord($ipBin[$fullBytes]) & $mask) === (ord($subnetBin[$fullBytes]) & $mask);
     }
 
-    /** REMOTE_ADDR válido, ou 127.0.0.1 (CLI e testes). */
+    /** A valid REMOTE_ADDR, or 127.0.0.1 (CLI and tests). */
     private static function remote_addr(array $server): string
     {
         return self::clean_ip((string) ($server['REMOTE_ADDR'] ?? '')) ?? '127.0.0.1';
     }
 
     /**
-     * Valores de um cabeçalho com lista separada por vírgula, sem espaços.
+     * Values of a comma-separated header, with the spaces trimmed.
      *
      * @return list<string>
      */
@@ -290,7 +290,7 @@ final class trusted_proxy
     }
 
     /**
-     * IP válido, sem porta e sem colchetes ('[::1]:443' → '::1', '1.2.3.4:80' → '1.2.3.4').
+     * A valid IP, without the port and without brackets ('[::1]:443' → '::1', '1.2.3.4:80' → '1.2.3.4').
      */
     private static function clean_ip(string $value): ?string
     {
@@ -306,8 +306,8 @@ final class trusted_proxy
     }
 
     /**
-     * Host com porta opcional; recusa espaço, barra, @ e outros caracteres que não
-     * cabem num nome de host.
+     * Host with an optional port; rejects space, slash, @, and other characters that
+     * do not belong in a host name.
      */
     private static function clean_host(string $value): ?string
     {

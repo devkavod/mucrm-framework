@@ -6,16 +6,16 @@ use MUCRM\engine\http\status;
 use MUCRM\engine\support\url_signer;
 
 /**
- * Middleware signed: a rota só abre por uma URL assinada (to('rota')->signed()) e dentro
- * do prazo. Link adulterado ou vencido volta 403.
+ * Middleware signed: the route opens only through a signed URL (to('route')->signed())
+ * and within the deadline. A tampered or expired link returns 403.
  *
- *   uri::get('/newsletter/{customer}/sair', [newsletter_handler::class, 'leave'])
+ *   uri::get('/newsletter/{customer}/leave', [newsletter_handler::class, 'leave'])
  *       ->name('newsletter.leave')
  *       ->middleware('signed');
  *
- *   // no e-mail:
- *   to('newsletter.leave', ['customer' => $customer->id])->signed();          // sem prazo
- *   to('orders.approve', ['order' => $order->id])->signed(60 * 24);          // 24 horas
+ *   // in the email:
+ *   to('newsletter.leave', ['customer' => $customer->id])->signed();          // no expiry
+ *   to('orders.approve', ['order' => $order->id])->signed(60 * 24);          // 24 hours
  */
 class signed extends middleware
 {
@@ -35,7 +35,7 @@ class signed extends middleware
     }
 
     /**
-     * Resposta 403: JSON na API e em pedidos JSON, a página de erro no site.
+     * 403 response: JSON on the API and on JSON requests, the error page on the site.
      */
     private static function reject(string $message): void
     {

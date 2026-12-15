@@ -15,12 +15,12 @@ use MUCRM\engine\template\view;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Teste de feature: chama as rotas do app sem servidor, passando pelo kernel inteiro
- * (rota, middleware, sessão, CSRF, validação e Inertia), dentro do processo do PHPUnit.
+ * Feature test: hits the app's routes without a server, going through the whole
+ * kernel (route, middleware, session, CSRF, validation and Inertia), inside the PHPUnit process.
  *
  *   class customers_test extends test_case
  *   {
- *       use refresh_database;   // cada teste numa transação desfeita no fim
+ *       use refresh_database;   // each test in a transaction rolled back at the end
  *
  *       public function test_lista_os_clientes(): void
  *       {
@@ -33,36 +33,36 @@ use PHPUnit\Framework\TestCase;
  *       }
  *   }
  *
- * A sessão continua de uma requisição para a outra dentro do mesmo teste, como num
- * navegador; o token CSRF vai sozinho nos POST/PUT/DELETE (without_csrf_token() tira).
+ * The session carries from one request to the next inside the same test, like a
+ * browser; the CSRF token goes along on POST/PUT/DELETE (without_csrf_token() drops it).
  */
 abstract class test_case extends TestCase
 {
-    /** Projeto já carregado neste processo (o kernel sobe uma vez). */
+    /** Project already loaded in this process (the kernel boots once). */
     private static ?string $bootedPath = null;
 
-    /** @var array<string, mixed> $_SESSION entre uma requisição e outra. */
+    /** @var array<string, mixed> $_SESSION between one request and the next. */
     private array $sessionData = [];
 
-    /** @var array<string, string> Cookies recebidos, reenviados nas próximas requisições. */
+    /** @var array<string, string> Cookies received, sent again on the next requests. */
     private array $cookieJar = [];
 
-    /** @var array<string, string> Cabeçalhos de todas as requisições deste teste. */
+    /** @var array<string, string> Headers on every request in this test. */
     private array $defaultHeaders = [];
 
-    /** Erro no app vira resposta 500 (como no site); false deixa o erro subir no teste. */
+    /** An app error becomes a 500 (as on the site); false lets the error bubble up in the test. */
     private bool $handleExceptions = true;
 
-    /** Manda o token CSRF da sessão nos POST/PUT/PATCH/DELETE. */
+    /** Sends the session CSRF token on POST/PUT/PATCH/DELETE. */
     private bool $sendCsrfToken = true;
 
-    /** @var array<string, mixed> Superglobais de antes do teste. */
+    /** @var array<string, mixed> Superglobals from before the test. */
     private array $savedGlobals = [];
 
-    /** Nível do buffer que captura a resposta (0 fora de uma requisição). */
+    /** Level of the buffer that captures the response (0 outside a request). */
     private int $outputLevel = 0;
 
-    // ─── Ciclo do teste ──────────────────────────────────────────────────────
+    // Test lifecycle
 
     protected function setUp(): void
     {
@@ -109,8 +109,8 @@ abstract class test_case extends TestCase
     }
 
     /**
-     * Raiz do projeto testado. O padrão é a do Composer (a pasta com o vendor/);
-     * sobrescreva se os testes ficarem em outro lugar.
+     * Root of the project under test. The default is Composer's (the folder with vendor/);
+     * override this if the tests live somewhere else.
      */
     protected function project_path(): string
     {
@@ -118,8 +118,8 @@ abstract class test_case extends TestCase
     }
 
     /**
-     * Sobe o app uma vez por processo, pelo bootstrap/app.php do projeto (com o que ele
-     * registrar: middlewares globais, por exemplo).
+     * Boots the app once per process, through the project's bootstrap/app.php (with
+     * whatever it registers: global middleware, for example).
      */
     private static function boot_application(string $path): void
     {
@@ -144,7 +144,7 @@ abstract class test_case extends TestCase
         self::$bootedPath = $path;
     }
 
-    /** set_up_refresh_database(), tear_down_refresh_database()... dos traits usados. */
+    /** set_up_refresh_database(), tear_down_refresh_database()... from the traits in use. */
     private function call_trait_hooks(string $prefix): void
     {
         $traits = [];
@@ -163,9 +163,9 @@ abstract class test_case extends TestCase
         }
     }
 
-    // ─── Antes da requisição ─────────────────────────────────────────────────
+    // Before the request
 
-    /** Entra como o usuário (no guard informado) para as próximas requisições. */
+    /** Signs in as this user (on the given guard) for the next requests. */
     public function acting_as(object $user, string $guard = 'user'): static
     {
         $this->with_session_scope(static function () use ($user, $guard): void {
@@ -175,7 +175,7 @@ abstract class test_case extends TestCase
         return $this;
     }
 
-    /** Token da API (Authorization: Bearer) nas próximas requisições. */
+    /** API token (Authorization: Bearer) on the next requests. */
     public function with_token(string $token, string $type = 'Bearer'): static
     {
         return $this->with_header('Authorization', $type . ' ' . $token);
@@ -205,7 +205,7 @@ abstract class test_case extends TestCase
         return $this;
     }
 
-    /** @param array<string, mixed> $data Valores na sessão antes da próxima requisição. */
+    /** @param array<string, mixed> $data Values in the session before the next request. */
     public function with_session(array $data): static
     {
         $this->sessionData = array_merge($this->sessionData, $data);
@@ -213,13 +213,13 @@ abstract class test_case extends TestCase
         return $this;
     }
 
-    /** Página de onde a requisição vem (o back() volta para ela). */
+    /** Page the request comes from (back() returns there). */
     public function from(string $url): static
     {
         return $this->with_header('Referer', $this->absolute_url($url));
     }
 
-    /** Sem o token CSRF: para conferir que o formulário sem token recebe 419. */
+    /** No CSRF token: to check that a form without one gets 419. */
     public function without_csrf_token(): static
     {
         $this->sendCsrfToken = false;
@@ -227,7 +227,7 @@ abstract class test_case extends TestCase
         return $this;
     }
 
-    /** Erro no app sobe no teste, com o rastro, em vez de virar resposta 500. */
+    /** An app error bubbles up in the test, with the trace, instead of becoming a 500. */
     public function without_exception_handling(): static
     {
         $this->handleExceptions = false;
@@ -235,13 +235,13 @@ abstract class test_case extends TestCase
         return $this;
     }
 
-    /** @return array<string, mixed> A sessão como está agora. */
+    /** @return array<string, mixed> The session as it is now. */
     public function session(): array
     {
         return $this->sessionData;
     }
 
-    // ─── Requisições ─────────────────────────────────────────────────────────
+    // Requests
 
     /** @param array<string, string> $headers */
     public function get(string $uri, array $headers = []): test_response
@@ -256,8 +256,8 @@ abstract class test_case extends TestCase
     }
 
     /**
-     * Visita Inertia (o clique num Link): a resposta é o JSON da página, com a versão
-     * atual dos assets, como o cliente Inertia manda.
+     * Inertia visit (a click on a Link): the response is the page JSON, with the
+     * current asset version, the way the Inertia client sends it.
      *
      * @param array<string, string> $headers
      */
@@ -272,7 +272,7 @@ abstract class test_case extends TestCase
     }
 
     /**
-     * Formulário: POST com os campos em $_POST, como o navegador manda.
+     * Form: POST with the fields in $_POST, the way a browser sends them.
      *
      * @param array<string, mixed>  $data
      * @param array<string, string> $headers
@@ -283,7 +283,7 @@ abstract class test_case extends TestCase
     }
 
     /**
-     * Formulário com _method=PUT (o HTML só manda GET e POST).
+     * Form with _method=PUT (HTML only sends GET and POST).
      *
      * @param array<string, mixed>  $data
      * @param array<string, string> $headers
@@ -312,7 +312,7 @@ abstract class test_case extends TestCase
     }
 
     /**
-     * API: o método de verdade e o corpo em JSON.
+     * API: the real method and a JSON body.
      *
      * @param array<string, mixed>  $data
      * @param array<string, string> $headers
@@ -361,11 +361,11 @@ abstract class test_case extends TestCase
     }
 
     /**
-     * Requisição completa: monta as superglobais, roda o kernel e devolve a resposta.
+     * Full request: builds the superglobals, runs the kernel and returns the response.
      *
-     * @param array<string, mixed>  $data    Campos do formulário (GET: vão para a query string).
+     * @param array<string, mixed>  $data    Form fields (GET: they go on the query string).
      * @param array<string, string> $headers
-     * @param string|null           $body    Corpo cru (JSON).
+     * @param string|null           $body    Raw body (JSON).
      */
     public function call(string $method, string $uri, array $data = [], array $headers = [], ?string $body = null): test_response
     {
@@ -391,7 +391,7 @@ abstract class test_case extends TestCase
         try {
             kernel::handle_request();
         } catch (response_finished) {
-            // Fim normal: redirect, json(), abort() ou o fim do kernel.
+            // Normal end: redirect, json(), abort() or the kernel finishing.
         } catch (\Throwable $e) {
             if (!$this->handleExceptions) {
                 $this->finish_request();
@@ -399,7 +399,7 @@ abstract class test_case extends TestCase
                 throw $e;
             }
 
-            // Como o manipulador de erro do site: descarta o que saiu e mostra o 500.
+            // Like the site's error handler: throw away what was printed and show the 500.
             $exception = $e;
             kernel::flush_output_buffers();
             \MUCRM\engine\http\status::send(500);
@@ -411,15 +411,15 @@ abstract class test_case extends TestCase
             ]);
         }
 
-        // Sem Content-Type, o PHP manda o padrão dele (text/html; charset=UTF-8).
+        // With no Content-Type, PHP sends its default (text/html; charset=UTF-8).
         if (headers::get('Content-Type') === null && ob_get_length() > 0) {
             headers::set('Content-Type: ' . (ini_get('default_mimetype') ?: 'text/html') . '; charset=' . (ini_get('default_charset') ?: 'UTF-8'));
         }
 
-        // header_register_callback do site: os cabeçalhos de segurança entram por último.
+        // The site's header_register_callback: security headers go on last.
         \MUCRM\engine\http\security_headers::send();
 
-        // Buffers que o app deixou abertos entram na resposta, como no site.
+        // Buffers the app left open become part of the response, as on the site.
         while (ob_get_level() > $this->outputLevel) {
             ob_end_flush();
         }
@@ -447,10 +447,10 @@ abstract class test_case extends TestCase
         return $response;
     }
 
-    // ─── Banco ───────────────────────────────────────────────────────────────
+    // Database
 
     /**
-     * A tabela tem uma linha com estes valores.
+     * The table has a row with these values.
      *
      * @param array<string, mixed> $values
      */
@@ -494,11 +494,11 @@ abstract class test_case extends TestCase
         return $query;
     }
 
-    // ─── Apoio ───────────────────────────────────────────────────────────────
+    // Helpers
 
     /**
-     * $_SERVER, $_GET, $_POST e $_COOKIE de uma requisição, com o endereço do
-     * system.url (a pasta do site entra na frente do caminho).
+     * $_SERVER, $_GET, $_POST and $_COOKIE for a request, using the address from
+     * system.url (the site folder is prepended to the path).
      *
      * @param array<string, mixed>  $data
      * @param array<string, string> $headers
@@ -511,7 +511,7 @@ abstract class test_case extends TestCase
         $port   = (int) ($base['port'] ?? ($scheme === 'https' ? 443 : 80));
         $folder = rtrim((string) ($base['path'] ?? ''), '/');
 
-        // URL completa no teste: fica só o caminho e a query.
+        // A full URL in the test: keep only the path and the query.
         if (preg_match('#^https?://#i', $uri)) {
             $parts = parse_url($uri);
             $uri   = ($parts['path'] ?? '/') . (isset($parts['query']) ? '?' . $parts['query'] : '');
@@ -532,7 +532,7 @@ abstract class test_case extends TestCase
 
         $server = [];
 
-        // Mantém o que é do processo (argv, PATH...) e tira os cabeçalhos da requisição anterior.
+        // Keep what belongs to the process (argv, PATH...) and drop headers from the previous request.
         foreach ($this->savedGlobals['server'] ?? $_SERVER as $key => $value) {
             if (!str_starts_with((string) $key, 'HTTP_') && !in_array($key, ['CONTENT_TYPE', 'CONTENT_LENGTH', 'HTTPS'], true)) {
                 $server[$key] = $value;
@@ -561,7 +561,7 @@ abstract class test_case extends TestCase
             $server['HTTPS'] = 'on';
         }
 
-        // O token CSRF da sessão, como o formulário (ou o axios) mandaria.
+        // The session CSRF token, the way a form (or axios) would send it.
         if ($this->sendCsrfToken && $method !== 'GET' && $method !== 'HEAD') {
             $this->sessionData['_token'] ??= bin2hex(random_bytes(32));
             $headers += ['X-CSRF-TOKEN' => (string) $this->sessionData['_token']];
@@ -588,7 +588,7 @@ abstract class test_case extends TestCase
         $_FILES  = [];
     }
 
-    /** Fecha o modo de requisição do kernel (o PHPUnit volta a ser o dono da saída). */
+    /** Leaves the kernel's request mode (PHPUnit owns the output again). */
     private function finish_request(): void
     {
         while ($this->outputLevel > 0 && ob_get_level() >= $this->outputLevel) {
@@ -600,7 +600,7 @@ abstract class test_case extends TestCase
         headers::release();
     }
 
-    /** Roda o código com $_SESSION apontando para a sessão do teste. */
+    /** Runs the code with $_SESSION pointing at the test session. */
     private function with_session_scope(callable $callback): void
     {
         $_SESSION = $this->sessionData;

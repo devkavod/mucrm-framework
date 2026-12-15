@@ -5,40 +5,38 @@ namespace MUCRM\engine\eloquent\relations;
 use MUCRM\engine\eloquent\{builder, model};
 
 /**
- * Representa uma relação de banco de dados do tipo "pertence a" (inverso de has_one / has_many).
- * Exemplo prático: Um Comentário pertence a um Post (Comment belongs to a Post).
+ * Belongs-to relation (the inverse of has_one / has_many).
+ * A comment belongs to a post.
  */
 class belongs_to extends relation
 {
     /**
-     * Construtor da relação belongs_to.
+     * Calls the base constructor and applies constraints when the child
+     * model's foreign key is already set.
      *
-     * Invoca o construtor da classe base e tenta aplicar restrições na query
-     * se a chave estrangeira do model filho já estiver definida.
-     *
-     * @param builder $query Construtor de query do model pai.
-     * @param model $parent model filho que possui a FK.
-     * @param string $foreignKey Chave estrangeira presente na tabela atual (filha).
-     * @param string $localKey Chave primária do model proprietário (pai).
+     * @param builder $query Query builder for the parent model.
+     * @param model $parent Child model that holds the foreign key.
+     * @param string $foreignKey Foreign key on the child table.
+     * @param string $localKey Primary key of the owner (parent).
      */
     public function __construct(builder $query, model $parent, string $foreignKey, string $localKey)
     {
         parent::__construct($query, $parent, $foreignKey, $localKey);
 
-        // Se o valor existir (não for null), ele aplica o filtro.
+        // Apply the filter when the value is set.
         if ($this->parent->get_attribute($this->foreignKey) !== null) {
             $this->add_constraints();
         } else {
-            // FK nula: nenhum registro. Sem isso a consulta ficava sem WHERE e
-            // devolvia o primeiro registro qualquer da tabela.
+            // Null FK: no rows. Without this the query had no WHERE and
+            // returned whatever row happened to be first.
             $this->constrain_to_nothing();
         }
     }
 
     /**
-     * Retorna a chave estrangeira qualificada com o nome da tabela filha atual.
+     * Foreign key qualified with the child table.
      *
-     * @return string Exemplo: 'comments.post_id'
+     * @return string Example: 'comments.post_id'
      */
     public function get_qualified_foreign_key_name(): string
     {
@@ -46,9 +44,9 @@ class belongs_to extends relation
     }
 
     /**
-     * Retorna a chave local do proprietário qualificada com a tabela pai de destino.
+     * Owner key qualified with the parent table.
      *
-     * @return string Exemplo: 'posts.id'
+     * @return string Example: 'posts.id'
      */
     public function get_qualified_owner_key_name(): string
     {
@@ -56,11 +54,10 @@ class belongs_to extends relation
     }
 
     /**
-     * Define as restrições essenciais para carregar a relação sob demanda.
+     * Constraints for lazy loading.
      *
-     * Aplica uma cláusula WHERE na query relacionada de forma que busque o model
-     * cuja chave local coincida com o valor da chave estrangeira atual. Se a FK for
-     * nula, força a query a não retornar resultados.
+     * WHERE the related model's local key matches this foreign key. A null
+     * foreign key matches nothing.
      */
     public function add_constraints(): void
     {
@@ -74,12 +71,11 @@ class belongs_to extends relation
     }
 
     /**
-     * Define as restrições para carregar eficientemente a relação (Eager Loading).
+     * Eager-loading constraints.
      *
-     * Captura todas as chaves estrangeiras únicas dos models carregados e utiliza
-     * um WHERE IN na consulta relacionada.
+     * Collects the distinct foreign keys and loads the parents with one WHERE IN.
      *
-     * @param array<int, model> $models Models filhos aos quais injetaremos o pai.
+     * @param array<int, model> $models Child models that will receive the parent.
      */
     public function add_eager_constraints(array $models): void
     {
@@ -95,7 +91,7 @@ class belongs_to extends relation
     }
 
     /**
-     * Chave do model relacionado (tabela.chave_local).
+     * Related model's key (table.local_key).
      */
     public function get_eager_match_column(): string
     {
@@ -103,7 +99,7 @@ class belongs_to extends relation
     }
 
     /**
-     * Valor da chave estrangeira no model que declara a relação.
+     * Foreign key value on the model that declares the relation.
      */
     public function get_eager_parent_key(model $model): mixed
     {
@@ -111,12 +107,11 @@ class belongs_to extends relation
     }
 
     /**
-     * Obtém a instância do model pai associado a esta relação.
+     * The related parent, or null.
      *
-     * Retorna apenas o primeiro registro correspondente, pois a relação de
-     * pertence a (belongs_to) aponta invariavelmente para no máximo uma entidade.
+     * belongs_to points at one record at most, so this returns the first match.
      *
-     * @return model|null A instância do model pai ou null se não encontrada.
+     * @return model|null The parent model, or null when none is found.
      */
     public function get()
     {
@@ -124,14 +119,14 @@ class belongs_to extends relation
     }
 
     /**
-     * Cria e vincula simultaneamente um novo registro pai.
+     * Creates the parent and links it.
      *
-     * Persiste o model relacionado via model::create() para garantir que todo o
-     * ciclo de vida (boot de traits, eventos creating/created, UUID, etc.) seja
-     * executado corretamente. Em seguida atualiza a FK do model atual.
+     * Persists the related model through model::create() so the full lifecycle
+     * runs (trait boot, creating/created events, UUID, and so on), then updates
+     * this model's foreign key.
      *
-     * @param array $attributes Atributos para o novo model relacionado.
-     * @return model O novo model relacionado criado.
+     * @param array $attributes Attributes for the new related model.
+     * @return model The new related model.
      */
     public function create(array $attributes)
     {
@@ -150,10 +145,10 @@ class belongs_to extends relation
     }
 
     /**
-     * Aplica uma atualização em lote aos models relacionados alvo.
+     * Updates the related models.
      *
-     * @param array $attributes Dados a atualizar no model relacionado.
-     * @return bool True em sucesso, false em falha.
+     * @param array $attributes Columns to change on the related model.
+     * @return bool True on success, false on failure.
      */
     public function update(array $attributes)
     {
@@ -161,11 +156,9 @@ class belongs_to extends relation
     }
 
     /**
-     * Desassocia o model relacionado anulando a chave estrangeira local, e então o exclui.
+     * Clears the local foreign key, saves, then deletes the related model.
      *
-     * Salva o model atual com a FK nula antes de tentar deletar o alvo.
-     *
-     * @return bool True em sucesso, false em falha na deleção.
+     * @return bool True on success, false if the delete fails.
      */
     public function delete()
     {

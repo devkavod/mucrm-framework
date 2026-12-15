@@ -5,33 +5,33 @@ namespace MUCRM\engine\console;
 use MUCRM\engine\core\kernel;
 
 /**
- * storage:prepare — deixa a pasta storage pronta para o PHP gravar (cache, logs, migrate.lock).
+ * storage:prepare — makes the storage folder writable for PHP (cache, logs, migrate.lock).
  *
  *   php mucrm storage:prepare
  *
- * Cria as pastas que o engine usa (storage/app, storage/framework/cache e storage/logs) e
- * aplica 775 nas pastas e 664 nos arquivos, só dentro de storage. O skeleton roda este
- * comando sozinho no composer create-project e no composer install (deploy).
+ * Creates the folders the engine writes (storage/app, storage/framework/cache and storage/logs) and
+ * applies 775 to folders and 664 to files, only inside storage. The skeleton runs this
+ * command itself on composer create-project and composer install (deploy).
  *
- * 775/664 deixam o dono e o grupo gravarem: no Linux, o usuário do deploy e o do servidor
- * web (www-data, nginx...) precisam estar no mesmo grupo da pasta. Nunca usa 777.
- * No Windows o chmod só mexe no "somente leitura", então o comando roda sem efeito colateral.
+ * 775/664 let the owner and the group write: on Linux, the deploy user and the web
+ * server user (www-data, nginx...) need to be in the same group as the folder. It never uses 777.
+ * On Windows chmod only toggles "read-only", so the command runs with no side effect.
  */
 final class storage_prepare_command
 {
-    /** Pastas que o engine grava. storage/framework vem junto com storage/framework/cache. */
+    /** Folders the engine writes. storage/framework comes along with storage/framework/cache. */
     private const DIRECTORIES = ['storage/app', 'storage/framework/cache', 'storage/logs'];
 
     private const DIRECTORY_MODE = 0775;
     private const FILE_MODE      = 0664;
 
     /**
-     * @param list<string> $argv Argumentos no formato do CLI: [0 => 'mucrm', 1 => comando, 2.. => argumentos].
+     * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
      */
     public function handle(array $argv, output $out): int
     {
         if (array_slice($argv, 2) !== []) {
-            $out->error('Uso: php mucrm storage:prepare');
+            $out->error('Usage: php mucrm storage:prepare');
 
             return 1;
         }
@@ -42,14 +42,14 @@ final class storage_prepare_command
             $path = kernel::base_path($directory);
 
             if (!is_dir($path) && !@mkdir($path, self::DIRECTORY_MODE, true) && !is_dir($path)) {
-                $out->error("ERRO: não foi possível criar {$directory} (verifique a permissão de escrita).");
+                $out->error("ERROR: could not create {$directory} (check the write permission).");
 
                 return 1;
             }
         }
 
-        // A própria storage e tudo dentro dela. Links simbólicos ficam de fora: apontam para
-        // fora de storage, e o chmod mudaria o destino.
+        // storage itself and everything inside it. Symlinks stay out: they point
+        // outside storage, and chmod would change the target.
         $paths = [$storage];
         $items = new \RecursiveIteratorIterator(
             new \RecursiveDirectoryIterator($storage, \FilesystemIterator::SKIP_DOTS),
@@ -62,7 +62,7 @@ final class storage_prepare_command
             }
         }
 
-        // O mkdir respeita o umask do sistema (022 deixa 755): o chmod garante o 775 e o 664.
+        // mkdir follows the system umask (022 leaves 755): chmod locks in 775 and 664.
         $directories = 0;
         $files       = 0;
         $failed      = [];
@@ -79,18 +79,18 @@ final class storage_prepare_command
             }
         }
 
-        $out->line("storage pronta: {$directories} pastas (775) e {$files} arquivos (664).");
+        $out->line("storage ready: {$directories} folders (775) and {$files} files (664).");
 
-        // Sem permissão para mudar (arquivo de outro usuário): avisa, mas não interrompe o
-        // composer install. O dono do arquivo, ou o root, acerta com chown/chmod.
+        // No permission to change it (another user's file): warn, but do not stop
+        // composer install. The file owner, or root, fixes it with chown/chmod.
         if ($failed !== []) {
-            $out->error('Aviso: não deu para mudar a permissão de ' . count($failed) . ' item(ns), de outro usuário:');
+            $out->error('Warning: could not change the permission of ' . count($failed) . ' item(s), owned by another user:');
 
             foreach (array_slice($failed, 0, 10) as $path) {
                 $out->error("  {$path}");
             }
 
-            $out->error('Rode como o dono dos arquivos, ou acerte o dono: sudo chown -R $USER:www-data storage');
+            $out->error('Run it as the file owner, or fix the owner: sudo chown -R $USER:www-data storage');
         }
 
         return 0;

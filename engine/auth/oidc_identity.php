@@ -3,7 +3,7 @@
 namespace MUCRM\engine\auth;
 
 /**
- * Identidade devolvida pelo provedor OIDC após validar o id_token.
+ * Identity returned by the OIDC provider after the id_token is validated.
  */
 final class oidc_identity
 {

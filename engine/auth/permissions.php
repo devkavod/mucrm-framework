@@ -9,8 +9,8 @@ use MUCRM\engine\support\log;
 use ReflectionFunction;
 
 /**
- * Permissões do app em um arquivo só: app/permissions.php devolve um array
- * "nome da permissão" => closure que recebe o usuário e responde true/false.
+ * App permissions in one file: app/permissions.php returns an array of
+ * "permission name" => closure that receives the user and answers true/false.
  *
  *   // app/permissions.php
  *   return [
@@ -18,42 +18,42 @@ use ReflectionFunction;
  *       'product.edit' => fn (user $user, product $product) => $product->user_id === $user->id,
  *   ];
  *
- *   can('admin.access');               // no handler, na view, no data object
+ *   can('admin.access');               // in the handler, the view, the data object
  *   can('product.edit', $product);
- *   ->middleware('can:admin.access');  // na rota
+ *   ->middleware('can:admin.access');  // on the route
  *
- * Cada módulo pode ter o seu app/modules/{modulo}/permissions.php, e os nomes dele ganham
- * o prefixo do módulo: 'post.edit' em app/modules/blog/permissions.php vira
- * 'blog.post.edit' (um nome que já começa com 'blog.' fica como está). Assim um módulo
- * nunca troca a regra de outro sem querer. O app/permissions.php não tem prefixo e vence:
- * para substituir a regra de um módulo, escreva lá o nome completo ('blog.post.edit').
+ * Each module can have its own app/modules/{module}/permissions.php, and its names
+ * get the module prefix: 'post.edit' in app/modules/blog/permissions.php becomes
+ * 'blog.post.edit' (a name that already starts with 'blog.' stays as it is). A module
+ * never overwrites another module's rule by accident. app/permissions.php has no prefix and wins:
+ * to replace a module rule, write the full name there ('blog.post.edit').
  *
- * A chave '*' roda antes de todas: devolva true para liberar tudo (ex.: super admin),
- * false para negar tudo, ou null para seguir para a permissão pedida. O '*' de um módulo
- * vira 'blog.*' e roda só antes das permissões 'blog.' (depois do '*' do app).
+ * The '*' key runs before all the others: return true to allow everything (for example a super admin),
+ * false to deny everything, or null to continue to the requested permission. A module's '*'
+ * becomes 'blog.*' and runs only before 'blog.' permissions (after the app's '*').
  *
- * Sem usuário logado a resposta é false, sem chamar a closure. Para liberar visitantes,
- * deixe o usuário anulável: fn (?user $user) => true.
+ * With nobody logged in the answer is false, and the closure is not called. To allow guests,
+ * make the user nullable: fn (?user $user) => true.
  *
- * Papéis no banco (php mucrm publish:roles e a trait has_roles no user): a permissão que
- * não tem closure é respondida pelos papéis do usuário, criados pelo admin sem deploy.
- * A ordem é sempre: o '*' do app, o '*' do módulo, a closure da permissão e, só sem
- * closure, os papéis. Assim uma closure ainda pode negar o que um papel daria.
+ * Roles in the database (php mucrm publish:roles and the has_roles trait on user): a permission
+ * with no closure is answered by the user's roles, created by an admin without a deploy.
+ * The order is always: the app's '*', the module's '*', the permission closure, and, only with no
+ * closure, the roles. A closure can still deny what a role would grant.
  */
 final class permissions
 {
-    /** @var array<string, Closure>|null Permissões carregadas (null = ainda não leu os arquivos). */
+    /** @var array<string, Closure>|null Loaded permissions (null = the files have not been read yet). */
     private static ?array $abilities = null;
 
-    /** @var array<string, string> Nome => arquivo que definiu a permissão (relativo à raiz). */
+    /** @var array<string, string> Name => file that defined the permission (relative to the root). */
     private static array $files = [];
 
-    /** @var array<string, string> Nome => arquivo do módulo que o app/permissions.php substituiu. */
+    /** @var array<string, string> Name => module file that app/permissions.php replaced. */
     private static array $replaced = [];
 
     /**
-     * O usuário atual pode? Confere a permissão para o usuário da API (token) e para
-     * cada guard logado na sessão (user, admin...): basta um deles poder.
+     * Can the current user? Checks the permission for the API user (token) and for
+     * each guard logged in on the session (user, admin, ...): one of them is enough.
      */
     public static function allows(string $ability, mixed ...$arguments): bool
     {
@@ -73,7 +73,7 @@ final class permissions
     }
 
     /**
-     * Confere a permissão para um usuário específico (null = visitante).
+     * Checks the permission for a specific user (null = guest).
      *
      *   permissions::check($seller, 'product.edit', $product);
      */
@@ -82,14 +82,14 @@ final class permissions
         $abilities = self::abilities();
         $closure   = self::runs_before($ability) ? null : ($abilities[$ability] ?? null);
 
-        // Sem closure, quem responde são os papéis do banco (se o app usa has_roles).
+        // With no closure, the database roles answer (when the app uses has_roles).
         if ($closure === null && (self::runs_before($ability) || !roles::in_use($user))) {
             log::warning("Permissão não definida: [{$ability}]. Defina em app/permissions.php ou no permissions.php do módulo.");
 
             return false;
         }
 
-        // Primeiro o '*' do app, depois o do módulo ('blog.*' para 'blog.post.edit').
+        // The app's '*' first, then the module's ('blog.*' for 'blog.post.edit').
         foreach (self::before_names($ability) as $before) {
             if (!isset($abilities[$before]) || !self::accepts($abilities[$before], $user)) {
                 continue;
@@ -114,8 +114,8 @@ final class permissions
     }
 
     /**
-     * De onde vem a resposta da permissão: 'closure' (app/permissions.php ou de um
-     * módulo), 'papéis' (banco) ou null (não definida).
+     * Where the permission's answer comes from: 'closure' (app/permissions.php or a
+     * module), 'papéis' (database) or null (not defined).
      */
     public static function source(string $ability): ?string
     {
@@ -131,8 +131,8 @@ final class permissions
     }
 
     /**
-     * Permissões que dependem só do usuário (sem model), já respondidas para o usuário
-     * atual. É o que o Inertia manda em page.props.can.
+     * Permissions that depend only on the user (no model), already answered for the
+     * current user. This is what Inertia sends in page.props.can.
      *
      * @return array<string, bool>
      */
@@ -148,7 +148,7 @@ final class permissions
             $result[$ability] = self::allows($ability);
         }
 
-        // Permissões que só existem nos papéis do banco (as com nome exato).
+        // Permissions that exist only on database roles (the ones with an exact name).
         if (self::uses_roles()) {
             foreach (roles::permission_names() as $ability) {
                 if (!array_key_exists($ability, $result)) {
@@ -161,8 +161,8 @@ final class permissions
     }
 
     /**
-     * Encerra a requisição com 403: JSON { message } em API/JSON, a página de erro 403
-     * no site. Usado pelo middleware can: e pelo authorize() dos data objects.
+     * Ends the request with 403: JSON { message } for API/JSON, the 403 error page
+     * on the site. Used by the can: middleware and by authorize() on data objects.
      */
     public static function deny(string $message = 'Você não tem permissão para esta ação.'): never
     {
@@ -174,7 +174,7 @@ final class permissions
     }
 
     /**
-     * Nomes das permissões definidas (sem os '*', que rodam antes das outras).
+     * Names of the defined permissions (without the '*', which run before the others).
      *
      * @return list<string>
      */
@@ -184,7 +184,7 @@ final class permissions
     }
 
     /**
-     * Todas as permissões, com o arquivo de onde vieram. Usado pelo permission:list.
+     * Every permission, with the file it came from. Used by permission:list.
      *
      * @return array<string, array{callback: Closure, file: string, replaces: string|null}>
      */
@@ -206,7 +206,7 @@ final class permissions
     }
 
     /**
-     * Acrescenta (ou troca) permissões em tempo de execução. Útil em testes.
+     * Adds (or replaces) permissions at runtime. Useful in tests.
      *
      * @param array<string, Closure> $abilities
      */
@@ -216,7 +216,7 @@ final class permissions
     }
 
     /**
-     * Esquece as permissões carregadas; a próxima consulta lê os arquivos de novo.
+     * Forgets the loaded permissions; the next lookup reads the files again.
      */
     public static function flush(): void
     {
@@ -226,8 +226,8 @@ final class permissions
     }
 
     /**
-     * Lê os permissions.php dos módulos (com o prefixo de cada módulo) e, por último,
-     * app/permissions.php, que vence. Uma vez por requisição.
+     * Reads the modules' permissions.php (with each module's prefix) and, last,
+     * app/permissions.php, which wins. Once per request.
      *
      * @return array<string, Closure>
      */
@@ -259,8 +259,8 @@ final class permissions
     }
 
     /**
-     * Nome com o prefixo do módulo: 'post.edit' → 'blog.post.edit', '*' → 'blog.*'.
-     * Um nome que já começa com o módulo ('blog.post.edit') fica como está.
+     * Name with the module prefix: 'post.edit' → 'blog.post.edit', '*' → 'blog.*'.
+     * A name that already starts with the module ('blog.post.edit') stays as it is.
      */
     private static function module_name(string $module, string $name): string
     {
@@ -272,7 +272,7 @@ final class permissions
     }
 
     /**
-     * Lê um arquivo de permissões.
+     * Reads a permissions file.
      *
      * @return array<string, Closure>
      */
@@ -293,7 +293,7 @@ final class permissions
         return $defined;
     }
 
-    /** Registra uma permissão e o arquivo dela (e qual arquivo ela substituiu, se for o caso). */
+    /** Registers a permission and its file (and which file it replaced, when it did). */
     private static function add(string $name, Closure $callback, string $file): void
     {
         $file = self::relative($file);
@@ -306,14 +306,14 @@ final class permissions
         self::$files[$name]     = $file;
     }
 
-    /** '*' e 'blog.*' rodam antes das outras permissões; não são pedidas com can(). */
+    /** '*' and 'blog.*' run before the other permissions; they are not asked for with can(). */
     private static function runs_before(string $name): bool
     {
         return $name === '*' || str_ends_with($name, '.*');
     }
 
     /**
-     * Quem roda antes de uma permissão: '*' e, se ela tem prefixo, '{prefixo}.*'.
+     * What runs before a permission: '*' and, when it has a prefix, '{prefix}.*'.
      *
      * @return list<string>
      */
@@ -332,7 +332,7 @@ final class permissions
         return str_starts_with($file, $base) ? substr($file, strlen($base)) : $file;
     }
 
-    /** Algum usuário logado (ou o model do login) usa papéis, e as tabelas existem? */
+    /** Does some logged-in user (or the login model) use roles, and do the tables exist? */
     private static function uses_roles(): bool
     {
         $inUse = roles::in_use(null);
@@ -345,7 +345,7 @@ final class permissions
     }
 
     /**
-     * Usuários logados agora: o da API (token Bearer) e o de cada guard da sessão.
+     * Users logged in right now: the API user (Bearer token) and the one on each session guard.
      *
      * @return list<object>
      */
@@ -371,8 +371,8 @@ final class permissions
     }
 
     /**
-     * A closure aceita este usuário? Visitante (null) só quando o primeiro parâmetro
-     * é anulável (?user $user) ou tem null como padrão.
+     * Does the closure accept this user? A guest (null) only when the first parameter
+     * is nullable (?user $user) or defaults to null.
      */
     private static function accepts(Closure $callback, ?object $user): bool
     {
@@ -383,7 +383,7 @@ final class permissions
         $parameter = (new ReflectionFunction($callback))->getParameters()[0] ?? null;
 
         if ($parameter === null) {
-            return true; // fn () => true: não olha o usuário
+            return true; // fn () => true: it does not look at the user
         }
 
         return ($parameter->hasType() && $parameter->allowsNull())
@@ -391,7 +391,7 @@ final class permissions
     }
 
     /**
-     * Quantos parâmetros obrigatórios a closure tem (usuário + models).
+     * How many required parameters the closure has (user + models).
      */
     private static function required_arguments(Closure $callback): int
     {

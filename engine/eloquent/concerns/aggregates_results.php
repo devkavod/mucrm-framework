@@ -9,11 +9,11 @@ use MUCRM\engine\eloquent\query\expression;
 /**
  * Trait aggregates_results
  *
- * Relatórios direto no banco, sem carregar os registros na memória:
+ * Reports computed in the database, without loading the rows into memory:
  *
  *   invoice::where_month('issued_at', 3)->sum('total');           // SELECT SUM(...)
  *   invoice::where('status', 'paid')->avg('total');
- *   customer::pluck('name', 'id');                                 // [id => nome]
+ *   customer::pluck('name', 'id');                                 // [id => name]
  *   order::where('number', $n)->value('status');
  *   invoice::select('customer_id')->distinct()->count();
  *   invoice::select_raw('customer_id, SUM(total) AS spent')
@@ -22,18 +22,18 @@ use MUCRM\engine\eloquent\query\expression;
  *       ->get();
  *   invoice::when($status, fn ($q, $status) => $q->where('status', $status))->get();
  *
- * Os agregados respeitam WHERE, JOIN e soft delete da query. Com GROUP BY,
- * HAVING ou DISTINCT eles calculam sobre as linhas que a query devolveria
- * (a query vira uma subquery).
+ * Aggregates honor the query's WHERE, JOIN, and soft delete. With GROUP BY,
+ * HAVING, or DISTINCT they run over the rows the query would return
+ * (the query becomes a subquery).
  *
- * Utilizado exclusivamente por {@see \MUCRM\engine\eloquent\builder}.
+ * Used only by {@see \MUCRM\engine\eloquent\builder}.
  */
 trait aggregates_results
 {
-    // ─── Consulta ───────────────────────────────────────────────────────────
+    // Query
 
     /**
-     * SELECT DISTINCT: descarta as linhas repetidas.
+     * SELECT DISTINCT: drops duplicate rows.
      *
      *   invoice::select('customer_id')->distinct()->get();
      */
@@ -45,16 +45,16 @@ trait aggregates_results
     }
 
     /**
-     * Condição HAVING (filtro depois do GROUP BY).
+     * HAVING condition (filter after GROUP BY).
      *
      *   ->group_by('customer_id')->having(raw('SUM(total)'), '>', 1000)
      *   ->group_by('customer_id')->having('SUM(total)', '>', 1000)
      *
-     * Para o mesmo código rodar nos três bancos, compare a expressão do agregado
-     * (SUM(total)), não o apelido do select: só o MySQL aceita apelido no HAVING.
+     * For the same code to run on all three databases, compare the aggregate
+     * expression (SUM(total)), not the select alias: only MySQL accepts an alias in HAVING.
      *
-     * @param string|expression $column   Coluna ou agregado (SUM(total), COUNT(id)).
-     * @param mixed             $operator Operador, ou o valor quando chamado com dois argumentos.
+     * @param string|expression $column   Column or aggregate (SUM(total), COUNT(id)).
+     * @param mixed             $operator Operator, or the value when called with two arguments.
      */
     public function having($column, $operator = null, $value = null, string $boolean = 'AND'): static
     {
@@ -79,7 +79,7 @@ trait aggregates_results
     }
 
     /**
-     * HAVING unido por OR.
+     * HAVING joined with OR.
      */
     public function or_having($column, $operator = null, $value = null): static
     {
@@ -91,7 +91,7 @@ trait aggregates_results
     }
 
     /**
-     * HAVING em SQL bruto. Valores sempre como ? no SQL e no array $bindings.
+     * HAVING as raw SQL. Values always go in as ? in the SQL and in the $bindings array.
      *
      *   ->having_raw('SUM(total) BETWEEN ? AND ?', [1000, 5000])
      */
@@ -111,7 +111,7 @@ trait aggregates_results
     }
 
     /**
-     * HAVING bruto unido por OR.
+     * Raw HAVING joined with OR.
      */
     public function or_having_raw(string $sql, array $bindings = []): static
     {
@@ -119,18 +119,18 @@ trait aggregates_results
     }
 
     /**
-     * Aplica $callback só quando $value é verdadeiro (filtro opcional de tela).
+     * Runs $callback only when $value is truthy (an optional screen filter).
      *
      *   invoice::when($request->status, fn ($q, $status) => $q->where('status', $status))
      *       ->when($request->from, fn ($q, $from) => $q->where('issued_at', '>=', $from), fn ($q) => $q->where_month('issued_at', date('n')))
      *       ->get();
      *
-     * O callback recebe a query e o valor. Se devolver algo, é isso que segue
-     * na cadeia; se não devolver nada, segue a própria query.
+     * The callback receives the query and the value. If it returns something, that
+     * continues the chain; if it returns nothing, the query itself continues.
      *
-     * @param mixed         $value    Condição (uma Closure é chamada com a query).
-     * @param callable      $callback Executado quando $value é verdadeiro.
-     * @param callable|null $default  Executado quando $value é falso.
+     * @param mixed         $value    Condition (a Closure is called with the query).
+     * @param callable      $callback Run when $value is truthy.
+     * @param callable|null $default  Run when $value is falsy.
      */
     public function when($value, callable $callback, ?callable $default = null): mixed
     {
@@ -148,7 +148,7 @@ trait aggregates_results
     }
 
     /**
-     * O contrário de when(): aplica $callback quando $value é falso.
+     * The opposite of when(): runs $callback when $value is falsy.
      */
     public function unless($value, callable $callback, ?callable $default = null): mixed
     {
@@ -165,13 +165,13 @@ trait aggregates_results
         return $this;
     }
 
-    // ─── Agregados ──────────────────────────────────────────────────────────
+    // Aggregates
 
     /**
-     * SUM(coluna). Sem linhas devolve 0.
+     * SUM(column). Returns 0 when there are no rows.
      *
-     * Coluna inteira devolve int. DECIMAL devolve o texto exato do banco
-     * ('1530.75'), sem passar por float, para não perder centavo.
+     * An integer column returns int. DECIMAL returns the exact text from the database
+     * ('1530.75'), without going through float, so a cent is not lost.
      *
      *   invoice::where_month('issued_at', 3)->where_year('issued_at', 2026)->sum('total');
      *   order_item::where('order_id', 7)->sum(raw('quantity * unit_price'));
@@ -186,7 +186,7 @@ trait aggregates_results
     }
 
     /**
-     * AVG(coluna) como float. Sem linhas devolve null.
+     * AVG(column) as a float. Returns null when there are no rows.
      *
      * @param string|expression $column
      */
@@ -198,7 +198,7 @@ trait aggregates_results
     }
 
     /**
-     * Atalho para avg().
+     * Shortcut for avg().
      */
     public function average($column): ?float
     {
@@ -206,7 +206,7 @@ trait aggregates_results
     }
 
     /**
-     * MIN(coluna), como o banco devolve (número, texto ou data). Sem linhas: null.
+     * MIN(column), as the database returns it (number, text, or date). No rows: null.
      *
      * @param string|expression $column
      */
@@ -216,7 +216,7 @@ trait aggregates_results
     }
 
     /**
-     * MAX(coluna), como o banco devolve (número, texto ou data). Sem linhas: null.
+     * MAX(column), as the database returns it (number, text, or date). No rows: null.
      *
      * @param string|expression $column
      */
@@ -226,13 +226,13 @@ trait aggregates_results
     }
 
     /**
-     * Valores de uma coluna, sem montar models. Com $key, o array vem indexado
-     * por essa coluna:
+     * Values of one column, without building models. With $key, the array is indexed
+     * by that column:
      *
      *   customer::order_by('name')->pluck('name');        // ['Acme', 'Beta']
      *   customer::pluck('name', 'id');                     // [1 => 'Acme', 2 => 'Beta']
      *
-     * Os valores vêm crus do banco (sem os casts do model).
+     * Values come raw from the database (without the model's casts).
      *
      * @param string|expression      $column
      * @param string|expression|null $key
@@ -266,7 +266,7 @@ trait aggregates_results
     }
 
     /**
-     * Valor de uma coluna da primeira linha (ou null). Respeita o ORDER BY.
+     * One column from the first row (or null). Honors ORDER BY.
      *
      *   $status = order::where('number', 'PED-1001')->value('status');
      *
@@ -288,7 +288,7 @@ trait aggregates_results
     }
 
     /**
-     * Executa um agregado (SUM, AVG, MIN, MAX, COUNT) e devolve o valor cru.
+     * Runs an aggregate (SUM, AVG, MIN, MAX, COUNT) and returns the raw value.
      *
      * @param string|expression $column
      */
@@ -306,7 +306,7 @@ trait aggregates_results
 
         $q = $this->prepare_column_query();
 
-        // Só o agregado no SELECT: o ORDER BY e os bindings do select_raw saem.
+        // Only the aggregate in the SELECT: ORDER BY and the select_raw bindings are dropped.
         $q->columns        = [$this->grammar->compile_aggregate($function, $this->aggregate_column($column)) . ' AS ' . $this->grammar->wrap('aggregate')];
         $q->selectBindings = [];
         $q->order          = '';
@@ -321,12 +321,12 @@ trait aggregates_results
     }
 
     /**
-     * Agregado sobre as linhas que a query devolveria (GROUP BY, HAVING, DISTINCT):
+     * Aggregate over the rows the query would return (GROUP BY, HAVING, DISTINCT):
      *
      *   SELECT AVG([spent]) FROM (SELECT customer_id, SUM(total) AS spent ... GROUP BY ...) AS mucrm_aggregate
      *
-     * A coluna é procurada pelo nome dentro da subquery: use o apelido do
-     * select (spent) ou o nome da coluna sem a tabela.
+     * The column is looked up by name inside the subquery: use the select
+     * alias (spent) or the column name without the table.
      *
      * @param string|expression $column
      */
@@ -376,11 +376,11 @@ trait aggregates_results
         }
     }
 
-    // ─── Apoio ──────────────────────────────────────────────────────────────
+    // Helpers
 
     /**
-     * Cópia da query sem eager loading, contagens e lock: base dos agregados,
-     * pluck() e value().
+     * A copy of the query without eager loading, counts, or lock: the base for aggregates,
+     * pluck(), and value().
      */
     protected function prepare_column_query(): static
     {
@@ -393,7 +393,7 @@ trait aggregates_results
     }
 
     /**
-     * Compila o SELECT de $q, executa e devolve todas as linhas no modo pedido.
+     * Compiles the SELECT of $q, runs it, and returns every row in the requested mode.
      */
     protected function run_select(self $q, int $mode, string $method): array
     {
@@ -419,8 +419,8 @@ trait aggregates_results
     }
 
     /**
-     * Liga os valores ao comando com o tipo certo (int, bool, null, texto),
-     * igual ao get().
+     * Binds the values to the statement with the right type (int, bool, null, text),
+     * the same way get() does.
      */
     protected function bind_values(\PDOStatement $stmt, array $values): void
     {
@@ -440,7 +440,7 @@ trait aggregates_results
     }
 
     /**
-     * Coluna de um agregado: raw() entra literal, '*' só vale para COUNT, texto é escapado.
+     * Column of an aggregate: raw() is inserted literally, '*' is only valid for COUNT, text is escaped.
      */
     protected function aggregate_column($column): string
     {
@@ -456,7 +456,7 @@ trait aggregates_results
     }
 
     /**
-     * Coluna de pluck()/value(): raw() entra literal, texto é escapado.
+     * Column of pluck()/value(): raw() is inserted literally, text is escaped.
      */
     protected function select_column($column): string
     {
@@ -468,7 +468,7 @@ trait aggregates_results
     }
 
     /**
-     * Coluna simples (com ou sem tabela), sem apelido.
+     * A plain column (with or without a table), no alias.
      */
     protected function plain_column($column, string $where): string
     {
@@ -484,8 +484,8 @@ trait aggregates_results
     }
 
     /**
-     * Coluna do HAVING: raw() entra literal; texto é escapado e aceita agregado
-     * (SUM(total) vira SUM([total])).
+     * HAVING column: raw() is inserted literally; text is escaped and may be an aggregate
+     * (SUM(total) becomes SUM([total])).
      */
     protected function having_column($column): string
     {
@@ -501,8 +501,8 @@ trait aggregates_results
     }
 
     /**
-     * Número do banco para PHP: inteiro vira int, decimal fica no texto exato.
-     * O SQL Server sem formatação devolve '.30'; aqui vira '0.30'.
+     * A database number for PHP: an integer becomes int, a decimal stays as the exact text.
+     * SQL Server without formatting returns '.30'; here that becomes '0.30'.
      */
     protected function normalize_number(mixed $value): int|float|string
     {
@@ -515,7 +515,7 @@ trait aggregates_results
         if (preg_match('/^-?\d+$/', $value)) {
             $int = (int) $value;
 
-            // Inteiro maior que PHP_INT_MAX continua texto para não virar float.
+            // An integer larger than PHP_INT_MAX stays as text so it does not become a float.
             return (string) $int === ltrim($value, '+') ? $int : $value;
         }
 

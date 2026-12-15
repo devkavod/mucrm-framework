@@ -9,14 +9,14 @@ use MUCRM\engine\eloquent\relations\collection;
 use Traversable;
 
 /**
- * Data object: descreve um item do app nos dois sentidos.
+ * Data object: describes an app item in both directions.
  *
- *   - Saída: to_array() formata o model, objeto ou array para a resposta (API ou Inertia).
- *   - Entrada: rules() e authorize() validam o que chega do formulário.
+ *   - Output: to_array() formats the model, object, or array for the response (API or Inertia).
+ *   - Input: rules() and authorize() validate what arrives from the form.
  *
- * Crie com `php mucrm make:data employee` (gera app/http/data/employee_data.php).
+ * Create one with `php mucrm make:data employee` (writes app/http/data/employee_data.php).
  *
- * Saída:
+ * Output:
  *
  *   class employee_data extends data
  *   {
@@ -33,7 +33,7 @@ use Traversable;
  *   json(employee_data::make($employee)->to_array());
  *   json(employee_data::paginated($paginator));
  *
- * Entrada:
+ * Input:
  *
  *   class product_data extends data
  *   {
@@ -41,7 +41,7 @@ use Traversable;
  *       {
  *           return [
  *               'name' => 'required|max:120',
- *               'slug' => "required|unique:products,slug,{$this->id}", // na edição ignora o próprio
+ *               'slug' => "required|unique:products,slug,{$this->id}", // on edit, ignore this row
  *           ];
  *       }
  *
@@ -51,16 +51,16 @@ use Traversable;
  *       }
  *   }
  *
- *   product::create(product_data::validate());          // criar
- *   $product->update(product_data::validate($product)); // editar: $this->id é o do produto
+ *   product::create(product_data::validate());          // create
+ *   $product->update(product_data::validate($product)); // edit: $this->id is the product's
  */
 abstract class data implements JsonSerializable
 {
-    /** Model, objeto ou array original que está sendo transformado. */
+    /** Original model, object, or array being transformed. */
     protected mixed $source;
 
     /**
-     * @param mixed $source Model, objeto ou array a transformar. Prefira data::make().
+     * @param mixed $source Model, object, or array to transform. Prefer data::make().
      */
     public function __construct(mixed $source)
     {
@@ -68,7 +68,7 @@ abstract class data implements JsonSerializable
     }
 
     /**
-     * Define o formato de saída do item. Sem sobrescrever, devolve o item como array.
+     * Sets the item's output shape. Without an override, returns the item as an array.
      *
      * @return array<string, mixed>
      */
@@ -86,11 +86,11 @@ abstract class data implements JsonSerializable
     }
 
     /**
-     * Regras de validação da entrada, no formato do validator:
+     * Input validation rules, in the validator's format:
      * ['email' => 'required|email', 'price' => 'required|numeric'].
      *
-     * Dentro dela, $this->campo lê o item que está sendo editado (null ao criar).
-     * Cada campo aceita texto ou lista (para regex com | e regras do app em objeto).
+     * Inside them, $this->field reads the item being edited (null on create).
+     * Each field accepts a string or a list (for a regex with | and app rules as objects).
      *
      * @return array<string, string|list<mixed>>
      */
@@ -100,7 +100,7 @@ abstract class data implements JsonSerializable
     }
 
     /**
-     * Mensagens próprias por campo ou regra: ['email.required' => 'Informe o e-mail.'].
+     * Custom messages per field or rule: ['email.required' => 'Enter the email.'].
      *
      * @return array<string, string>
      */
@@ -110,7 +110,7 @@ abstract class data implements JsonSerializable
     }
 
     /**
-     * Nome dos campos nas mensagens: ['document' => 'CNPJ', 'zip' => 'CEP'].
+     * Field names in messages: ['document' => 'Tax ID', 'zip' => 'ZIP'].
      *
      * @return array<string, string>
      */
@@ -120,8 +120,8 @@ abstract class data implements JsonSerializable
     }
 
     /**
-     * Quem pode enviar? false encerra com 403 antes de validar.
-     * Use as permissões de app/permissions.php: return can('product.create');
+     * Who may submit? false stops with 403 before validation.
+     * Use the permissions in app/permissions.php: return can('product.create');
      */
     public function authorize(): bool
     {
@@ -129,15 +129,15 @@ abstract class data implements JsonSerializable
     }
 
     /**
-     * Confere authorize() e valida a requisição atual com rules().
+     * Checks authorize() and validates the current request with rules().
      *
-     * Devolve só os campos das regras, prontos para create()/update(). Com erro, volta
-     * para o formulário com os erros (no Inertia, em props.errors) ou responde 422 em JSON.
+     * Returns only the rule fields, ready for create()/update(). On error, it goes
+     * back to the form with the errors (on Inertia, in props.errors) or answers 422 as JSON.
      *
      *   product::create(product_data::validate());
      *   $product->update(product_data::validate($product));
      *
-     * @param mixed $source Item que está sendo editado (null ao criar).
+     * @param mixed $source Item being edited (null on create).
      * @return array<string, mixed>
      */
     public static function validate(mixed $source = null): array
@@ -152,7 +152,7 @@ abstract class data implements JsonSerializable
     }
 
     /**
-     * Cria a instância a partir do model, objeto ou array de origem.
+     * Builds the instance from the source model, object, or array.
      */
     public static function make(mixed $source): static
     {
@@ -160,7 +160,7 @@ abstract class data implements JsonSerializable
     }
 
     /**
-     * Transforma uma lista, collection ou os itens de uma pagination em array de arrays.
+     * Turns a list, a collection, or a pagination's items into an array of arrays.
      */
     public static function collection(mixed $items): array
     {
@@ -194,7 +194,7 @@ abstract class data implements JsonSerializable
     }
 
     /**
-     * Lista paginada no formato data + meta.
+     * Paginated list in the data + meta shape.
      */
     public static function paginated(Pagination $paginator): array
     {
@@ -211,7 +211,7 @@ abstract class data implements JsonSerializable
     }
 
     /**
-     * Atributos do objeto/array original via $this->name.
+     * Attributes of the original object or array via $this->name.
      */
     public function __get(string $name): mixed
     {
@@ -227,7 +227,7 @@ abstract class data implements JsonSerializable
     }
 
     /**
-     * Permite isset($this->campo) sobre o item original (atributos e relações carregadas).
+     * Allows isset($this->field) on the original item (attributes and loaded relations).
      */
     public function __isset(string $name): bool
     {
@@ -244,7 +244,7 @@ abstract class data implements JsonSerializable
     }
 
     /**
-     * Inclui o valor só se a condição for verdadeira.
+     * Includes the value only when the condition is true.
      */
     protected function when(bool $condition, mixed $value, mixed $default = null): mixed
     {
@@ -256,7 +256,7 @@ abstract class data implements JsonSerializable
     }
 
     /**
-     * Mescla chaves no to_array() só se a condição for verdadeira.
+     * Merges keys into to_array() only when the condition is true.
      */
     protected function merge_when(bool $condition, array $data): array
     {
@@ -264,11 +264,11 @@ abstract class data implements JsonSerializable
     }
 
     /**
-     * Só lê a relação se já foi carregada com with() (não dispara lazy loading).
+     * Reads the relation only if it was already loaded with with() (does not trigger lazy loading).
      *
-     * @param string        $relation Nome do método da relação no model.
-     * @param callable|null $callback fn($related): mixed — transforma o valor carregado.
-     * @param mixed         $default  Valor quando a relação não está carregada.
+     * @param string        $relation Relation method name on the model.
+     * @param callable|null $callback fn($related): mixed — transforms the loaded value.
+     * @param mixed         $default  Value when the relation is not loaded.
      */
     protected function when_loaded(string $relation, ?callable $callback = null, mixed $default = null): mixed
     {
@@ -282,13 +282,13 @@ abstract class data implements JsonSerializable
     }
 
     /**
-     * Mescla a relação transformada só se ela já estiver carregada.
+     * Merges the transformed relation only if it is already loaded.
      *
      *   ...$this->merge_relation('department', department_data::class)   // ['department' => [...]]
      *
-     * @param string              $relation  Nome do método da relação no model.
-     * @param class-string<data>  $dataClass Data object usado para transformar a relação.
-     * @param string|null         $key       Chave no resultado (padrão: nome da relação).
+     * @param string              $relation  Relation method name on the model.
+     * @param class-string<data>  $dataClass Data object used to transform the relation.
+     * @param string|null         $key       Key in the result (default: the relation name).
      */
     protected function merge_relation(string $relation, string $dataClass, ?string $key = null): array
     {
@@ -312,7 +312,7 @@ abstract class data implements JsonSerializable
     }
 
     /**
-     * Indica se a origem é um model com a relação já carregada.
+     * Whether the source is a model with the relation already loaded.
      */
     protected function relation_loaded(string $relation): bool
     {
@@ -321,7 +321,7 @@ abstract class data implements JsonSerializable
     }
 
     /**
-     * Retorna o model, objeto ou array original, sem transformação.
+     * Returns the original model, object, or array, untransformed.
      */
     public function resolve(): mixed
     {
@@ -329,7 +329,7 @@ abstract class data implements JsonSerializable
     }
 
     /**
-     * Permite usar a instância direto em json_encode().
+     * Lets the instance go straight into json_encode().
      */
     public function jsonSerialize(): array
     {
@@ -337,7 +337,7 @@ abstract class data implements JsonSerializable
     }
 
     /**
-     * Converte o resultado de to_array() em JSON (UTF-8 sem escapes).
+     * Turns the to_array() result into JSON (UTF-8, unescaped).
      */
     public function to_json(int $flags = 0): string
     {

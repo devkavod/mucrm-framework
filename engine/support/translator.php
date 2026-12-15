@@ -2,13 +2,16 @@
 
 namespace MUCRM\engine\support;
 
+use MUCRM\engine\core\kernel;
+
 /**
- * Catálogo de frases do motor: validação, páginas de erro e o que o app
- * publicar em lang/{locale}/. Idioma ativo, fallback e plural.
+ * Phrase catalog for the engine (validation, error pages) and app overrides
+ * under lang/{locale}/. Active locale, fallback, pluralization, and optional JSON groups.
  *
  *   translator::get('validation.required', ['attribute' => 'E-mail']);
  *   __('errors.404.title');
  *   trans_choice('validation.items', 3);
+ *   translator::available_locales();
  */
 final class translator
 {
@@ -18,10 +21,10 @@ final class translator
 
     private static bool $booted = false;
 
-    /** @var array<string, array<string, mixed>> group → linhas, por "locale/group" */
+    /** @var array<string, array<string, mixed>> group lines keyed by "locale/group" */
     private static array $loaded = [];
 
-    /** Lê system.locale / system.fallback_locale (padrão pt_BR). */
+    /** Reads system.locale / system.fallback_locale (default pt_BR). */
     public static function boot_from_config(): void
     {
         $locale = 'pt_BR';
@@ -39,8 +42,8 @@ final class translator
             }
         }
 
-        self::$locale   = $locale;
-        self::$fallback = $fallback;
+        self::$locale   = self::is_valid_locale($locale) ? $locale : 'pt_BR';
+        self::$fallback = self::is_valid_locale($fallback) ? $fallback : 'pt_BR';
         self::$loaded   = [];
         self::$booted   = true;
 
@@ -49,9 +52,21 @@ final class translator
         }
     }
 
+    /**
+     * Locale folder names must be safe path segments (no traversal).
+     */
+    public static function is_valid_locale(string $locale): bool
+    {
+        return $locale !== '' && (bool) preg_match('/^[A-Za-z0-9_\-]+$/', $locale);
+    }
+
     public static function set_locale(string $locale): void
     {
-        self::$locale = $locale !== '' ? $locale : 'pt_BR';
+        if (!self::is_valid_locale($locale)) {
+            $locale = 'pt_BR';
+        }
+
+        self::$locale = $locale;
         self::$booted = true;
 
         if (request_context::active()) {
@@ -68,7 +83,7 @@ final class translator
 
     public static function set_fallback(string $locale): void
     {
-        self::$fallback = $locale !== '' ? $locale : 'pt_BR';
+        self::$fallback = self::is_valid_locale($locale) ? $locale : 'pt_BR';
     }
 
     public static function get_fallback(): string
@@ -79,10 +94,99 @@ final class translator
     }
 
     /**
-     * Traduz a chave. Se faltar no idioma ativo, tenta o fallback.
-     * Sem linha nos dois, devolve a própria chave.
+     * Discovers locale directories under engine/lang and the app lang/ folder.
      *
-     * @param array<string, scalar|null> $replace Pares :nome → valor.
+     * @return list<string>
+     */
+    public static function available_locales(): array
+    {
+        $found = [];
+
+        foreach (self::lang_roots() as $root) {
+            if (!is_dir($root)) {
+                continue;
+            }
+
+            foreach (scandir($root) ?: [] as $entry) {
+                if ($entry === '.' || $entry === '..' || !self::is_valid_locale($entry)) {
+                    continue;
+                }
+
+                $path = $root . DIRECTORY_SEPARATOR . $entry;
+
+                if (is_dir($path)) {
+                    $found[$entry] = true;
+                }
+            }
+        }
+
+        $locales = array_keys($found);
+        sort($locales);
+
+        return $locales;
+    }
+
+    /**
+     * Group basenames for a locale (php/json), engine + app union.
+     *
+     * @return list<string>
+     */
+    public static function groups_for(string $locale): array
+    {
+        if (!self::is_valid_locale($locale)) {
+            return [];
+        }
+
+        $groups = [];
+
+        foreach (self::lang_roots() as $root) {
+            $dir = $root . DIRECTORY_SEPARATOR . $locale;
+
+            if (!is_dir($dir)) {
+                continue;
+            }
+
+            foreach (scandir($dir) ?: [] as $file) {
+                if (!preg_match('/^([A-Za-z0-9_\-]+)\.(php|json)$/', $file, $m)) {
+                    continue;
+                }
+
+                $groups[$m[1]] = true;
+            }
+        }
+
+        $names = array_keys($groups);
+        sort($names);
+
+        return $names;
+    }
+
+    /**
+     * Full merged catalog for a locale: group => nested array.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public static function catalog(string $locale): array
+    {
+        self::ensure_booted();
+
+        if (!self::is_valid_locale($locale)) {
+            return [];
+        }
+
+        $tree = [];
+
+        foreach (self::groups_for($locale) as $group) {
+            $tree[$group] = self::load_group($locale, $group);
+        }
+
+        return $tree;
+    }
+
+    /**
+     * Translate a key. Falls back to the fallback locale, then returns the key.
+     *
+     * @param array<string, scalar|null> $replace :name => value pairs
      */
     public static function get(string $key, array $replace = [], ?string $locale = null): string
     {
@@ -102,9 +206,9 @@ final class translator
     }
 
     /**
-     * Escolhe o segmento de plural da linha e aplica :count / replacements.
+     * Pick a plural segment and apply :count / replacements.
      *
-     * Formato: `{0} nenhum|{1} um|[2,*] :count itens` ou `um|:count itens`.
+     * Format: `{0} none|{1} one|[2,*] :count items` or `one|:count items`.
      *
      * @param array<string, scalar|null> $replace
      */
@@ -143,7 +247,7 @@ final class translator
         return self::line($key, self::$fallback) !== null;
     }
 
-    /** Limpa o cache de catálogos (testes). */
+    /** Clears the in-memory catalog cache (tests / lang:clear). */
     public static function flush(): void
     {
         self::$loaded = [];
@@ -159,8 +263,34 @@ final class translator
         }
     }
 
+    /**
+     * @return list<string>
+     */
+    public static function lang_roots(): array
+    {
+        $roots = [
+            dirname(__DIR__) . DIRECTORY_SEPARATOR . 'lang',
+        ];
+
+        try {
+            if (class_exists(kernel::class, false) || class_exists(kernel::class)) {
+                $roots[] = kernel::base_path('lang');
+            } elseif (function_exists('base_path')) {
+                $roots[] = base_path('lang');
+            }
+        } catch (\Throwable) {
+            // Kernel / base_path not ready yet.
+        }
+
+        return $roots;
+    }
+
     private static function line(string $key, string $locale): ?string
     {
+        if (!self::is_valid_locale($locale)) {
+            return null;
+        }
+
         $parts = explode('.', $key, 2);
 
         if (count($parts) < 2 || $parts[0] === '' || $parts[1] === '') {
@@ -168,8 +298,13 @@ final class translator
         }
 
         [$group, $item] = $parts;
-        $lines          = self::load_group($locale, $group);
-        $value          = self::data_get($lines, $item);
+
+        if (!preg_match('/^[A-Za-z0-9_\-]+$/', $group)) {
+            return null;
+        }
+
+        $lines = self::load_group($locale, $group);
+        $value = self::data_get($lines, $item);
 
         return is_string($value) ? $value : null;
     }
@@ -187,13 +322,8 @@ final class translator
 
         $merged = [];
 
-        foreach (self::group_paths($locale, $group) as $path) {
-            if (!is_file($path)) {
-                continue;
-            }
-
-            /** @var mixed $data */
-            $data = require $path;
+        foreach (self::group_sources($locale, $group) as $source) {
+            $data = self::read_source($source);
 
             if (is_array($data)) {
                 $merged = array_replace_recursive($merged, $data);
@@ -206,28 +336,55 @@ final class translator
     }
 
     /**
-     * App (lang/) sobrescreve o engine (engine/lang/).
+     * Engine then app; for each root, .php then .json.
      *
-     * @return list<string>
+     * @return list<array{path: string, type: string}>
      */
-    private static function group_paths(string $locale, string $group): array
+    private static function group_sources(string $locale, string $group): array
     {
-        $paths = [
-            dirname(__DIR__) . DIRECTORY_SEPARATOR . 'lang' . DIRECTORY_SEPARATOR
-            . $locale . DIRECTORY_SEPARATOR . $group . '.php',
-        ];
+        $sources = [];
 
-        if (function_exists('base_path')) {
-            try {
-                $paths[] = base_path(
-                    'lang' . DIRECTORY_SEPARATOR . $locale . DIRECTORY_SEPARATOR . $group . '.php'
-                );
-            } catch (\Throwable) {
-                // Sem kernel / base_path ainda.
+        foreach (self::lang_roots() as $root) {
+            $base = $root . DIRECTORY_SEPARATOR . $locale . DIRECTORY_SEPARATOR . $group;
+
+            foreach (['php', 'json'] as $type) {
+                $path = $base . '.' . $type;
+
+                if (is_file($path)) {
+                    $sources[] = ['path' => $path, 'type' => $type];
+                }
             }
         }
 
-        return $paths;
+        return $sources;
+    }
+
+    /**
+     * @param array{path: string, type: string} $source
+     * @return array<string, mixed>|null
+     */
+    private static function read_source(array $source): ?array
+    {
+        if ($source['type'] === 'php') {
+            /** @var mixed $data */
+            $data = require $source['path'];
+
+            return is_array($data) ? $data : null;
+        }
+
+        $raw = @file_get_contents($source['path']);
+
+        if ($raw === false || $raw === '') {
+            return null;
+        }
+
+        try {
+            $data = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
+        } catch (\Throwable) {
+            return null;
+        }
+
+        return is_array($data) ? $data : null;
     }
 
     /**
@@ -268,8 +425,7 @@ final class translator
             $pairs[':' . $key] = (string) ($value ?? '');
         }
 
-        // strtr troca o marcador mais longo primeiro (:values antes de :value) e
-        // não substitui de novo o texto que já entrou.
+        // strtr replaces longer keys first (:values before :value).
         return strtr($line, $pairs);
     }
 
@@ -301,7 +457,7 @@ final class translator
             }
         }
 
-        // Sem intervalo: índice 0 = singular (1), 1 = plural (resto). Número 0 usa plural.
+        // Plain segments: index 0 = singular (1), 1 = plural (rest). Zero uses plural.
         $index = ((int) $number === 1) ? 0 : min(1, count($segments) - 1);
         $plain = [];
 

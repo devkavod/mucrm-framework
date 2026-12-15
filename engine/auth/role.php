@@ -5,20 +5,20 @@ namespace MUCRM\engine\auth;
 use MUCRM\engine\eloquent\model;
 
 /**
- * Um papel criado pelo admin da empresa (tabela roles), com as permissões dele
- * (tabela permission_role).
+ * A role created by the company admin (table roles), with its permissions
+ * (table permission_role).
  *
  *   $supervisor = role::create(['name' => 'supervisor-vendas', 'description' => 'Supervisor de vendas']);
  *   $supervisor->give_permission('invoice.approve', 'customer.*');
  *   $supervisor->revoke_permission('customer.*');
- *   $supervisor->sync_permissions(['invoice.approve', 'invoice.view']);   // fica só com estas
+ *   $supervisor->sync_permissions(['invoice.approve', 'invoice.view']);   // left with only these
  *   $supervisor->permission_names();                                      // ['invoice.approve', 'invoice.view']
  *
- *   $user->assign_role('supervisor-vendas');                              // trait has_roles
- *   can('invoice.approve');                                               // true, sem deploy
+ *   $user->assign_role('supervisor-vendas');                              // has_roles trait
+ *   can('invoice.approve');                                               // true, no deploy
  *
- * Apagar o papel tira ele de todos os usuários. Cada mudança limpa o cache das
- * permissões (roles::flush_cache).
+ * Deleting the role removes it from every user. Each change clears the permission
+ * cache (roles::flush_cache).
  */
 class role extends model
 {
@@ -28,7 +28,7 @@ class role extends model
 
     protected static function booted(): void
     {
-        // Papel apagado: sai dos usuários e leva as permissões junto.
+        // Deleted role: leaves the users and takes its permissions with it.
         static::deleted(static function (role $role): void {
             $id = $role->{$role->get_primary_key()};
 
@@ -39,18 +39,18 @@ class role extends model
             roles::flush_cache();
         });
 
-        // Trocar o nome muda o que has_role('...') responde.
+        // Renaming changes what has_role('...') answers.
         static::updated(static fn () => roles::flush_cache());
     }
 
-    /** O papel pelo nome, ou null. */
+    /** The role by name, or null. */
     public static function named(string $name): ?static
     {
         return static::query()->where('name', $name)->first();
     }
 
     /**
-     * Permissões do papel, em ordem.
+     * The role's permissions, in order.
      *
      * @return list<string>
      */
@@ -62,7 +62,7 @@ class role extends model
         return array_map('strval', $statement->fetchAll(\PDO::FETCH_COLUMN));
     }
 
-    /** Dá permissões ao papel (as que ele já tem ficam como estão). */
+    /** Gives permissions to the role (ones it already has stay as they are). */
     public function give_permission(string ...$names): static
     {
         $current = $this->permission_names();
@@ -81,7 +81,7 @@ class role extends model
         return $this;
     }
 
-    /** Tira permissões do papel. */
+    /** Takes permissions off the role. */
     public function revoke_permission(string ...$names): static
     {
         $delete = static::db()->prepare('DELETE FROM permission_role WHERE role_id = ? AND permission = ?');
@@ -96,7 +96,7 @@ class role extends model
     }
 
     /**
-     * O papel fica exatamente com estas permissões (a tela de "marcar o que pode").
+     * The role is left with exactly these permissions (the "check what it can do" screen).
      *
      * @param list<string> $names
      */
@@ -125,7 +125,7 @@ class role extends model
         return $this;
     }
 
-    /** O papel libera a permissão? (nome exato, grupo 'x.*' ou '*') */
+    /** Does the role grant the permission? (exact name, 'x.*' group, or '*') */
     public function grants(string $ability): bool
     {
         foreach ($this->permission_names() as $granted) {
@@ -137,7 +137,7 @@ class role extends model
         return false;
     }
 
-    /** Conexão do model (a mesma das tabelas de papéis). */
+    /** The model's connection (the same one as the role tables). */
     public static function db(): mixed
     {
         return (new static())->db;

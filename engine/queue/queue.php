@@ -5,28 +5,28 @@ namespace MUCRM\engine\queue;
 use MUCRM\engine\database\connection;
 
 /**
- * Fila de jobs. O driver vem de system.queue.default (database|redis).
- * Sem chave, database — o comportamento de sempre (tabela queue_jobs).
+ * Job queue. The driver comes from system.queue.default (database|redis).
+ * With no key, database — the long-standing behavior (queue_jobs table).
  *
- * Dentro de DB::transaction(), o push no driver database entra na mesma
- * transação PDO. No Redis, o push só acontece depois do commit (outbox).
+ * Inside DB::transaction(), a push on the database driver joins the same
+ * PDO transaction. On Redis, the push happens only after commit (outbox).
  *
- * Cada job é gravado com uma assinatura HMAC-SHA256 (ver signing_key()); o worker
- * recusa jobs com assinatura ausente ou inválida.
+ * Each job is stored with an HMAC-SHA256 signature (see signing_key()); the worker
+ * refuses jobs with a missing or invalid signature.
  */
 class queue
 {
     private static ?queue_driver $driver = null;
 
     /**
-     * Assina o corpo serializável do job (job + data + created_at).
-     * request_id, chain e batch_id entram no MAC quando presentes.
+     * Signs the job's serializable body (job + data + created_at).
+     * request_id, chain and batch_id join the MAC when they are present.
      *
-     * @param string|null $key Chave do HMAC; padrão: a app_key atual.
+     * @param string|null $key HMAC key; default: the current app_key.
      */
     public static function sign_payload(array $body, ?string $key = null): string
     {
-        // Jobs antigos (sem request_id/chain/batch_id) continuam com o mesmo MAC.
+        // Old jobs (no request_id/chain/batch_id) keep the same MAC.
         $canonical = [
             'job'        => $body['job'] ?? '',
             'data'       => $body['data'] ?? [],
@@ -53,15 +53,15 @@ class queue
     }
 
     /**
-     * A assinatura do job confere com a app_key atual ou com uma anterior
-     * (APP_PREVIOUS_KEYS)? Assim os jobs que estavam na fila durante um key:rotate
-     * continuam rodando.
+     * Does the job's signature match the current app_key or a previous one
+     * (APP_PREVIOUS_KEYS)? That way jobs already on the queue during a key:rotate
+     * keep running.
      *
      * @param array<string, mixed> $payload
      */
     public static function verify_payload(array $payload, string $mac): bool
     {
-        // Sem chave atual, o push já teria falhado: exige como antes.
+        // With no current key, the push would already have failed: require it as before.
         self::signing_key();
 
         foreach (\MUCRM\engine\support\app_key::all() as $key) {
@@ -74,7 +74,7 @@ class queue
     }
 
     /**
-     * Monta o JSON assinado gravado na fila a partir da instância do job.
+     * Builds the signed JSON stored on the queue from the job instance.
      *
      * @return array<string, mixed>
      */
@@ -107,7 +107,7 @@ class queue
     }
 
     /**
-     * Cadeia: B só entra na fila depois que A termina com sucesso.
+     * Chain: B only goes on the queue after A finishes successfully.
      *
      * @param list<job> $jobs
      */
@@ -117,7 +117,7 @@ class queue
     }
 
     /**
-     * Lote: todos entram na fila; o progresso fica em batch::find().
+     * Batch: all of them go on the queue; progress lives in batch::find().
      *
      * @param list<job> $jobs
      */
@@ -127,7 +127,7 @@ class queue
     }
 
     /**
-     * Chave usada para HMAC de integridade da fila (system.app_key).
+     * Key used for the queue integrity HMAC (system.app_key).
      */
     public static function signing_key(): string
     {
@@ -141,11 +141,11 @@ class queue
     }
 
     /**
-     * Coloca o job na fila. Prefira job::dispatch().
+     * Puts the job on the queue. Prefer job::dispatch().
      *
-     * @param job $job   Job a enfileirar.
-     * @param int $delay Segundos até o job ficar disponível.
-     * @return bool false se o job for duplicado ($unique) ou a gravação falhar.
+     * @param job $job   Job to queue.
+     * @param int $delay Seconds until the job becomes available.
+     * @return bool false if the job is a duplicate ($unique) or the write fails.
      */
     public static function push(job $job, int $delay = 0): bool
     {
@@ -161,7 +161,7 @@ class queue
     }
 
     /**
-     * Redis não entra na transação PDO: adia o push até o commit.
+     * Redis does not join the PDO transaction: the push waits until commit.
      */
     private static function should_defer_until_commit(): bool
     {
@@ -212,14 +212,14 @@ class queue
         return self::$driver;
     }
 
-    /** Troca o driver em runtime (testes). */
+    /** Swaps the driver at runtime (tests). */
     public static function set_driver(?queue_driver $driver): void
     {
         self::$driver = $driver;
     }
 
     /**
-     * Driver atual sem criar um novo (null se ainda não houve push/reserve).
+     * Current driver without creating a new one (null if there has been no push/reserve yet).
      */
     public static function current_driver(): ?queue_driver
     {

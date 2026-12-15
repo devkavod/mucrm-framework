@@ -9,23 +9,23 @@ use MUCRM\engine\queue\reports_queue_stats;
 use MUCRM\engine\support\log;
 
 /**
- * Métricas para o Prometheus: contadores, tempos (histograma) e valores atuais.
+ * Metrics for Prometheus: counters, timings (histogram) and current values.
  *
  *   metrics::increment('pedidos_criados_total', ['canal' => 'site']);
  *   metrics::timing('erp_resposta_ms', 182.4, ['operacao' => 'consulta_estoque']);
  *   metrics::gauge('carrinhos_abertos', 37);
  *
- * O kernel, o banco e o worker alimentam sozinhos:
+ * The kernel, the database and the worker feed these on their own:
  *
- *   mucrm_http_requests_total{method, route, status}     requisições por rota
- *   mucrm_http_request_duration_ms{method, route}        latência por rota (histograma)
- *   mucrm_db_queries_total / mucrm_db_query_duration_ms  consultas ao banco
- *   mucrm_queue_jobs_total{queue, job, status}           jobs processados e falhos
- *   mucrm_queue_job_duration_ms{queue, job}              tempo de cada job
- *   mucrm_queue_size{queue}                              jobs esperando (lido na hora do scrape)
- *   mucrm_queue_oldest_job_age_seconds{queue}            atraso do job mais velho
+ *   mucrm_http_requests_total{method, route, status}     requests per route
+ *   mucrm_http_request_duration_ms{method, route}        latency per route (histogram)
+ *   mucrm_db_queries_total / mucrm_db_query_duration_ms  database queries
+ *   mucrm_queue_jobs_total{queue, job, status}           jobs processed and failed
+ *   mucrm_queue_job_duration_ms{queue, job}              time of each job
+ *   mucrm_queue_size{queue}                              jobs waiting (read at scrape time)
+ *   mucrm_queue_oldest_job_age_seconds{queue}            lag of the oldest job
  *
- * GET /metrics devolve tudo no formato texto do Prometheus. Desligado por padrão; em
+ * GET /metrics returns everything in Prometheus text format. Off by default; in
  * config/system.php:
  *
  *   'metrics' => [
@@ -33,21 +33,21 @@ use MUCRM\engine\support\log;
  *       'token'   => env('METRICS_TOKEN', ''),   // Authorization: Bearer {token}
  *   ],
  *
- * Os valores ficam em memória durante a requisição (ou o job) e vão para o store do cache
- * uma vez no fim, com uma trava curta. Com Redis no cache, vários servidores somam no
- * mesmo lugar. Desligado, nada é medido nem gravado.
+ * Values stay in memory during the request (or the job) and go to the cache store
+ * once at the end, under a short lock. With Redis as the cache, several servers add
+ * into the same place. When off, nothing is measured or stored.
  */
 final class metrics
 {
     public const PATH = '/metrics';
 
-    /** Limites (ms) dos baldes do histograma, quando o config não diz outros. */
+    /** Histogram bucket bounds (ms), when config doesn't set others. */
     public const BUCKETS = [5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000];
 
     private const DATA_KEY = 'metrics:data';
     private const LOCK_KEY = 'metrics:lock';
 
-    /** Guardado por um ano (minutos): o Prometheus guarda o histórico, aqui só o total. */
+    /** Kept for a year (minutes): Prometheus keeps the history, here we only keep the total. */
     private const DATA_MINUTES = 525600;
 
     /** @var array{counters: array<string, array<string, mixed>>, histograms: array<string, array<string, mixed>>, gauges: array<string, array<string, mixed>>} */
@@ -55,7 +55,7 @@ final class metrics
 
     private static ?bool $enabled = null;
 
-    /** Liga a medição (config system.metrics.enabled). */
+    /** Turns measurement on (config system.metrics.enabled). */
     public static function enabled(): bool
     {
         if (self::$enabled !== null) {
@@ -67,14 +67,14 @@ final class metrics
         return filter_var($value, FILTER_VALIDATE_BOOLEAN);
     }
 
-    /** Força ligado ou desligado (testes); null volta ao config. */
+    /** Forces on or off (tests); null goes back to config. */
     public static function enable(?bool $enabled): void
     {
         self::$enabled = $enabled;
     }
 
     /**
-     * Soma ao contador.
+     * Adds to the counter.
      *
      * @param array<string, scalar|null> $labels
      */
@@ -93,7 +93,7 @@ final class metrics
     }
 
     /**
-     * Registra uma duração em milissegundos (histograma).
+     * Records a duration in milliseconds (histogram).
      *
      * @param array<string, scalar|null> $labels
      */
@@ -128,7 +128,7 @@ final class metrics
     }
 
     /**
-     * Valor atual (substitui o anterior): itens no carrinho, conexões abertas.
+     * Current value (replaces the previous one): items in the cart, open connections.
      *
      * @param array<string, scalar|null> $labels
      */
@@ -145,7 +145,7 @@ final class metrics
     }
 
     /**
-     * Mede o callback e registra o tempo.
+     * Times the callback and records it.
      *
      * @template T
      * @param callable(): T $callback
@@ -164,8 +164,8 @@ final class metrics
     }
 
     /**
-     * Grava no store o que foi medido nesta requisição (ou job) e zera o buffer.
-     * Devolve false quando não conseguiu a trava (o buffer fica para a próxima vez).
+     * Writes what was measured in this request (or job) to the store and clears the buffer.
+     * Returns false when it couldn't get the lock (the buffer waits for next time).
      */
     public static function flush(): bool
     {
@@ -219,7 +219,7 @@ final class metrics
     }
 
     /**
-     * O que está gravado (sem o buffer da requisição atual).
+     * What is stored (without the current request's buffer).
      *
      * @return array{counters: array<string, array<string, mixed>>, histograms: array<string, array<string, mixed>>, gauges: array<string, array<string, mixed>>}
      */
@@ -230,7 +230,7 @@ final class metrics
         return is_array($data) ? $data + ['counters' => [], 'histograms' => [], 'gauges' => []] : ['counters' => [], 'histograms' => [], 'gauges' => []];
     }
 
-    /** Apaga tudo (o gravado e o buffer). */
+    /** Deletes everything (stored data and the buffer). */
     public static function reset(): void
     {
         self::$buffer = ['counters' => [], 'histograms' => [], 'gauges' => []];
@@ -239,8 +239,8 @@ final class metrics
     }
 
     /**
-     * Tudo no formato texto do Prometheus (version 0.0.4), com o tamanho e o atraso da
-     * fila lidos agora.
+     * Everything in Prometheus text format (version 0.0.4), with queue size and lag
+     * read right now.
      */
     public static function render(): string
     {
@@ -301,11 +301,11 @@ final class metrics
     }
 
     /**
-     * Chamado pelo kernel antes do roteador: responde GET /metrics e devolve true.
-     * Desligado, devolve false (a rota cai no 404 normal). Sem token certo, 401. Se o
-     * projeto tiver uma rota GET /metrics própria, a do projeto vale.
+     * Called by the kernel before the router: answers GET /metrics and returns true.
+     * When off, returns false (the route falls through to the normal 404). Without the
+     * right token, 401. If the project has its own GET /metrics route, that one wins.
      *
-     * @param array<string, array<string, array<string, mixed>>> $routes As rotas do router (get_routes()).
+     * @param array<string, array<string, array<string, mixed>>> $routes The router's routes (get_routes()).
      */
     public static function intercept(string $method, string $path, array $routes = []): bool
     {
@@ -341,8 +341,8 @@ final class metrics
     }
 
     /**
-     * O pedido traz o token de system.metrics.token? Sem token configurado, ninguém
-     * passa: as métricas mostram rotas e volume, não ficam abertas por engano.
+     * Does the request carry the system.metrics.token? With no token configured, nobody
+     * gets in: metrics show routes and volume, so they stay closed unless you open them.
      */
     public static function authorized(?array $server = null, ?array $query = null): bool
     {
@@ -351,7 +351,7 @@ final class metrics
         return $expected !== '' && hash_equals($expected, self::given_token($server ?? $_SERVER, $query ?? $_GET));
     }
 
-    /** Token do cabeçalho Authorization: Bearer, ou do ?token= (para scraper sem cabeçalho). */
+    /** Token from the Authorization: Bearer header, or from ?token= (for a scraper with no header). */
     public static function given_token(array $server, array $query): string
     {
         $header = (string) ($server['HTTP_AUTHORIZATION'] ?? $server['REDIRECT_HTTP_AUTHORIZATION'] ?? '');
@@ -363,7 +363,7 @@ final class metrics
         return is_string($query['token'] ?? null) ? $query['token'] : '';
     }
 
-    // ------------------------------------------------------------------
+    // Queue gauges
 
     /** @return list<array{name: string, labels: array<string, string>, value: float}> */
     private static function queue_gauges(): array
@@ -396,7 +396,7 @@ final class metrics
         return self::$buffer['counters'] === [] && self::$buffer['histograms'] === [] && self::$buffer['gauges'] === [];
     }
 
-    /** Até ~100 ms esperando a trava (outra requisição gravando). */
+    /** Up to ~100 ms waiting on the lock (another request is writing). */
     private static function lock(store $store): bool
     {
         for ($try = 0; $try < 20; $try++) {

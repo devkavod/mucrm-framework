@@ -1,6 +1,6 @@
 <?php
 
-// A rota existe, mas não aceita esse método (ex.: GET numa rota só POST).
+// The route exists, but it does not accept this method (e.g. GET on a POST-only route).
 layout('errors.minimal', [
     'title'   => __('errors.405.title'),
     'code'    => 405,

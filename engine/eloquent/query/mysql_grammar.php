@@ -3,33 +3,33 @@
 namespace MUCRM\engine\eloquent\query;
 
 /**
- * Gramática MySQL
+ * MySQL grammar.
  *
- * Implementa a compilação de queries SQL compatível com MySQL 5.7+.
+ * Compiles SQL queries for MySQL 5.7+.
  *
- * Diferenças em relação à gramática genérica:
+ * How it differs from the generic grammar:
  *
- * 1) Identificadores escapados com backticks: `coluna`, `tabela`
+ * 1) Identifiers escaped with backticks: `column`, `table`
  *
- * 2) Paginação via LIMIT/OFFSET nativo:
+ * 2) Pagination through native LIMIT/OFFSET:
  *    SELECT `col` FROM `tabela` LIMIT 10 OFFSET 20
  *
- * 3) Lock pessimista via FOR UPDATE ao final do SELECT:
+ * 3) Pessimistic lock through FOR UPDATE at the end of the SELECT:
  *    SELECT `col` FROM `tabela` WHERE ... LIMIT 1 FOR UPDATE
- *    Deve ser utilizado dentro de uma transação (DB::transaction).
+ *    Use it inside a transaction (DB::transaction).
  *
- * 4) Busca de jobs na fila via FOR UPDATE SKIP LOCKED (MySQL 8.0.1+ e MariaDB 10.6+).
- *    Em servidores mais antigos usa só FOR UPDATE: workers simultâneos esperam um pelo
- *    outro em vez de pular o job reservado.
+ * 4) Queue job pickup through FOR UPDATE SKIP LOCKED (MySQL 8.0.1+ and MariaDB 10.6+).
+ *    Older servers use plain FOR UPDATE: concurrent workers wait on each other
+ *    instead of skipping a reserved job.
  */
 class mysql_grammar extends grammar
 {
-    /** Se a busca de jobs usa SKIP LOCKED. */
+    /** Whether job pickup uses SKIP LOCKED. */
     private bool $skipLocked = true;
 
     /**
-     * @param bool $skipLocked Use false em servidores sem SKIP LOCKED
-     *                         (ver supports_skip_locked()).
+     * @param bool $skipLocked Pass false on servers without SKIP LOCKED
+     *                         (see supports_skip_locked()).
      */
     public function __construct(bool $skipLocked = true)
     {
@@ -37,11 +37,11 @@ class mysql_grammar extends grammar
     }
 
     /**
-     * Indica se o servidor aceita SKIP LOCKED: MySQL 8.0.1+ ou MariaDB 10.6+.
+     * Whether the server accepts SKIP LOCKED: MySQL 8.0.1+ or MariaDB 10.6+.
      *
-     * @param string $serverVersion Versão informada pelo servidor
-     *                              (PDO::ATTR_SERVER_VERSION), ex: "8.0.36" ou
-     *                              "10.4.32-MariaDB". Versão ilegível conta como suportada.
+     * @param string $serverVersion Version reported by the server
+     *                              (PDO::ATTR_SERVER_VERSION), e.g. "8.0.36" or
+     *                              "10.4.32-MariaDB". An unreadable version counts as supported.
      */
     public static function supports_skip_locked(string $serverVersion): bool
     {
@@ -56,7 +56,7 @@ class mysql_grammar extends grammar
         return true;
     }
     /**
-     * Envolve o identificador com crases: `coluna`.
+     * Wraps the identifier in backticks: `column`.
      */
     public function wrap(string $value): string
     {
@@ -68,9 +68,9 @@ class mysql_grammar extends grammar
     }
 
     /**
-     * Monta o SELECT com as colunas já sanitizadas pelo sanitize_identifier().
-     * NÃO chamar wrap() novamente — as colunas já carregam backticks ao chegar aqui.
-     * MySQL não precisa de TOP N — paginação é feita via LIMIT/OFFSET.
+     * Builds the SELECT from columns already sanitized by sanitize_identifier().
+     * Do not call wrap() again — the columns already carry backticks by the time they get here.
+     * MySQL has no TOP N — pagination uses LIMIT/OFFSET.
      */
     protected function compile_columns(\MUCRM\engine\eloquent\builder $query): string
     {
@@ -80,9 +80,9 @@ class mysql_grammar extends grammar
     /**
      * INSERT ... ON DUPLICATE KEY UPDATE col = VALUES(col).
      *
-     * O MySQL decide pelo índice único ou pela PK da tabela; $uniqueBy só entra
-     * quando não há coluna para atualizar (vira um UPDATE que não muda nada).
-     * VALUES(col) funciona no MySQL 5.7/8 e no MariaDB.
+     * MySQL picks the unique index or the table's primary key; $uniqueBy is used
+     * only when there is no column to update (it becomes an UPDATE that changes nothing).
+     * VALUES(col) works on MySQL 5.7/8 and on MariaDB.
      */
     public function compile_upsert(string $table, array $columns, int $rows, array $uniqueBy, array $update): string
     {
@@ -115,8 +115,8 @@ class mysql_grammar extends grammar
     }
 
     /**
-     * Usa FOR UPDATE SKIP LOCKED (MySQL 8.0.1+ e MariaDB 10.6+) ou, sem suporte,
-     * FOR UPDATE.
+     * Uses FOR UPDATE SKIP LOCKED (MySQL 8.0.1+ and MariaDB 10.6+) or, without
+     * support, plain FOR UPDATE.
      */
     public function compile_queue_next_job(bool $filterByQueue = false): string
     {
@@ -142,8 +142,8 @@ class mysql_grammar extends grammar
     }
 
     /**
-     * Para MySQL, o lock pessímista é expresso como FOR UPDATE ao final do SELECT.
-     * Deve ser utilizado dentro de uma transação (DB::transaction).
+     * On MySQL, a pessimistic lock is FOR UPDATE at the end of the SELECT.
+     * Use it inside a transaction (DB::transaction).
      */
     public function compile_lock(\MUCRM\engine\eloquent\builder $query): string
     {

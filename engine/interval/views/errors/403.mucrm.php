@@ -1,6 +1,6 @@
 <?php
 
-// Sem permissão para abrir a página.
+// No permission to open this page.
 layout('errors.minimal', [
     'title'   => __('errors.403.title'),
     'code'    => 403,

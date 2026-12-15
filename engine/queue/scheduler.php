@@ -10,21 +10,21 @@ use MUCRM\engine\support\cron;
 use ReflectionClass;
 
 /**
- * Agendador: enfileira os jobs e os comandos do app cuja schedule() corresponde ao
- * minuto atual.
+ * Scheduler: queues the jobs and app commands whose schedule() matches the
+ * current minute.
  *
- * Executado por php mucrm cron:run, que deve rodar a cada minuto no cron do servidor:
+ * Run by php mucrm cron:run, which should run every minute on the server cron:
  *
  *   * * * * * php /caminho/do/projeto/mucrm cron:run
  *
- * Procura jobs em app/shared/jobs, em app/modules/{modulo}/jobs e na pasta legada app/Jobs,
- * e comandos em app/console/commands e app/modules/{modulo}/commands. O comando vai para a
- * fila como run_command_job e roda no worker (jobs:work ou jobs:run).
- * A trava (scheduler_lock) impede que dois processos disparem a mesma tarefa no mesmo minuto.
+ * It looks for jobs in app/shared/jobs, app/modules/{modulo}/jobs and the legacy app/Jobs
+ * folder, and commands in app/console/commands and app/modules/{modulo}/commands. The
+ * command goes on the queue as run_command_job and runs on the worker (jobs:work or jobs:run).
+ * The lock (scheduler_lock) stops two processes from firing the same task in the same minute.
  *
- * Retenção: com algum model usando a trait prunable (ou com prazo para as auditorias),
- * o model:prune vai para a fila no horário de system.prune.schedule (padrão '0 3 * * *';
- * null ou '' desliga).
+ * Retention: if any model uses the prunable trait (or audits have a retention),
+ * model:prune goes on the queue at system.prune.schedule (default '0 3 * * *';
+ * null or '' turns it off).
  */
 class scheduler
 {
@@ -36,7 +36,7 @@ class scheduler
     }
 
     /**
-     * Enfileira os jobs agendados para agora.
+     * Queues the jobs scheduled for now.
      */
     public function run(): void
     {
@@ -64,11 +64,11 @@ class scheduler
         $this->run_prune();
     }
 
-    /** Horário padrão do model:prune: todo dia às 03:00. */
+    /** Default model:prune time: every day at 03:00. */
     public const PRUNE_SCHEDULE = '0 3 * * *';
 
     /**
-     * model:prune no horário, só quando há model para podar.
+     * model:prune at its time, only when there is a model to prune.
      */
     private function run_prune(): void
     {
@@ -94,7 +94,7 @@ class scheduler
     }
 
     /**
-     * Comandos do app com schedule(): vão para a fila com os scheduled_arguments().
+     * App commands with schedule(): they go on the queue with scheduled_arguments().
      */
     private function run_commands(): void
     {
@@ -120,7 +120,7 @@ class scheduler
     }
 
     /**
-     * @return list<class-string<job>> Jobs concretos encontrados.
+     * @return list<class-string<job>> Concrete jobs that were found.
      */
     protected function discover_jobs(): array
     {
@@ -130,7 +130,7 @@ class scheduler
             base_path('app/Jobs')        => 'MUCRM\\Jobs\\',
         ];
 
-        // Jobs dos módulos: app/modules/{modulo}/jobs
+        // Module jobs: app/modules/{modulo}/jobs
         foreach (glob(base_path('app/modules') . '/*/jobs', GLOB_ONLYDIR) ?: [] as $dir) {
             $roots[$dir] = 'MUCRM\\modules\\' . basename(dirname($dir)) . '\\jobs\\';
         }

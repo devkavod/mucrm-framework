@@ -5,21 +5,21 @@ namespace MUCRM\engine\foundation;
 use MUCRM\engine\support\url_manager;
 
 /**
- * Entrega os assets de temas e módulos, que moram fora de public/:
+ * Serves theme and module assets, which live outside public/:
  *
- *   /themes/{tema}/assets/css/site.css  → themes/{tema}/assets/css/site.css
- *   /modules/{módulo}/assets/app.js     → app/modules/{módulo}/views/assets/app.js
+ *   /themes/{theme}/assets/css/site.css  → themes/{theme}/assets/css/site.css
+ *   /modules/{module}/assets/app.js      → app/modules/{module}/views/assets/app.js
  *
- * Só atende extensões de asset (css, js, imagens, fontes, áudio e vídeo) e nunca sai da
- * pasta assets do tema ou do módulo. Assim um tema novo funciona só de soltar a pasta em
- * themes/, sem comando nenhum.
+ * Only asset extensions (css, js, images, fonts, audio, and video), and never
+ * outside the theme or module assets folder. A new theme works by dropping the
+ * folder into themes/, with no command.
  *
- * Em produção, "php mucrm assets:publish" copia esses arquivos para public/themes e
- * public/modules: o servidor web passa a entregá-los direto e o PHP nem é chamado.
+ * In production, "php mucrm assets:publish" copies those files to public/themes
+ * and public/modules: the web server serves them directly and PHP is not called.
  */
 final class asset_server
 {
-    /** Extensão => Content-Type. */
+    /** Extension => Content-Type. */
     private const TYPES = [
         'css'   => 'text/css; charset=UTF-8',
         'js'    => 'text/javascript; charset=UTF-8',
@@ -47,10 +47,10 @@ final class asset_server
     ];
 
     /**
-     * Responde a requisição atual quando ela é de um asset de tema ou módulo e devolve
-     * true (o kernel encerra). Devolve false para qualquer outra URL.
+     * Answers the current request when it is a theme or module asset and returns
+     * true (the kernel stops). Returns false for any other URL.
      *
-     * @param string $base_path Raiz do projeto.
+     * @param string $base_path Project root.
      */
     public static function serve(string $base_path): bool
     {
@@ -79,9 +79,9 @@ final class asset_server
     }
 
     /**
-     * Caminho do arquivo-fonte, relativo à raiz do projeto, para uma URL de asset:
+     * Source file path, relative to the project root, for an asset URL:
      * '/themes/default/assets/app.css' → 'themes/default/assets/app.css'.
-     * null quando a URL não é de asset de tema ou módulo.
+     * null when the URL is not a theme or module asset.
      */
     public static function source(string $path): ?string
     {
@@ -97,8 +97,8 @@ final class asset_server
     }
 
     /**
-     * Caminho absoluto do arquivo, ou null se ele não existe, não é um tipo de asset
-     * ou tenta sair da pasta assets ('..', links para fora).
+     * Absolute file path, or null if it does not exist, is not an asset type,
+     * or tries to leave the assets folder ('..', links pointing outside).
      */
     public static function file(string $base_path, string $relative): ?string
     {
@@ -114,7 +114,7 @@ final class asset_server
             }
         }
 
-        // Pasta assets do tema ou do módulo: o arquivo tem que ficar dentro dela.
+        // Theme or module assets folder: the file has to stay inside it.
         $root   = preg_replace('#^((?:themes/[^/]+|app/modules/[^/]+/views)/assets)/.*$#', '$1', $relative);
         $folder = realpath(rtrim($base_path, '/\\') . '/' . $root);
         $file   = realpath(rtrim($base_path, '/\\') . '/' . $relative);
@@ -130,13 +130,13 @@ final class asset_server
         return $file;
     }
 
-    /** Content-Type pela extensão do arquivo. */
+    /** Content-Type from the file extension. */
     public static function type(string $file): string
     {
         return self::TYPES[strtolower(pathinfo($file, PATHINFO_EXTENSION))] ?? 'application/octet-stream';
     }
 
-    /** Envia o arquivo com cache de navegador (ETag e Last-Modified, responde 304). */
+    /** Sends the file with browser cache (ETag and Last-Modified, answers 304). */
     private static function send(string $file, bool $head): void
     {
         $modified = (int) filemtime($file);

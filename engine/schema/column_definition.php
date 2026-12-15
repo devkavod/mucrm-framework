@@ -3,7 +3,7 @@
 namespace MUCRM\engine\schema;
 
 /**
- * Coluna de um blueprint. Os modificadores podem ser encadeados:
+ * A column on a blueprint. Modifiers can be chained:
  *
  *   $table->string('email', 150)->nullable()->unique();
  *   $table->integer('level')->default(1)->after('name');
@@ -20,9 +20,9 @@ class column_definition
     public bool $change = false;
 
     /**
-     * @param string               $name       Nome da coluna.
-     * @param string               $type       Tipo lógico (string, integer, uuid…).
-     * @param array<string, mixed> $attributes Modificadores iniciais.
+     * @param string               $name       Column name.
+     * @param string               $type       Logical type (string, integer, uuid…).
+     * @param array<string, mixed> $attributes Initial modifiers.
      */
     public function __construct(string $name, string $type, array $attributes = [])
     {
@@ -31,7 +31,7 @@ class column_definition
         $this->attributes = $attributes;
     }
 
-    /** Permite NULL na coluna. */
+    /** Allows NULL in the column. */
     public function nullable(bool $value = true): self
     {
         $this->attributes['nullable'] = $value;
@@ -39,7 +39,7 @@ class column_definition
         return $this;
     }
 
-    /** Valor padrão: null, booleano, número ou texto (texto é escapado). */
+    /** Default value: null, boolean, number, or text (text is escaped). */
     public function default(mixed $value): self
     {
         unset($this->attributes['defaultRaw']);
@@ -48,7 +48,7 @@ class column_definition
         return $this;
     }
 
-    /** Valor padrão como expressão SQL, sem escape (ex.: 'CURRENT_TIMESTAMP'). */
+    /** Default as a raw SQL expression, not escaped (e.g. 'CURRENT_TIMESTAMP'). */
     public function default_raw(string $expression): self
     {
         unset($this->attributes['default']);
@@ -57,13 +57,13 @@ class column_definition
         return $this;
     }
 
-    /** Alias de default_raw(). */
+    /** Alias of default_raw(). */
     public function defaultRaw(string $expression): self
     {
         return $this->default_raw($expression);
     }
 
-    /** Coluna numérica sem sinal (MySQL). */
+    /** Unsigned numeric column (MySQL). */
     public function unsigned(bool $value = true): self
     {
         $this->attributes['unsigned'] = $value;
@@ -71,7 +71,7 @@ class column_definition
         return $this;
     }
 
-    /** Coluna autoincremento. */
+    /** Auto-increment column. */
     public function auto_increment(bool $value = true): self
     {
         $this->attributes['autoIncrement'] = $value;
@@ -79,13 +79,13 @@ class column_definition
         return $this;
     }
 
-    /** Alias de auto_increment(). */
+    /** Alias of auto_increment(). */
     public function autoIncrement(bool $value = true): self
     {
         return $this->auto_increment($value);
     }
 
-    /** Cria um índice único para a coluna. */
+    /** Adds a unique index on the column. */
     public function unique(bool $value = true): self
     {
         $this->attributes['unique'] = $value;
@@ -93,7 +93,7 @@ class column_definition
         return $this;
     }
 
-    /** Cria um índice para a coluna. */
+    /** Adds an index on the column. */
     public function index(bool|string $value = true): self
     {
         $this->attributes['index'] = $value;
@@ -101,7 +101,7 @@ class column_definition
         return $this;
     }
 
-    /** Define a coluna como chave primária. */
+    /** Marks the column as the primary key. */
     public function primary(bool $value = true): self
     {
         $this->attributes['primary'] = $value;
@@ -109,7 +109,7 @@ class column_definition
         return $this;
     }
 
-    /** Comentário da coluna (MySQL; ignorado no SQL Server). */
+    /** Column comment (MySQL; ignored on SQL Server). */
     public function comment(string $value): self
     {
         $this->attributes['comment'] = $value;
@@ -118,8 +118,8 @@ class column_definition
     }
 
     /**
-     * Posiciona a coluna depois de outra. Em schema::create() funciona em qualquer banco
-     * (só reordena as colunas); em schema::table(), apenas no MySQL.
+     * Places the column after another. In schema::create() this works on every
+     * database (it only reorders the columns); in schema::table(), only on MySQL.
      */
     public function after(string $column): self
     {
@@ -129,7 +129,7 @@ class column_definition
         return $this;
     }
 
-    /** Posiciona a coluna antes de outra (mesmas regras de after()). */
+    /** Places the column before another (same rules as after()). */
     public function before(string $column): self
     {
         unset($this->attributes['after'], $this->attributes['first']);
@@ -138,7 +138,7 @@ class column_definition
         return $this;
     }
 
-    /** Posiciona a coluna como a primeira da tabela (mesmas regras de after()). */
+    /** Places the column first in the table (same rules as after()). */
     public function first(): self
     {
         unset($this->attributes['after'], $this->attributes['before']);
@@ -147,7 +147,7 @@ class column_definition
         return $this;
     }
 
-    /** Usa a data e hora atual como valor padrão. */
+    /** Uses the current date and time as the default. */
     public function use_current(): self
     {
         $this->attributes['useCurrent'] = true;
@@ -155,13 +155,13 @@ class column_definition
         return $this;
     }
 
-    /** Alias de use_current(). */
+    /** Alias of use_current(). */
     public function useCurrent(): self
     {
         return $this->use_current();
     }
 
-    /** Atualiza com a data e hora atual a cada UPDATE (MySQL; o SQL Server não suporta). */
+    /** Updates to the current date and time on every UPDATE (MySQL; SQL Server does not support this). */
     public function use_current_on_update(): self
     {
         $this->attributes['useCurrentOnUpdate'] = true;
@@ -169,13 +169,13 @@ class column_definition
         return $this;
     }
 
-    /** Alias de use_current_on_update(). */
+    /** Alias of use_current_on_update(). */
     public function useCurrentOnUpdate(): self
     {
         return $this->use_current_on_update();
     }
 
-    /** Altera uma coluna existente em vez de criar (use em schema::table()). */
+    /** Alters an existing column instead of creating one (use in schema::table()). */
     public function change(): self
     {
         $this->change = true;
@@ -184,8 +184,8 @@ class column_definition
     }
 
     /**
-     * Coluna calculada armazenada: GENERATED ALWAYS AS (expr) STORED no MySQL e
-     * AS (expr) PERSISTED no SQL Server. A expressão é SQL puro, sem escape.
+     * Stored generated column: GENERATED ALWAYS AS (expr) STORED on MySQL and
+     * AS (expr) PERSISTED on SQL Server. The expression is raw SQL, not escaped.
      */
     public function stored_as(string $expression): self
     {
@@ -194,15 +194,15 @@ class column_definition
         return $this;
     }
 
-    /** Alias de stored_as(). */
+    /** Alias of stored_as(). */
     public function storedAs(string $expression): self
     {
         return $this->stored_as($expression);
     }
 
     /**
-     * Coluna calculada virtual: GENERATED ALWAYS AS (expr) VIRTUAL no MySQL e
-     * AS (expr) no SQL Server. A expressão é SQL puro, sem escape.
+     * Virtual generated column: GENERATED ALWAYS AS (expr) VIRTUAL on MySQL and
+     * AS (expr) on SQL Server. The expression is raw SQL, not escaped.
      */
     public function virtual_as(string $expression): self
     {
@@ -211,7 +211,7 @@ class column_definition
         return $this;
     }
 
-    /** Alias de virtual_as(). */
+    /** Alias of virtual_as(). */
     public function virtualAs(string $expression): self
     {
         return $this->virtual_as($expression);

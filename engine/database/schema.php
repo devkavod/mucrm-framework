@@ -5,22 +5,22 @@ namespace MUCRM\engine\database;
 use MUCRM\engine\eloquent\model;
 
 /**
- * Classe base dos models da aplicação.
+ * Base class for application models.
  *
  *   class post extends schema
  *   {
  *       protected string $table      = 'posts';
- *       protected string $primaryKey = 'id';      // padrão: 'id'
- *       protected bool   $timestamps = false;     // padrão: true (created_at/updated_at)
+ *       protected string $primaryKey = 'id';      // default: 'id'
+ *       protected bool   $timestamps = false;     // default: true (created_at/updated_at)
  *
  *       protected $fillable = ['title', 'content', 'active'];
  *       protected $casts    = ['active' => 'boolean'];
  *       protected $hidden   = ['password'];
  *   }
  *
- * Declare as propriedades exatamente com os tipos acima: $table, $primaryKey e
- * $timestamps são tipadas no model base; $fillable, $casts e $hidden não são.
- * Repetir o tipo diferente do model base gera erro fatal do PHP.
+ * Declare the properties with exactly these types: $table, $primaryKey, and
+ * $timestamps are typed on the base model; $fillable, $casts, and $hidden are not.
+ * Repeating a type that differs from the base model causes a PHP fatal error.
  */
 abstract class schema extends model
 {

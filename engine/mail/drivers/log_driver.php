@@ -6,8 +6,8 @@ use MUCRM\engine\mail\message;
 use MUCRM\engine\support\log;
 
 /**
- * Não envia: grava o e-mail no log (destinatários, assunto, anexos e o texto).
- * Para desenvolvimento e homologação, onde ninguém de fora pode receber.
+ * Does not send: writes the email to the log (recipients, subject, attachments and the text).
+ * For development and staging, where nobody outside should receive it.
  */
 final class log_driver implements mail_driver
 {

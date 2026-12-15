@@ -3,19 +3,19 @@
 namespace MUCRM\engine\eloquent;
 
 /**
- * Acha os models do app: todo arquivo numa pasta models dentro de app/
- * (app/shared/models, app/modules/{modulo}/models, app/http/admin/models...).
+ * Finds the app's models: every file in a models folder under app/
+ * (app/shared/models, app/modules/{module}/models, app/http/admin/models...).
  *
- * O namespace segue a pasta, como no autoload do projeto:
+ * The namespace follows the folder, the same way the project autoload does:
  * app/modules/vendas/models/pedido.php → MUCRM\modules\vendas\models\pedido.
  *
- *   model_finder::using(prunable::class);              // models com a trait
- *   model_finder::implementing(personal_data::class);   // models com o contrato
+ *   model_finder::using(prunable::class);              // models using the trait
+ *   model_finder::implementing(personal_data::class);   // models implementing the contract
  */
 final class model_finder
 {
     /**
-     * Todos os models concretos do app.
+     * Every concrete model in the app.
      *
      * @return list<class-string<model>>
      */
@@ -40,15 +40,15 @@ final class model_finder
             $relative = substr(str_replace('\\', '/', $file->getPathname()), strlen($app) + 1);
             $segments = explode('/', substr($relative, 0, -4));
 
-            // Só o que está numa pasta models (em qualquer nível).
+            // Only files that live in a models folder (at any depth).
             if (!in_array('models', array_slice($segments, 0, -1), true)) {
                 continue;
             }
 
             $class = 'MUCRM\\' . implode('\\', $segments);
 
-            // Sem o autoload do projeto (testes, Studio): carrega o arquivo, como o
-            // command_registry faz com os comandos.
+            // Without the project autoload (tests, Studio): load the file, the same
+            // way command_registry loads commands.
             if (!class_exists($class)) {
                 require_once $file->getPathname();
             }
@@ -72,7 +72,7 @@ final class model_finder
     }
 
     /**
-     * Models que usam a trait (direto, por herança ou por outra trait).
+     * Models that use the trait (directly, through a parent, or through another trait).
      *
      * @return list<class-string<model>>
      */
@@ -85,7 +85,7 @@ final class model_finder
     }
 
     /**
-     * Models que implementam a interface.
+     * Models that implement the interface.
      *
      * @return list<class-string<model>>
      */
@@ -98,7 +98,7 @@ final class model_finder
     }
 
     /**
-     * Traits da classe, das classes pai e das traits usadas por elas.
+     * Traits of the class, of its parents, and of the traits those use.
      *
      * @return list<string>
      */

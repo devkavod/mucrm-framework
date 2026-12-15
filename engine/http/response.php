@@ -3,25 +3,23 @@
 namespace MUCRM\engine\http;
 
 /**
- * Representa a resposta encapsulada de uma chamada HTTP realizada via cURL.
+ * Wrapped response from an HTTP call made with cURL.
  */
 class response
 {
-    /** Corpo bruto (raw text) da resposta HTTP */
+    /** Raw body of the HTTP response. */
     protected string $body;
 
-    /** Código de status HTTP retornado (ex: 200, 404, 500) */
+    /** HTTP status code returned (e.g. 200, 404, 500). */
     protected int $status;
 
-    /** Cabeçalhos crus (raw headers) da resposta HTTP */
+    /** Raw headers of the HTTP response. */
     protected string $headers;
 
     /**
-     * Construtor da classe de Resposta.
-     *
-     * @param string $body Corpo bruto retornado.
-     * @param int $status Código de resposta (HTTP Status).
-     * @param string $headers Cabeçalhos da resposta.
+     * @param string $body Raw body returned.
+     * @param int $status HTTP status code.
+     * @param string $headers Response headers.
      */
     public function __construct(string $body, int $status, string $headers)
     {
@@ -31,7 +29,7 @@ class response
     }
 
     /**
-     * Retorna o corpo da requisição exatamente como foi devolvido pelo servidor.
+     * The body exactly as the server returned it.
      *
      * @return string
      */
@@ -41,11 +39,11 @@ class response
     }
 
     /**
-     * Tenta decodificar o corpo da resposta de JSON para Array.
-     * Se não for possível, retorna um array vazio.
+     * Decodes the body from JSON into an array.
+     * If that fails, returns an empty array.
      *
-     * @param string|null $key Chave específica desejada (dot-notation não suportado nesta versão básica).
-     * @return mixed Array associativo completo ou apenas o valor da chave solicitada.
+     * @param string|null $key One key to return (dot notation is not supported).
+     * @return mixed The full associative array, or just the requested key.
      */
     public function json(?string $key = null)
     {
@@ -59,7 +57,7 @@ class response
     }
 
     /**
-     * Retorna o código de status HTTP da requisição (ex: 200, 401, 500).
+     * HTTP status code of the response (e.g. 200, 401, 500).
      *
      * @return int
      */
@@ -69,9 +67,9 @@ class response
     }
 
     /**
-     * Verifica se a resposta foi bem-sucedida (status code na faixa dos 200).
+     * Whether the response succeeded (status in the 200s).
      *
-     * @return bool True se for entre 200 e 299.
+     * @return bool True when the status is between 200 and 299.
      */
     public function successful(): bool
     {
@@ -79,9 +77,9 @@ class response
     }
 
     /**
-     * Verifica se a resposta retornou um erro (status code a partir de 400).
+     * Whether the response is an error (status 400 or above).
      *
-     * @return bool True se for 400 ou superior.
+     * @return bool True when the status is 400 or higher.
      */
     public function failed(): bool
     {

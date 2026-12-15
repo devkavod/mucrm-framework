@@ -1,8 +1,8 @@
 <?php
 
 /**
- * Parte do MUCRM Framework, distribuído sob a licença MIT.
- * Em caso de dúvidas, acesse: https://mucrm.com.br/docs
+ * Part of the MUCRM Framework, distributed under the MIT license.
+ * Questions: https://mucrm.com.br/docs
  */
 
 namespace MUCRM\engine\template;
@@ -10,14 +10,14 @@ namespace MUCRM\engine\template;
 use MUCRM\engine\support\{session, url_manager};
 
 /**
- * Pré-visualização de tema sem ativar: só para o admin logado.
+ * Theme preview without activating it: signed-in admins only.
  *
- *   ?theme=muvoke     passa a ver o site com o tema "muvoke" (fica na sessão)
- *   ?theme=off        volta ao tema ativo (também: ?theme= ou ?theme=<tema ativo>)
+ *   ?theme=muvoke     view the site with the "muvoke" theme (stored in the session)
+ *   ?theme=off        back to the active theme (also: ?theme= or ?theme=<active theme>)
  *
- * O tema real continua em config('system.theme_live'); config('system.theme') passa
- * a ser o tema em prévia só nesta sessão. Visitantes nunca são afetados.
- * Uma barra fixa no rodapé avisa que é uma prévia e oferece sair.
+ * The real theme stays in config('system.theme_live'); config('system.theme')
+ * becomes the preview theme for this session only. Visitors are never affected.
+ * A fixed bar at the bottom says this is a preview and offers a way out.
  */
 final class theme_preview
 {
@@ -26,8 +26,8 @@ final class theme_preview
     private static ?string $previewing = null;
 
     /**
-     * Aplica a prévia de tema da sessão (somente com admin logado e fora do CLI).
-     * Chamado por kernel::boot() depois da inicialização do engine.
+     * Applies the session's theme preview (signed-in admin, and not the CLI).
+     * Called by kernel::boot() after the engine starts.
      */
     public static function apply(): void
     {
@@ -68,22 +68,22 @@ final class theme_preview
         }
     }
 
-    /** Grava nos dois repositórios de configuração (support\config e o do helper config()). */
+    /** Writes both config stores (support\config and the one behind the config() helper). */
     private static function set(string $key, mixed $value): void
     {
         \MUCRM\engine\support\config\config::set($key, $value);
         \MUCRM\engine\core\config::set($key, $value);
     }
 
-    /** Tema em prévia nesta requisição (null = tema ativo). */
+    /** Theme being previewed on this request (null = the active theme). */
     public static function current(): ?string
     {
         return self::$previewing;
     }
 
     /**
-     * Toda pasta em themes/ é um tema, a não ser que esteja desligada em
-     * config('system.themes'): ['minha-pasta' => 'off'] (também aceita false, 0, 'no').
+     * Every folder under themes/ is a theme, unless it is turned off in
+     * config('system.themes'): ['my-folder' => 'off'] (also accepts false, 0, 'no').
      */
     public static function is_theme(string $slug): bool
     {
@@ -96,16 +96,16 @@ final class theme_preview
         return is_dir($dir) && !is_link($dir);
     }
 
-    /** Nome de pasta aceito como tema (sem ponto inicial, sem caminho). */
+    /** Folder name accepted as a theme (no leading dot, no path). */
     public static function valid_name(string $slug): bool
     {
         return (bool) preg_match('/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/', $slug);
     }
 
     /**
-     * Pastas desligadas em config('system.themes'), em minúsculas.
+     * Folders turned off in config('system.themes'), lowercased.
      *
-     * @param array<string, mixed>|null $map padrão: config('system.themes')
+     * @param array<string, mixed>|null $map default: config('system.themes')
      * @return list<string>
      */
     public static function disabled(?array $map = null): array
@@ -131,7 +131,7 @@ final class theme_preview
         return in_array(strtolower(trim((string) $state)), ['off', 'false', '0', 'no', 'nao', 'não', 'disabled'], true);
     }
 
-    /** Painel e editor não recebem a barra (têm layout próprio). */
+    /** The panel and the editor do not get the bar (they have their own layout). */
     private static function is_panel_request(): bool
     {
         $path = (string) parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
@@ -139,7 +139,7 @@ final class theme_preview
         return (bool) preg_match('#/(admin|subadmin|studio)(/|$)#i', $path);
     }
 
-    /** Insere a barra de prévia antes de </body> nas respostas HTML. */
+    /** Inserts the preview bar before </body> on HTML responses. */
     public static function inject_bar(string $html): string
     {
         foreach (\MUCRM\engine\http\headers::all() as $header) {

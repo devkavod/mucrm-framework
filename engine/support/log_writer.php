@@ -5,38 +5,38 @@ namespace MUCRM\engine\support;
 use DateTimeImmutable;
 
 /**
- * Writer de log de um canal. O destino e o formato vêm de system.log (ver log).
+ * Log writer for one channel. The destination and format come from system.log (see log).
  *
- *   driver file    storage/logs/{canal}.log
- *   driver daily   storage/logs/{canal}-AAAA-MM-DD.log, apagando os mais antigos que 'days'
- *   driver stderr  saída de erro do processo
+ *   driver file    storage/logs/{channel}.log
+ *   driver daily   storage/logs/{channel}-YYYY-MM-DD.log, deleting those older than 'days'
+ *   driver stderr  the process error output
  *
- *   formato line   [2026-12-13T10:00:00] ERROR: mensagem {"request_id":"..."}
- *   formato json   {"timestamp":"...","level":"error","channel":"mucrm","message":"...","request_id":"...","context":{...}}
+ *   format line    [2026-12-13T10:00:00] ERROR: message {"request_id":"..."}
+ *   format json    {"timestamp":"...","level":"error","channel":"mucrm","message":"...","request_id":"...","context":{...}}
  */
 class log_writer
 {
     private string $channel;
 
     /**
-     * Dia em que a limpeza do daily já rodou neste processo, por pasta e canal.
+     * Day on which the daily cleanup already ran in this process, by folder and channel.
      *
      * @var array<string, string>
      */
     private static array $prunedOn = [];
 
-    /** @param string $channel Nome do canal (arquivo storage/logs/{canal}.log). */
+    /** @param string $channel Channel name (file storage/logs/{channel}.log). */
     public function __construct(string $channel)
     {
         $this->channel = $channel;
     }
 
     /**
-     * Escreve uma entrada no canal, se o nível alcançar o mínimo configurado.
+     * Writes an entry on the channel when the level reaches the configured minimum.
      *
-     * @param string $level   Nível do PSR-3 (debug ... emergency).
-     * @param string $message Mensagem.
-     * @param array  $context Dados adicionais; as chaves sensíveis viram ***.
+     * @param string $level   PSR-3 level (debug ... emergency).
+     * @param string $message Message.
+     * @param array  $context Extra data; sensitive keys become ***.
      */
     public function write(string $level, string $message, array $context = []): void
     {
@@ -47,7 +47,7 @@ class log_writer
             return;
         }
 
-        // request_id, trace_id e user_id entram sem sobrescrever o que veio na mão.
+        // request_id, trace_id, and user_id are added without overwriting what was passed in.
         $context = log::redact(log::normalize($context + log::ambient()), $settings['redact']);
 
         $line = $settings['format'] === 'json'
@@ -110,11 +110,11 @@ class log_writer
         $this->write('emergency', $message, $context);
     }
 
-    // ─── Formatos ────────────────────────────────────────────────────────────
+    // Formats
 
     /**
-     * [2026-12-13T10:00:00] ERROR: mensagem {"contexto":1}
-     * No stderr vários canais dividem a mesma saída: o nome do canal vai junto (mucrm.ERROR).
+     * [2026-12-13T10:00:00] ERROR: message {"context":1}
+     * On stderr several channels share the same output: the channel name goes with it (mucrm.ERROR).
      */
     private function text_line(string $level, string $message, array $context, bool $withChannel): string
     {
@@ -125,8 +125,8 @@ class log_writer
     }
 
     /**
-     * Um objeto JSON por linha. request_id, trace_id e user_id ficam no topo, para o
-     * coletor indexar sem abrir o contexto.
+     * One JSON object per line. request_id, trace_id, and user_id stay at the top, so the
+     * collector can index them without opening the context.
      */
     private function json_line(string $level, string $message, array $context): string
     {
@@ -158,14 +158,14 @@ class log_writer
         return (string) json_encode($data, $flags);
     }
 
-    // ─── Arquivos ────────────────────────────────────────────────────────────
+    // Files
 
     /**
-     * Pasta storage/logs do projeto (criada se faltar).
+     * The project's storage/logs folder (created if it is missing).
      */
     private function directory(): string
     {
-        // Raiz do projeto consumidor (não a pasta do engine, que pode estar em vendor/).
+        // Root of the consuming project (not the engine folder, which may live in vendor/).
         $root = \MUCRM\engine\core\kernel::base_path();
         $dir  = $root !== '' ? $root . '/storage/logs' : __DIR__ . '/../../../storage/logs';
 
@@ -177,7 +177,7 @@ class log_writer
     }
 
     /**
-     * Caminho do arquivo do driver file.
+     * Path of the file driver's file.
      */
     private function path(): string
     {
@@ -185,7 +185,7 @@ class log_writer
     }
 
     /**
-     * Caminho do arquivo do dia no driver daily.
+     * Path of today's file for the daily driver.
      */
     private function daily_path(): string
     {
@@ -198,8 +198,8 @@ class log_writer
     }
 
     /**
-     * Apaga os arquivos do canal com data anterior à retenção: com 14 dias, ficam o de
-     * hoje e os 13 anteriores. Roda uma vez por dia em cada processo.
+     * Deletes channel files dated before the retention window: with 14 days, today's
+     * file and the previous 13 stay. Runs once a day in each process.
      */
     private function prune_daily(int $days): void
     {
@@ -228,7 +228,7 @@ class log_writer
     }
 
     /**
-     * Testes: esquece em que dia a limpeza do daily rodou.
+     * Tests: forgets which day the daily cleanup ran.
      */
     public static function forget_pruning(): void
     {

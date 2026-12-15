@@ -7,11 +7,11 @@ use MUCRM\engine\schema\column_definition;
 use MUCRM\engine\schema\foreign_key_definition;
 
 /**
- * Gramática DDL do MySQL.
+ * MySQL DDL grammar.
  */
 final class mysql_grammar extends grammar
 {
-    /** Envolve o identificador com crases: `nome`. */
+    /** Wraps the identifier in backticks: `name`. */
     public function wrap(string $value): string
     {
         return '`' . str_replace('`', '``', $value) . '`';
@@ -90,7 +90,7 @@ final class mysql_grammar extends grammar
             $sql .= ' UNSIGNED';
         }
 
-        // Coluna calculada (stored_as / virtual_as): não aceita DEFAULT nem AUTO_INCREMENT.
+        // Generated column (stored_as / virtual_as): accepts neither DEFAULT nor AUTO_INCREMENT.
         $generated = $this->generated_expression($column);
 
         if ($generated !== null) {
@@ -105,12 +105,12 @@ final class mysql_grammar extends grammar
             ? (bool) $column->attributes['nullable']
             : false;
 
-        // Coluna calculada sai sem NULL/NOT NULL: o MariaDB recusa os dois nela.
+        // A generated column is emitted without NULL/NOT NULL: MariaDB rejects both on it.
         if ($generated === null) {
             $sql .= $nullable ? ' NULL' : ' NOT NULL';
         }
 
-        // Coluna calculada não tem DEFAULT: o valor vem da expressão.
+        // A generated column has no DEFAULT: the value comes from the expression.
         if ($generated === null) {
             if (!empty($column->attributes['useCurrent'])) {
                 $sql .= ' DEFAULT CURRENT_TIMESTAMP';
@@ -131,7 +131,7 @@ final class mysql_grammar extends grammar
             $sql .= ' COMMENT ' . $this->quote_string((string) $column->attributes['comment']);
         }
 
-        // AFTER / FIRST só existem em ALTER TABLE no MySQL.
+        // AFTER / FIRST exist only on ALTER TABLE in MySQL.
         if ($alter) {
             if (!empty($column->attributes['first'])) {
                 $sql .= ' FIRST';
@@ -148,8 +148,8 @@ final class mysql_grammar extends grammar
     }
 
     /**
-     * @param blueprint                                                   $blueprint Tabela do índice.
-     * @param array{type: string, columns: list<string>, name: ?string} $index     Definição do índice.
+     * @param blueprint                                                   $blueprint Table the index belongs to.
+     * @param array{type: string, columns: list<string>, name: ?string} $index     Index definition.
      */
     private function compile_index_inline(blueprint $blueprint, array $index): string
     {
@@ -190,8 +190,8 @@ final class mysql_grammar extends grammar
     }
 
     /**
-     * @param blueprint         $blueprint Tabela alterada.
-     * @param array<int, mixed> $command   Comando: [tipo, argumentos...].
+     * @param blueprint         $blueprint Table being altered.
+     * @param array<int, mixed> $command   Command: [type, arguments...].
      * @return list<string>
      */
     private function compile_command(blueprint $blueprint, array $command): array
@@ -226,11 +226,11 @@ final class mysql_grammar extends grammar
     }
 
     /**
-     * Nome do índice a remover: usa o nome informado ou monta o nome padrão a partir das colunas.
+     * Name of the index to drop: the given name, or the default name built from the columns.
      *
-     * @param blueprint           $blueprint Tabela do índice.
-     * @param list<string>|string $index     Nome do índice ou lista de colunas.
-     * @param string              $type      Comando (dropIndex, dropUnique, dropFullText, dropSpatialIndex ou foreign).
+     * @param blueprint           $blueprint Table the index belongs to.
+     * @param list<string>|string $index     Index name or list of columns.
+     * @param string              $type      Command (dropIndex, dropUnique, dropFullText, dropSpatialIndex, or foreign).
      */
     private function resolve_index_name(blueprint $blueprint, array|string $index, string $type): string
     {

@@ -1,6 +1,6 @@
 <?php
 
-// Token CSRF inválido ou expirado.
+// CSRF token missing or expired.
 layout('errors.minimal', [
     'title'   => __('errors.419.title'),
     'code'    => 419,

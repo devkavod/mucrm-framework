@@ -3,18 +3,18 @@
 namespace MUCRM\engine\schema;
 
 /**
- * Validação de nomes de tabelas, colunas e índices usados no DDL.
+ * Validation of table, column, and index names used in DDL.
  */
 final class identifier
 {
     /**
-     * Valida um nome de tabela, coluna ou índice (letras, números e _, sem começar
-     * por número).
+     * Validates a table, column, or index name (letters, numbers, and _, not starting
+     * with a number).
      *
-     * @param string $name  Nome a validar.
-     * @param string $label Descrição usada na mensagem de erro.
-     * @return string O nome sem espaços nas pontas.
-     * @throws builder_exception Se o nome for inválido.
+     * @param string $name  Name to validate.
+     * @param string $label Description used in the error message.
+     * @return string The name with surrounding whitespace removed.
+     * @throws builder_exception If the name is invalid.
      */
     public static function assert(string $name, string $label = 'identificador'): string
     {

@@ -3,23 +3,23 @@
 namespace MUCRM\engine\http;
 
 /**
- * Cabeçalhos, status e cookies da resposta, num lugar só.
+ * Response headers, status, and cookies, in one place.
  *
- * Numa requisição de verdade, cada método chama a função do PHP (header(), setcookie(),
- * headers_list()...). No teste de feature (testing\test_case), o kernel roda dentro do
- * PHPUnit: aí os cabeçalhos ficam guardados aqui para o teste conferir, porque no CLI o
- * PHP descarta header() e já considera os cabeçalhos enviados.
+ * On a real request, each method calls the PHP function (header(), setcookie(),
+ * headers_list()...). In a feature test (testing\test_case), the kernel runs inside
+ * PHPUnit: headers are stored here for the test to check, because in the CLI PHP
+ * drops header() and already treats the headers as sent.
  *
  *   headers::set('Content-Type: application/json');
- *   headers::set('Location: /clientes', true, 302);
- *   headers::cookie('lembrar', 'sim', ['path' => '/']);
+ *   headers::set('Location: /customers', true, 302);
+ *   headers::cookie('remember', 'yes', ['path' => '/']);
  */
 final class headers
 {
-    /** Guardando em memória (teste) em vez de enviar. */
+    /** Storing in memory (test) instead of sending. */
     private static bool $capturing = false;
 
-    /** @var list<string> Linhas "Nome: valor", na ordem. */
+    /** @var list<string> "Name: value" lines, in order. */
     private static array $lines = [];
 
     private static int $status = 200;
@@ -27,7 +27,7 @@ final class headers
     /** @var array<string, array{value: string, options: array<string, mixed>}> */
     private static array $cookies = [];
 
-    /** Passa a guardar em memória, começando do zero (uma requisição de teste). */
+    /** Starts storing in memory, from scratch (one test request). */
     public static function capture(): void
     {
         self::$capturing = true;
@@ -36,7 +36,7 @@ final class headers
         self::$cookies   = [];
     }
 
-    /** Volta a enviar pelo PHP. */
+    /** Goes back to sending through PHP. */
     public static function release(): void
     {
         self::$capturing = false;
@@ -51,8 +51,8 @@ final class headers
     }
 
     /**
-     * Mesmo contrato do header() do PHP: "HTTP/1.1 404 Not Found" define o status;
-     * $replace = false acrescenta outra linha com o mesmo nome; $code > 0 define o status.
+     * Same contract as PHP's header(): "HTTP/1.1 404 Not Found" sets the status;
+     * $replace = false appends another line with the same name; $code > 0 sets the status.
      */
     public static function set(string $line, bool $replace = true, int $code = 0): void
     {
@@ -79,12 +79,12 @@ final class headers
         if ($code > 0) {
             self::$status = $code;
         } elseif (strcasecmp($name, 'Location') === 0 && self::$status !== 201 && (self::$status < 300 || self::$status >= 400)) {
-            // Como o PHP: Location vira 302, a não ser que já haja um 201 ou um 3xx.
+            // Like PHP: Location becomes 302, unless there is already a 201 or a 3xx.
             self::$status = 302;
         }
     }
 
-    /** header_remove(): sem nome, tira todos. */
+    /** header_remove(): with no name, removes all of them. */
     public static function remove(?string $name = null): void
     {
         if (!self::$capturing) {
@@ -123,7 +123,7 @@ final class headers
         return $lines;
     }
 
-    /** Valor do cabeçalho (o último com o nome), ou null. */
+    /** Header value (the last one with that name), or null. */
     public static function get(string $name): ?string
     {
         $found = null;
@@ -139,7 +139,7 @@ final class headers
         return $found;
     }
 
-    /** http_response_code(): só lê. */
+    /** http_response_code(): read only. */
     public static function status_code(): int
     {
         if (!self::$capturing) {
@@ -163,14 +163,14 @@ final class headers
         self::$status = $code;
     }
 
-    /** headers_sent(): guardando em memória, nunca. */
+    /** headers_sent(): while storing in memory, never. */
     public static function sent(): bool
     {
         return !self::$capturing && headers_sent();
     }
 
     /**
-     * setcookie() com o array de opções (expires, path, domain, secure, httponly, samesite).
+     * setcookie() with the options array (expires, path, domain, secure, httponly, samesite).
      *
      * @param array<string, mixed> $options
      */
@@ -186,7 +186,7 @@ final class headers
     }
 
     /**
-     * Cookies gravados nesta resposta (só no teste).
+     * Cookies stored on this response (tests only).
      *
      * @return array<string, array{value: string, options: array<string, mixed>}>
      */

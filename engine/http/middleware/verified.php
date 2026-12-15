@@ -8,14 +8,14 @@ use MUCRM\engine\support\auth\auth;
 use MUCRM\engine\support\url_manager;
 
 /**
- * Middleware verified: só passa quem confirmou o e-mail (coluna email_verified_at).
+ * Middleware verified: only callers who confirmed their email (email_verified_at).
  *
  *   uri::group(['middleware' => ['auth:user', 'verified']], function () { ... });
- *   uri::get('/painel', [...])->middleware('verified:admin');   // outro guard
+ *   uri::get('/panel', [...])->middleware('verified:admin');   // another guard
  *
- * Sem e-mail confirmado: no site, vai para a rota 'verification.notice' (a página
- * "confirme seu e-mail" do make:auth); na API ou em pedido JSON, 403. Sem login, deixa
- * para o middleware de autenticação decidir.
+ * Without a confirmed email: on the site, redirect to 'verification.notice' (the
+ * "confirm your email" page from make:auth); on the API or a JSON request, 403.
+ * With no login, authentication middleware decides.
  */
 class verified extends middleware
 {

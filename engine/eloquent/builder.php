@@ -8,12 +8,11 @@ use PDO;
 use stdClass;
 
 /**
- * Construtor de Consultas SQL (Query builder) do Eloquent.
+ * Eloquent SQL query builder.
  *
- * O builder é o motor por trás do ORM Engine. Ele fornece uma interface
- * fluente para construir consultas SQL complexas de forma segura e orientada a objetos.
- * Suporta junções (joins), carregamento antecipado (eager loading), paginação,
- * agregações e subqueries.
+ * The builder is the engine behind the ORM. It offers a fluent
+ * interface for building complex SQL safely, in an object-oriented way.
+ * It supports joins, eager loading, pagination, aggregates, and subqueries.
  */
 class builder
 {
@@ -26,60 +25,60 @@ class builder
     use applies_scopes;
 
     /**
-     * Conexão com o banco de dados
+     * Database connection
      * @var mixed
      */
     protected $db;
 
     /**
-     * Nome da tabela
+     * Table name
      * @var string
      */
     protected $table;
 
     /**
-     * Classe do model
+     * Model class
      * @var string
      */
     protected $modelClass;
 
     /**
-     * Colunas da query
+     * Query columns
      * @var array
      */
     protected $columns = ["*"];
 
     /**
-     * Condições da query
+     * Query conditions
      * @var array
      */
     protected $wheres = [];
 
     /**
-     * Parâmetros da query
+     * Query parameters
      * @var array
      */
     protected $bindings = [];
 
     /**
-     * Bindings de expressões SELECT (select_raw) — precedem os wheres no PDO.
+     * Bindings of SELECT expressions (select_raw) — they come before the wheres in PDO.
      */
     protected array $selectBindings = [];
 
     /**
-     * Junções
+     * Joins
      * @var array
      */
     protected $joins = [];
 
     /**
-     * Bindings dos JOINs (join_raw / left_join_raw). No SQL os JOINs ficam entre
-     * o SELECT e o WHERE, então estes valores vão entre selectBindings e bindings.
+     * JOIN bindings (join_raw / left_join_raw). In SQL the JOINs sit between
+     * the SELECT and the WHERE, so these values go between selectBindings and bindings.
      */
     protected array $joinBindings = [];
 
     /**
-     * Ordenação
+     * Ordering
      * @var string
      */
     protected $order = "";
@@ -91,13 +90,13 @@ class builder
     protected $group = "";
 
     /**
-     * Condições HAVING: cada item tem 'sql' (com ? no lugar dos valores) e 'boolean' (AND/OR).
+     * HAVING conditions: each item has 'sql' (with ? in place of the values) and 'boolean' (AND/OR).
      */
     protected array $havings = [];
 
     /**
-     * Bindings do HAVING. No SQL o HAVING vem depois do WHERE, então estes valores
-     * vão depois dos bindings de WHERE.
+     * HAVING bindings. In SQL HAVING comes after WHERE, so these values
+     * go after the WHERE bindings.
      */
     protected array $havingBindings = [];
 
@@ -107,75 +106,75 @@ class builder
     protected bool $distinct = false;
 
     /**
-     * Limite de registros
+     * Row limit
      */
     protected ?int $limit = null;
 
     /**
-     * Offset de registros
+     * Row offset
      */
     protected ?int $offset = null;
 
     /**
-     * Coluna primária
+     * Primary key column
      * @var string
      */
     protected $primaryKey = 'id';
 
     /**
-     * Relações a serem carregadas
+     * Relations to load
      * @var array
      */
     protected $with = [];
 
     /**
-     * Contagem de relações
+     * Relation counts
      * @var array
      */
     protected $withCounts = [];
 
     /**
-     * Lista de colunas permitidas para select
+     * Columns allowed in the select
      * @var array
      */
     protected $allowedColumns = [];
 
     /**
-     * Indica se a query deve aplicar lock pessimista (SELECT ... FOR UPDATE).
+     * Whether the query should take a pessimistic lock (SELECT ... FOR UPDATE).
      */
     public bool $useLock = false;
 
     /**
-     * Coluna de soft delete (ex.: 'deleted_at') quando o model usa soft_deletes.
-     * null = a tabela não tem soft delete.
+     * Soft-delete column (e.g. 'deleted_at') when the model uses soft_deletes.
+     * null = the table has no soft delete.
      */
     protected ?string $softDeleteColumn = null;
 
     /**
-     * Quais registros a query enxerga: 'active' (só os não excluídos),
-     * 'with' (todos) ou 'only' (só os excluídos).
+     * Which rows the query sees: 'active' (only those not deleted),
+     * 'with' (all of them), or 'only' (only the deleted ones).
      */
     protected string $softDeleteMode = 'active';
 
     /**
-     * true durante force_delete(): destroy() faz DELETE mesmo com soft delete.
+     * true during force_delete(): destroy() runs DELETE even with soft delete.
      */
     protected bool $forceDeleting = false;
 
     /**
-     * Gramática SQL
+     * SQL grammar
      * @var \MUCRM\engine\eloquent\query\grammar
      */
     protected $grammar;
 
     /**
-     * Construtor do Query builder.
+     * Query builder constructor.
      *
-     * Inicializa uma nova instância do construtor de consultas para uma tabela específica.
+     * Starts a new query builder for one table.
      *
-     * @param PDO|mixed $db A instância de conexão com o banco de dados (PDO).
-     * @param string $table O nome da tabela principal da query.
-     * @param string $modelClass A classe do modelo que será instanciado ao hidratar os resultados.
+     * @param PDO|mixed $db The database connection (PDO).
+     * @param string $table The query's main table.
+     * @param string $modelClass The model class instantiated when hydrating results.
      */
     public function __construct($db, string $table, string $modelClass = stdClass::class)
     {
@@ -186,11 +185,11 @@ class builder
     }
 
     /**
-     * Resolve a gramática SQL conforme o driver PDO ativo.
+     * Picks the SQL grammar for the active PDO driver.
      */
     protected function resolve_grammar($db): \MUCRM\engine\eloquent\query\grammar
     {
-        // PDO direto, proxy de uma conexão nomeada (sabe o próprio driver) ou o padrão.
+        // A raw PDO, a named-connection proxy (it knows its own driver), or the default.
         $driver = match (true) {
             $db instanceof PDO                    => $db->getAttribute(PDO::ATTR_DRIVER_NAME),
             method_exists($db, 'driver_name')     => $db->driver_name(),
@@ -206,14 +205,14 @@ class builder
     }
 
     /**
-     * Define a tabela para o builder.
+     * Sets the table for the builder.
      * @param string $table
      * @return builder
      */
     public function table(string $table): builder
     {
-        // Outra tabela (ex.: a pivô de um belongs_to_many) não tem a coluna de soft
-        // delete nem as colunas dos escopos globais do model.
+        // Another table (a belongs_to_many pivot, for example) has neither the soft-delete
+        // column nor the model's global-scope columns.
         if ($table !== $this->table) {
             $this->softDeleteColumn = null;
             $this->remove_global_scopes(null);
@@ -226,7 +225,7 @@ class builder
     }
 
     /**
-     * Obtém o nome da tabela.
+     * Returns the table name.
      * @return string
      */
     public function get_table(): string
@@ -235,7 +234,7 @@ class builder
     }
 
     /**
-     * Obtém uma nova instância do model.
+     * Returns a new model instance.
      * @return model
      */
     public function get_model(): model
@@ -244,7 +243,7 @@ class builder
     }
 
     /**
-     * Obtém o FQCN (Fully Qualified Class Name) do model associado a este builder.
+     * Returns the FQCN of the model attached to this builder.
      *
      * @return string
      */
@@ -254,7 +253,7 @@ class builder
     }
 
     /**
-     * Obtém os JOINs registrados.
+     * Returns the registered JOINs.
      * @return array
      */
     public function get_joins(): array
@@ -263,7 +262,7 @@ class builder
     }
 
     /**
-     * Obtém a cláusula GROUP BY registrada.
+     * Returns the registered GROUP BY clause.
      * @return string
      */
     public function get_group(): string
@@ -272,7 +271,7 @@ class builder
     }
 
     /**
-     * Obtém as condições HAVING registradas.
+     * Returns the registered HAVING conditions.
      * @return array<int, array{sql: string, boolean: string}>
      */
     public function get_havings(): array
@@ -281,7 +280,7 @@ class builder
     }
 
     /**
-     * Indica se a query usa SELECT DISTINCT.
+     * Whether the query uses SELECT DISTINCT.
      */
     public function is_distinct(): bool
     {
@@ -289,7 +288,7 @@ class builder
     }
 
     /**
-     * Obtém a cláusula ORDER BY registrada.
+     * Returns the registered ORDER BY clause.
      * @return string
      */
     public function get_order(): string
@@ -298,7 +297,7 @@ class builder
     }
 
     /**
-     * Obtém as condições WHERE registradas.
+     * Returns the registered WHERE conditions.
      * @return array
      */
     public function get_wheres(): array
@@ -307,7 +306,7 @@ class builder
     }
 
     /**
-     * Obtém as colunas registradas para o SELECT.
+     * Returns the columns registered for the SELECT.
      * @return array
      */
     public function get_columns(): array
@@ -316,7 +315,7 @@ class builder
     }
 
     /**
-     * Obtém o limite de registros (LIMIT).
+     * Returns the row limit (LIMIT).
      * @return int|null
      */
     public function get_limit(): ?int
@@ -325,7 +324,7 @@ class builder
     }
 
     /**
-     * Obtém o deslocamento de registros (OFFSET).
+     * Returns the row offset (OFFSET).
      * @return int|null
      */
     public function get_offset(): ?int
@@ -334,11 +333,11 @@ class builder
     }
 
     /**
-     * Clona a instância atual do Query builder.
-     * Útil para manter as condições (WHEREs) de uma query e executá-la
-     * para contagens ou paginações sem afetar a query original.
+     * Clones the current query builder.
+     * Handy for keeping a query's WHERE conditions and running it
+     * for counts or pagination without changing the original query.
      *
-     * @return builder Nova instância do builder clonada.
+     * @return builder The cloned builder.
      */
     public function clone_query(): builder
     {
@@ -346,10 +345,10 @@ class builder
     }
 
     /**
-     * Aplica um lock pessimista na query (SELECT ... FOR UPDATE / WITH UPDLOCK).
+     * Applies a pessimistic lock to the query (SELECT ... FOR UPDATE / WITH UPDLOCK).
      *
-     * Deve ser utilizado dentro de uma transação (DB::transaction) para garantir
-     * que o registro fique bloqueado até o COMMIT ou ROLLBACK.
+     * Use it inside a transaction (DB::transaction) so the
+     * row stays locked until COMMIT or ROLLBACK.
      *
      * Exemplo:
      *   DB::transaction(function () {
@@ -373,7 +372,7 @@ class builder
     }
 
     /**
-     * Reseta as condições e bindings de WHERE da query para execuções isoladas (Eager Loading).
+     * Resets the query's WHERE conditions and bindings for an isolated run (eager loading).
      *
      * @return $this
      */
@@ -383,15 +382,15 @@ class builder
         $this->bindings       = [];
         $this->selectBindings = [];
 
-        // Os escopos globais voltam: a relação limpa as condições, não o escopo da empresa.
+        // Global scopes come back: the relation clears the conditions, not the company scope.
         $this->apply_global_scopes();
 
         return $this;
     }
 
     /**
-     * Liga o soft delete nesta query. Chamado pelo model que usa a trait soft_deletes;
-     * a partir daqui SELECT, COUNT, UPDATE e DELETE ignoram os registros excluídos.
+     * Turns soft delete on for this query. Called by a model that uses the soft_deletes trait;
+     * from here, SELECT, COUNT, UPDATE, and DELETE skip the deleted rows.
      */
     public function use_soft_deletes(string $column = 'deleted_at'): static
     {
@@ -401,7 +400,7 @@ class builder
     }
 
     /**
-     * Inclui os registros excluídos (soft delete) no resultado.
+     * Includes soft-deleted rows in the result.
      *
      *   product::with_deleted()->where('name', 'Mesa')->get();
      */
@@ -413,7 +412,7 @@ class builder
     }
 
     /**
-     * Retorna apenas os registros excluídos (soft delete): a "lixeira".
+     * Returns only the soft-deleted rows: the trash.
      *
      *   product::only_deleted()->order_by('deleted_at', 'DESC')->get();
      */
@@ -425,8 +424,8 @@ class builder
     }
 
     /**
-     * Condição SQL do soft delete que entra no WHERE (sem bindings), ou '' quando
-     * a query não usa soft delete ou pediu with_deleted().
+     * The soft-delete SQL that goes into the WHERE (no bindings), or '' when
+     * the query does not use soft delete or asked for with_deleted().
      */
     public function soft_delete_condition(): string
     {
@@ -434,14 +433,14 @@ class builder
             return '';
         }
 
-        // Qualificada com a tabela: continua certa quando a query tem JOIN.
+        // Qualified with the table: still correct when the query has a JOIN.
         $column = $this->sanitize_identifier($this->table . '.' . $this->softDeleteColumn);
 
         return $this->softDeleteMode === 'only' ? "{$column} IS NOT NULL" : "{$column} IS NULL";
     }
 
     /**
-     * Desfaz o soft delete dos registros da query (deleted_at volta a NULL).
+     * Undoes the soft delete of the query's rows (deleted_at goes back to NULL).
      *
      *   product::only_deleted()->where('category_id', 3)->restore();
      */
@@ -457,7 +456,7 @@ class builder
     }
 
     /**
-     * Apaga de verdade (DELETE), mesmo em tabela com soft delete.
+     * Really deletes (DELETE), even on a table with soft delete.
      *
      *   product::only_deleted()->where('deleted_at', '<', '2026-01-01')->force_delete();
      */
@@ -473,7 +472,7 @@ class builder
     }
 
     /**
-     * Indica se esta query está ligada ao soft delete.
+     * Whether this query uses soft delete.
      */
     public function uses_soft_deletes(): bool
     {
@@ -481,7 +480,7 @@ class builder
     }
 
     /**
-     * Garante que o método só é usado em model com soft delete.
+     * Makes sure the method is only used on a model with soft delete.
      */
     protected function require_soft_deletes(string $method): void
     {

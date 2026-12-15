@@ -11,24 +11,24 @@ use MUCRM\engine\http\status;
 use MUCRM\engine\http\trusted_proxy;
 
 /**
- * Middleware throttle: limita requisições por usuário logado ou IP.
+ * Middleware throttle: limits requests per signed-in user or IP.
  *
- *   uri::group(['middleware' => ['throttle:60,1']], function () { ... });   // 60 por minuto
- *   uri::post('/entrar', [login_handler::class, 'store'])->middleware('throttle:login');
+ *   uri::group(['middleware' => ['throttle:60,1']], function () { ... });   // 60 per minute
+ *   uri::post('/login', [login_handler::class, 'store'])->middleware('throttle:login');
  *
- * throttle:{max},{minutos} ou throttle:{nome} (app/http/rate_limits.php). A conta é do
- * usuário autenticado (auth:api ou sessão) ou, sem login, do IP real (proxies confiáveis).
- * Fica no cache (system.cache.default): com Redis ou disco compartilhado, vale entre
- * servidores.
+ * throttle:{max},{minutes} or throttle:{name} (app/http/rate_limits.php). The counter
+ * belongs to the authenticated user (auth:api or session) or, with no login, the real
+ * IP (trusted proxies). It lives in the cache (system.cache.default): with Redis or a
+ * shared disk, it holds across servers.
  *
- * Toda resposta leva X-RateLimit-Limit e X-RateLimit-Remaining. Passou do limite: 429
- * com Retry-After e X-RateLimit-Reset (JSON { message } na API, a página de erro no site).
+ * Every response carries X-RateLimit-Limit and X-RateLimit-Remaining. Over the limit: 429
+ * with Retry-After and X-RateLimit-Reset (JSON { message } on the API, the error page on the site).
  */
 class throttle extends middleware
 {
     protected string $alias = 'throttle';
 
-    /** Store trocado nos testes. */
+    /** Store swapped in tests. */
     private static ?store $store = null;
 
     public function handle(string $first = '', string $second = ''): bool
@@ -49,10 +49,10 @@ class throttle extends middleware
     }
 
     /**
-     * Converte os parâmetros da rota em limites.
+     * Turns the route parameters into limits.
      *
      *   ('60', '1') → ['60,1', [per_minute(60, 1)]]
-     *   ('api', '') → ['api',  limites do limitador api]
+     *   ('api', '') → ['api',  limits from the api limiter]
      *
      * @return array{0: string, 1: list<rate_limit>}
      */
@@ -79,8 +79,8 @@ class throttle extends middleware
     }
 
     /**
-     * Conta a requisição em cada limite e decide. Com vários limites, vale o mais apertado:
-     * os cabeçalhos mostram o que tem menos restante.
+     * Counts the request against each limit and decides. With several limits, the tightest
+     * one wins: the headers show whichever has the least remaining.
      *
      * @param list<rate_limit> $limits
      * @return array{allowed: bool, headers: array<string, string>}
@@ -96,7 +96,7 @@ class throttle extends middleware
                 continue;
             }
 
-            // Janela fixa: o contador é da janela atual e expira sozinho no fim dela.
+            // Fixed window: the counter belongs to the current window and expires on its own at the end.
             $window  = intdiv($now, $limit->decaySeconds);
             $resetAt = ($window + 1) * $limit->decaySeconds;
             $key     = 'throttle_' . sha1($name . '|' . $limit->max . '|' . $limit->decaySeconds . '|' . self::identity($limit)) . '_' . $window;
@@ -107,7 +107,7 @@ class throttle extends middleware
 
             $state = compact('limit', 'resetAt', 'remaining', 'exceeded');
 
-            // O que bloqueia vence; entre os que passam, o de menos restante.
+            // A blocking one wins; among the ones that pass, the one with the least remaining.
             if ($tightest === null
                 || ($exceeded && !$tightest['exceeded'])
                 || ($exceeded === $tightest['exceeded'] && $remaining < $tightest['remaining'])) {
@@ -133,7 +133,7 @@ class throttle extends middleware
     }
 
     /**
-     * De quem é a conta: 'user:{id}', 'ip:{ip}' ou 'key:{valor}'.
+     * Whose counter it is: 'user:{id}', 'ip:{ip}', or 'key:{value}'.
      */
     public static function identity(rate_limit $limit): string
     {
@@ -157,8 +157,8 @@ class throttle extends middleware
     }
 
     /**
-     * Id do usuário autenticado: o do auth:api (request()->user()) ou o login da sessão,
-     * sem carregar o model da sessão do banco.
+     * Id of the authenticated user: the auth:api one (request()->user()) or the session
+     * login, without loading the session model from the database.
      */
     private static function current_user_id(): ?string
     {
@@ -197,7 +197,7 @@ class throttle extends middleware
     }
 
     /**
-     * Resposta 429: JSON na API e em pedidos JSON, a página de erro no site.
+     * 429 response: JSON on the API and on JSON requests, the error page on the site.
      *
      * @param array<string, string> $headers
      */
@@ -205,7 +205,7 @@ class throttle extends middleware
     {
         $message = 'Muitas requisições. Tente de novo em ' . ($headers['Retry-After'] ?? '1') . ' segundo(s).';
 
-        // API (/api/...) e pedidos que esperam JSON recebem JSON; o site, a página de erro.
+        // The API (/api/...) and requests that expect JSON get JSON; the site gets the error page.
         $path      = \MUCRM\engine\support\url_manager::request_path();
         $wantsJson = $path === '/api' || str_starts_with($path, '/api/')
             || (function_exists('request') && request()->expects_json());
@@ -232,7 +232,7 @@ class throttle extends middleware
         return self::$store ?? cache_manager::store('throttle');
     }
 
-    /** Testes: troca o store dos contadores (null volta ao cache 'throttle'). */
+    /** Tests: swaps the counter store (null goes back to the 'throttle' cache). */
     public static function use_store(?store $store): void
     {
         self::$store = $store;

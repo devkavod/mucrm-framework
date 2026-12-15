@@ -5,7 +5,7 @@ namespace MUCRM\engine\support\facades;
 use MUCRM\engine\cache\{cache_manager, store};
 
 /**
- * facade Cache — acesso estático a stores isolados.
+ * Cache facade — static access to isolated stores.
  *
  * @method static mixed get($key)
  * @method static void set(string $key, $value, int $minutes = 1)
@@ -19,7 +19,7 @@ use MUCRM\engine\cache\{cache_manager, store};
 class cache
 {
     /**
-     * Retorna um store isolado por nome.
+     * Returns an isolated store by name.
      */
     public static function store(string $name = 'default'): store
     {
@@ -27,7 +27,7 @@ class cache
     }
 
     /**
-     * Alias semântico de store() para namespaces de contexto.
+     * Semantic alias of store() for context namespaces.
      */
     public static function context(string $name): store
     {
@@ -35,7 +35,7 @@ class cache
     }
 
     /**
-     * Encaminha chamadas estáticas para o store default.
+     * Forwards static calls to the default store.
      */
     public static function __callStatic(string $method, array $args)
     {

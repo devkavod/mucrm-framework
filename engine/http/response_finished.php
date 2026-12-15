@@ -3,12 +3,12 @@
 namespace MUCRM\engine\http;
 
 /**
- * A resposta terminou (redirect, json(), abort()...) numa requisição rodada dentro do
- * PHPUnit (testing\test_case). Numa requisição de verdade, o kernel encerra o script
- * com exit; no teste, o processo é o do PHPUnit, então o kernel lança este erro e o
- * test_case o pega para montar a resposta.
+ * The response finished (redirect, json(), abort()...) on a request run inside
+ * PHPUnit (testing\test_case). On a real request the kernel stops the script
+ * with exit; in a test the process is PHPUnit's, so the kernel throws this error
+ * and test_case catches it to build the response.
  *
- * É um \Error, e não uma \Exception: um catch (\Exception $e) do app não o engole.
+ * It is an \Error, not an \Exception: a catch (\Exception $e) in the app does not swallow it.
  */
 final class response_finished extends \Error
 {

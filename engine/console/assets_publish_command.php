@@ -5,30 +5,30 @@ namespace MUCRM\engine\console;
 use MUCRM\engine\core\kernel;
 
 /**
- * assets:publish — copia os assets de temas e módulos para dentro de public/.
+ * assets:publish — copies theme and module assets into public/.
  *
  *   php mucrm assets:publish
  *
- *   themes/{tema}/assets                → public/themes/{tema}/assets
- *   app/modules/{módulo}/views/assets   → public/modules/{módulo}/assets
+ *   themes/{theme}/assets                → public/themes/{theme}/assets
+ *   app/modules/{module}/views/assets    → public/modules/{module}/assets
  *
- * As URLs não mudam (/themes/{tema}/assets/..., /modules/{módulo}/assets/...): com a
- * cópia em public/, o servidor web entrega o arquivo direto, sem passar pelo PHP. Sem a
- * cópia, quem entrega é o asset_server. Use no deploy; durante o desenvolvimento não
- * precisa (e uma cópia esquecida esconde as mudanças: assets:clear apaga).
+ * The URLs stay the same (/themes/{theme}/assets/..., /modules/{module}/assets/...): with the
+ * copy in public/, the web server serves the file directly, without going through PHP. Without the
+ * copy, the asset_server serves it. Use it on deploy; during development you don't
+ * need it (and a forgotten copy hides your changes: assets:clear deletes it).
  *
- * Toda execução recria public/themes e public/modules do zero, para não sobrar arquivo
- * que já saiu do tema ou do módulo.
+ * Every run recreates public/themes and public/modules from scratch, so a file that
+ * already left the theme or the module does not linger.
  */
 final class assets_publish_command
 {
     /**
-     * @param list<string> $argv Argumentos no formato do CLI: [0 => 'mucrm', 1 => comando, 2.. => argumentos].
+     * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
      */
     public function handle(array $argv, output $out): int
     {
         if (array_slice($argv, 2) !== []) {
-            $out->error('Uso: php mucrm assets:publish');
+            $out->error('Usage: php mucrm assets:publish');
 
             return 1;
         }
@@ -42,15 +42,15 @@ final class assets_publish_command
             $out->line('  ' . self::relative($source) . ' → ' . self::relative($target));
         }
 
-        $out->line("assets publicados: {$copied} arquivos em public/themes e public/modules.");
+        $out->line("Assets published: {$copied} files in public/themes and public/modules.");
 
         return 0;
     }
 
     /**
-     * Pastas assets que existem, com o destino de cada uma em public/.
+     * Asset folders that exist, with each one's destination in public/.
      *
-     * @return array<string, string> origem => destino
+     * @return array<string, string> source => destination
      */
     public static function sources(): array
     {
@@ -75,7 +75,7 @@ final class assets_publish_command
         return $map;
     }
 
-    /** Copia só os arquivos de asset (as mesmas extensões que o asset_server entrega). */
+    /** Copies only asset files (the same extensions the asset_server serves). */
     private static function copy_directory(string $source, string $target): int
     {
         $count = 0;
@@ -92,11 +92,11 @@ final class assets_publish_command
             $destination = $target . '/' . str_replace('\\', '/', substr($item->getPathname(), strlen($source) + 1));
 
             if (!is_dir(dirname($destination)) && !mkdir(dirname($destination), 0775, true) && !is_dir(dirname($destination))) {
-                throw new \RuntimeException('não foi possível criar ' . self::relative(dirname($destination)));
+                throw new \RuntimeException('could not create ' . self::relative(dirname($destination)));
             }
 
             if (!copy($item->getPathname(), $destination)) {
-                throw new \RuntimeException('não foi possível copiar ' . self::relative($item->getPathname()));
+                throw new \RuntimeException('could not copy ' . self::relative($item->getPathname()));
             }
 
             $count++;

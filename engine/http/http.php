@@ -3,12 +3,12 @@
 namespace MUCRM\engine\http;
 
 /**
- * Cliente HTTP fluente para chamadas a serviços externos (cURL no engine).
+ * Fluent HTTP client for calls to external services (cURL in the engine).
  *
- *   $response = http::timeout(5)->retry(3)->get('https://api.exemplo.com/status');
+ *   $response = http::timeout(5)->retry(3)->get('https://api.example.com/status');
  *
  *   if ($response->successful()) {
- *       $dados = $response->json();
+ *       $data = $response->json();
  *   }
  */
 class http
@@ -37,7 +37,7 @@ class http
     }
 
     /**
-     * Tempo máximo da requisição, em segundos.
+     * Maximum request time, in seconds.
      */
     public static function timeout(int $seconds): pending_request
     {
@@ -45,7 +45,7 @@ class http
     }
 
     /**
-     * Tempo máximo para abrir a conexão, em segundos.
+     * Maximum time to open the connection, in seconds.
      */
     public static function connect_timeout(int $seconds): pending_request
     {
@@ -53,7 +53,7 @@ class http
     }
 
     /**
-     * Tentativas no total e espera base (ms) entre elas.
+     * Total attempts, and the base wait (ms) between them.
      */
     public static function retry(int $times, int $sleep_milliseconds = 100): pending_request
     {

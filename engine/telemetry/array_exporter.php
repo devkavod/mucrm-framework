@@ -3,7 +3,7 @@
 namespace MUCRM\engine\telemetry;
 
 /**
- * Exportador em memória para testes.
+ * In-memory exporter for tests.
  */
 final class array_exporter implements span_exporter
 {

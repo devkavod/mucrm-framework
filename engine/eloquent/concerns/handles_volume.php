@@ -10,49 +10,49 @@ use MUCRM\engine\eloquent\model;
 /**
  * Trait handles_volume
  *
- * Trabalho com muitas linhas e gravação que pode repetir sem duplicar:
+ * Working with many rows, and writes that can run again without duplicating:
  *
- *   // Percorre a tabela pela PK (WHERE id > último), sem OFFSET: a página
- *   // 1000 custa o mesmo que a primeira e a memória não cresce.
+ *   // Walks the table by primary key (WHERE id > last), with no OFFSET: page
+ *   // 1000 costs the same as the first, and memory does not grow.
  *   invoice::where('status', 'open')->chunk_by_id(1000, function ($invoices) { ... });
  *   foreach (invoice::query()->lazy_by_id() as $invoice) { ... }
  *
- *   // Várias linhas num comando só, quebrado pelo limite de parâmetros do banco.
+ *   // Several rows in one statement, split by the database's parameter limit.
  *   customer::insert([['name' => 'Acme'], ['name' => 'Beta']]);
  *
- *   // Importação que pode rodar de novo: atualiza quem já existe pela chave.
- *   product::upsert($linhas, ['sku'], ['name', 'price']);
+ *   // An import that can run again: updates rows that already exist, matched by key.
+ *   product::upsert($rows, ['sku'], ['name', 'price']);
  *
  *   customer::first_or_create(['document' => '12345678000199'], ['name' => 'Acme']);
  *   customer::update_or_create(['document' => '12345678000199'], ['name' => 'Acme Ltda']);
  *
- * insert() e upsert() são do builder: não disparam eventos do model nem
- * aplicam casts. O upsert() de um model com timestamps preenche created_at e
- * updated_at. first_or_create() e update_or_create() passam pelo model (eventos,
+ * insert() and upsert() live on the builder: they do not fire model events or
+ * apply casts. upsert() on a model with timestamps fills created_at and
+ * updated_at. first_or_create() and update_or_create() go through the model (events,
  * fillable, timestamps, UUID).
  *
- * Utilizado exclusivamente por {@see \MUCRM\engine\eloquent\builder}.
+ * Used only by {@see \MUCRM\engine\eloquent\builder}.
  */
 trait handles_volume
 {
-    // ─── Percorrer pela chave ───────────────────────────────────────────────
+    // Walk by key
 
     /**
-     * Entrega os registros em blocos de $count, andando pela coluna (a PK por
-     * padrão) em ordem crescente: WHERE id > último ORDER BY id. Não usa OFFSET.
+     * Yields the rows in blocks of $count, walking the column (the primary key by
+     * default) in ascending order: WHERE id > last ORDER BY id. Does not use OFFSET.
      *
-     * O callback recebe a collection do bloco e o número da página. Devolver
-     * false para no meio. Pode alterar ou apagar os registros do bloco: a
-     * próxima página continua depois do último id visto.
+     * The callback receives the block's collection and the page number. Return
+     * false to stop early. It may change or delete the block's rows: the
+     * next page continues after the last id seen.
      *
      *   invoice::where('status', 'open')->chunk_by_id(500, function ($invoices, $page) {
      *       foreach ($invoices as $invoice) { ... }
      *   });
      *
-     * @param int         $count  Registros por bloco.
-     * @param string|null $column Coluna única e crescente (padrão: a PK).
-     * @param string|null $alias  Nome da coluna no resultado, quando difere (padrão: o nome sem a tabela).
-     * @return bool false quando o callback parou antes do fim.
+     * @param int         $count  Rows per block.
+     * @param string|null $column Unique ascending column (default: the primary key).
+     * @param string|null $alias  Column name in the result, when it differs (default: the name without the table).
+     * @return bool false when the callback stopped before the end.
      */
     public function chunk_by_id(int $count, callable $callback, ?string $column = null, ?string $alias = null): bool
     {
@@ -68,8 +68,8 @@ trait handles_volume
     }
 
     /**
-     * Generator que devolve um registro por vez, buscando blocos de $count pela
-     * PK. A memória fica no tamanho de um bloco, mesmo com milhões de linhas.
+     * Generator that yields one row at a time, fetching blocks of $count by
+     * primary key. Memory stays at one block, even with millions of rows.
      *
      *   foreach (invoice::where_year('issued_at', 2026)->lazy_by_id(2000) as $invoice) {
      *       $csv->write($invoice->number, $invoice->total);
@@ -91,8 +91,8 @@ trait handles_volume
     }
 
     /**
-     * Prepara a consulta agora (o estado do builder é copiado já) e devolve o
-     * generator das páginas, numeradas a partir de 1.
+     * Prepares the query now (the builder state is copied immediately) and returns the
+     * generator of pages, numbered from 1.
      */
     protected function pages_by_id(int $count, ?string $column, ?string $alias): Generator
     {
@@ -100,7 +100,7 @@ trait handles_volume
             throw new InvalidArgumentException('O tamanho do bloco precisa ser maior que zero.');
         }
 
-        // Com JOIN a PK vai qualificada, senão fica ambígua.
+        // With a JOIN the primary key is qualified, otherwise it is ambiguous.
         $column ??= empty($this->joins) ? $this->primaryKey : $this->table . '.' . $this->primaryKey;
         $parts    = explode('.', $column);
         $alias  ??= end($parts);
@@ -146,13 +146,13 @@ trait handles_volume
     }
 
     /**
-     * Põe as condições atuais entre parênteses, para que uma condição nova com
-     * AND não se misture com um OR delas: (a OR b) AND id > ?.
+     * Wraps the current conditions in parentheses, so a new AND
+     * does not mix with an OR among them: (a OR b) AND id > ?.
      */
     protected function nest_existing_wheres(): void
     {
-        // Os escopos globais continuam fora (e antes): só as condições da consulta
-        // vão para dentro dos parênteses.
+        // Global scopes stay outside (and before): only the query's own conditions
+        // go inside the parentheses.
         [$scopeWheres, $scopeBindings, $userWheres, $userBindings] = $this->split_scope_wheres();
 
         if ($userWheres === []) {
@@ -166,13 +166,13 @@ trait handles_volume
         $this->bindings = array_merge($scopeBindings, $userBindings);
     }
 
-    // ─── Gravação em lote ───────────────────────────────────────────────────
+    // Bulk writes
 
     /**
-     * INSERT de várias linhas. Chamado por insert() quando recebe uma lista.
-     * Cada comando leva até 1000 linhas e cabe no limite de parâmetros do banco
-     * (2100 no SQL Server). Com mais de um comando, tudo roda numa transação:
-     * ou grava tudo ou nada.
+     * INSERT of several rows. Called by insert() when it receives a list.
+     * Each statement carries up to 1000 rows and stays within the database's parameter limit
+     * (2100 on SQL Server). With more than one statement, everything runs in a transaction:
+     * it writes all of them, or none.
      *
      * @param list<array<string, mixed>> $rows
      */
@@ -191,27 +191,27 @@ trait handles_volume
     }
 
     /**
-     * Grava as linhas; as que já existem (pela chave única) são atualizadas.
+     * Writes the rows; ones that already exist (by the unique key) are updated.
      *
      *   product::upsert(
      *       [['sku' => 'CAD-01', 'name' => 'Cadeira', 'price' => '350.00'],
      *        ['sku' => 'MES-02', 'name' => 'Mesa',    'price' => '900.00']],
-     *       ['sku'],              // chave única
-     *       ['name', 'price']     // colunas atualizadas quando o sku já existe
+     *       ['sku'],              // unique key
+     *       ['name', 'price']     // columns updated when the sku already exists
      *   );
      *
-     * - MySQL: ON DUPLICATE KEY UPDATE (usa o índice único da tabela);
-     *   PostgreSQL: ON CONFLICT (sku); SQL Server: MERGE com HOLDLOCK.
-     * - A chave precisa ter índice único (ou ser a PK) no banco.
-     * - $update null atualiza todas as colunas menos a chave; [] só insere as novas.
-     * - Linhas repetidas na lista (mesma chave) viram uma só: vale a última.
-     * - Model com timestamps: created_at/updated_at são preenchidos e o
-     *   updated_at entra na atualização.
+     * - MySQL: ON DUPLICATE KEY UPDATE (uses the table's unique index);
+     *   PostgreSQL: ON CONFLICT (sku); SQL Server: MERGE with HOLDLOCK.
+     * - The key must have a unique index (or be the primary key) in the database.
+     * - $update null updates every column except the key; [] only inserts the new rows.
+     * - Duplicate rows in the list (same key) collapse into one: the last one wins.
+     * - A model with timestamps: created_at/updated_at are filled, and
+     *   updated_at is included in the update.
      *
      * @param array<string, mixed>|list<array<string, mixed>> $rows
      * @param string|list<string>                             $uniqueBy
      * @param list<string>|null                               $update
-     * @return int Linhas afetadas segundo o banco (o MySQL conta 2 por atualização).
+     * @return int Rows affected, as the database reports them (MySQL counts 2 per update).
      */
     public function upsert(array $rows, array|string $uniqueBy, ?array $update = null): int
     {
@@ -262,8 +262,8 @@ trait handles_volume
             }
         }
 
-        // Mesma chave duas vezes na lista: fica a última (o PostgreSQL e o MERGE
-        // do SQL Server recusam atualizar a mesma linha duas vezes num comando).
+        // The same key twice in the list: the last one stays (PostgreSQL and SQL Server's
+        // MERGE refuse to update the same row twice in one statement).
         $unique = [];
 
         foreach ($rows as $row) {
@@ -291,8 +291,8 @@ trait handles_volume
     }
 
     /**
-     * Valida as linhas de um lote e devolve [colunas, linhas normalizadas].
-     * Todas as linhas precisam ter as mesmas colunas (em qualquer ordem).
+     * Validates the rows of a batch and returns [columns, normalized rows].
+     * Every row must have the same columns (in any order).
      *
      * @return array{0: list<string>, 1: list<array<string, mixed>>}
      */
@@ -336,13 +336,13 @@ trait handles_volume
     }
 
     /**
-     * Executa o comando em blocos que respeitam o limite de linhas e de
-     * parâmetros do banco. Mais de um bloco roda numa transação própria
-     * (ou na transação que já estiver aberta).
+     * Runs the statement in blocks that stay within the row and
+     * parameter limits. More than one block runs in its own transaction
+     * (or in the transaction that is already open).
      *
      * @param list<array<string, mixed>> $rows
      * @param list<string>               $columns
-     * @param Closure(int): string        $compile SQL para um bloco com N linhas.
+     * @param Closure(int): string        $compile SQL for a block of N rows.
      */
     protected function write_in_chunks(array $rows, array $columns, Closure $compile, string $method): int
     {
@@ -424,9 +424,9 @@ trait handles_volume
     }
 
     /**
-     * Valor gravável: data vira texto ISO (como o save() do model), enum vira o
-     * valor, objeto com __toString vira texto. Array e objeto comum são recusados
-     * (o builder não aplica casts: use json_encode).
+     * A writable value: a date becomes ISO text (like the model's save()), an enum becomes its
+     * value, an object with __toString becomes text. Arrays and plain objects are rejected
+     * (the builder does not apply casts: use json_encode).
      */
     protected function normalize_write_value(mixed $value, string $column): mixed
     {
@@ -448,14 +448,14 @@ trait handles_volume
             return null;
         }
 
-        // exists = true não passa pelo fill (nem pela checagem de fillable).
+        // exists = true does not go through fill (nor the fillable check).
         return (new $this->modelClass([], true))->timestamp_columns();
     }
 
-    // ─── Buscar ou criar ────────────────────────────────────────────────────
+    // Find or create
 
     /**
-     * Primeiro registro com estes atributos, ou um novo (ainda não salvo).
+     * The first row with these attributes, or a new one (not saved yet).
      *
      *   $customer = customer::first_or_new(['document' => $doc], ['name' => $name]);
      *
@@ -477,14 +477,14 @@ trait handles_volume
     }
 
     /**
-     * Primeiro registro com estes atributos; se não existe, cria com
-     * atributos + $values.
+     * The first row with these attributes; if none exists, creates one with
+     * the attributes plus $values.
      *
      *   $customer = customer::first_or_create(['document' => '12345678000199'], ['name' => 'Acme']);
      *
-     * Se outra requisição criar o mesmo registro entre a busca e o INSERT e a
-     * coluna tiver índice único, o erro de chave duplicada é tratado: a busca
-     * roda de novo e devolve o registro que já existe.
+     * If another request creates the same row between the lookup and the INSERT and the
+     * column has a unique index, the duplicate-key error is handled: the lookup
+     * runs again and returns the row that already exists.
      *
      * @return model|\stdClass
      */
@@ -526,9 +526,9 @@ trait handles_volume
     }
 
     /**
-     * Linha recém-gravada numa tabela sem model. Busca numa query nova (sem as
-     * condições da query atual, que a linha nova pode não cumprir): pela PK
-     * gerada quando o banco informa, senão pelos valores gravados.
+     * A row just written on a table with no model. Looks it up on a fresh query (without the
+     * current query's conditions, which the new row might not match): by the generated
+     * primary key when the database reports one, otherwise by the values that were written.
      */
     protected function find_inserted_row(array $data): mixed
     {
@@ -552,8 +552,8 @@ trait handles_volume
     }
 
     /**
-     * Atualiza o registro com estes atributos usando $values, ou cria um novo
-     * com atributos + $values.
+     * Updates the row that has these attributes, using $values, or creates a new one
+     * with the attributes plus $values.
      *
      *   customer::update_or_create(['document' => '12345678000199'], ['name' => 'Acme Ltda']);
      *
@@ -595,8 +595,8 @@ trait handles_volume
     }
 
     /**
-     * Cópia da query filtrada por coluna = valor (null vira IS NULL). As
-     * condições que a query já tinha ficam entre parênteses.
+     * A copy of the query filtered by column = value (null becomes IS NULL). The
+     * conditions the query already had stay inside parentheses.
      */
     protected function query_for_attributes(array $attributes): static
     {
@@ -615,9 +615,9 @@ trait handles_volume
     }
 
     /**
-     * Cria o registro. Com model passa pelo save() (eventos, fillable,
-     * timestamps, UUID) e devolve o model; sem model faz o INSERT e devolve null
-     * (quem chamou busca a linha).
+     * Creates the row. With a model it goes through save() (events, fillable,
+     * timestamps, UUID) and returns the model; without a model it INSERTs and returns null
+     * (the caller looks the row up).
      */
     protected function create_from_attributes(array $data): mixed
     {
@@ -637,7 +637,7 @@ trait handles_volume
     }
 
     /**
-     * Erro de chave única duplicada, em qualquer um dos bancos:
+     * A duplicate unique-key error, on any of the databases:
      * SQLSTATE 23505 (PostgreSQL), 1062 (MySQL), 2627/2601 (SQL Server), SQLite.
      */
     protected function is_unique_violation(\Throwable $e): bool

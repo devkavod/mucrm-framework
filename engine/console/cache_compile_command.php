@@ -5,22 +5,22 @@ namespace MUCRM\engine\console;
 use MUCRM\engine\foundation\autoload_runtime;
 
 /**
- * cache:compile — gera o cache de rotas e configurações em storage/framework/cache.
+ * cache:compile — builds the route and config cache in storage/framework/cache.
  */
 final class cache_compile_command
 {
     /**
-     * @param list<string> $argv Argumentos no formato do CLI: [0 => 'mucrm', 1 => comando, 2.. => argumentos].
-     * @param output       $out  Saída do comando (terminal ou buffer).
-     * @return int Código de saída: 0 em caso de sucesso.
+     * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
+     * @param output       $out  Command output (terminal or buffer).
+     * @return int Exit code: 0 on success.
      */
     public function handle(array $argv, output $out): int
     {
-        $out->line('Compilando rotas e configuracoes...');
+        $out->line('Compiling routes and config...');
 
         autoload_runtime::compile_cache();
 
-        $out->line('Cache gerado em storage/framework/cache');
+        $out->line('Cache written to storage/framework/cache');
 
         return 0;
     }

@@ -3,16 +3,16 @@
 namespace MUCRM\engine\support;
 
 /**
- * Funções utilitárias de texto e caminhos (também disponíveis pelos helpers e por
- * str('texto'), que devolve um stringable).
+ * Text and path helpers (also available through the helpers and through
+ * str('text'), which returns a stringable).
  *
  *   str::slugfy('Espada Lendária');   // "espada-lendaria"
- *   str::snake('NomeDoItem');         // "nome_do_item"
+ *   str::snake('ItemName');           // "item_name"
  *   str::uuid();                      // UUID v4
  */
 class str
 {
-    /** Acentos latinos → ASCII, usado pelo slugfy() quando a extensão intl não existe. */
+    /** Latin accents → ASCII, used by slugfy() when the intl extension is missing. */
     public const LATIN_ASCII = [
         'À' => 'A', 'Á' => 'A', 'Â' => 'A', 'Ã' => 'A', 'Ä' => 'A', 'Å' => 'A', 'Æ' => 'AE', 'Ç' => 'C',
         'È' => 'E', 'É' => 'E', 'Ê' => 'E', 'Ë' => 'E', 'Ì' => 'I', 'Í' => 'I', 'Î' => 'I', 'Ï' => 'I',
@@ -26,7 +26,7 @@ class str
     ];
 
     /**
-     * Gera um UUID (version 4)
+     * Generates a UUID (version 4).
      */
     public static function uuid(): string
     {
@@ -40,8 +40,8 @@ class str
     }
 
     /**
-     * Indica se o valor é um UUID em texto (8-4-4-4-12 hexadecimais), em
-     * maiúsculas ou minúsculas: o SQL Server devolve UNIQUEIDENTIFIER em maiúsculas.
+     * Whether the value is a UUID in text (8-4-4-4-12 hex digits), upper
+     * or lower case: SQL Server returns UNIQUEIDENTIFIER in upper case.
      *
      *   str::is_uuid('6f9619ff-8b86-d011-b42d-00c04fc964ff'); // true
      */
@@ -52,46 +52,46 @@ class str
     }
 
     /**
-     * Gera um slug a partir de um texto: "Espada Lendária" → "espada-lendaria".
+     * Builds a slug from text: "Espada Lendária" → "espada-lendaria".
      *
-     * @param string $text    Texto original.
-     * @param string $divider Separador.
+     * @param string $text    Original text.
+     * @param string $divider Separator.
      */
     public static function slugfy(string $text, string $divider = '-'): string
     {
-        // Converte acentos para ASCII e passa para minúsculo
-        // Ex: "Água" -> "agua". Sem a extensão intl (comum em hospedagem compartilhada),
-        // usa a tabela de acentos latinos.
+        // Folds accents to ASCII and lowercases.
+        // Example: "Água" -> "agua". Without the intl extension (common on shared hosting),
+        // it uses the Latin accent table.
         $text = function_exists('transliterator_transliterate')
             ? (string) \transliterator_transliterate('Any-Latin; Latin-ASCII; Lower()', $text)
             : strtolower(strtr($text, self::LATIN_ASCII));
 
-        // Hífen, sublinhado e o próprio divisor separam palavras, como o espaço: viram espaço
-        // antes da limpeza, para "galaxy-s24" continuar "galaxy-s24" e não virar "galaxys24".
+        // Hyphen, underscore, and the divider itself separate words, like a space: they become a space
+        // before cleanup, so "galaxy-s24" stays "galaxy-s24" and does not become "galaxys24".
         $text = str_replace(['-', '_', $divider], ' ', $text);
 
-        // Remove qualquer caractere que não seja letra, número ou espaço
+        // Drops any character that is not a letter, a digit, or a space.
         $text = preg_replace('~[^\\pL\d\s]+~u', '', $text);
 
-        // Trim (limpa espaços nas pontas)
+        // Trim (clears spaces at the ends).
         $text = trim($text);
 
-        // Troca espaços seguidos por um único divisor
+        // Replaces runs of spaces with a single divider.
         $text = preg_replace('~\\s+~', $divider, $text);
 
-        // Remove divisores que sobraram nas pontas (ex: "-texto-")
+        // Removes leftover dividers at the ends (for example "-text-").
         $text = trim($text, $divider);
 
-        // Retorna o texto limpo ou 'n-a' se estiver vazio
+        // Returns the cleaned text, or 'n-a' when it is empty.
         return empty($text) ? 'n-a' : $text;
     }
 
     /**
-     * Gera uma URL absoluta para um arquivo dentro do diretório /public.
+     * Builds an absolute URL for a file inside the /public directory.
      *
-     * @param string $file Caminho relativo ao diretório public (ex: 'css/style.css').
+     * @param string $file Path relative to the public directory (for example 'css/style.css').
      *
-     * @return string URL completa para uso em tags <link>, <script> ou <img>.
+     * @return string Full URL for <link>, <script>, or <img> tags.
      */
     public static function asset(string $file): string
     {
@@ -99,10 +99,10 @@ class str
     }
 
     /**
-     * Gera uma URL absoluta para um arquivo estático em public/ (a raiz do site):
-     * src('images/logo.png') → https://site.com.br/images/logo.png.
+     * Builds an absolute URL for a static file in public/ (the site root):
+     * src('images/logo.png') → https://site.example/images/logo.png.
      *
-     * @param string $file Caminho relativo ao diretório public (ex: 'css/style.css').
+     * @param string $file Path relative to the public directory (for example 'css/style.css').
      */
     public static function src(string $file): string
     {
@@ -110,8 +110,8 @@ class str
     }
 
     /**
-     * URL de asset do tema ativo (themes/{theme}/assets/...): /themes/{theme}/assets/...
-     * Quem entrega é o asset_server (ou o servidor web, depois do assets:publish).
+     * Asset URL of the active theme (themes/{theme}/assets/...): /themes/{theme}/assets/...
+     * Served by the asset_server (or the web server, after assets:publish).
      */
     public static function theme_src(?string $path = null): string
     {
@@ -127,8 +127,8 @@ class str
     }
 
     /**
-     * URL de asset de um módulo (app/modules/{módulo}/views/assets/...): /modules/{módulo}/assets/...
-     * Quem entrega é o asset_server (ou o servidor web, depois do assets:publish).
+     * Asset URL of a module (app/modules/{module}/views/assets/...): /modules/{module}/assets/...
+     * Served by the asset_server (or the web server, after assets:publish).
      */
     public static function plugin_src(string $plugin, ?string $path = null): string
     {
@@ -144,9 +144,9 @@ class str
     }
 
     /**
-     * Gera uma URL absoluta para um arquivo dentro de public/assets.
+     * Builds an absolute URL for a file inside public/assets.
      *
-     * @param string $file Caminho relativo (ex.: 'images/logo.png').
+     * @param string $file Relative path (for example 'images/logo.png').
      */
     public static function resource(string $file): string
     {
@@ -154,14 +154,14 @@ class str
     }
 
     /**
-     * Localiza e executa um método de handler de módulo.
+     * Finds and runs a module handler method.
      *
-     * Formato: module::handler@method (tudo lowercase snake_case)
-     * Ex.: plug('post::web@index') → MUCRM\modules\post\handlers\web_handler::index()
+     * Format: module::handler@method (all lowercase snake_case)
+     * Example: plug('post::web@index') → MUCRM\modules\post\handlers\web_handler::index()
      *
-     * @param string $target Alvo no formato module::handler@method
-     * @param array $args Parâmetros para o método
-     * @return mixed Resultado do método ou array vazio se não encontrado
+     * @param string $target Target in the module::handler@method format
+     * @param array $args Arguments for the method
+     * @return mixed The method's result, or an empty array when it is not found
      */
     public static function plug(string $target, array $args = [])
     {
@@ -205,10 +205,10 @@ class str
         return [];
     }
 
-    // ─── Transformações de texto ─────────────────────────────────────────────
+    // Text transforms
 
     /**
-     * Converte para StudlyCase: "nome do item" / "nome_do_item" → "NomeDoItem".
+     * Converts to StudlyCase: "item name" / "item_name" → "ItemName".
      */
     public static function studly(string $value): string
     {
@@ -220,7 +220,7 @@ class str
     }
 
     /**
-     * Converte para camelCase: "nome do item" → "nomeDoItem".
+     * Converts to camelCase: "item name" → "itemName".
      */
     public static function camel(string $value): string
     {
@@ -230,7 +230,7 @@ class str
     }
 
     /**
-     * Converte para snake_case: "NomeDoItem" / "nome do item" / "nome-do-item" → "nome_do_item".
+     * Converts to snake_case: "ItemName" / "item name" / "item-name" → "item_name".
      */
     public static function snake(string $value, string $delimiter = '_'): string
     {
@@ -240,7 +240,7 @@ class str
             return '';
         }
 
-        // Separa palavras coladas em camel/Studly (inclui acrônimos: "HTMLParser" → "HTML Parser")
+        // Splits words stuck together in camel/Studly (including acronyms: "HTMLParser" → "HTML Parser").
         $value = preg_replace('/(\p{Ll}|\d)(\p{Lu})/u', '$1 $2', $value);
         $value = preg_replace('/(\p{Lu}+)(\p{Lu}\p{Ll})/u', '$1 $2', $value);
 
@@ -250,7 +250,7 @@ class str
     }
 
     /**
-     * Converte para kebab-case: "NomeDoItem" → "nome-do-item".
+     * Converts to kebab-case: "ItemName" → "item-name".
      */
     public static function kebab(string $value): string
     {
@@ -258,7 +258,7 @@ class str
     }
 
     /**
-     * Limita a quantidade de caracteres (multibyte-safe).
+     * Limits the number of characters (multibyte-safe).
      */
     public static function limit(string $value, int $limit = 100, string $end = '...'): string
     {
@@ -270,7 +270,7 @@ class str
     }
 
     /**
-     * Limita a quantidade de palavras.
+     * Limits the number of words.
      */
     public static function words(string $value, int $words = 100, string $end = '...'): string
     {
@@ -290,7 +290,7 @@ class str
     }
 
     /**
-     * Resumo em texto puro: remove HTML, normaliza espaços e corta sem quebrar palavras.
+     * Plain-text excerpt: strips HTML, normalizes spaces, and cuts without breaking words.
      */
     public static function excerpt(?string $text, int $length = 160, string $end = '...'): string
     {
@@ -312,7 +312,7 @@ class str
     }
 
     /**
-     * Gera um ULID (26 caracteres, ordenável pelo tempo, Crockford base32).
+     * Generates a ULID (26 characters, time-sortable, Crockford base32).
      */
     public static function ulid(): string
     {
@@ -339,7 +339,7 @@ class str
     }
 
     /**
-     * String aleatória alfanumérica criptograficamente segura.
+     * Cryptographically secure random alphanumeric string.
      */
     public static function random(int $length = 16): string
     {

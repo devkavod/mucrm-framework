@@ -5,8 +5,8 @@ namespace MUCRM\engine\testing;
 use MUCRM\engine\support\env;
 
 /**
- * Estado do refresh_database no processo (propriedade estática em trait fica uma por
- * classe de teste; o migrate:fresh é um por processo).
+ * refresh_database state for the process (a static property on a trait is one per
+ * test class; migrate:fresh runs once per process).
  *
  * @internal
  */

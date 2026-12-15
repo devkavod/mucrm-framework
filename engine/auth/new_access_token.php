@@ -3,16 +3,16 @@
 namespace MUCRM\engine\auth;
 
 /**
- * Token recém-criado, devolvido por token_manager::create().
+ * A token just created, returned by token_manager::create().
  *
- * É o único momento em que o token em texto puro está disponível: no banco fica
- * apenas o hash. Entregue $token->plainTextToken (ou to_array()) ao cliente.
+ * This is the only moment the plaintext token is available: the database stores
+ * only the hash. Hand $token->plainTextToken (or to_array()) to the client.
  */
 class new_access_token
 {
     /**
-     * @param personal_access_token $accessToken    Registro salvo no banco.
-     * @param string                $plainTextToken Token em texto puro.
+     * @param personal_access_token $accessToken    Row saved in the database.
+     * @param string                $plainTextToken Plaintext token.
      */
     public function __construct(
         public readonly personal_access_token $accessToken,
@@ -21,7 +21,7 @@ class new_access_token
     }
 
     /**
-     * Dados para a resposta JSON: token, name, abilities e expires_at.
+     * Data for the JSON response: token, name, abilities, and expires_at.
      */
     public function to_array(): array
     {
@@ -36,7 +36,7 @@ class new_access_token
     }
 
     /**
-     * O token em texto puro.
+     * The plaintext token.
      */
     public function __toString(): string
     {

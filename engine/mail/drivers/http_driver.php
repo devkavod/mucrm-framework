@@ -8,15 +8,15 @@ use MUCRM\engine\mail\message;
 use MUCRM\engine\support\aws_signature;
 
 /**
- * Envio por API HTTP, sem SDK, pelo cliente http do motor. system.mail.http:
+ * Sends through an HTTP API, no SDK, using the engine's http client. system.mail.http:
  *
- *   'provider' => 'postmark',   // postmark, resend ou ses
- *   'token'    => '...',        // postmark e resend
- *   'key', 'secret', 'region'   // ses (região do SES, ex.: sa-east-1)
- *   'endpoint' => null,         // outro endereço da API (proxy, ambiente de teste)
- *   'message_stream' => null,   // postmark: stream (padrão outbound)
+ *   'provider' => 'postmark',   // postmark, resend or ses
+ *   'token'    => '...',        // postmark and resend
+ *   'key', 'secret', 'region'   // ses (SES region, e.g. sa-east-1)
+ *   'endpoint' => null,         // another API address (proxy, test environment)
+ *   'message_stream' => null,   // postmark: stream (default outbound)
  *
- * Os anexos vão em base64 no JSON (Postmark e Resend) ou no MIME (SES).
+ * Attachments go as base64 in the JSON (Postmark and Resend) or in the MIME (SES).
  */
 final class http_driver implements mail_driver
 {
@@ -76,7 +76,7 @@ final class http_driver implements mail_driver
             'X-Postmark-Server-Token' => $this->token(),
         ])->timeout(30)->post($this->endpoint('https://api.postmarkapp.com') . '/email', $body);
 
-        // O Postmark responde 200 com ErrorCode 0 quando aceitou.
+        // Postmark answers 200 with ErrorCode 0 when it accepted the message.
         if ($response->failed() || (int) ($response->json('ErrorCode') ?? 0) !== 0) {
             throw self::failure('Postmark', $response);
         }
@@ -116,8 +116,8 @@ final class http_driver implements mail_driver
     }
 
     /**
-     * SES v2, com o e-mail em MIME (Raw): cópia oculta vai só no Destination, nunca
-     * no cabeçalho. Assinado com AWS Signature V4.
+     * SES v2, with the email as MIME (Raw): blind copy goes only in Destination,
+     * never in the header. Signed with AWS Signature V4.
      */
     private function send_ses(message $message): void
     {
@@ -129,7 +129,7 @@ final class http_driver implements mail_driver
 
         $region = (string) ($this->config['region'] ?? 'us-east-1') ?: 'us-east-1';
 
-        // MIME montado pelo PHPMailer como se fosse SMTP: sem cabeçalho Bcc.
+        // MIME built by PHPMailer as if it were SMTP: no Bcc header.
         $mime = smtp_driver::compose($message);
         $mime->isSMTP();
         $mime->preSend();
@@ -151,7 +151,7 @@ final class http_driver implements mail_driver
         $time = time();
         $date = gmdate('Ymd\THis\Z', $time);
 
-        // O cliente http manda json_encode($body): a assinatura usa o mesmo texto.
+        // The http client sends json_encode($body): the signature uses that same text.
         $authorization = aws_signature::authorization(
             (string) $this->config['key'],
             (string) $this->config['secret'],
@@ -175,7 +175,7 @@ final class http_driver implements mail_driver
         }
     }
 
-    // ------------------------------------------------------------------
+    // Helpers
 
     private function token(): string
     {
@@ -208,7 +208,7 @@ final class http_driver implements mail_driver
         return $list;
     }
 
-    /** "Nome" <endereço>, ou só o endereço. */
+    /** "Name" <address>, or just the address. */
     private static function format(array $address): string
     {
         $name = str_replace(['"', '\\'], '', $address['name']);

@@ -6,9 +6,9 @@ use MUCRM\engine\database\connection;
 use RuntimeException;
 
 /**
- * Grava uma linha na tabela notifications (id, type, notifiable_type,
- * notifiable_id, data, created_at). A migration fica no aplicativo.
- * Com $queue = true, a linha é montada agora e gravada pelo worker.
+ * Writes a row to the notifications table (id, type, notifiable_type,
+ * notifiable_id, data, created_at). The migration lives in the app.
+ * With $queue = true, the row is built now and written by the worker.
  */
 final class database_channel implements queueable_channel
 {
@@ -38,7 +38,7 @@ final class database_channel implements queueable_channel
     }
 
     /**
-     * Linha da notificação, em dados.
+     * The notification row, as data.
      *
      * @return array{type: string, notifiable_type: string, notifiable_id: string, data: array<string, mixed>, created_at: string}
      */

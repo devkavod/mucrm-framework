@@ -5,29 +5,29 @@ namespace MUCRM\engine\support;
 use RuntimeException;
 
 /**
- * Criptografia simétrica AES-256-CBC com HMAC-SHA256 (encrypt-then-MAC).
+ * Symmetric AES-256-CBC encryption with HMAC-SHA256 (encrypt-then-MAC).
  *
- * A chave é a system.app_key (ver app_key): cifra sempre com a atual e decifra tentando
- * a atual e depois as anteriores (APP_PREVIOUS_KEYS). Depois de php mucrm key:rotate, o
- * que foi cifrado antes continua legível; o que for regravado sai com a chave nova.
+ * The key is system.app_key (see app_key): always encrypt with the current one and
+ * decrypt by trying the current one, then the previous ones (APP_PREVIOUS_KEYS). After
+ * php mucrm key:rotate, what was encrypted before stays readable; what is rewritten uses the new key.
  *
- * Uso:
+ * Usage:
  *   crypt::encrypt(['cpf' => '123.456.789-09']);
  *   crypt::decrypt($payload);
- *   crypt::encrypt_string('texto');
+ *   crypt::encrypt_string('text');
  *   crypt::decrypt_string($payload);
- *   crypt::is_current($payload);    // já está na chave atual?
- *   crypt::reencrypt($payload);     // decifra com a antiga e cifra com a atual
+ *   crypt::is_current($payload);    // already on the current key?
+ *   crypt::reencrypt($payload);     // decrypt with the old key and encrypt with the current one
  *
- * Projeto sem app_key continua com a chave fixa de antes (igual em todo projeto, não
- * protege nada de verdade): gere uma com php mucrm key:generate.
+ * A project with no app_key keeps the old fixed key (the same in every project, which
+ * does not really protect anything): generate one with php mucrm key:generate.
  */
 class crypt
 {
     private const CIPHER = 'AES-256-CBC';
 
     /**
-     * Criptografa um valor (serializa arrays/objetos automaticamente).
+     * Encrypts a value (arrays and objects are serialized automatically).
      *
      * @param mixed $value
      * @throws RuntimeException
@@ -38,7 +38,7 @@ class crypt
     }
 
     /**
-     * Descriptografa um payload gerado por encrypt().
+     * Decrypts a payload produced by encrypt().
      *
      * @throws RuntimeException
      */
@@ -48,7 +48,7 @@ class crypt
     }
 
     /**
-     * Criptografa uma string pura (sem serialize), com a chave atual.
+     * Encrypts a plain string (no serialize), with the current key.
      *
      * @throws RuntimeException
      */
@@ -85,8 +85,8 @@ class crypt
     }
 
     /**
-     * Descriptografa um payload gerado por encrypt_string(), com a chave atual ou uma
-     * anterior.
+     * Decrypts a payload produced by encrypt_string(), with the current key or a
+     * previous one.
      *
      * @throws RuntimeException
      */
@@ -110,8 +110,8 @@ class crypt
     }
 
     /**
-     * O payload foi cifrado com a chave atual? false para chave anterior ou payload
-     * inválido. Serve para achar o que falta regravar depois de uma rotação.
+     * Was the payload encrypted with the current key? false for a previous key or an
+     * invalid payload. Use it to find what still needs rewriting after a rotation.
      */
     public static function is_current(string $payload): bool
     {
@@ -125,8 +125,8 @@ class crypt
     }
 
     /**
-     * Decifra (com qualquer chave aceita) e cifra de novo com a atual. Um payload que já
-     * está na chave atual volta igual, sem custo de gravação.
+     * Decrypts (with any accepted key) and encrypts again with the current one. A payload
+     * already on the current key comes back unchanged, with no write cost.
      *
      * @throws RuntimeException
      */
@@ -140,8 +140,8 @@ class crypt
     }
 
     /**
-     * Hash HMAC one-way com a chave atual.
-     * Ex.: crypt::make('valor')
+     * One-way HMAC with the current key.
+     * Example: crypt::make('value')
      */
     public static function make(string $value): string
     {
@@ -149,8 +149,8 @@ class crypt
     }
 
     /**
-     * Compara um valor em texto com um HMAC gerado por make(), com a chave atual ou uma
-     * anterior.
+     * Compares a plaintext value with an HMAC produced by make(), using the current key
+     * or a previous one.
      */
     public static function check(string $value, string $hashedValue): bool
     {
@@ -164,7 +164,7 @@ class crypt
     }
 
     /**
-     * Chave binária (32 bytes) para cifrar: a app_key atual ou, sem ela, a fixa antiga.
+     * Binary key (32 bytes) used to encrypt: the current app_key or, without one, the old fixed key.
      */
     protected static function encryption_key(): string
     {
@@ -172,8 +172,8 @@ class crypt
     }
 
     /**
-     * Chaves binárias aceitas para decifrar, na ordem: atual e anteriores. Sem app_key,
-     * a fixa antiga e as anteriores.
+     * Binary keys accepted for decrypting, in order: current, then previous. With no app_key,
+     * the old fixed key and the previous ones.
      *
      * @return list<string>
      */
@@ -187,7 +187,7 @@ class crypt
     }
 
     /**
-     * Mantido para quem estendia a classe: a chave binária atual.
+     * Kept for anyone who extended the class: the current binary key.
      */
     protected static function key(): string
     {
@@ -200,7 +200,7 @@ class crypt
     }
 
     /**
-     * A chave cujo HMAC confere, ou null.
+     * The key whose HMAC matches, or null.
      */
     private static function key_for(string $data, string $mac): ?string
     {
@@ -214,7 +214,7 @@ class crypt
     }
 
     /**
-     * IV, texto cifrado e MAC do payload.
+     * IV, ciphertext, and MAC of the payload.
      *
      * @return array{0: string, 1: string, 2: string}
      * @throws RuntimeException

@@ -8,10 +8,10 @@ use MUCRM\engine\schema\column_definition;
 use MUCRM\engine\schema\foreign_key_definition;
 
 /**
- * Gramática DDL do PostgreSQL.
+ * PostgreSQL DDL grammar.
  *
- * UNSIGNED é ignorado (não existe no PG). virtual_as, set, after/first/before e
- * use_current_on_update geram erro explícito. stored_as → GENERATED ALWAYS AS (...) STORED.
+ * UNSIGNED is ignored (it does not exist on PostgreSQL). virtual_as, set, after/first/before,
+ * and use_current_on_update raise an explicit error. stored_as → GENERATED ALWAYS AS (...) STORED.
  */
 final class postgresql_grammar extends grammar
 {
@@ -61,7 +61,7 @@ final class postgresql_grammar extends grammar
 
         foreach ($blueprint->columns as $column) {
             if ($column->change) {
-                // Coluna calculada não se altera in-place — compile_column_definition recusa.
+                // A generated column cannot be altered in place — compile_column_definition refuses.
                 if ($this->generated_expression($column) !== null) {
                     $this->compile_column_definition($column);
                 }
@@ -147,7 +147,7 @@ final class postgresql_grammar extends grammar
         $serial = $this->is_serial_type($column);
         $sql    = $this->wrap($column->name) . ' ' . $this->compile_column_type($column);
 
-        // SERIAL / BIGSERIAL já implicam NOT NULL e sequência.
+        // SERIAL / BIGSERIAL already imply NOT NULL and a sequence.
         if (!$serial) {
             $nullable = array_key_exists('nullable', $column->attributes)
                 ? (bool) $column->attributes['nullable']
@@ -494,7 +494,7 @@ final class postgresql_grammar extends grammar
 
     protected function type_enum(column_definition $column): string
     {
-        // CHECK entra em compile_column_definition.
+        // CHECK is emitted in compile_column_definition.
         return 'VARCHAR(255)';
     }
 

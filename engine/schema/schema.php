@@ -10,7 +10,7 @@ use MUCRM\engine\schema\grammars\sql_server_grammar;
 use Closure;
 
 /**
- * Facade de DDL do Engine (não confundir com MUCRM\engine\database\schema — base de models).
+ * Engine DDL facade (distinct from MUCRM\engine\database\schema, the model base).
  */
 final class schema
 {
@@ -20,8 +20,8 @@ final class schema
     private static array $pretend_sql = [];
 
     /**
-     * Liga ou desliga o modo de simulação: o SQL é guardado em pretend_sql() em vez de
-     * executado. Ligar ou desligar limpa o SQL guardado.
+     * Turns pretend mode on or off: SQL is stored in pretend_sql() instead of
+     * being executed. Turning it on or off clears the stored SQL.
      */
     public static function pretend(bool $enabled = true): void
     {
@@ -38,7 +38,7 @@ final class schema
     }
 
     /**
-     * Cria uma tabela.
+     * Creates a table.
      *
      *   schema::create('news', function (blueprint $table) {
      *       $table->id();
@@ -53,7 +53,7 @@ final class schema
         self::build($blueprint);
     }
 
-    /** Cria a tabela somente se ela ainda não existir. */
+    /** Creates the table only if it does not exist yet. */
     public static function create_if_not_exists(string $table, Closure $callback): void
     {
         if (self::has_table($table)) {
@@ -63,14 +63,14 @@ final class schema
         self::create($table, $callback);
     }
 
-    /** Alias de create_if_not_exists(). */
+    /** Alias of create_if_not_exists(). */
     public static function createIfNotExists(string $table, Closure $callback): void
     {
         self::create_if_not_exists($table, $callback);
     }
 
     /**
-     * Altera uma tabela existente.
+     * Alters an existing table.
      *
      *   schema::table('users', function (blueprint $table) {
      *       $table->integer('score')->default(0);
@@ -83,25 +83,25 @@ final class schema
         self::build($blueprint);
     }
 
-    /** Exclui a tabela. */
+    /** Drops the table. */
     public static function drop(string $table): void
     {
         self::build(new blueprint($table, 'drop'));
     }
 
-    /** Exclui a tabela, se existir. */
+    /** Drops the table if it exists. */
     public static function drop_if_exists(string $table): void
     {
         self::build(new blueprint($table, 'dropIfExists'));
     }
 
-    /** Alias de drop_if_exists(). */
+    /** Alias of drop_if_exists(). */
     public static function dropIfExists(string $table): void
     {
         self::drop_if_exists($table);
     }
 
-    /** Renomeia a tabela. */
+    /** Renames the table. */
     public static function rename(string $from, string $to): void
     {
         $blueprint = new blueprint($from, 'rename');
@@ -109,7 +109,7 @@ final class schema
         self::build($blueprint);
     }
 
-    /** Indica se a tabela existe (SQL Server: dbo; PostgreSQL: schema atual). */
+    /** Whether the table exists (SQL Server: dbo; PostgreSQL: current schema). */
     public static function has_table(string $table): bool
     {
         $table  = identifier::assert($table, 'tabela');
@@ -136,13 +136,13 @@ final class schema
         return $rows !== [];
     }
 
-    /** Alias de has_table(). */
+    /** Alias of has_table(). */
     public static function hasTable(string $table): bool
     {
         return self::has_table($table);
     }
 
-    /** Indica se a coluna existe na tabela (SQL Server: dbo; PostgreSQL: schema atual). */
+    /** Whether the column exists on the table (SQL Server: dbo; PostgreSQL: current schema). */
     public static function has_column(string $table, string $column): bool
     {
         $table  = identifier::assert($table, 'tabela');
@@ -170,17 +170,17 @@ final class schema
         return $rows !== [];
     }
 
-    /** Alias de has_column(). */
+    /** Alias of has_column(). */
     public static function hasColumn(string $table, string $column): bool
     {
         return self::has_column($table, $column);
     }
 
     /**
-     * Gramática DDL do driver (mysql, pgsql, sqlsrv ou dblib).
+     * DDL grammar for the driver (mysql, pgsql, sqlsrv, or dblib).
      *
-     * @param string|null $driver Driver; padrão: system.database.default.
-     * @throws builder_exception Para drivers sem suporte.
+     * @param string|null $driver Driver; default: system.database.default.
+     * @throws builder_exception For unsupported drivers.
      */
     public static function get_grammar(?string $driver = null): grammar
     {
@@ -197,7 +197,7 @@ final class schema
     }
 
     /**
-     * Colunas da tabela na ordem física (ORDINAL_POSITION).
+     * Table columns in physical order (ORDINAL_POSITION).
      *
      * @return list<string>
      */
@@ -237,7 +237,7 @@ final class schema
     }
 
     /**
-     * Compila o blueprint sem executar (útil em testes).
+     * Compiles the blueprint without running it (useful in tests).
      *
      * @return list<string>
      */
@@ -298,8 +298,8 @@ final class schema
     }
 
     /**
-     * Em CREATE TABLE a ordem das colunas no array define a ordem física.
-     * after/before/first só reordenam e são removidos do SQL.
+     * In CREATE TABLE the order of columns in the array is the physical order.
+     * after/before/first only reorder and are stripped from the SQL.
      */
     private static function reorder_create_columns(blueprint $blueprint): void
     {
@@ -378,7 +378,7 @@ final class schema
     }
 
     /**
-     * MySQL ALTER não tem BEFORE — resolve para AFTER/FIRST via information_schema.
+     * MySQL ALTER has no BEFORE — this resolves it to AFTER/FIRST through information_schema.
      */
     private static function resolve_before_modifiers(blueprint $blueprint, bool $resolveAgainstDatabase): void
     {
@@ -391,7 +391,7 @@ final class schema
             unset($column->attributes['before']);
 
             if (!$resolveAgainstDatabase) {
-                // Sem DB (compile/pretend puro): vira AFTER se a alvo já estiver no mesmo batch.
+                // No database (compile/pretend only): becomes AFTER when the target is already in this batch.
                 $batchNames = array_map(static fn (column_definition $c): string => $c->name, $blueprint->columns);
                 $pos        = array_search($target, $batchNames, true);
 

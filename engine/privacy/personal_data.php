@@ -3,20 +3,20 @@
 namespace MUCRM\engine\privacy;
 
 /**
- * Contrato LGPD de um model que guarda dados pessoais.
+ * LGPD contract for a model that stores personal data.
  *
  *   class customer extends model implements personal_data
  *   {
  *       use auditable;
  *
- *       // Os registros do titular. $subject é o que o app usa para achar a pessoa
- *       // (CPF, e-mail): o mesmo valor passado no php mucrm privacy:export.
+ *       // Records for this subject. $subject is whatever the app uses to find
+ *       // the person (tax id, email): the same value passed to php mucrm privacy:export.
  *       public static function of_subject(string $subject): iterable
  *       {
  *           return static::query()->where('cpf', $subject)->get();
  *       }
  *
- *       // Direito de acesso: o que vai para o arquivo do titular.
+ *       // Access request: what goes into the subject's file.
  *       public function export_personal_data(): array
  *       {
  *           return [
@@ -26,8 +26,8 @@ namespace MUCRM\engine\privacy;
  *           ];
  *       }
  *
- *       // Direito de eliminação: troca o que identifica a pessoa e salva.
- *       // O que a lei manda guardar (ex.: dados fiscais) fica.
+ *       // Erasure request: replace whatever identifies the person, then save.
+ *       // Keep what the law says you must keep (tax records, for example).
  *       public function anonymize(): void
  *       {
  *           $this->nome     = 'Titular anonimizado';
@@ -37,9 +37,9 @@ namespace MUCRM\engine\privacy;
  *       }
  *   }
  *
- * Registro que não pode ser tocado (nota fiscal dentro do prazo legal): declare no
- * model um método retention_reason(): ?string. Devolvendo um texto, a anonimização
- * pula o registro e mostra o motivo.
+ * A record that must not be touched (an invoice still inside the legal retention
+ * window): add retention_reason(): ?string on the model. A non-empty string skips
+ * that record and shows the reason.
  *
  *   php mucrm privacy:export 123.456.789-09
  *   php mucrm privacy:anonymize 123.456.789-09 --force
@@ -47,19 +47,19 @@ namespace MUCRM\engine\privacy;
 interface personal_data
 {
     /**
-     * Registros deste model que pertencem ao titular.
+     * Records of this model that belong to the subject.
      *
-     * @return iterable<static> A coleção da consulta (->get()) ou um array.
+     * @return iterable<static> The query collection (->get()) or an array.
      */
     public static function of_subject(string $subject): iterable;
 
     /**
-     * Dados pessoais do registro, para o arquivo do titular.
+     * Personal data from this record, for the subject's file.
      *
      * @return array<string, mixed>
      */
     public function export_personal_data(): array;
 
-    /** Troca os dados que identificam a pessoa (ou apaga o registro) e salva. */
+    /** Replaces the data that identifies the person (or deletes the record) and saves. */
     public function anonymize(): void;
 }

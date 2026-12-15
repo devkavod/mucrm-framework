@@ -5,19 +5,19 @@ namespace MUCRM\engine\http\web;
 use MUCRM\engine\template\view;
 
 /**
- * Executa a rota de http\web\router que corresponde à requisição: middlewares,
- * verificação de CSRF (POST, PUT, PATCH e DELETE) e handler.
+ * Runs the http\web\router route that matches the request: middleware,
+ * CSRF check (POST, PUT, PATCH, and DELETE), and the handler.
  *
- * Faz parte da pilha HTTP mínima de http\web (router, request, response e dispatcher).
- * O roteamento da aplicação usa MUCRM\engine\router (facade uri); request e response
- * desta pilha são usados pelo helper module() ao chamar handlers de módulos.
+ * Part of the small http\web stack (router, request, response, and dispatcher).
+ * Application routing uses MUCRM\engine\router (the uri facade); request and response
+ * from this stack are what the module() helper uses when calling module handlers.
  */
 final class dispatcher
 {
     /**
-     * @param router   $router   Rotas registradas.
-     * @param request  $request  Requisição atual.
-     * @param response $response Resposta a enviar.
+     * @param router   $router   Registered routes.
+     * @param request  $request  Current request.
+     * @param response $response Response to send.
      */
     public function __construct(
         private readonly router $router,
@@ -27,8 +27,8 @@ final class dispatcher
     }
 
     /**
-     * Responde 404 quando nenhuma rota corresponde e 419 quando o token CSRF é inválido.
-     * Um handler que devolve string tem o retorno enviado como HTML.
+     * Answers 404 when no route matches and 419 when the CSRF token is invalid.
+     * A handler that returns a string has that return sent as HTML.
      */
     public function dispatch(): void
     {
@@ -63,10 +63,10 @@ final class dispatcher
     }
 
     /**
-     * Chama o handler com request, response e os parâmetros da rota.
+     * Calls the handler with request, response, and the route parameters.
      *
-     * @param callable|array|string $handler Closure, [classe, método] ou classe invocável.
-     * @param array<string, mixed>  $params  Parâmetros da rota.
+     * @param callable|array|string $handler Closure, [class, method], or an invokable class.
+     * @param array<string, mixed>  $params  Route parameters.
      */
     private function invoke(callable|array|string $handler, array $params): mixed
     {

@@ -6,34 +6,34 @@ use MUCRM\engine\core\kernel;
 use MUCRM\engine\support\stack;
 
 /**
- * make:auth — login, cadastro, sair, "esqueci a senha" e confirmação de e-mail, prontos
- * para editar, na stack do projeto.
+ * make:auth — login, register, logout, "forgot password" and email confirmation, ready
+ * to edit, on the project's stack.
  *
  *   php mucrm make:auth
  *
- * Cria:
- *   app/http/web/handlers/auth_handler.php          login, cadastro e sair
- *   app/http/web/handlers/password_handler.php      esqueci a senha / nova senha
- *   app/http/web/handlers/verification_handler.php  confirme seu e-mail
- *   app/http/data/*_data.php                        regras dos formulários
- *   app/shared/mailers/*_mail.php                   e-mails do link de senha e de confirmação
- *   themes/{tema}/emails/auth/*.mucrm.php           corpo dos e-mails
- *   themes/{tema}/auth/*.mucrm.php                  (stack php)  ou  pages/auth/*.vue / .jsx
+ * Creates:
+ *   app/http/web/handlers/auth_handler.php          login, register and logout
+ *   app/http/web/handlers/password_handler.php      forgot password / new password
+ *   app/http/web/handlers/verification_handler.php  confirm your email
+ *   app/http/data/*_data.php                        form rules
+ *   app/shared/mailers/*_mail.php                   password-link and confirmation emails
+ *   themes/{theme}/emails/auth/*.mucrm.php          email bodies
+ *   themes/{theme}/auth/*.mucrm.php                 (php stack)  or  pages/auth/*.vue / .jsx
  *   database/migrations/..._create_password_reset_tokens_table.php
  *   database/migrations/..._add_email_verified_at_to_users_table.php
- * e acrescenta as rotas no routes/web.php.
+ * and adds the routes to routes/web.php.
  *
- * Usa a tabela users e o model app/shared/models/user.php que já vêm no projeto. O login
- * tem limite de 5 tentativas por minuto (por e-mail e IP); o pedido de link de senha, 5
- * por minuto por IP, sempre com a mesma resposta (não revela quem tem conta). Os e-mails
- * vão pela fila (php mucrm jobs:work).
+ * Uses the users table and the app/shared/models/user.php model that already ship with the project. Login
+ * is limited to 5 attempts per minute (by email and IP); the password-link request, 5
+ * per minute per IP, always with the same answer (it does not reveal who has an account). The emails
+ * go through the queue (php mucrm jobs:work).
  *
- * Se algum arquivo já existir, nada é criado.
+ * If any file already exists, nothing is created.
  */
 final class make_auth_command
 {
     /**
-     * @param list<string> $argv Argumentos no formato do CLI: [0 => 'mucrm', 1 => comando, 2.. => argumentos].
+     * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
      */
     public function handle(array $argv, output $out): int
     {
@@ -75,7 +75,7 @@ final class make_auth_command
                 $notice['path']                           => make_auth_stubs::verify_page($stack),
             ];
 
-            // Migrations: só as que o projeto ainda não tem (um nome igual já basta).
+            // Migrations: only the ones the project does not have yet (a matching name is enough).
             $migrations = [
                 'create_password_reset_tokens_table'   => make_auth_stubs::password_tokens_migration(),
                 'add_email_verified_at_to_users_table' => make_auth_stubs::email_verified_migration(),
@@ -95,15 +95,15 @@ final class make_auth_command
             scaffolding::write_files($files, $legacy);
 
             foreach (array_keys($files) as $path) {
-                $out->line('Criado: ' . scaffolding::relative($path));
+                $out->line('Created: ' . scaffolding::relative($path));
             }
 
             $this->add_routes($out);
 
             $out->line();
-            $out->line('Pronto: /entrar, /cadastro, /sair, /esqueci-a-senha e /email/verificar.');
-            $out->line('Rode php mucrm migrate e deixe php mucrm jobs:work rodando (os e-mails vão pela fila).');
-            $out->line("Proteja rotas com o middleware 'auth:user' e, para exigir e-mail confirmado, 'verified'.");
+            $out->line('Ready: /entrar, /cadastro, /sair, /esqueci-a-senha and /email/verificar.');
+            $out->line('Run php mucrm migrate and keep php mucrm jobs:work running (the emails go through the queue).');
+            $out->line("Protect routes with the 'auth:user' middleware and, to require a confirmed email, 'verified'.");
 
             return 0;
         } catch (\Throwable $e) {
@@ -112,9 +112,9 @@ final class make_auth_command
     }
 
     /**
-     * Caminho de uma migration nova em database/migrations, ou null se o projeto já tem
-     * uma com o mesmo nome (de outra data). $offset separa os horários de duas migrations
-     * criadas no mesmo segundo, para a ordem ficar certa.
+     * Path of a new migration in database/migrations, or null if the project already has
+     * one with the same name (from another date). $offset separates the timestamps of two migrations
+     * created in the same second, so the order stays right.
      */
     private function migration_path(string $slug, int $offset): ?string
     {
@@ -128,7 +128,7 @@ final class make_auth_command
     }
 
     /**
-     * Acrescenta as rotas no fim do routes/web.php (uma vez só).
+     * Appends the routes at the end of routes/web.php (once only).
      */
     private function add_routes(output $out): void
     {
@@ -136,7 +136,7 @@ final class make_auth_command
 
         if (!is_file($file)) {
             $out->line('');
-            $out->line('Sem routes/web.php: adicione as rotas abaixo onde preferir.');
+            $out->line('No routes/web.php: add the routes below wherever you prefer.');
             $out->line($this->routes());
 
             return;
@@ -145,7 +145,7 @@ final class make_auth_command
         $contents = (string) file_get_contents($file);
 
         if (str_contains($contents, 'auth_handler')) {
-            $out->line('Rotas: routes/web.php já usa o auth_handler (nada mudou).');
+            $out->line('Routes: routes/web.php already uses auth_handler (nothing changed).');
 
             return;
         }
@@ -157,8 +157,8 @@ final class make_auth_command
             'use MUCRM\\http\\web\\handlers\\verification_handler;',
         ]);
 
-        // O use entra depois do último use do arquivo (ou depois do <?php).
-        // O match termina no ';', então a quebra de linha (\n ou \r\n) fica onde estava.
+        // The use goes in after the file's last use (or after <?php).
+        // The match ends at ';', so the line break (\n or \r\n) stays where it was.
         if (preg_match_all('/^use [^;\r\n]+;/m', $contents, $matches, PREG_OFFSET_CAPTURE)) {
             $last     = end($matches[0]);
             $position = $last[1] + strlen($last[0]);
@@ -167,32 +167,32 @@ final class make_auth_command
             $contents = preg_replace('/^<\?php\s*/', '<?php' . $eol . $eol . $use . $eol . $eol, $contents, 1);
         }
 
-        // As rotas são normalizadas para \n antes de usar a quebra do arquivo: num checkout
-        // com CRLF o próprio texto já viria com \r\n e viraria \r\r\n.
+        // The routes are normalized to \n before using the file's line break: in a checkout
+        // with CRLF the text itself would already have \r\n and would become \r\r\n.
         $routes   = str_replace("\r\n", "\n", $this->routes());
         $contents = rtrim($contents) . $eol . $eol . str_replace("\n", $eol, $routes) . $eol;
 
         file_put_contents($file, $contents);
-        $out->line('Rotas:  routes/web.php (/entrar, /cadastro, /sair, /esqueci-a-senha, /redefinir-senha, /email/verificar)');
+        $out->line('Routes: routes/web.php (/entrar, /cadastro, /sair, /esqueci-a-senha, /redefinir-senha, /email/verificar)');
     }
 
     private function routes(): string
     {
         return <<<'PHP'
-// Login, cadastro e sair (php mucrm make:auth)
+// Login, register and logout (php mucrm make:auth)
 uri::get('/entrar', [auth_handler::class, 'login'])->name('login');
 uri::post('/entrar', [auth_handler::class, 'authenticate'])->name('login.store');
 uri::get('/cadastro', [auth_handler::class, 'register'])->name('register');
 uri::post('/cadastro', [auth_handler::class, 'store'])->name('register.store');
 uri::post('/sair', [auth_handler::class, 'logout'])->name('logout');
 
-// Esqueci a senha: link por e-mail, de uso único e com prazo
+// Forgot password: a one-time email link that expires
 uri::get('/esqueci-a-senha', [password_handler::class, 'forgot'])->name('password.request');
 uri::post('/esqueci-a-senha', [password_handler::class, 'send'])->name('password.email');
 uri::get('/redefinir-senha/{token}', [password_handler::class, 'edit'])->name('password.reset');
 uri::post('/redefinir-senha', [password_handler::class, 'update'])->name('password.update');
 
-// Confirmação de e-mail (rotas que exigem: middleware 'verified')
+// Email confirmation (routes that require it: middleware 'verified')
 uri::get('/email/verificar', [verification_handler::class, 'notice'])->name('verification.notice')->middleware('auth:user');
 uri::get('/email/verificar/{id:int}/{hash}', [verification_handler::class, 'verify'])->name('verification.verify')->middleware('signed');
 uri::post('/email/reenviar', [verification_handler::class, 'resend'])->name('verification.send')->middleware('auth:user');
@@ -202,19 +202,19 @@ PHP;
     private function handler_stub(string $stack, string $loginPage, string $registerPage): string
     {
         $showLogin = $stack === stack::PHP
-            ? "return \$this->view('{$loginPage}')->title('Entrar');"
+            ? "return \$this->view('{$loginPage}')->title('Sign in');"
             : "return inertia('{$loginPage}');";
 
         $showRegister = $stack === stack::PHP
-            ? "return \$this->view('{$registerPage}')->title('Criar conta');"
+            ? "return \$this->view('{$registerPage}')->title('Create account');"
             : "return inertia('{$registerPage}');";
 
         return <<<PHP
 <?php
 
 /**
- * Gerado pelo MUCRM Framework (php mucrm make:auth).
- * Em caso de dúvidas, acesse: https://mucrm.com.br/docs
+ * Generated by the MUCRM Framework (php mucrm make:auth).
+ * Questions: https://mucrm.com.br/docs
  */
 
 namespace MUCRM\\http\\web\\handlers;
@@ -226,11 +226,11 @@ use MUCRM\\http\\handler;
 use MUCRM\\shared\\models\\user;
 
 /**
- * Login, cadastro e sair do site (guard 'user').
+ * Login, register and logout (the 'user' guard).
  */
 class auth_handler extends handler
 {
-    /** Quantas tentativas de login erradas por minuto, por e-mail e IP. */
+    /** How many failed login attempts per minute, by email and IP. */
     private const MAX_ATTEMPTS = 5;
 
     /** GET /entrar */
@@ -257,7 +257,7 @@ class auth_handler extends handler
 
         if (!auth::attempt(['email' => \$data['email'], 'password' => \$data['password']], (bool) request('remember'))) {
             \$limiter->hit(\$key, 60);
-            res()->with_input('email', 'E-mail ou senha incorretos.')->back();
+            res()->with_input('email', 'Email or password is incorrect.')->back();
         }
 
         \$limiter->clear(\$key);
@@ -288,10 +288,10 @@ class auth_handler extends handler
 
         auth::login(\$user, 'user');
 
-        // Link de confirmação do e-mail (vai pela fila).
+        // Email confirmation link (goes through the queue).
         verification_handler::send_link(\$user);
 
-        res()->success('Conta criada. Enviamos um link para confirmar seu e-mail.')->to('home');
+        res()->success('Account created. We sent a link to confirm your email.')->to('home');
     }
 
     /** POST /sair */
@@ -312,7 +312,7 @@ PHP;
 <?php
 
 /**
- * Gerado pelo MUCRM Framework (php mucrm make:auth).
+ * Generated by the MUCRM Framework (php mucrm make:auth).
  */
 
 namespace {$namespace};
@@ -320,7 +320,7 @@ namespace {$namespace};
 use MUCRM\\engine\\http\\data;
 
 /**
- * Formulário de login. No handler: \$data = login_data::validate();
+ * Login form. In the handler: \$data = login_data::validate();
  */
 class login_data extends data
 {
@@ -335,9 +335,9 @@ class login_data extends data
     public function messages(): array
     {
         return [
-            'email.required'    => 'Informe o e-mail.',
-            'email.email'       => 'Este e-mail não parece válido.',
-            'password.required' => 'Informe a senha.',
+            'email.required'    => 'Enter your email.',
+            'email.email'       => 'This email does not look valid.',
+            'password.required' => 'Enter your password.',
         ];
     }
 }
@@ -351,7 +351,7 @@ PHP;
 <?php
 
 /**
- * Gerado pelo MUCRM Framework (php mucrm make:auth).
+ * Generated by the MUCRM Framework (php mucrm make:auth).
  */
 
 namespace {$namespace};
@@ -359,9 +359,9 @@ namespace {$namespace};
 use MUCRM\\engine\\http\\data;
 
 /**
- * Formulário de cadastro. No handler: \$data = register_data::validate();
+ * Registration form. In the handler: \$data = register_data::validate();
  *
- * A regra 'password' segue config auth.password (tamanho mínimo, números, símbolos...).
+ * The 'password' rule follows config auth.password (minimum length, numbers, symbols...).
  */
 class register_data extends data
 {
@@ -378,12 +378,12 @@ class register_data extends data
     public function messages(): array
     {
         return [
-            'name.required'               => 'Informe seu nome.',
-            'email.required'              => 'Informe o e-mail.',
-            'email.email'                 => 'Este e-mail não parece válido.',
-            'email.unique'                => 'Já existe uma conta com este e-mail.',
-            'password.required'           => 'Crie uma senha.',
-            'password_confirmation.match' => 'As senhas não conferem.',
+            'name.required'               => 'Enter your name.',
+            'email.required'              => 'Enter your email.',
+            'email.email'                 => 'This email does not look valid.',
+            'email.unique'                => 'An account with this email already exists.',
+            'password.required'           => 'Create a password.',
+            'password_confirmation.match' => 'The passwords do not match.',
         ];
     }
 }
@@ -399,7 +399,7 @@ PHP;
 <?php $flash = flash_message(); ?>
 
 <main style="width: 100%; max-width: 380px;">
-    <h1 style="margin: 0 0 24px; color: #f8fafc;">Entrar</h1>
+    <h1 style="margin: 0 0 24px; color: #f8fafc;">Sign in</h1>
 
     <?php if ($flash): ?>
         <p style="color: <?= $flash['type'] === 'success' ? '#4ade80' : '#f87171' ?>;"><?= e($flash['message']) ?></p>
@@ -409,26 +409,26 @@ PHP;
         <?= csrf() ?>
 
         <label style="display: block; margin-bottom: 16px;">
-            E-mail
+            Email
             <input type="email" name="email" value="<?= e(old('email')) ?>" autocomplete="email" required style="display: block; width: 100%; padding: 8px;" />
             <small style="color: #f87171;"><?= e(error('email')) ?></small>
         </label>
 
         <label style="display: block; margin-bottom: 16px;">
-            Senha
+            Password
             <input type="password" name="password" autocomplete="current-password" required style="display: block; width: 100%; padding: 8px;" />
             <small style="color: #f87171;"><?= e(error('password')) ?></small>
         </label>
 
         <label style="display: block; margin-bottom: 24px;">
-            <input type="checkbox" name="remember" value="1" /> Manter conectado
+            <input type="checkbox" name="remember" value="1" /> Stay signed in
         </label>
 
-        <button type="submit" style="width: 100%; padding: 10px;">Entrar</button>
+        <button type="submit" style="width: 100%; padding: 10px;">Sign in</button>
     </form>
 
-    <p><a href="<?= e(to('password.request')) ?>">Esqueci a senha</a></p>
-    <p>Não tem conta? <a href="<?= e(to('register')) ?>">Criar conta</a></p>
+    <p><a href="<?= e(to('password.request')) ?>">Forgot password</a></p>
+    <p>No account? <a href="<?= e(to('register')) ?>">Create account</a></p>
 </main>
 
 PHP,
@@ -454,39 +454,39 @@ function submit() {
 </script>
 
 <template>
-    <Head title="Entrar" />
+    <Head title="Sign in" />
 
     <main class="mx-auto w-full max-w-sm py-12">
-        <h1 class="mb-6 text-2xl font-bold">Entrar</h1>
+        <h1 class="mb-6 text-2xl font-bold">Sign in</h1>
 
         <p v-if="$page.flash?.success" class="mb-4 text-sm text-green-600">{{ $page.flash.success }}</p>
 
         <form class="space-y-4" @submit.prevent="submit">
             <label class="block">
-                <span class="text-sm">E-mail</span>
+                <span class="text-sm">Email</span>
                 <input v-model="form.email" type="email" autocomplete="email" required class="mt-1 block w-full rounded border px-3 py-2" />
                 <small v-if="form.errors.email" class="text-red-600">{{ form.errors.email }}</small>
             </label>
 
             <label class="block">
-                <span class="text-sm">Senha</span>
+                <span class="text-sm">Password</span>
                 <input v-model="form.password" type="password" autocomplete="current-password" required class="mt-1 block w-full rounded border px-3 py-2" />
                 <small v-if="form.errors.password" class="text-red-600">{{ form.errors.password }}</small>
             </label>
 
             <label class="flex items-center gap-2 text-sm">
                 <input v-model="form.remember" type="checkbox" />
-                Manter conectado
+                Stay signed in
             </label>
 
-            <button type="submit" class="w-full rounded bg-black px-3 py-2 text-white" :disabled="form.processing">Entrar</button>
+            <button type="submit" class="w-full rounded bg-black px-3 py-2 text-white" :disabled="form.processing">Sign in</button>
         </form>
 
         <p class="mt-6 text-sm">
-            <Link :href="to('password.request')" class="underline">Esqueci a senha</Link>
+            <Link :href="to('password.request')" class="underline">Forgot password</Link>
         </p>
         <p class="mt-2 text-sm">
-            Não tem conta? <Link :href="to('register')" class="underline">Criar conta</Link>
+            No account? <Link :href="to('register')" class="underline">Create account</Link>
         </p>
     </main>
 </template>
@@ -503,39 +503,39 @@ VUE,
 <?php // Cadastro. Handler: app/http/web/handlers/auth_handler.php ?>
 
 <main style="width: 100%; max-width: 380px;">
-    <h1 style="margin: 0 0 24px; color: #f8fafc;">Criar conta</h1>
+    <h1 style="margin: 0 0 24px; color: #f8fafc;">Create account</h1>
 
     <form method="post" action="<?= e(to('register.store')) ?>">
         <?= csrf() ?>
 
         <label style="display: block; margin-bottom: 16px;">
-            Nome
+            Name
             <input type="text" name="name" value="<?= e(old('name')) ?>" autocomplete="name" required style="display: block; width: 100%; padding: 8px;" />
             <small style="color: #f87171;"><?= e(error('name')) ?></small>
         </label>
 
         <label style="display: block; margin-bottom: 16px;">
-            E-mail
+            Email
             <input type="email" name="email" value="<?= e(old('email')) ?>" autocomplete="email" required style="display: block; width: 100%; padding: 8px;" />
             <small style="color: #f87171;"><?= e(error('email')) ?></small>
         </label>
 
         <label style="display: block; margin-bottom: 16px;">
-            Senha
+            Password
             <input type="password" name="password" autocomplete="new-password" required style="display: block; width: 100%; padding: 8px;" />
             <small style="color: #f87171;"><?= e(error('password')) ?></small>
         </label>
 
         <label style="display: block; margin-bottom: 24px;">
-            Repita a senha
+            Repeat the password
             <input type="password" name="password_confirmation" autocomplete="new-password" required style="display: block; width: 100%; padding: 8px;" />
             <small style="color: #f87171;"><?= e(error('password_confirmation')) ?></small>
         </label>
 
-        <button type="submit" style="width: 100%; padding: 10px;">Criar conta</button>
+        <button type="submit" style="width: 100%; padding: 10px;">Create account</button>
     </form>
 
-    <p>Já tem conta? <a href="<?= e(to('login')) ?>">Entrar</a></p>
+    <p>Already have an account? <a href="<?= e(to('login')) ?>">Sign in</a></p>
 </main>
 
 PHP,
@@ -562,41 +562,41 @@ function submit() {
 </script>
 
 <template>
-    <Head title="Criar conta" />
+    <Head title="Create account" />
 
     <main class="mx-auto w-full max-w-sm py-12">
-        <h1 class="mb-6 text-2xl font-bold">Criar conta</h1>
+        <h1 class="mb-6 text-2xl font-bold">Create account</h1>
 
         <form class="space-y-4" @submit.prevent="submit">
             <label class="block">
-                <span class="text-sm">Nome</span>
+                <span class="text-sm">Name</span>
                 <input v-model="form.name" type="text" autocomplete="name" required class="mt-1 block w-full rounded border px-3 py-2" />
                 <small v-if="form.errors.name" class="text-red-600">{{ form.errors.name }}</small>
             </label>
 
             <label class="block">
-                <span class="text-sm">E-mail</span>
+                <span class="text-sm">Email</span>
                 <input v-model="form.email" type="email" autocomplete="email" required class="mt-1 block w-full rounded border px-3 py-2" />
                 <small v-if="form.errors.email" class="text-red-600">{{ form.errors.email }}</small>
             </label>
 
             <label class="block">
-                <span class="text-sm">Senha</span>
+                <span class="text-sm">Password</span>
                 <input v-model="form.password" type="password" autocomplete="new-password" required class="mt-1 block w-full rounded border px-3 py-2" />
                 <small v-if="form.errors.password" class="text-red-600">{{ form.errors.password }}</small>
             </label>
 
             <label class="block">
-                <span class="text-sm">Repita a senha</span>
+                <span class="text-sm">Repeat the password</span>
                 <input v-model="form.password_confirmation" type="password" autocomplete="new-password" required class="mt-1 block w-full rounded border px-3 py-2" />
                 <small v-if="form.errors.password_confirmation" class="text-red-600">{{ form.errors.password_confirmation }}</small>
             </label>
 
-            <button type="submit" class="w-full rounded bg-black px-3 py-2 text-white" :disabled="form.processing">Criar conta</button>
+            <button type="submit" class="w-full rounded bg-black px-3 py-2 text-white" :disabled="form.processing">Create account</button>
         </form>
 
         <p class="mt-6 text-sm">
-            Já tem conta? <Link :href="to('login')" class="underline">Entrar</Link>
+            Already have an account? <Link :href="to('login')" class="underline">Sign in</Link>
         </p>
     </main>
 </template>
@@ -624,39 +624,39 @@ export default function Login() {
 
     return (
         <>
-            <Head title="Entrar" />
+            <Head title="Sign in" />
 
             <main className="mx-auto w-full max-w-sm py-12">
-                <h1 className="mb-6 text-2xl font-bold">Entrar</h1>
+                <h1 className="mb-6 text-2xl font-bold">Sign in</h1>
 
                 {flash?.success && <p className="mb-4 text-sm text-green-600">{flash.success}</p>}
 
                 <form className="space-y-4" onSubmit={submit}>
                     <label className="block">
-                        <span className="text-sm">E-mail</span>
+                        <span className="text-sm">Email</span>
                         <input type="email" autoComplete="email" required value={form.data.email} onChange={(e) => form.setData('email', e.target.value)} className="mt-1 block w-full rounded border px-3 py-2" />
                         {form.errors.email && <small className="text-red-600">{form.errors.email}</small>}
                     </label>
 
                     <label className="block">
-                        <span className="text-sm">Senha</span>
+                        <span className="text-sm">Password</span>
                         <input type="password" autoComplete="current-password" required value={form.data.password} onChange={(e) => form.setData('password', e.target.value)} className="mt-1 block w-full rounded border px-3 py-2" />
                         {form.errors.password && <small className="text-red-600">{form.errors.password}</small>}
                     </label>
 
                     <label className="flex items-center gap-2 text-sm">
                         <input type="checkbox" checked={form.data.remember} onChange={(e) => form.setData('remember', e.target.checked)} />
-                        Manter conectado
+                        Stay signed in
                     </label>
 
-                    <button type="submit" className="w-full rounded bg-black px-3 py-2 text-white" disabled={form.processing}>Entrar</button>
+                    <button type="submit" className="w-full rounded bg-black px-3 py-2 text-white" disabled={form.processing}>Sign in</button>
                 </form>
 
                 <p className="mt-6 text-sm">
-                    <Link href={to('password.request')} className="underline">Esqueci a senha</Link>
+                    <Link href={to('password.request')} className="underline">Forgot password</Link>
                 </p>
                 <p className="mt-2 text-sm">
-                    Não tem conta? <Link href={to('register')} className="underline">Criar conta</Link>
+                    No account? <Link href={to('register')} className="underline">Create account</Link>
                 </p>
             </main>
         </>
@@ -693,22 +693,22 @@ export default function Register() {
 
     return (
         <>
-            <Head title="Criar conta" />
+            <Head title="Create account" />
 
             <main className="mx-auto w-full max-w-sm py-12">
-                <h1 className="mb-6 text-2xl font-bold">Criar conta</h1>
+                <h1 className="mb-6 text-2xl font-bold">Create account</h1>
 
                 <form className="space-y-4" onSubmit={submit}>
-                    {field('name', 'Nome', 'text', 'name')}
-                    {field('email', 'E-mail', 'email', 'email')}
-                    {field('password', 'Senha', 'password', 'new-password')}
-                    {field('password_confirmation', 'Repita a senha', 'password', 'new-password')}
+                    {field('name', 'Name', 'text', 'name')}
+                    {field('email', 'Email', 'email', 'email')}
+                    {field('password', 'Password', 'password', 'new-password')}
+                    {field('password_confirmation', 'Repeat the password', 'password', 'new-password')}
 
-                    <button type="submit" className="w-full rounded bg-black px-3 py-2 text-white" disabled={form.processing}>Criar conta</button>
+                    <button type="submit" className="w-full rounded bg-black px-3 py-2 text-white" disabled={form.processing}>Create account</button>
                 </form>
 
                 <p className="mt-6 text-sm">
-                    Já tem conta? <Link href={to('login')} className="underline">Entrar</Link>
+                    Already have an account? <Link href={to('login')} className="underline">Sign in</Link>
                 </p>
             </main>
         </>
@@ -723,7 +723,7 @@ JSX;
 
     private function usage(output $out): void
     {
-        $out->error('Uso:');
+        $out->error('Usage:');
         $out->error('  php mucrm make:auth');
     }
 }

@@ -3,7 +3,7 @@
 namespace MUCRM\engine\schema;
 
 /**
- * Definição de uma tabela, montada dentro de schema::create() ou schema::table().
+ * Table definition, built inside schema::create() or schema::table().
  *
  *   schema::create('news', function (blueprint $table) {
  *       $table->id();
@@ -15,8 +15,8 @@ namespace MUCRM\engine\schema;
  *       $table->index('active');
  *   });
  *
- * Cada método existe em camelCase e em snake_case (padrão MUCRM). A tradução para
- * SQL é feita pela gramática do banco (schema/grammars).
+ * Every method exists in camelCase and in snake_case (the MUCRM default). The
+ * database grammar (schema/grammars) turns it into SQL.
  */
 final class blueprint
 {
@@ -39,8 +39,8 @@ final class blueprint
     public ?string $renameTo = null;
 
     /**
-     * @param string $table  Nome da tabela.
-     * @param string $action create, table, drop, dropIfExists ou rename.
+     * @param string $table  Table name.
+     * @param string $action create, table, drop, dropIfExists, or rename.
      */
     public function __construct(string $table, string $action = 'create')
     {
@@ -48,248 +48,248 @@ final class blueprint
         $this->action = $action;
     }
 
-    /** Chave primária BIGINT autoincremento (padrão: coluna 'id'). */
+    /** BIGINT auto-increment primary key (default column: 'id'). */
     public function id(string $column = 'id'): column_definition
     {
         return $this->bigIncrements($column);
     }
 
-    /** Chave primária INT autoincremento. */
+    /** INT auto-increment primary key. */
     public function increments(string $column): column_definition
     {
         return $this->add_column($column, 'increments', ['unsigned' => true, 'autoIncrement' => true, 'primary' => true]);
     }
 
-    /** Chave primária BIGINT autoincremento. */
+    /** BIGINT auto-increment primary key. */
     public function bigIncrements(string $column): column_definition
     {
         return $this->add_column($column, 'bigIncrements', ['unsigned' => true, 'autoIncrement' => true, 'primary' => true]);
     }
 
-    /** Chave primária TINYINT autoincremento. */
+    /** TINYINT auto-increment primary key. */
     public function tinyIncrements(string $column): column_definition
     {
         return $this->add_column($column, 'tinyIncrements', ['unsigned' => true, 'autoIncrement' => true, 'primary' => true]);
     }
 
-    /** Chave primária SMALLINT autoincremento. */
+    /** SMALLINT auto-increment primary key. */
     public function smallIncrements(string $column): column_definition
     {
         return $this->add_column($column, 'smallIncrements', ['unsigned' => true, 'autoIncrement' => true, 'primary' => true]);
     }
 
-    /** Coluna INT. */
+    /** INT column. */
     public function integer(string $column, bool $autoIncrement = false, bool $unsigned = false): column_definition
     {
         return $this->add_column($column, 'integer', compact('autoIncrement', 'unsigned'));
     }
 
-    /** Coluna TINYINT. */
+    /** TINYINT column. */
     public function tinyInteger(string $column, bool $autoIncrement = false, bool $unsigned = false): column_definition
     {
         return $this->add_column($column, 'tinyInteger', compact('autoIncrement', 'unsigned'));
     }
 
-    /** Coluna SMALLINT. */
+    /** SMALLINT column. */
     public function smallInteger(string $column, bool $autoIncrement = false, bool $unsigned = false): column_definition
     {
         return $this->add_column($column, 'smallInteger', compact('autoIncrement', 'unsigned'));
     }
 
-    /** Coluna MEDIUMINT (INT no SQL Server). */
+    /** MEDIUMINT column (INT on SQL Server). */
     public function mediumInteger(string $column, bool $autoIncrement = false, bool $unsigned = false): column_definition
     {
         return $this->add_column($column, 'mediumInteger', compact('autoIncrement', 'unsigned'));
     }
 
-    /** Coluna BIGINT. */
+    /** BIGINT column. */
     public function bigInteger(string $column, bool $autoIncrement = false, bool $unsigned = false): column_definition
     {
         return $this->add_column($column, 'bigInteger', compact('autoIncrement', 'unsigned'));
     }
 
-    /** Coluna INT sem sinal (no SQL Server, sem efeito). */
+    /** Unsigned INT column (no effect on SQL Server). */
     public function unsignedInteger(string $column, bool $autoIncrement = false): column_definition
     {
         return $this->integer($column, $autoIncrement, true);
     }
 
-    /** Coluna BIGINT sem sinal (no SQL Server, sem efeito). */
+    /** Unsigned BIGINT column (no effect on SQL Server). */
     public function unsignedBigInteger(string $column, bool $autoIncrement = false): column_definition
     {
         return $this->bigInteger($column, $autoIncrement, true);
     }
 
     /**
-     * Coluna DECIMAL.
+     * DECIMAL column.
      *
-     * @param string $column Nome da coluna.
-     * @param int    $total  Total de dígitos.
-     * @param int    $places Dígitos após a vírgula.
+     * @param string $column Column name.
+     * @param int    $total  Total digits.
+     * @param int    $places Digits after the decimal point.
      */
     public function decimal(string $column, int $total = 8, int $places = 2): column_definition
     {
         return $this->add_column($column, 'decimal', ['total' => $total, 'places' => $places]);
     }
 
-    /** Coluna de ponto flutuante. */
+    /** Floating-point column. */
     public function float(string $column, int $precision = 53): column_definition
     {
         return $this->add_column($column, 'float', ['precision' => $precision]);
     }
 
-    /** Coluna de ponto flutuante de precisão dupla. */
+    /** Double-precision floating-point column. */
     public function double(string $column, ?int $total = null, ?int $places = null): column_definition
     {
         return $this->add_column($column, 'double', ['total' => $total, 'places' => $places]);
     }
 
-    /** Coluna booleana (MySQL: TINYINT(1); SQL Server: BIT). */
+    /** Boolean column (MySQL: TINYINT(1); SQL Server: BIT). */
     public function boolean(string $column): column_definition
     {
         return $this->add_column($column, 'boolean');
     }
 
-    /** Coluna VARCHAR (NVARCHAR no SQL Server). */
+    /** VARCHAR column (NVARCHAR on SQL Server). */
     public function string(string $column, int $length = 255): column_definition
     {
         return $this->add_column($column, 'string', ['length' => $length]);
     }
 
-    /** Coluna CHAR de tamanho fixo (NCHAR no SQL Server). */
+    /** Fixed-length CHAR column (NCHAR on SQL Server). */
     public function char(string $column, int $length = 255): column_definition
     {
         return $this->add_column($column, 'char', ['length' => $length]);
     }
 
-    /** Coluna de texto longo. */
+    /** Long text column. */
     public function text(string $column): column_definition
     {
         return $this->add_column($column, 'text');
     }
 
-    /** Coluna MEDIUMTEXT (NVARCHAR(MAX) no SQL Server). */
+    /** MEDIUMTEXT column (NVARCHAR(MAX) on SQL Server). */
     public function mediumText(string $column): column_definition
     {
         return $this->add_column($column, 'mediumText');
     }
 
-    /** Coluna LONGTEXT (NVARCHAR(MAX) no SQL Server). */
+    /** LONGTEXT column (NVARCHAR(MAX) on SQL Server). */
     public function longText(string $column): column_definition
     {
         return $this->add_column($column, 'longText');
     }
 
-    /** Coluna binária. */
+    /** Binary column. */
     public function binary(string $column): column_definition
     {
         return $this->add_column($column, 'binary');
     }
 
-    /** Coluna DATE. */
+    /** DATE column. */
     public function date(string $column): column_definition
     {
         return $this->add_column($column, 'date');
     }
 
-    /** Coluna de data e hora. */
+    /** Date and time column. */
     public function dateTime(string $column, int $precision = 0): column_definition
     {
         return $this->add_column($column, 'dateTime', ['precision' => $precision]);
     }
 
-    /** Coluna de data e hora com fuso, quando o banco suporta. */
+    /** Date and time column with time zone, when the database supports it. */
     public function dateTimeTz(string $column, int $precision = 0): column_definition
     {
         return $this->add_column($column, 'dateTimeTz', ['precision' => $precision]);
     }
 
-    /** Coluna TIME. */
+    /** TIME column. */
     public function time(string $column, int $precision = 0): column_definition
     {
         return $this->add_column($column, 'time', ['precision' => $precision]);
     }
 
-    /** Coluna TIME com fuso, quando o banco suporta. */
+    /** TIME column with time zone, when the database supports it. */
     public function timeTz(string $column, int $precision = 0): column_definition
     {
         return $this->add_column($column, 'timeTz', ['precision' => $precision]);
     }
 
-    /** Coluna TIMESTAMP. */
+    /** TIMESTAMP column. */
     public function timestamp(string $column, int $precision = 0): column_definition
     {
         return $this->add_column($column, 'timestamp', ['precision' => $precision]);
     }
 
-    /** Coluna TIMESTAMP com fuso, quando o banco suporta. */
+    /** TIMESTAMP column with time zone, when the database supports it. */
     public function timestampTz(string $column, int $precision = 0): column_definition
     {
         return $this->add_column($column, 'timestampTz', ['precision' => $precision]);
     }
 
-    /** Colunas created_at e updated_at, ambas anuláveis. */
+    /** created_at and updated_at columns, both nullable. */
     public function timestamps(int $precision = 0): void
     {
         $this->timestamp('created_at', $precision)->nullable();
         $this->timestamp('updated_at', $precision)->nullable();
     }
 
-    /** Colunas created_at e updated_at com fuso, ambas anuláveis. */
+    /** created_at and updated_at columns with time zone, both nullable. */
     public function timestampsTz(int $precision = 0): void
     {
         $this->timestampTz('created_at', $precision)->nullable();
         $this->timestampTz('updated_at', $precision)->nullable();
     }
 
-    /** Coluna deleted_at anulável, usada pela trait soft_deletes do model. */
+    /** Nullable deleted_at column, used by the model's soft_deletes trait. */
     public function softDeletes(string $column = 'deleted_at', int $precision = 0): column_definition
     {
         return $this->timestamp($column, $precision)->nullable();
     }
 
-    /** Remove a coluna de soft delete. */
+    /** Drops the soft-delete column. */
     public function dropSoftDeletes(string $column = 'deleted_at'): self
     {
         return $this->dropColumn($column);
     }
 
-    /** Coluna de ano. */
+    /** Year column. */
     public function year(string $column): column_definition
     {
         return $this->add_column($column, 'year');
     }
 
-    /** Coluna JSON (NVARCHAR(MAX) no SQL Server). */
+    /** JSON column (NVARCHAR(MAX) on SQL Server). */
     public function json(string $column): column_definition
     {
         return $this->add_column($column, 'json');
     }
 
-    /** Coluna JSON binária (o SQL Server não suporta). */
+    /** Binary JSON column (SQL Server does not support it). */
     public function jsonb(string $column): column_definition
     {
         return $this->add_column($column, 'jsonb');
     }
 
-    /** Coluna UUID (MySQL: CHAR(36); SQL Server: UNIQUEIDENTIFIER). */
+    /** UUID column (MySQL: CHAR(36); SQL Server: UNIQUEIDENTIFIER). */
     public function uuid(string $column): column_definition
     {
         return $this->add_column($column, 'uuid');
     }
 
-    /** Coluna ULID (mesmo tipo de uuid()). */
+    /** ULID column (same type as uuid()). */
     public function ulid(string $column): column_definition
     {
         return $this->add_column($column, 'ulid');
     }
 
     /**
-     * Coluna que aceita apenas um dos valores informados
-     * (MySQL: ENUM; SQL Server: NVARCHAR com CHECK).
+     * Column that accepts only one of the given values
+     * (MySQL: ENUM; SQL Server: NVARCHAR with a CHECK).
      *
-     * @param string       $column  Nome da coluna.
-     * @param list<string> $allowed Valores permitidos.
+     * @param string       $column  Column name.
+     * @param list<string> $allowed Allowed values.
      */
     public function enum(string $column, array $allowed): column_definition
     {
@@ -297,10 +297,10 @@ final class blueprint
     }
 
     /**
-     * Coluna SET do MySQL (aceita vários valores da lista). Não suportada no SQL Server.
+     * MySQL SET column (accepts several values from the list). Not supported on SQL Server.
      *
-     * @param string       $column  Nome da coluna.
-     * @param list<string> $allowed Valores permitidos.
+     * @param string       $column  Column name.
+     * @param list<string> $allowed Allowed values.
      */
     public function set(string $column, array $allowed): column_definition
     {
@@ -308,11 +308,11 @@ final class blueprint
     }
 
     /**
-     * Coluna BIGINT sem sinal para chave estrangeira, do mesmo tipo que id();
-     * complete com ->constrained().
+     * Unsigned BIGINT column for a foreign key, the same type as id();
+     * finish with ->constrained().
      *
-     * Para referenciar uma tabela criada com increments() (INT), use unsignedInteger()
-     * e foreign(), para que os tipos das colunas sejam iguais.
+     * To reference a table created with increments() (INT), use unsignedInteger()
+     * and foreign(), so the column types match.
      */
     public function foreignId(string $column): foreign_id_column
     {
@@ -322,7 +322,7 @@ final class blueprint
         return $columnDefinition;
     }
 
-    /** Coluna UUID para chave estrangeira; complete com ->constrained(). */
+    /** UUID column for a foreign key; finish with ->constrained(). */
     public function foreignUuid(string $column): foreign_id_column
     {
         $columnDefinition = new foreign_id_column($this, $column, 'foreignUuid');
@@ -332,10 +332,10 @@ final class blueprint
     }
 
     /**
-     * Cria um índice comum.
+     * Creates a plain index.
      *
-     * @param list<string>|string $columns Coluna ou colunas do índice.
-     * @param string|null         $name    Nome do índice; padrão: {tabela}_{colunas}_index.
+     * @param list<string>|string $columns Index column or columns.
+     * @param string|null         $name    Index name; default: {table}_{columns}_index.
      */
     public function index(array|string $columns, ?string $name = null): self
     {
@@ -343,10 +343,10 @@ final class blueprint
     }
 
     /**
-     * Cria um índice único.
+     * Creates a unique index.
      *
-     * @param list<string>|string $columns Coluna ou colunas do índice.
-     * @param string|null         $name    Nome do índice; padrão: {tabela}_{colunas}_unique.
+     * @param list<string>|string $columns Index column or columns.
+     * @param string|null         $name    Index name; default: {table}_{columns}_unique.
      */
     public function unique(array|string $columns, ?string $name = null): self
     {
@@ -354,10 +354,10 @@ final class blueprint
     }
 
     /**
-     * Define a chave primária (simples ou composta).
+     * Sets the primary key (single or composite).
      *
-     * @param list<string>|string $columns Coluna ou colunas do índice.
-     * @param string|null         $name    Nome do índice; padrão: {tabela}_{colunas}_primary.
+     * @param list<string>|string $columns Index column or columns.
+     * @param string|null         $name    Index name; default: {table}_{columns}_primary.
      */
     public function primary(array|string $columns, ?string $name = null): self
     {
@@ -365,10 +365,10 @@ final class blueprint
     }
 
     /**
-     * Cria um índice FULLTEXT.
+     * Creates a FULLTEXT index.
      *
-     * @param list<string>|string $columns Coluna ou colunas do índice.
-     * @param string|null         $name    Nome do índice; padrão: {tabela}_{colunas}_fulltext.
+     * @param list<string>|string $columns Index column or columns.
+     * @param string|null         $name    Index name; default: {table}_{columns}_fulltext.
      */
     public function fullText(array|string $columns, ?string $name = null): self
     {
@@ -376,10 +376,10 @@ final class blueprint
     }
 
     /**
-     * Cria um índice espacial.
+     * Creates a spatial index.
      *
-     * @param list<string>|string $columns Coluna ou colunas do índice.
-     * @param string|null         $name    Nome do índice; padrão: {tabela}_{colunas}_spatial.
+     * @param list<string>|string $columns Index column or columns.
+     * @param string|null         $name    Index name; default: {table}_{columns}_spatial.
      */
     public function spatialIndex(array|string $columns, ?string $name = null): self
     {
@@ -407,9 +407,9 @@ final class blueprint
     }
 
     /**
-     * Remove a chave primária.
+     * Drops the primary key.
      *
-     * @param string|null $index Nome da restrição (SQL Server); padrão: {tabela}_id_primary.
+     * @param string|null $index Constraint name (SQL Server); default: {table}_id_primary.
      */
     public function dropPrimary(?string $index = null): self
     {
@@ -439,12 +439,12 @@ final class blueprint
     }
 
     /**
-     * Cria uma chave estrangeira; complete com ->references()->on().
+     * Creates a foreign key; finish with ->references()->on().
      *
      *   $table->foreign('user_id')->references('id')->on('users')->onDelete('cascade');
      *
-     * @param list<string>|string $columns Coluna ou colunas locais.
-     * @param string|null         $name    Nome da restrição; padrão: {tabela}_{colunas}_foreign.
+     * @param list<string>|string $columns Local column or columns.
+     * @param string|null         $name    Constraint name; default: {table}_{columns}_foreign.
      */
     public function foreign(array|string $columns, ?string $name = null): foreign_key_definition
     {
@@ -455,9 +455,9 @@ final class blueprint
     }
 
     /**
-     * Remove uma chave estrangeira.
+     * Drops a foreign key.
      *
-     * @param list<string>|string $index Nome da restrição ou lista de colunas.
+     * @param list<string>|string $index Constraint name or list of columns.
      */
     public function dropForeign(array|string $index): self
     {
@@ -489,7 +489,7 @@ final class blueprint
         return $this->dropColumn($columns);
     }
 
-    /** Renomeia uma coluna. */
+    /** Renames a column. */
     public function renameColumn(string $from, string $to): self
     {
         $this->commands[] = [
@@ -501,7 +501,7 @@ final class blueprint
         return $this;
     }
 
-    /** Renomeia a tabela. */
+    /** Renames the table. */
     public function rename(string $to): self
     {
         $this->renameTo = identifier::assert($to, 'tabela');
@@ -510,189 +510,189 @@ final class blueprint
         return $this;
     }
 
-    // ─── Aliases snake_case (padrão MUCRM) ───────────────────────────────────
+    // snake_case aliases (MUCRM default)
 
-    /** Alias de bigIncrements(). */
+    /** Alias of bigIncrements(). */
     public function big_increments(string $column): column_definition
     {
         return $this->bigIncrements($column);
     }
 
-    /** Alias de tinyIncrements(). */
+    /** Alias of tinyIncrements(). */
     public function tiny_increments(string $column): column_definition
     {
         return $this->tinyIncrements($column);
     }
 
-    /** Alias de smallIncrements(). */
+    /** Alias of smallIncrements(). */
     public function small_increments(string $column): column_definition
     {
         return $this->smallIncrements($column);
     }
 
-    /** Alias de tinyInteger(). */
+    /** Alias of tinyInteger(). */
     public function tiny_integer(string $column, bool $auto_increment = false, bool $unsigned = false): column_definition
     {
         return $this->tinyInteger($column, $auto_increment, $unsigned);
     }
 
-    /** Alias de smallInteger(). */
+    /** Alias of smallInteger(). */
     public function small_integer(string $column, bool $auto_increment = false, bool $unsigned = false): column_definition
     {
         return $this->smallInteger($column, $auto_increment, $unsigned);
     }
 
-    /** Alias de mediumInteger(). */
+    /** Alias of mediumInteger(). */
     public function medium_integer(string $column, bool $auto_increment = false, bool $unsigned = false): column_definition
     {
         return $this->mediumInteger($column, $auto_increment, $unsigned);
     }
 
-    /** Alias de bigInteger(). */
+    /** Alias of bigInteger(). */
     public function big_integer(string $column, bool $auto_increment = false, bool $unsigned = false): column_definition
     {
         return $this->bigInteger($column, $auto_increment, $unsigned);
     }
 
-    /** Alias de unsignedInteger(). */
+    /** Alias of unsignedInteger(). */
     public function unsigned_integer(string $column, bool $auto_increment = false): column_definition
     {
         return $this->unsignedInteger($column, $auto_increment);
     }
 
-    /** Alias de unsignedBigInteger(). */
+    /** Alias of unsignedBigInteger(). */
     public function unsigned_big_integer(string $column, bool $auto_increment = false): column_definition
     {
         return $this->unsignedBigInteger($column, $auto_increment);
     }
 
-    /** Alias de mediumText(). */
+    /** Alias of mediumText(). */
     public function medium_text(string $column): column_definition
     {
         return $this->mediumText($column);
     }
 
-    /** Alias de longText(). */
+    /** Alias of longText(). */
     public function long_text(string $column): column_definition
     {
         return $this->longText($column);
     }
 
-    /** Alias de dateTime(). */
+    /** Alias of dateTime(). */
     public function date_time(string $column, int $precision = 0): column_definition
     {
         return $this->dateTime($column, $precision);
     }
 
-    /** Alias de dateTimeTz(). */
+    /** Alias of dateTimeTz(). */
     public function date_time_tz(string $column, int $precision = 0): column_definition
     {
         return $this->dateTimeTz($column, $precision);
     }
 
-    /** Alias de timeTz(). */
+    /** Alias of timeTz(). */
     public function time_tz(string $column, int $precision = 0): column_definition
     {
         return $this->timeTz($column, $precision);
     }
 
-    /** Alias de timestampTz(). */
+    /** Alias of timestampTz(). */
     public function timestamp_tz(string $column, int $precision = 0): column_definition
     {
         return $this->timestampTz($column, $precision);
     }
 
-    /** Alias de timestampsTz(). */
+    /** Alias of timestampsTz(). */
     public function timestamps_tz(int $precision = 0): void
     {
         $this->timestampsTz($precision);
     }
 
-    /** Alias de softDeletes(). */
+    /** Alias of softDeletes(). */
     public function soft_deletes(string $column = 'deleted_at', int $precision = 0): column_definition
     {
         return $this->softDeletes($column, $precision);
     }
 
-    /** Alias de dropSoftDeletes(). */
+    /** Alias of dropSoftDeletes(). */
     public function drop_soft_deletes(string $column = 'deleted_at'): self
     {
         return $this->dropSoftDeletes($column);
     }
 
-    /** Alias de foreignId(). */
+    /** Alias of foreignId(). */
     public function foreign_id(string $column): foreign_id_column
     {
         return $this->foreignId($column);
     }
 
-    /** Alias de foreignUuid(). */
+    /** Alias of foreignUuid(). */
     public function foreign_uuid(string $column): foreign_id_column
     {
         return $this->foreignUuid($column);
     }
 
-    /** Alias de fullText(). */
+    /** Alias of fullText(). */
     public function full_text(array|string $columns, ?string $name = null): self
     {
         return $this->fullText($columns, $name);
     }
 
-    /** Alias de spatialIndex(). */
+    /** Alias of spatialIndex(). */
     public function spatial_index(array|string $columns, ?string $name = null): self
     {
         return $this->spatialIndex($columns, $name);
     }
 
-    /** Alias de dropIndex(). */
+    /** Alias of dropIndex(). */
     public function drop_index(array|string $index): self
     {
         return $this->dropIndex($index);
     }
 
-    /** Alias de dropUnique(). */
+    /** Alias of dropUnique(). */
     public function drop_unique(array|string $index): self
     {
         return $this->dropUnique($index);
     }
 
-    /** Alias de dropPrimary(). */
+    /** Alias of dropPrimary(). */
     public function drop_primary(?string $index = null): self
     {
         return $this->dropPrimary($index);
     }
 
-    /** Alias de dropFullText(). */
+    /** Alias of dropFullText(). */
     public function drop_full_text(array|string $index): self
     {
         return $this->dropFullText($index);
     }
 
-    /** Alias de dropSpatialIndex(). */
+    /** Alias of dropSpatialIndex(). */
     public function drop_spatial_index(array|string $index): self
     {
         return $this->dropSpatialIndex($index);
     }
 
-    /** Alias de dropForeign(). */
+    /** Alias of dropForeign(). */
     public function drop_foreign(array|string $index): self
     {
         return $this->dropForeign($index);
     }
 
-    /** Alias de dropColumn(). */
+    /** Alias of dropColumn(). */
     public function drop_column(array|string $columns): self
     {
         return $this->dropColumn($columns);
     }
 
-    /** Alias de dropColumns(). */
+    /** Alias of dropColumns(). */
     public function drop_columns(array $columns): self
     {
         return $this->dropColumns($columns);
     }
 
-    /** Alias de renameColumn(). */
+    /** Alias of renameColumn(). */
     public function rename_column(string $from, string $to): self
     {
         return $this->renameColumn($from, $to);
@@ -707,9 +707,9 @@ final class blueprint
     }
 
     /**
-     * @param string              $type    index, unique, primary, fullText ou spatialIndex.
-     * @param list<string>|string $columns Coluna ou colunas do índice.
-     * @param string|null         $name    Nome do índice; null usa o nome padrão da gramática.
+     * @param string              $type    index, unique, primary, fullText, or spatialIndex.
+     * @param list<string>|string $columns Index column or columns.
+     * @param string|null         $name    Index name; null uses the grammar's default name.
      */
     private function add_index(string $type, array|string $columns, ?string $name): self
     {

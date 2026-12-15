@@ -3,22 +3,22 @@
 namespace MUCRM\engine\console;
 
 /**
- * make:module — cria um módulo pronto para abrir no navegador.
+ * make:module — creates a module ready to open in the browser.
  *
  *   php mucrm make:module blog
  *     → app/modules/blog/routes.php                 rota /blog (blog.home)
  *     → app/modules/blog/handlers/home_handler.php
  *     → app/modules/blog/views/home.mucrm.php       (stack vue: views/vue/Home.vue; react: views/react/Home.jsx)
- *     → app/modules/blog/permissions.php            regras do módulo (os nomes ganham o prefixo blog.)
+ *     → app/modules/blog/permissions.php            module rules (the names get the blog. prefix)
  *
- * As rotas do módulo são carregadas sozinhas (app/modules/{modulo}/routes*.php). Para
- * acrescentar handlers, páginas, models, jobs... ao módulo, use --module= nos outros make:*.
- * Se algum dos arquivos já existir, nada é criado.
+ * Module routes are loaded on their own (app/modules/{module}/routes*.php). To
+ * add handlers, pages, models, jobs... to the module, use --module= on the other make:* commands.
+ * If any of the files already exists, nothing is created.
  */
 final class make_module_command
 {
     /**
-     * @param list<string> $argv Argumentos no formato do CLI: [0 => 'mucrm', 1 => comando, 2.. => argumentos].
+     * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
      */
     public function handle(array $argv, output $out): int
     {
@@ -46,17 +46,17 @@ final class make_module_command
                 $perms           => $this->permissions_stub($module),
             ], array_filter([$page['legacy'] ?? null]));
 
-            $out->line("Módulo {$module} criado:");
+            $out->line("Module {$module} created:");
 
             foreach ([$routes, $handler['path'], $page['path'], $perms] as $path) {
-                $out->line('  criado   ' . scaffolding::relative($path));
+                $out->line('  created  ' . scaffolding::relative($path));
             }
 
             $out->line();
             $out->line("Rota: {$url} (to('{$module}.home'))");
-            $out->line("Permissões: os nomes ganham o prefixo {$module}. (ex.: can('{$module}.post.edit'))");
-            $out->line("Mais arquivos no módulo: php mucrm make:handler Nome --module={$module}");
-            $out->line('  (também make:page, make:model, make:migration, make:job, make:data e make:middleware)');
+            $out->line("Permissions: names get the {$module}. prefix (e.g. can('{$module}.post.edit'))");
+            $out->line("More files in the module: php mucrm make:handler Name --module={$module}");
+            $out->line('  (also make:page, make:model, make:migration, make:job, make:data and make:middleware)');
 
             return 0;
         } catch (\Throwable $e) {
@@ -71,8 +71,8 @@ final class make_module_command
 <?php
 
 /**
- * Rotas do módulo {$module}. O framework carrega sozinho os arquivos
- * app/modules/{modulo}/routes*.php: não é preciso registrar nada.
+ * Routes for the {$module} module. The framework loads
+ * app/modules/{module}/routes*.php on its own: nothing to register.
  */
 
 use MUCRM\\engine\\support\\facades\\uri;
@@ -89,19 +89,19 @@ PHP;
 <?php
 
 /**
- * Permissões do módulo {$module}. Os nomes ganham o prefixo do módulo sozinhos:
- * 'post.edit' aqui é '{$module}.post.edit' em can(), na rota (->middleware('can:{$module}.post.edit'))
- * e no props.can do Vue/React. O '*' daqui roda antes só das permissões {$module}.*
+ * Permissions for the {$module} module. Names get the module prefix on their own:
+ * 'post.edit' here is '{$module}.post.edit' in can(), on the route (->middleware('can:{$module}.post.edit'))
+ * and in the Vue/React props.can. The '*' here runs before only the {$module}.* permissions.
  *
- * O app/permissions.php vence: para trocar uma regra daqui, escreva lá o nome completo.
- * Veja todas com: php mucrm permission:list
+ * app/permissions.php wins: to replace a rule from here, write the full name there.
+ * See them all with: php mucrm permission:list
  */
 
 // use MUCRM\\shared\\models\\user;
 
 return [
-    // Roda antes das permissões {$module}.*: true libera, false nega, null segue.
-    // '*' => fn (user \$user) => \$user->role === 'gerente' ? true : null,
+    // Runs before the {$module}.* permissions: true allows, false denies, null continues.
+    // '*' => fn (user \$user) => \$user->role === 'manager' ? true : null,
 
     // 'post.create' => fn (user \$user) => \$user->role === 'editor',
 ];
@@ -111,7 +111,7 @@ PHP;
 
     private function usage(output $out): void
     {
-        $out->error('Uso:');
+        $out->error('Usage:');
         $out->error('  php mucrm make:module blog');
     }
 }

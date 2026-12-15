@@ -12,28 +12,28 @@ use MUCRM\engine\telemetry\tracer;
 use Throwable;
 
 /**
- * Processa os jobs da fila, verificando a assinatura HMAC e a classe de cada job.
+ * Processes queue jobs, checking the HMAC signature and the class of each job.
  *
- * Dois modos:
- *   run()   php mucrm jobs:run: até 100 jobs e sai quando a fila esvazia (cron a cada minuto).
- *   work()  php mucrm jobs:work: fica de pé, dormindo quando não há job (supervisor,
- *           systemd, Kubernetes). Sai sozinho em --max-time, --memory ou --max-jobs para
- *           o supervisor subir um processo novo; no SIGTERM termina o job atual antes.
+ * Two modes:
+ *   run()   php mucrm jobs:run: up to 100 jobs, then exits when the queue is empty (cron every minute).
+ *   work()  php mucrm jobs:work: stays up, sleeping when there is no job (supervisor,
+ *           systemd, Kubernetes). It exits on its own at --max-time, --memory or --max-jobs so
+ *           the supervisor can start a fresh process; on SIGTERM it finishes the current job first.
  *
- * Prioridade: com 'high,default,low', a fila high esvazia antes de a default ser olhada,
- * e assim por diante; a cada job a ordem recomeça da primeira.
+ * Priority: with 'high,default,low', the high queue empties before default is looked at,
+ * and so on; after each job the order starts over from the first.
  *
- * Um job que falha volta para a fila conforme $backoff do job e, esgotado $tries, vai
- * para falha definitiva e tem failed() chamado. Com os padrões (3 tentativas,
- * [10, 30, 120]), espera 10 s, depois 30 s, e falha na terceira. Um job reservado há
- * mais de 90 segundos é considerado abandonado e pode ser pego de novo.
+ * A job that fails goes back on the queue according to the job's $backoff and, once $tries
+ * is used up, becomes a permanent failure and failed() is called. With the defaults (3 tries,
+ * [10, 30, 120]), it waits 10s, then 30s, and fails on the third. A job reserved for more
+ * than 90 seconds is treated as abandoned and can be picked up again.
  *
- * Com a extensão pcntl (Linux/macOS), um job que passa de $timeout segundos é
- * interrompido e conta como falha. Sem pcntl (ex.: Windows) não há limite de tempo.
+ * With the pcntl extension (Linux/macOS), a job that runs past $timeout seconds is
+ * interrupted and counts as a failure. Without pcntl (e.g. Windows) there is no time limit.
  */
 class worker
 {
-    /** Jobs do motor que o worker aceita (fora dos namespaces do app). */
+    /** Engine jobs the worker accepts (outside the app namespaces). */
     private const ENGINE_JOBS = [
         \MUCRM\engine\mail\send_mail_job::class,
         \MUCRM\engine\notification\send_notification_job::class,
@@ -41,12 +41,12 @@ class worker
     ];
 
     /**
-     * Máximo de jobs por execução de run().
+     * Maximum jobs per run() execution.
      */
     private int $maxJobs = 100;
 
     /**
-     * Filas em ordem de prioridade (null = todas, sem ordem).
+     * Queues in priority order (null = all of them, no order).
      *
      * @var list<string>|null
      */
@@ -55,15 +55,15 @@ class worker
     private queue_driver $driver;
 
     /**
-     * Pedido de parada (SIGTERM, SIGINT, SIGQUIT ou stop()): o job atual termina e o
-     * work() sai antes de pegar o próximo.
+     * Stop request (SIGTERM, SIGINT, SIGQUIT or stop()): the current job finishes and
+     * work() exits before taking the next one.
      */
     private bool $shouldQuit = false;
 
     /**
-     * @param string|null $queue Fila a processar (coluna queue), ou várias em ordem de
-     *                           prioridade separadas por vírgula ('high,default'); null
-     *                           processa todas.
+     * @param string|null $queue Queue to process (the queue column), or several in
+     *                           priority order separated by commas ('high,default'); null
+     *                           processes all of them.
      */
     public function __construct(?string $queue = null, ?queue_driver $driver = null)
     {
@@ -72,7 +72,7 @@ class worker
     }
 
     /**
-     * 'high, default,,low' → ['high', 'default', 'low']; vazio → null (todas).
+     * 'high, default,,low' → ['high', 'default', 'low']; empty → null (all).
      *
      * @return list<string>|null
      */
@@ -91,7 +91,7 @@ class worker
     }
 
     /**
-     * Filas que este worker processa, em ordem (null = todas).
+     * Queues this worker processes, in order (null = all).
      *
      * @return list<string>|null
      */
@@ -101,7 +101,7 @@ class worker
     }
 
     /**
-     * Processa jobs até a fila esvaziar ou atingir o limite por execução.
+     * Processes jobs until the queue is empty or the per-run limit is hit.
      */
     public function run(): void
     {
@@ -129,19 +129,19 @@ class worker
     }
 
     /**
-     * Fica processando jobs até um limite ou um pedido de parada.
+     * Keeps processing jobs until a limit or a stop request.
      *
-     * Opções:
-     *   sleep           segundos de espera quando não há job (padrão 3)
-     *   max_time        sai depois de N segundos (0 = sem limite)
-     *   memory          sai quando o processo passa de N MB (padrão 128; 0 = sem limite)
-     *   max_jobs        sai depois de N jobs (0 = sem limite)
-     *   stop_when_empty sai quando a fila esvaziar (útil em deploy e testes)
+     * Options:
+     *   sleep           seconds to wait when there is no job (default 3)
+     *   max_time        exits after N seconds (0 = no limit)
+     *   memory          exits when the process goes over N MB (default 128; 0 = no limit)
+     *   max_jobs        exits after N jobs (0 = no limit)
+     *   stop_when_empty exits when the queue is empty (handy in deploys and tests)
      *
-     * Em manutenção (php mucrm down), não pega jobs: dorme e confere de novo.
+     * In maintenance (php mucrm down), it does not take jobs: it sleeps and checks again.
      *
      * @param array{sleep?: int, max_time?: int, memory?: int, max_jobs?: int, stop_when_empty?: bool} $options
-     * @return string Motivo da saída: stopped, max_time, memory, max_jobs, empty ou restart.
+     * @return string Why it exited: stopped, max_time, memory, max_jobs, empty or restart.
      */
     public function work(array $options = []): string
     {
@@ -165,8 +165,8 @@ class worker
             while (true) {
                 $reason = $this->stop_reason($started, $processed, $maxTime, $memory, $maxJobs);
 
-                // php mucrm jobs:restart (ou key:rotate) depois que este worker subiu: sai
-                // para o supervisor subir outro, com o código e a configuração novos.
+                // php mucrm jobs:restart (or key:rotate) after this worker came up: exit
+                // so the supervisor starts another one, with the new code and config.
                 if ($reason === null && self::restart_requested_after($startedAt)) {
                     $reason = 'restart';
                 }
@@ -206,23 +206,23 @@ class worker
     }
 
     /**
-     * Pede a parada: o job em execução termina e work() sai antes do próximo.
-     * É o que o SIGTERM chama.
+     * Asks it to stop: the job in progress finishes and work() exits before the next one.
+     * This is what SIGTERM calls.
      */
     public function stop(): void
     {
         $this->shouldQuit = true;
     }
 
-    /** Se já houve pedido de parada. */
+    /** Whether a stop has already been requested. */
     public function stopping(): bool
     {
         return $this->shouldQuit;
     }
 
     /**
-     * Arquivo do pedido de reinício (php mucrm jobs:restart): guarda o instante do
-     * pedido. Fica em storage/framework; com vários servidores, rode em cada um.
+     * Restart-request file (php mucrm jobs:restart): stores the moment of the
+     * request. It lives in storage/framework; with several servers, run it on each one.
      */
     public static function restart_file(): string
     {
@@ -230,7 +230,7 @@ class worker
     }
 
     /**
-     * Pede que os workers de pé (jobs:work) saiam depois do job atual.
+     * Asks the workers that are up (jobs:work) to exit after the current job.
      */
     public static function request_restart(): void
     {
@@ -246,7 +246,7 @@ class worker
     }
 
     /**
-     * Houve pedido de reinício depois de $since (microtime)?
+     * Was a restart requested after $since (microtime)?
      */
     public static function restart_requested_after(float $since): bool
     {
@@ -262,8 +262,8 @@ class worker
     }
 
     /**
-     * Próximo job pela ordem de prioridade das filas: só passa para a segunda
-     * quando a primeira não tem job disponível.
+     * Next job by queue priority: it only moves to the second queue
+     * when the first has no job available.
      */
     protected function next_job(): ?object
     {
@@ -283,7 +283,7 @@ class worker
     }
 
     /**
-     * Motivo para sair do work(), ou null para continuar.
+     * Reason to leave work(), or null to keep going.
      */
     private function stop_reason(float $started, int $processed, int $maxTime, int $memory, int $maxJobs): ?string
     {
@@ -306,31 +306,31 @@ class worker
         return null;
     }
 
-    /** Espera quando não há job (sobrescrito nos testes). */
+    /** Waits when there is no job (overridden in tests). */
     protected function pause(int $seconds): void
     {
         if ($seconds > 0) {
-            // Um sinal interrompe o sleep; o laço confere o pedido de parada logo em seguida.
+            // A signal interrupts sleep; the loop checks the stop request right after.
             sleep($seconds);
         }
     }
 
-    /** Relógio do worker (sobrescrito nos testes). */
+    /** The worker's clock (overridden in tests). */
     protected function now(): float
     {
         return microtime(true);
     }
 
-    /** Memória em uso pelo processo, em MB (sobrescrito nos testes). */
+    /** Memory in use by the process, in MB (overridden in tests). */
     protected function memory_mb(): float
     {
         return memory_get_usage(true) / 1048576;
     }
 
     /**
-     * Com pcntl, SIGTERM/SIGINT/SIGQUIT viram pedido de parada em vez de matar o
-     * processo no meio do job. Devolve o estado anterior dos sinais assíncronos
-     * (null sem pcntl).
+     * With pcntl, SIGTERM/SIGINT/SIGQUIT become a stop request instead of killing
+     * the process in the middle of a job. Returns the previous async-signal state
+     * (null without pcntl).
      */
     private function listen_for_signals(): ?bool
     {
@@ -363,7 +363,7 @@ class worker
     }
 
     /**
-     * Indica se o PHP tem pcntl com os sinais de parada (não existem no Windows).
+     * Whether PHP has pcntl with the stop signals (they don't exist on Windows).
      */
     public static function supports_signals(): bool
     {
@@ -374,7 +374,7 @@ class worker
     }
 
     /**
-     * Executa job
+     * Runs one job.
      */
     private function process(object $jobRow): void
     {
@@ -389,8 +389,8 @@ class worker
             translator::boot_from_config();
         }
 
-        // Métricas do job: o nome só entra depois de validado (payload adulterado não
-        // cria uma série nova por valor inventado).
+        // Job metrics: the name is included only after it is validated (a tampered
+        // payload must not create a new series from a made-up value).
         $metricStart  = hrtime(true);
         $metricJob    = 'invalido';
         $metricStatus = 'error';
@@ -413,8 +413,8 @@ class worker
                 throw new \Exception('Classe do job ausente');
             }
 
-            // Allowlist: jobs da aplicação (legado Jobs\ + shared\jobs + modules) e os
-            // poucos jobs do motor, pelo nome exato.
+            // Allowlist: application jobs (legacy Jobs\ + shared\jobs + modules) and the
+            // few engine jobs, by exact name.
             $allowed = str_starts_with($jobClass, 'MUCRM\\Jobs\\')
                 || str_starts_with($jobClass, 'MUCRM\\shared\\jobs\\')
                 || str_starts_with($jobClass, 'MUCRM\\modules\\')
@@ -428,7 +428,7 @@ class worker
                 throw new \Exception('Assinatura HMAC ausente no payload');
             }
 
-            // Confere com a app_key atual e com as anteriores (key:rotate).
+            // Checks against the current app_key and the previous ones (key:rotate).
             if (!queue::verify_payload($payload, $mac)) {
                 throw new \Exception('Assinatura HMAC inválida — possível adulteração da fila');
             }
@@ -507,8 +507,8 @@ class worker
     }
 
     /**
-     * queue_jobs_total{queue, job, status} e queue_job_duration_ms{queue, job}, gravados
-     * no store a cada job (o worker roda por horas: não dá para esperar o fim).
+     * queue_jobs_total{queue, job, status} and queue_job_duration_ms{queue, job}, written
+     * to the store after every job (the worker runs for hours: we can't wait until the end).
      */
     private function record_job_metrics(string $queue, string $job, string $status, int|float $start): void
     {
@@ -528,7 +528,7 @@ class worker
     }
 
     /**
-     * Libera o próximo da cadeia e registra sucesso no lote.
+     * Releases the next job in the chain and records success on the batch.
      *
      * @param array<string, mixed> $payload
      */
@@ -544,7 +544,7 @@ class worker
     }
 
     /**
-     * Enfileira o próximo job da cadeia (se houver). Falha no meio não chega aqui.
+     * Queues the next job in the chain (if there is one). A failure in the middle never gets here.
      *
      * @param array<string, mixed> $payload
      */
@@ -585,7 +585,7 @@ class worker
     }
 
     /**
-     * Em falha definitiva: registra no lote. A cadeia para (próximos não são liberados).
+     * On a permanent failure: records it on the batch. The chain stops (later jobs are not released).
      *
      * @param array<string, mixed>|null $payload
      */
@@ -603,14 +603,14 @@ class worker
     }
 
     /**
-     * Agenda uma nova tentativa ou, esgotadas as tentativas ($tries do job), move o job
-     * para falha definitiva e chama job::failed().
+     * Schedules another try or, once the tries are used up (the job's $tries), moves
+     * the job to a permanent failure and calls job::failed().
      *
-     * @param object    $jobRow    Linha do job.
-     * @param Throwable $exception Erro que causou a falha.
-     * @param job|null  $job       Instância do job; null quando a falha ocorreu antes de
-     *                             criá-la (payload ou assinatura inválidos), caso em que
-     *                             valem os padrões.
+     * @param object    $jobRow    The job row.
+     * @param Throwable $exception The error that caused the failure.
+     * @param job|null  $job       The job instance; null when the failure happened before
+     *                             it was created (bad payload or signature), in which case
+     *                             the defaults apply.
      */
     private function handle_failure(
         object $jobRow,
@@ -631,7 +631,7 @@ class worker
         }
 
         if ($this->driver->fail($jobRow, (string) $exception)) {
-            // Falha definitiva: relata (log com stack trace e report_to), uma vez por janela.
+            // Permanent failure: report it (log with stack trace and report_to), once per window.
             exception_reporter::report($exception, [
                 'job_id' => $jobRow->id ?? null,
                 'queue'  => (string) ($jobRow->queue ?? 'default'),
@@ -646,9 +646,9 @@ class worker
     }
 
     /**
-     * Executa handle() do job. Com pcntl, lança uma exceção após $timeout segundos
-     * (0 desativa o limite). Chamadas bloqueantes, como uma consulta longa no banco,
-     * só são interrompidas quando retornam.
+     * Runs the job's handle(). With pcntl, it throws after $timeout seconds
+     * (0 turns the limit off). Blocking calls, like a long database query,
+     * are only interrupted when they return.
      */
     private function handle_with_timeout(job $job): void
     {
@@ -680,7 +680,7 @@ class worker
     }
 
     /**
-     * Indica se o PHP tem as funções de sinal da extensão pcntl (não existem no Windows).
+     * Whether PHP has the pcntl signal functions (they don't exist on Windows).
      */
     private static function supports_timeout(): bool
     {
@@ -691,8 +691,8 @@ class worker
     }
 
     /**
-     * Segundos até a próxima tentativa: o item de $backoff correspondente à tentativa
-     * que falhou (o último item vale para as seguintes). Padrão: [10, 30, 120].
+     * Seconds until the next try: the $backoff item for the attempt that
+     * failed (the last item applies to the ones after it). Default: [10, 30, 120].
      */
     private function retry_delay(?job $job, int $attempt): int
     {
@@ -709,8 +709,8 @@ class worker
     }
 
     /**
-     * Chama job::failed(). Um erro no próprio método é registrado no log sem
-     * interromper o worker.
+     * Calls job::failed(). An error in that method itself is logged without
+     * stopping the worker.
      */
     private function notify_failed(?job $job, Throwable $exception): void
     {

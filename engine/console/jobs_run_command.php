@@ -5,21 +5,21 @@ namespace MUCRM\engine\console;
 use MUCRM\engine\queue\worker;
 
 /**
- * jobs:run — processa os jobs pendentes da fila (até o limite do worker).
- * Erros são tratados pela application ("ERRO jobs:run: …", código 1).
+ * jobs:run — processes pending queue jobs (up to the worker's limit).
+ * Errors are handled by the application ("ERROR jobs:run: …", code 1).
  *
- *   php mucrm jobs:run                 → todas as filas
- *   php mucrm jobs:run --queue=email   → só a fila email (coluna queue)
- *   php mucrm jobs:run --queue=high,default → high esvazia antes de default
+ *   php mucrm jobs:run                 → every queue
+ *   php mucrm jobs:run --queue=email   → only the email queue (the queue column)
+ *   php mucrm jobs:run --queue=high,default → high empties before default
  *
- * Para um worker que fica de pé (supervisor, systemd), use jobs:work.
+ * For a worker that stays up (supervisor, systemd), use jobs:work.
  */
 final class jobs_run_command
 {
     /**
-     * @param list<string> $argv Argumentos no formato do CLI: [0 => 'mucrm', 1 => comando, 2.. => argumentos].
-     * @param output       $out  Saída do comando (terminal ou buffer).
-     * @return int Código de saída: 0 em caso de sucesso.
+     * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
+     * @param output       $out  Command output (terminal or buffer).
+     * @return int Exit code: 0 on success.
      */
     public function handle(array $argv, output $out): int
     {
@@ -31,15 +31,15 @@ final class jobs_run_command
             }
         }
 
-        // Em manutenção (php mucrm down), os jobs esperam na fila: o deploy pode estar
-        // trocando o código ou o banco.
+        // In maintenance (php mucrm down), jobs stay on the queue: a deploy may be
+        // swapping the code or the database.
         if (\MUCRM\engine\foundation\maintenance::active()) {
-            $out->line('[' . date('Y-m-d H:i:s') . '] jobs:run: aplicação em manutenção, os jobs continuam na fila (php mucrm up para voltar)');
+            $out->line('[' . date('Y-m-d H:i:s') . '] jobs:run: application is in maintenance, jobs stay on the queue (php mucrm up to come back)');
 
             return 0;
         }
 
-        $out->line('[' . date('Y-m-d H:i:s') . '] jobs:run start' . ($queue !== null ? " (fila {$queue})" : ''));
+        $out->line('[' . date('Y-m-d H:i:s') . '] jobs:run start' . ($queue !== null ? " (queue {$queue})" : ''));
 
         (new worker($queue))->run();
 

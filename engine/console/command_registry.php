@@ -6,29 +6,29 @@ use MUCRM\engine\core\kernel;
 use ReflectionClass;
 
 /**
- * Acha os comandos do app, como os middlewares e os jobs:
+ * Finds the app commands, the same way it finds middlewares and jobs:
  *
  *   app/console/commands/*.php           namespace MUCRM\console\commands
- *   app/modules/{modulo}/commands/*.php  namespace MUCRM\modules\{modulo}\commands
+ *   app/modules/{module}/commands/*.php  namespace MUCRM\modules\{module}\commands
  *
- * Cada classe estende console\command e declara $name. O nome vem da propriedade (sem
- * criar o objeto): listar os comandos não roda código do app.
+ * Each class extends console\command and declares $name. The name comes from the property (without
+ * creating the object): listing the commands does not run app code.
  *
- * O que não dá para usar não derruba o CLI: vira um aviso no "php mucrm" (nome repetido,
- * nome que já é do framework, nome inválido, argumento obrigatório depois de opcional).
+ * What cannot be used does not take down the CLI: it becomes a warning in "php mucrm" (repeated name,
+ * a name the framework already has, an invalid name, a required argument after an optional one).
  */
 final class command_registry
 {
-    /** Nome válido: clientes:importar, financeiro:fechar-mes, relatorio. */
+    /** A valid name: customers:import, billing:close-month, report. */
     public const NAME_PATTERN = '/^[a-z][a-z0-9-]*(:[a-z0-9][a-z0-9-]*)*$/';
 
     /** @var array<string, array{commands: array<string, class-string<command>>, problems: list<string>}> */
     private static array $cache = [];
 
     /**
-     * Comandos do app (nome => classe) e os avisos.
+     * App commands (name => class) and the warnings.
      *
-     * @param list<string> $reserved Nomes do framework (não podem ser usados pelo app).
+     * @param list<string> $reserved Framework names (the app cannot use them).
      * @return array{commands: array<string, class-string<command>>, problems: list<string>}
      */
     public static function discover(array $reserved = [], ?string $basePath = null): array
@@ -42,19 +42,19 @@ final class command_registry
         $commands = [];
         $problems = [];
 
-        // Arquivo de cada comando aceito, relativo à raiz (para o aviso de nome repetido).
+        // File of each accepted command, relative to the root (for the repeated-name warning).
         $sources = [];
 
         foreach (self::files($basePath) as $file => $class) {
             $relative = ltrim(substr($file, strlen($basePath)), '/');
 
             if (!class_exists($class)) {
-                // Sem o autoload do projeto (ou nome de arquivo diferente da classe): carrega o arquivo.
+                // Without the project autoload (or a file name that differs from the class): load the file.
                 require_once $file;
             }
 
             if (!class_exists($class)) {
-                $problems[] = "{$relative}: a classe {$class} não foi encontrada no arquivo";
+                $problems[] = "{$relative}: class {$class} was not found in the file";
 
                 continue;
             }
@@ -70,20 +70,20 @@ final class command_registry
 
             if (!preg_match(self::NAME_PATTERN, $name)) {
                 $problems[] = $name === ''
-                    ? "{$relative}: falta \$name (ex.: clientes:importar)"
-                    : "{$relative}: nome inválido [{$name}] (use letras minúsculas, números, '-' e ':')";
+                    ? "{$relative}: missing \$name (e.g. customers:import)"
+                    : "{$relative}: invalid name [{$name}] (use lowercase letters, numbers, '-' and ':')";
 
                 continue;
             }
 
             if (in_array($name, $reserved, true)) {
-                $problems[] = "{$relative}: [{$name}] já é um comando do framework (ignorado)";
+                $problems[] = "{$relative}: [{$name}] is already a framework command (ignored)";
 
                 continue;
             }
 
             if (isset($commands[$name])) {
-                $problems[] = "{$relative}: [{$name}] repetido (vale o de {$sources[$name]})";
+                $problems[] = "{$relative}: [{$name}] is repeated (keeping the one in {$sources[$name]})";
 
                 continue;
             }
@@ -105,14 +105,14 @@ final class command_registry
         return self::$cache[$basePath] = ['commands' => $commands, 'problems' => $problems];
     }
 
-    /** Testes: esquece o que foi descoberto. */
+    /** Tests: forgets what was discovered. */
     public static function flush(): void
     {
         self::$cache = [];
     }
 
     /**
-     * Arquivos de comando e a classe esperada em cada um, em ordem (o app antes dos módulos).
+     * Command files and the class expected in each one, in order (the app before the modules).
      *
      * @return array<string, string>
      */
@@ -142,7 +142,7 @@ final class command_registry
     }
 
     /**
-     * Argumento obrigatório depois de um opcional não tem como ser lido: avisa.
+     * A required argument after an optional one cannot be read: warn.
      *
      * @param array<string, string> $arguments
      */
@@ -160,7 +160,7 @@ final class command_registry
             }
 
             if ($optionalSeen !== null) {
-                return "o argumento obrigatório <{$declared}> vem depois do opcional <{$optionalSeen}>";
+                return "required argument <{$declared}> comes after optional <{$optionalSeen}>";
             }
         }
 

@@ -6,11 +6,11 @@ use MUCRM\engine\support\auth\auth;
 use MUCRM\engine\support\session;
 
 /**
- * Segundo fator (TOTP) na pipeline do guard.
- * Senha aceita com 2FA ligado não cria sessão — só o challenge.
+ * Second factor (TOTP) in the guard pipeline.
+ * A password that passes with 2FA on does not create a session — only the challenge.
  *
  *   if (!auth::attempt($creds) && two_factor::pending()) {
- *       // redirecionar para o formulário do código
+ *       // redirect to the code form
  *   }
  *   two_factor::confirm($code);
  */
@@ -19,7 +19,7 @@ final class two_factor
     private const SESSION_KEY = '__auth_2fa_pending';
 
     /**
-     * Conta com segredo confirmado (two_factor_secret + two_factor_confirmed_at).
+     * Account with a confirmed secret (two_factor_secret + two_factor_confirmed_at).
      */
     public static function enabled(object $user): bool
     {
@@ -59,7 +59,7 @@ final class two_factor
     }
 
     /**
-     * Confirma o código TOTP e, se ok, faz login do usuário pendente.
+     * Checks the TOTP code and, if it matches, logs in the pending user.
      */
     public static function confirm(string $code, string $guard = 'user'): bool
     {

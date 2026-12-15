@@ -3,7 +3,7 @@
 namespace MUCRM\engine\notification;
 
 /**
- * Destino de uma notificação (e-mail, banco, webhook, …).
+ * Where a notification goes (mail, database, webhook, …).
  */
 interface channel
 {

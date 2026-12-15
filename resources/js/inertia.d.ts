@@ -1,12 +1,12 @@
-/** Resultado de import.meta.glob: módulos carregados sob demanda (função) ou já carregados. */
+/** Result of import.meta.glob: lazy loaders or already-loaded modules. */
 export type PageModules = Record<string, unknown>
 
 /**
- * Encontra a página pedida pelo servidor no resultado de import.meta.glob.
+ * Finds the page the server asked for inside an import.meta.glob map.
  *
  *   inertia('users/Index')        → pages/users/Index
- *   inertia('shop::admin/Index')  → modules/shop/admin/Index do tema, ou a página do módulo
+ *   inertia('shop::admin/Index')  → theme modules/shop/admin/Index, or the module page
  *
- * @throws Error se o nome for inválido ou a página não existir (a mensagem lista onde procurou).
+ * @throws Error when the name is invalid or the page is missing (message lists places checked).
  */
 export declare function resolvePage<T = any>(name: string, pages: PageModules): Promise<T>

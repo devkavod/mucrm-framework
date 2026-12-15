@@ -3,27 +3,27 @@
 namespace MUCRM\engine\support\validation;
 
 /**
- * Formato do texto: regex, uuid, ip, json, date_format e digits.
+ * Text format: regex, uuid, ip, json, date_format, and digits.
  *
- *   'code'       => ['required', 'regex:/^[A-Z]{3}-\d{4}$/'],   // regex com | ou ,: use lista
+ *   'code'       => ['required', 'regex:/^[A-Z]{3}-\d{4}$/'],   // regex with | or ,: use a list
  *   'birth_date' => 'required|date_format:d/m/Y',
  *   'zip_digits' => 'digits:8',
  */
 trait format_rules
 {
-    /** Casa com a expressão (regex:/^[A-Z]+$/). Expressão inválida é erro de quem escreveu. */
+    /** Matches the expression (regex:/^[A-Z]+$/). An invalid expression is the author's mistake. */
     private function rule_regex(mixed $value, array $params, string $path): bool
     {
         return $this->match_regex($value, $params[0] ?? '') === 1;
     }
 
-    /** Não casa com a expressão. */
+    /** Does not match the expression. */
     private function rule_not_regex(mixed $value, array $params, string $path): bool
     {
         return $this->match_regex($value, $params[0] ?? '') === 0;
     }
 
-    /** UUID em texto (qualquer versão): 8-4-4-4-12 hexadecimais. */
+    /** UUID as text (any version): 8-4-4-4-12 hex digits. */
     private function rule_uuid(mixed $value, array $params, string $path): bool
     {
         return is_string($value)
@@ -45,7 +45,7 @@ trait format_rules
         return is_string($value) && filter_var($value, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false;
     }
 
-    /** Texto com JSON válido. */
+    /** Text that is valid JSON. */
     private function rule_json(mixed $value, array $params, string $path): bool
     {
         if (!is_string($value) || trim($value) === '') {
@@ -62,15 +62,15 @@ trait format_rules
     }
 
     /**
-     * Data exatamente no formato (date_format:d/m/Y). 31/02/2026 não passa: o PHP
-     * viraria 03/03, e a regra confere que a data lida volta igual ao texto.
+     * A date in exactly that format (date_format:d/m/Y). 31/02/2026 does not pass: PHP
+     * would turn it into 03/03, and the rule checks that the parsed date prints back as the same text.
      */
     private function rule_date_format(mixed $value, array $params, string $path): bool
     {
         return is_string($value) && self::parse_date_format($value, $params[0] ?? '') !== null;
     }
 
-    /** Exatamente N dígitos, sem sinal, ponto ou espaço (digits:8). */
+    /** Exactly N digits, with no sign, dot, or space (digits:8). */
     private function rule_digits(mixed $value, array $params, string $path): bool
     {
         if (is_int($value) && $value >= 0) {
@@ -80,9 +80,7 @@ trait format_rules
         return is_string($value) && ctype_digit($value) && strlen($value) === (int) ($params[0] ?? 0);
     }
 
-    // ------------------------------------------------------------------
-
-    /** 1 casou, 0 não casou (valor que não é texto não casa). */
+    /** 1 matched, 0 did not (a value that is not text does not match). */
     private function match_regex(mixed $value, string $pattern): int
     {
         if (!is_string($value) && !is_int($value) && !is_float($value)) {
@@ -98,14 +96,14 @@ trait format_rules
         return $result;
     }
 
-    /** Lê a data no formato exato, ou null. */
+    /** Parses the date in the exact format, or null. */
     private static function parse_date_format(string $value, string $format): ?\DateTimeImmutable
     {
         if ($format === '') {
             return null;
         }
 
-        // '!' zera as partes que o formato não tem (hora 00:00, não a hora atual).
+        // '!' zeroes the parts the format does not include (time 00:00, not the current time).
         $date   = \DateTimeImmutable::createFromFormat('!' . $format, $value);
         $errors = \DateTimeImmutable::getLastErrors();
 

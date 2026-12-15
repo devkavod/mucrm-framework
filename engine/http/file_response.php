@@ -5,23 +5,23 @@ namespace MUCRM\engine\http;
 use MUCRM\engine\support\uploaded_file;
 
 /**
- * Entrega um arquivo do servidor sem carregá-lo na memória: lê em blocos de 64 KB.
+ * Sends a file from the server without loading it into memory: reads it in 64 KB chunks.
  *
- *   return res()->download($caminho, 'fatura-0042.pdf');   // baixar (attachment)
- *   return res()->file($caminho);                         // abrir no navegador (inline)
+ *   return res()->download($path, 'invoice-0042.pdf');   // download (attachment)
+ *   return res()->file($path);                          // open in the browser (inline)
  *
- * Aceita Range (um intervalo): o navegador retoma um download parado e o leitor de PDF
- * ou vídeo pula para o trecho que precisa (206 Partial Content). Intervalo fora do
- * arquivo volta 416. HEAD manda só os cabeçalhos.
+ * Accepts Range (one range): the browser resumes a stopped download, and a PDF or
+ * video player jumps to the part it needs (206 Partial Content). A range outside the
+ * file returns 416. HEAD sends only the headers.
  */
 final class file_response implements responsable
 {
-    /** Tamanho do bloco lido e enviado por vez. */
+    /** Size of each chunk read and sent. */
     private const CHUNK = 65536;
 
     /**
-     * Tipos de download que não estão na lista de upload (uploaded_file), onde ficam de
-     * fora de propósito: aqui o arquivo é do servidor, não de quem enviou.
+     * Download types that are not on the upload list (uploaded_file), left out on
+     * purpose: here the file belongs to the server, not to whoever uploaded it.
      */
     private const EXTRA_TYPES = [
         'jpeg' => 'image/jpeg',
@@ -43,10 +43,10 @@ final class file_response implements responsable
     private array $headers;
 
     /**
-     * @param string                $path        Caminho do arquivo no servidor.
-     * @param string|null           $name        Nome que o usuário vê (padrão: o nome do arquivo).
-     * @param array<string, string> $headers     Cabeçalhos extras (vencem os calculados).
-     * @param string                $disposition 'attachment' (baixar) ou 'inline' (abrir).
+     * @param string                $path        Path of the file on the server.
+     * @param string|null           $name        Name the user sees (default: the file name).
+     * @param array<string, string> $headers     Extra headers (they win over the computed ones).
+     * @param string                $disposition 'attachment' (download) or 'inline' (open).
      */
     public function __construct(string $path, ?string $name = null, array $headers = [], string $disposition = 'attachment', int $status = 200)
     {
@@ -66,9 +66,9 @@ final class file_response implements responsable
     }
 
     /**
-     * Status, cabeçalhos e o trecho do arquivo para esta requisição.
+     * Status, headers, and the file range for this request.
      *
-     * @param array<string, mixed> $server $_SERVER (ou outro, nos testes).
+     * @param array<string, mixed> $server $_SERVER (or another one, in tests).
      * @return array{status: int, headers: array<string, string>, start: int, length: int}
      */
     public function prepare(array $server): array
@@ -95,7 +95,7 @@ final class file_response implements responsable
 
         $range = self::range((string) ($server['HTTP_RANGE'] ?? ''), $size);
 
-        // If-Range: só usa o intervalo se o arquivo for o mesmo que o navegador já tem.
+        // If-Range: use the range only if the file is the same one the browser already has.
         $ifRange = trim((string) ($server['HTTP_IF_RANGE'] ?? ''));
 
         if ($ifRange !== '' && $ifRange !== $etag && strtotime($ifRange) !== $modified) {
@@ -122,30 +122,30 @@ final class file_response implements responsable
         return ['status' => $status, 'headers' => $headers, 'start' => $start, 'length' => $length];
     }
 
-    /** Status que esta resposta teria sem Range. */
+    /** Status this response would have without Range. */
     public function status(): int
     {
         return $this->status;
     }
 
-    /** Nome que o usuário vê. */
+    /** Name the user sees. */
     public function name(): string
     {
         return $this->name;
     }
 
-    /** Caminho do arquivo no servidor. */
+    /** Path of the file on the server. */
     public function path(): string
     {
         return $this->path;
     }
 
-    /** Envia status, cabeçalhos e o arquivo (ou só o trecho pedido). */
+    /** Sends the status, headers, and the file (or only the requested range). */
     public function send(): void
     {
         $plan = $this->prepare($_SERVER);
 
-        // Algo já impresso antes (espaço, aviso) corromperia o arquivo.
+        // Anything already printed (a space, a notice) would corrupt the file.
         if (PHP_SAPI !== 'cli') {
             while (ob_get_level() > 0) {
                 ob_end_clean();
@@ -168,7 +168,7 @@ final class file_response implements responsable
     }
 
     /**
-     * Imprime $length bytes a partir de $start, em blocos.
+     * Prints $length bytes from $start, in chunks.
      */
     public function send_bytes(int $start, int $length): void
     {
@@ -197,7 +197,7 @@ final class file_response implements responsable
                     flush();
                 }
 
-                // Usuário fechou a aba: para de ler o disco.
+                // The user closed the tab: stop reading the disk.
                 if (connection_aborted()) {
                     break;
                 }
@@ -208,14 +208,14 @@ final class file_response implements responsable
     }
 
     /**
-     * Content-Disposition com o nome em ASCII (navegadores antigos) e em UTF-8 (RFC 6266).
+     * Content-Disposition with the name in ASCII (older browsers) and in UTF-8 (RFC 6266).
      *
      *   disposition('attachment', 'Relatório março.csv')
      *   → attachment; filename="Relatorio marco.csv"; filename*=UTF-8''Relat%C3%B3rio%20mar%C3%A7o.csv
      */
     public static function disposition(string $type, string $name): string
     {
-        // Quebra de linha, aspas, barras e controles não entram no cabeçalho.
+        // Line breaks, quotes, slashes, and control characters do not go into the header.
         $name = trim((string) preg_replace('/[\x00-\x1F\x7F"\\\\\/]+/u', '', $name));
 
         if ($name === '') {
@@ -239,7 +239,7 @@ final class file_response implements responsable
     }
 
     /**
-     * Content-Type pelo nome mostrado ou, sem extensão conhecida, pelo conteúdo.
+     * Content-Type from the displayed name or, with no known extension, from the contents.
      */
     public static function mime_for(string $name, ?string $path = null): string
     {
@@ -267,10 +267,10 @@ final class file_response implements responsable
     }
 
     /**
-     * Lê o cabeçalho Range. null: sem intervalo (arquivo inteiro); false: intervalo
-     * impossível (416); [início, fim]: o trecho.
+     * Reads the Range header. null: no range (the whole file); false: an impossible
+     * range (416); [start, end]: the slice.
      *
-     * Vários intervalos ('0-10,20-30') são raros: o arquivo vai inteiro.
+     * Several ranges ('0-10,20-30') are rare: the whole file is sent.
      *
      * @return array{0: int, 1: int}|false|null
      */
@@ -292,7 +292,7 @@ final class file_response implements responsable
             return false;
         }
 
-        // 'bytes=-500': os últimos 500 bytes.
+        // 'bytes=-500': the last 500 bytes.
         if ($first === '') {
             $suffix = (int) $last;
 

@@ -5,21 +5,21 @@ namespace MUCRM\engine\console;
 use MUCRM\engine\database\migrations\migration_creator;
 
 /**
- * make:model — cria um model.
+ * make:model — creates a model.
  *
- *   php mucrm make:model user                   → app/shared/models/user.php (tabela users)
+ *   php mucrm make:model user                   → app/shared/models/user.php (table users)
  *   php mucrm make:model modules/finance entry  → app/modules/finance/models/entry.php
- *   php mucrm make:model entry --module=finance → o mesmo
+ *   php mucrm make:model entry --module=finance → the same
  *
- * Opções: -m / --migration também cria a migration da tabela; --table= define o nome
- * da tabela; --prefix= acrescenta um prefixo a ela; --no-uuid gera o model sem has_uuids.
+ * Options: -m / --migration also creates the table migration; --table= sets the table
+ * name; --prefix= adds a prefix to it; --no-uuid generates the model without has_uuids.
  */
 final class make_model_command
 {
     /**
-     * @param list<string> $argv Argumentos no formato do CLI: [0 => 'mucrm', 1 => comando, 2.. => argumentos].
-     * @param output       $out  Saída do comando (terminal ou buffer).
-     * @return int Código de saída: 0 em caso de sucesso.
+     * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
+     * @param output       $out  Command output (terminal or buffer).
+     * @return int Exit code: 0 on success.
      */
     public function handle(array $argv, output $out): int
     {
@@ -42,7 +42,7 @@ final class make_model_command
             }
 
             $class = scaffolding::snake($nameArg);
-            scaffolding::assert_identifier($class, 'Nome do model');
+            scaffolding::assert_identifier($class, 'Model name');
 
             $useUuid   = array_key_exists('uuid', $flags) ? (bool) $flags['uuid'] : true;
             $withMig   = !empty($flags['migration']);
@@ -50,7 +50,7 @@ final class make_model_command
             $tableFlag = isset($flags['table']) ? scaffolding::snake((string) $flags['table']) : '';
 
             if ($tableFlag !== '') {
-                scaffolding::assert_identifier($tableFlag, 'Nome da tabela');
+                scaffolding::assert_identifier($tableFlag, 'Table name');
                 $table = $tableFlag;
             } else {
                 $table = scaffolding::pluralize($class);
@@ -58,14 +58,14 @@ final class make_model_command
 
             if ($prefix !== '') {
                 $prefix = scaffolding::snake($prefix);
-                scaffolding::assert_identifier($prefix, 'Prefixo');
+                scaffolding::assert_identifier($prefix, 'Prefix');
                 $table = rtrim($prefix, '_') . '_' . $table;
             }
 
             $module = generator::module($flags['module'] ?? null);
 
             if ($module !== null && $pathArg !== null) {
-                throw new \InvalidArgumentException('Use --module= ou o caminho modules/{modulo}, não os dois.');
+                throw new \InvalidArgumentException('Use --module= or the modules/{module} path, not both.');
             }
 
             if ($module !== null) {
@@ -79,21 +79,21 @@ final class make_model_command
             $files = [$absolute => $contents];
 
             if ($withMig) {
-                // Model de módulo: a migration vai para app/modules/{modulo}/migrations.
+                // Module model: the migration goes to app/modules/{module}/migrations.
                 $segments  = $pathArg !== null ? scaffolding::path_segments($pathArg) : [];
                 $migModule = $module ?? (($segments[0] ?? '') === 'modules' ? ($segments[1] ?? null) : null);
                 $migPath   = $migModule !== null ? generator::migrations_path($migModule) : null;
 
-                // Model e migration: os dois ou nenhum.
+                // Model and migration: both or neither.
                 [$migration, $stub] = (new migration_creator())->plan('create_' . $table . '_table', $migPath, $table, true);
                 $files[$migration]  = $stub;
             }
 
             scaffolding::write_files($files);
-            $out->line('Model criado: ' . scaffolding::relative($absolute));
+            $out->line('Model created: ' . scaffolding::relative($absolute));
 
             if ($withMig) {
-                $out->line('Migration criada: ' . scaffolding::relative($migration));
+                $out->line('Migration created: ' . scaffolding::relative($migration));
             }
 
             return 0;
@@ -119,12 +119,12 @@ final class make_model_command
         $segments = scaffolding::path_segments($pathArg);
 
         if ($segments === []) {
-            throw new \InvalidArgumentException('Caminho inválido.');
+            throw new \InvalidArgumentException('Invalid path.');
         }
 
         if (($segments[0] ?? '') === 'modules') {
             if (count($segments) < 2) {
-                throw new \InvalidArgumentException('Use: make:model modules/{modulo} {nome}');
+                throw new \InvalidArgumentException('Use: make:model modules/{module} {name}');
             }
 
             $module   = $segments[1];
@@ -139,7 +139,7 @@ final class make_model_command
             ];
         }
 
-        // Caminho livre sob app/ (ex.: http/admin)
+        // Free path under app/ (e.g. http/admin)
         $dir     = base_path('app/' . implode('/', $segments) . '/models');
         $nsParts = array_merge(['MUCRM'], $segments, ['models']);
 
@@ -160,8 +160,8 @@ final class make_model_command
 <?php
 
 /**
- * Gerado pelo MUCRM Framework.
- * Em caso de dúvidas, acesse: https://mucrm.com.br/docs
+ * Generated by the MUCRM Framework.
+ * Questions: https://mucrm.com.br/docs
  */
 
 namespace {$namespace};
@@ -188,7 +188,7 @@ PHP;
 
     private function usage(output $out): void
     {
-        $out->error("Uso:");
+        $out->error("Usage:");
         $out->error("  php mucrm make:model user_data");
         $out->error("  php mucrm make:model UserData -m");
         $out->error("  php mucrm make:model modules/finance entry -m --prefix=mucrm");

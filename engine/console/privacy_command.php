@@ -6,29 +6,29 @@ use MUCRM\engine\privacy\privacy;
 use MUCRM\engine\support\clock;
 
 /**
- * Pedidos do titular (LGPD), pelos models com o contrato personal_data.
+ * Subject requests (LGPD), through models that implement personal_data.
  *
- *   php mucrm privacy:export {titular} [--output=arquivo.json]
- *       Direito de acesso: grava o arquivo com os dados do titular. Padrão:
- *       storage/app/privacy/titular_{hash}_{data}.json (o nome não leva o CPF).
+ *   php mucrm privacy:export {subject} [--output=file.json]
+ *       Right of access: writes the file with the subject's data. Default:
+ *       storage/app/privacy/titular_{hash}_{date}.json (the name does not include the CPF).
  *
- *   php mucrm privacy:anonymize {titular} [--force]
- *       Direito de eliminação: sem --force só lista o que seria anonimizado; com
- *       --force anonimiza, numa transação. Registros com retention_reason() ficam.
+ *   php mucrm privacy:anonymize {subject} [--force]
+ *       Right to erasure: without --force it only lists what would be anonymized; with
+ *       --force it anonymizes, in one transaction. Records with retention_reason() stay.
  *
- * {titular} é o que os models usam no of_subject(): CPF, e-mail, o id do cliente.
+ * {subject} is what the models use in of_subject(): CPF, email, the customer id.
  */
 final class privacy_command
 {
     /**
-     * @param list<string> $argv Argumentos no formato do CLI: [0 => 'mucrm', 1 => comando, 2.. => argumentos].
+     * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
      */
     public function handle(array $argv, output $out): int
     {
         $command = (string) ($argv[1] ?? '');
         $usage   = $command === 'privacy:export'
-            ? 'Uso: php mucrm privacy:export {titular} [--output=arquivo.json]'
-            : 'Uso: php mucrm privacy:anonymize {titular} [--force]';
+            ? 'Usage: php mucrm privacy:export {subject} [--output=file.json]'
+            : 'Usage: php mucrm privacy:anonymize {subject} [--force]';
 
         $subject = null;
         $output  = null;
@@ -50,21 +50,21 @@ final class privacy_command
                 continue;
             }
 
-            $out->error("ERRO: argumento inesperado: {$arg}");
+            $out->error("ERROR: unexpected argument: {$arg}");
             $out->error($usage);
 
             return 1;
         }
 
         if ($subject === null) {
-            $out->error('ERRO: informe o titular (CPF, e-mail ou o que os models usam em of_subject).');
+            $out->error('ERROR: pass the subject (CPF, email, or whatever the models use in of_subject).');
             $out->error($usage);
 
             return 1;
         }
 
         if (privacy::models() === []) {
-            $out->error('ERRO: nenhum model implementa personal_data (MUCRM\engine\privacy\personal_data).');
+            $out->error('ERROR: no model implements personal_data (MUCRM\engine\privacy\personal_data).');
 
             return 1;
         }
@@ -79,7 +79,7 @@ final class privacy_command
         $data = privacy::export($subject);
 
         if ($data['dados'] === []) {
-            $out->line('Nenhum dado encontrado para o titular.');
+            $out->line('No data found for the subject.');
 
             return 0;
         }
@@ -91,7 +91,7 @@ final class privacy_command
         $dir = dirname($file);
 
         if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
-            $out->error("ERRO: não foi possível criar a pasta {$dir}");
+            $out->error("ERROR: could not create the folder {$dir}");
 
             return 1;
         }
@@ -99,17 +99,17 @@ final class privacy_command
         $json = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
 
         if (file_put_contents($file, $json . "\n") === false) {
-            $out->error("ERRO: não foi possível gravar {$file}");
+            $out->error("ERROR: could not write {$file}");
 
             return 1;
         }
 
         foreach ($data['dados'] as $model => $records) {
-            $out->line('  ' . str_pad($model, 30) . ' ' . count($records) . (count($records) === 1 ? ' registro' : ' registros'));
+            $out->line('  ' . str_pad($model, 30) . ' ' . count($records) . (count($records) === 1 ? ' record' : ' records'));
         }
 
         $out->line();
-        $out->line('Arquivo: ' . $file);
+        $out->line('File: ' . $file);
 
         return 0;
     }
@@ -119,15 +119,15 @@ final class privacy_command
         $report = privacy::anonymize($subject, !$force);
 
         if ($report === []) {
-            $out->line('Nenhum dado encontrado para o titular.');
+            $out->line('No data found for the subject.');
 
             return 0;
         }
 
         $labels = [
-            'anonymized' => 'anonimizado',
-            'pending'    => 'será anonimizado',
-            'kept'       => 'mantido',
+            'anonymized' => 'anonymized',
+            'pending'    => 'will be anonymized',
+            'kept'       => 'kept',
         ];
 
         $counts = ['anonymized' => 0, 'pending' => 0, 'kept' => 0];
@@ -147,12 +147,12 @@ final class privacy_command
         $out->line();
 
         if (!$force) {
-            $out->line("{$counts['pending']} para anonimizar, {$counts['kept']} mantidos. Nada foi alterado: rode de novo com --force.");
+            $out->line("{$counts['pending']} to anonymize, {$counts['kept']} kept. Nothing was changed: run it again with --force.");
 
             return 0;
         }
 
-        $out->line("{$counts['anonymized']} anonimizados, {$counts['kept']} mantidos.");
+        $out->line("{$counts['anonymized']} anonymized, {$counts['kept']} kept.");
 
         return 0;
     }

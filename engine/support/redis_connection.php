@@ -3,10 +3,10 @@
 namespace MUCRM\engine\support;
 
 /**
- * Cliente Redis via extensão phpredis (`ext-redis`).
- * Predis não entra no require. Sem a extensão, falha alto com mensagem clara.
+ * Redis client through the phpredis extension (`ext-redis`).
+ * Predis is not a dependency. Without the extension, this fails early with a clear message.
  *
- *   redis_connection::client();           // conexão default
+ *   redis_connection::client();           // default connection
  *   redis_connection::client('cache');    // system.redis.cache
  *   redis_connection::flush_for_test();
  */
@@ -16,7 +16,7 @@ final class redis_connection
     private static array $clients = [];
 
     /**
-     * @throws \RuntimeException Sem ext-redis ou falha de conexão.
+     * @throws \RuntimeException Without ext-redis, or when the connection fails.
      */
     public static function client(string $name = 'default'): \Redis
     {
@@ -36,9 +36,9 @@ final class redis_connection
         $port   = (int) ($config['port'] ?? 6379);
         $timeout = (float) ($config['timeout'] ?? 2.0);
 
-        // O phpredis ora devolve false, ora lança RedisException ("Connection refused",
-        // "WRONGPASS"...) sem dizer qual servidor. Aqui sempre sai a mesma mensagem com
-        // host e porta (a senha nunca entra na mensagem).
+        // phpredis sometimes returns false and sometimes throws RedisException
+        // ("Connection refused", "WRONGPASS", ...) without naming the server.
+        // Always use the same message with host and port. The password never appears.
         try {
             $connected = $redis->connect($host, $port, $timeout);
         } catch (\RedisException $e) {
@@ -65,8 +65,8 @@ final class redis_connection
 
         $database = (int) ($config['database'] ?? 0);
 
-        // select() de um banco que não existe devolve false sem lançar nada: seguir em
-        // frente gravaria tudo no banco 0, misturado com o que estiver lá.
+        // select() on a missing database returns false and throws nothing.
+        // Continuing would write everything to database 0, mixed with whatever is already there.
         if ($database > 0 && $redis->select($database) === false) {
             throw new \RuntimeException("O Redis em {$host}:{$port} não tem o banco {$database} (veja databases no redis.conf).");
         }
@@ -76,7 +76,7 @@ final class redis_connection
         return $redis;
     }
 
-    /** Limpa clientes em memória (testes). */
+    /** Drops in-memory clients (tests). */
     public static function flush_for_test(): void
     {
         foreach (self::$clients as $client) {

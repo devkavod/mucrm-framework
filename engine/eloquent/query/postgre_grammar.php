@@ -3,14 +3,14 @@
 namespace MUCRM\engine\eloquent\query;
 
 /**
- * Gramática PostgreSQL
+ * PostgreSQL grammar.
  *
- * Implementa a compilação de queries SQL compatível com PostgreSQL.
+ * Compiles SQL queries for PostgreSQL.
  */
 class postgre_grammar extends grammar
 {
     /**
-     * Envolve o identificador com aspas duplas: "coluna".
+     * Wraps the identifier in double quotes: "column".
      */
     public function wrap(string $value): string
     {
@@ -22,9 +22,9 @@ class postgre_grammar extends grammar
     }
 
     /**
-     * Monta o SELECT com as colunas já sanitizadas pelo sanitize_identifier().
-     * NÃO chamar wrap() novamente — as colunas já carregam aspas ao chegar aqui.
-     * PostgreSQL não precisa de TOP N — paginação é feita via LIMIT/OFFSET.
+     * Builds the SELECT from columns already sanitized by sanitize_identifier().
+     * Do not call wrap() again — the columns already carry quotes by the time they get here.
+     * PostgreSQL has no TOP N — pagination uses LIMIT/OFFSET.
      */
     protected function compile_columns(\MUCRM\engine\eloquent\builder $query): string
     {
@@ -32,9 +32,9 @@ class postgre_grammar extends grammar
     }
 
     /**
-     * INSERT ... ON CONFLICT (chave) DO UPDATE SET col = EXCLUDED.col.
-     * Sem coluna para atualizar: ON CONFLICT (chave) DO NOTHING.
-     * A chave precisa ter um índice único (ou ser a PK).
+     * INSERT ... ON CONFLICT (key) DO UPDATE SET col = EXCLUDED.col.
+     * With no column to update: ON CONFLICT (key) DO NOTHING.
+     * The key needs a unique index (or it must be the primary key).
      */
     public function compile_upsert(string $table, array $columns, int $rows, array $uniqueBy, array $update): string
     {
@@ -69,7 +69,7 @@ class postgre_grammar extends grammar
     }
 
     /**
-     * Usa FOR UPDATE SKIP LOCKED.
+     * Uses FOR UPDATE SKIP LOCKED.
      */
     public function compile_queue_next_job(bool $filterByQueue = false): string
     {
@@ -95,8 +95,8 @@ class postgre_grammar extends grammar
     }
 
     /**
-     * Para PostgreSQL, o lock pessimista é expresso como FOR UPDATE ao final do SELECT.
-     * Deve ser utilizado dentro de uma transação (DB::transaction).
+     * On PostgreSQL, a pessimistic lock is FOR UPDATE at the end of the SELECT.
+     * Use it inside a transaction (DB::transaction).
      */
     public function compile_lock(\MUCRM\engine\eloquent\builder $query): string
     {
@@ -104,7 +104,7 @@ class postgre_grammar extends grammar
     }
 
     /**
-     * PostgreSQL: EXTRACT(DAY|MONTH|YEAR FROM coluna).
+     * PostgreSQL: EXTRACT(DAY|MONTH|YEAR FROM column).
      */
     protected function compile_date_part(string $part, string $column): string
     {
@@ -112,7 +112,7 @@ class postgre_grammar extends grammar
     }
 
     /**
-     * PostgreSQL não compara texto com inteiro ("operator does not exist").
+     * PostgreSQL will not compare text with an integer ("operator does not exist").
      */
     public function cast_as_text(string $column): string
     {
@@ -120,7 +120,7 @@ class postgre_grammar extends grammar
     }
 
     /**
-     * PostgreSQL: LIKE já diferencia maiúsculas; sem diferenciar usa ILIKE.
+     * PostgreSQL: LIKE is already case-sensitive; case-insensitive matching uses ILIKE.
      */
     protected function compile_like(string $column, bool $not, bool $case_sensitive): string
     {

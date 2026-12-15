@@ -6,8 +6,8 @@ use MUCRM\engine\support\log;
 use Throwable;
 
 /**
- * Despacha a notificação pelos canais declarados em via().
- * Falha num canal é registrada e não cancela os outros.
+ * Sends the notification through the channels declared in via().
+ * A failure on one channel is recorded and does not cancel the others.
  *
  *   notifier::send($user, new order_shipped($order));
  */
@@ -40,7 +40,7 @@ final class notifier
             try {
                 $channel = self::$channels[$name];
 
-                // Canal sem fila (do app) segue na hora mesmo com $queue = true.
+                // A channel that can't queue (an app channel) still sends now, even with $queue = true.
                 if ($notification->queue && $channel instanceof queueable_channel) {
                     $channel->queue($notifiable, $notification);
                 } else {
@@ -61,7 +61,7 @@ final class notifier
         self::$channels[strtolower($name)] = $channel;
     }
 
-    /** Canal registrado com o nome (os padrões incluídos), ou null. */
+    /** The channel registered under this name (defaults included), or null. */
     public static function channel(string $name): ?channel
     {
         self::boot_defaults();

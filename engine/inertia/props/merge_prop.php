@@ -3,7 +3,7 @@
 namespace MUCRM\engine\inertia\props;
 
 /**
- * O cliente concatena o valor ao que a página já tem (scroll infinito).
+ * The client appends the value to what the page already has (infinite scroll).
  *
  *   'posts' => inertia()->merge(fn () => post::paginate(20)->items())
  */

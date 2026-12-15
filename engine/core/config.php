@@ -3,15 +3,15 @@
 namespace MUCRM\engine\core;
 
 /**
- * Repositório de configuração lido pelo helper config().
+ * Configuration repository read by the config() helper.
  *
- * Cada arquivo de config/ vira uma chave em notação de ponto: config/system.php
- * é 'system' e config/webshop/options.php é 'webshop.options'.
+ * Each file under config/ becomes a dot-notation key: config/system.php
+ * is 'system' and config/webshop/options.php is 'webshop.options'.
  *
  *   config('system.environment');
- *   config('mail.port', 587);   // valor padrão quando a chave não existe
+ *   config('mail.port', 587);   // default when the key is missing
  *
- * O boot mantém este repositório sincronizado com support\config\config.
+ * Boot keeps this repository in sync with support\config\config.
  */
 final class config
 {
@@ -19,10 +19,10 @@ final class config
     private static array $items = [];
 
     /**
-     * Recarrega as configurações. Arquivos da raiz são lidos antes dos de subpastas,
-     * que são mesclados dentro deles.
+     * Reloads configuration. Root files are read before nested ones,
+     * which are merged into them.
      *
-     * @param string $root Pasta config ou raiz do projeto que a contém.
+     * @param string $root The config directory, or a project root that contains it.
      */
     public static function load(string $root): void
     {
@@ -66,8 +66,8 @@ final class config
             }
         }
 
-        // Raiz primeiro (webshop.php), depois subpastas (webshop/excellent_options.php)
-        // para mergear dentro do array já existente — igual ao support/config.
+        // Root files first (webshop.php), then nested ones (webshop/excellent_options.php),
+        // so they merge into the array already loaded, same as support/config.
         foreach ($rootFiles as $key => $absolute) {
             self::dot_set($key, require $absolute);
         }
@@ -78,11 +78,11 @@ final class config
     }
 
     /**
-     * Lê um valor pela notação de ponto. 'app.base_url' e 'app.domain' são
-     * calculados pelo url_manager.
+     * Reads a value by dot notation. 'app.base_url' and 'app.domain' are
+     * resolved by url_manager.
      *
-     * @param string|null $key     Chave; null ou '' devolve todas as configurações.
-     * @param mixed       $default Valor devolvido quando a chave não existe.
+     * @param string|null $key     Key; null or '' returns every setting.
+     * @param mixed       $default Returned when the key does not exist.
      */
     public static function get(?string $key = null, mixed $default = null): mixed
     {
@@ -113,10 +113,10 @@ final class config
     }
 
     /**
-     * Define um valor em memória, sem gravar no arquivo.
+     * Sets a value in memory, without writing the file.
      *
-     * @param string $key   Chave em notação de ponto.
-     * @param mixed  $value Valor.
+     * @param string $key   Dot-notation key.
+     * @param mixed  $value Value.
      */
     public static function set(string $key, mixed $value): void
     {
@@ -124,7 +124,7 @@ final class config
     }
 
     /**
-     * @return array<string, mixed> Todas as configurações carregadas.
+     * @return array<string, mixed> Every loaded setting.
      */
     public static function all(): array
     {
@@ -132,7 +132,7 @@ final class config
     }
 
     /**
-     * Grava com notação ponto aninhada:
+     * Writes with nested dot notation:
      * webshop/excellent_options.php → $items['webshop']['excellent_options']
      */
     private static function dot_set(string $key, mixed $value): void

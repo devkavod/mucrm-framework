@@ -5,8 +5,8 @@ namespace MUCRM\engine\queue;
 use InvalidArgumentException;
 
 /**
- * Cadeia: o próximo job só entra na fila depois que o atual termina com sucesso.
- * Falha definitiva no meio interrompe o resto (não enfileira os seguintes).
+ * Chain: the next job only goes on the queue after the current one succeeds.
+ * A permanent failure in the middle stops the rest (the following jobs are not queued).
  *
  *   queue::chain([new JobA(), new JobB(), new JobC()])->dispatch();
  */
@@ -29,7 +29,7 @@ final class pending_chain
     }
 
     /**
-     * Enfileira só o primeiro job; o restante vai no payload como chain.
+     * Queues only the first job; the rest go in the payload as chain.
      */
     public function dispatch(): bool
     {

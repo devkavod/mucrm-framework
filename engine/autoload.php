@@ -1,19 +1,19 @@
 <?php
 
 /**
- * Constantes de caminho da aplicação, carregadas pelo autoload do Composer
- * ("files" do composer.json do pacote): disponíveis antes do boot, sem nenhum
- * arquivo no projeto.
+ * Application path constants, loaded by Composer's autoload
+ * ("files" in the package composer.json): available before boot, with no
+ * project files required.
  *
- * - MUCRM_ROOT:      raiz da aplicação (o projeto que instalou o pacote).
- * - MUCRM_BASE_PATH: a mesma raiz, com separador "/".
- * - MUCRM_APP_PATH:  pasta app/ da aplicação.
+ * - MUCRM_ROOT:      application root (the project that installed the package).
+ * - MUCRM_BASE_PATH: the same root, using "/" as the separator.
+ * - MUCRM_APP_PATH:  the application's app/ directory.
  *
- * E o helper env(), que os arquivos de config/ usam para ler o .env.
+ * Also env(), which config/ files use to read .env.
  *
- * A raiz vem do Composer (InstalledVersions::getRootPackage()), o que funciona com
- * o engine em vendor/ ou em qualquer pasta. Uma constante já definida (ex.: pelos
- * testes) é mantida.
+ * The root comes from Composer (InstalledVersions::getRootPackage()), so this works
+ * with the engine in vendor/ or in any folder. A constant already defined (for example
+ * by tests) is left as-is.
  */
 
 if (!defined('MUCRM_ROOT')) {
@@ -22,7 +22,7 @@ if (!defined('MUCRM_ROOT')) {
         : '';
 
     if ($mucrmRoot === '') {
-        // Sem Composer 2: engine em app/engine, raiz dois níveis acima.
+        // No Composer 2: the engine lives in app/engine, so the root is two levels up.
         $mucrmRoot = dirname(__DIR__, 2);
     }
 
@@ -41,11 +41,11 @@ if (!defined('MUCRM_APP_PATH')) {
 
 if (!function_exists('env')) {
     /**
-     * Variável do .env da raiz do projeto (ou do ambiente do servidor), para usar nos
-     * arquivos de config/: 'host' => env('DB_HOST', '127.0.0.1').
+     * A .env value from the project root (or the server environment), for config/ files:
+     * 'host' => env('DB_HOST', '127.0.0.1').
      *
-     * Fica aqui, e não no core/helpers.php, porque o config/system.php também é lido
-     * antes do boot (geradores, key:generate, instaladores).
+     * Lives here, not in core/helpers.php, because config/system.php is also read
+     * before boot (generators, key:generate, installers).
      */
     function env(string $key, mixed $default = null): mixed
     {

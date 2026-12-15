@@ -8,10 +8,10 @@ use LogicException;
 /**
  * Trait applies_scopes
  *
- * Escopos do model no builder.
+ * Model scopes on the builder.
  *
- * Escopo local: um método scope_{nome}($query, ...) no model vira ->{nome}(...)
- * na consulta. É o único método "mágico" do builder.
+ * Local scope: a scope_{name}($query, ...) method on the model becomes ->{name}(...)
+ * on the query. It is the builder's only "magic" method.
  *
  *   class invoice extends model
  *   {
@@ -28,43 +28,43 @@ use LogicException;
  *
  *   invoice::paid()->issued_in(2026)->sum('total');
  *
- * Escopo global: condição que entra em toda consulta do model (get, first, find,
- * count, paginate, agregados, update/destroy em massa, where_has, eager load e
- * with_count), registrada no booted() do model:
+ * Global scope: a condition that joins every query on the model (get, first, find,
+ * count, paginate, aggregates, bulk update/destroy, where_has, eager load, and
+ * with_count), registered in the model's booted():
  *
  *   protected static function booted(): void
  *   {
  *       static::add_global_scope('company', fn (builder $q) => $q->where('company_id', tenant::id()));
  *   }
  *
- *   invoice::without_global_scope('company')->count();   // relatório da matriz
+ *   invoice::without_global_scope('company')->count();   // head-office report
  *
- * As condições de cada escopo global vão entre parênteses e antes das da
- * consulta, que também ficam entre parênteses: um or_where() da consulta nunca
- * escapa do filtro da empresa. O save()/delete() de um model pela chave não
- * passa pelos escopos (como no soft delete).
+ * Each global scope's conditions sit in parentheses, ahead of the query's own
+ * conditions, which are parenthesized too: an or_where() on the query never
+ * slips past the company filter. save() and delete() of a model by key do not
+ * go through the scopes (same as soft delete).
  *
- * Utilizado exclusivamente por {@see \MUCRM\engine\eloquent\builder}.
+ * Used only by {@see \MUCRM\engine\eloquent\builder}.
  */
 trait applies_scopes
 {
     /**
-     * Escopos globais desta consulta: nome => callable(builder).
+     * Global scopes on this query: name => callable(builder).
      *
      * @var array<string, callable>
      */
     protected array $globalScopes = [];
 
     /**
-     * Escopos tirados com without_global_scope(): nome => true.
+     * Scopes removed with without_global_scope(): name => true.
      *
      * @var array<string, bool>
      */
     protected array $removedScopes = [];
 
     /**
-     * Liga os escopos globais do model nesta consulta e aplica as condições.
-     * Chamado por model::new_query().
+     * Attaches the model's global scopes to this query and applies their conditions.
+     * Called by model::new_query().
      *
      * @param array<string, callable> $scopes
      */
@@ -78,7 +78,7 @@ trait applies_scopes
     }
 
     /**
-     * Tira um ou mais escopos globais desta consulta.
+     * Removes one or more global scopes from this query.
      *
      *   invoice::without_global_scope('company')->get();
      */
@@ -90,7 +90,7 @@ trait applies_scopes
     }
 
     /**
-     * Tira os escopos globais informados, ou todos quando a lista é vazia.
+     * Removes the given global scopes, or all of them when the list is empty.
      *
      * @param list<string> $names
      */
@@ -102,7 +102,7 @@ trait applies_scopes
     }
 
     /**
-     * Nomes dos escopos globais aplicados nesta consulta.
+     * Names of the global scopes applied to this query.
      *
      * @return list<string>
      */
@@ -120,9 +120,9 @@ trait applies_scopes
     }
 
     /**
-     * Aplica os escopos globais que não foram tirados. Cada um vira um grupo de
-     * condições marcado com 'scope'. Os grupos ficam no começo das condições:
-     * chamado na criação da consulta e depois de cada reset.
+     * Applies the global scopes that were not removed. Each one becomes a group of
+     * conditions marked with 'scope'. The groups stay at the front of the conditions:
+     * called when the query is created and after every reset.
      */
     protected function apply_global_scopes(): void
     {
@@ -162,7 +162,7 @@ trait applies_scopes
     }
 
     /**
-     * Tira os grupos dos escopos (null = todos) e os bindings deles.
+     * Removes the scope groups (null = all of them) and their bindings.
      *
      * @param list<string>|null $names
      */
@@ -198,10 +198,10 @@ trait applies_scopes
     }
 
     /**
-     * Separa as condições dos escopos globais (sempre no começo) das da consulta.
+     * Splits global-scope conditions (always at the front) from the query's own.
      *
      * @return array{0: list<array>, 1: list<mixed>, 2: list<array>, 3: list<mixed>}
-     *         [condições dos escopos, bindings deles, condições da consulta, bindings delas]
+     *         [scope conditions, their bindings, query conditions, their bindings]
      */
     protected function split_scope_wheres(): array
     {
@@ -228,9 +228,9 @@ trait applies_scopes
     }
 
     /**
-     * true quando a consulta tem condição além dos escopos globais. update(),
-     * destroy() e increment() em massa exigem uma: o escopo da empresa sozinho
-     * não autoriza mexer em todas as linhas dela.
+     * True when the query has a condition besides the global scopes. Bulk update(),
+     * destroy(), and increment() require one: the company scope alone does not
+     * authorize changing every row that belongs to it.
      */
     public function has_user_wheres(): bool
     {
@@ -244,16 +244,16 @@ trait applies_scopes
     }
 
     /**
-     * Escopo local: ->paid() chama scope_paid(\$query) do model. O escopo pode
-     * ser public ou protected; o que ele devolver segue na cadeia (sem retorno,
-     * segue a própria consulta).
+     * Local scope: ->paid() calls the model's scope_paid($query). The scope may
+     * be public or protected; whatever it returns continues the chain (with no
+     * return, the query itself continues).
      */
     public function __call(string $method, array $parameters): mixed
     {
         $scope = 'scope_' . $method;
 
         if ($this->modelClass !== \stdClass::class && method_exists($this->modelClass, $scope)) {
-            // exists = true: não passa pelo fill (nem pela checagem de fillable).
+            // exists = true: skips fill (and the fillable check).
             $model = new $this->modelClass([], true);
             $query = $this;
 

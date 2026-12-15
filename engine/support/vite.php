@@ -3,16 +3,16 @@
 namespace MUCRM\engine\support;
 
 /**
- * Tags <script>/<link> das entradas do Vite.
+ * <script>/<link> tags for the Vite entries.
  *
- *   <?= vite() ?>                              // entrada do tema ativo (vue/app.js ou react/app.jsx)
- *   <?= vite('themes/default/vue/extra.js') ?> // outra entrada
+ *   <?= vite() ?>                              // entry of the active theme (vue/app.js or react/app.jsx)
+ *   <?= vite('themes/default/vue/extra.js') ?> // another entry
  *
- * Com o dev server rodando (npm run dev grava a URL dele em public/hot), aponta
- * para o dev server, com HMR. Sem ele, lê public/build/manifest.json (npm run build).
- * Se o dev server morreu sem apagar o public/hot (processo encerrado à força), o
- * arquivo velho é descartado e as páginas voltam a usar o build.
- * Entradas .jsx/.tsx recebem também o preâmbulo do React Refresh no dev.
+ * With the dev server running (npm run dev writes its URL to public/hot), it points
+ * at the dev server, with HMR. Without it, it reads public/build/manifest.json (npm run build).
+ * If the dev server died without deleting public/hot (the process was killed), the
+ * stale file is discarded and pages go back to the build.
+ * .jsx/.tsx entries also get the React Refresh preamble in dev.
  */
 final class vite
 {
@@ -20,18 +20,18 @@ final class vite
 
     public const HOT_FILE = 'hot';
 
-    /** @var array<string, array<string, mixed>> Manifests já lidos, por caminho. */
+    /** @var array<string, array<string, mixed>> Manifests already read, by path. */
     private static array $manifests = [];
 
-    /** @var array<string, bool> Dev servers já testados nesta requisição, por URL. */
+    /** @var array<string, bool> Dev servers already tested on this request, by URL. */
     private static array $alive = [];
 
-    /** Entradas procuradas em cada tema, nesta ordem. */
+    /** Entries searched in each theme, in this order. */
     public const THEME_ENTRIES = ['vue/app.js', 'vue/app.ts', 'react/app.jsx', 'react/app.tsx', 'react/app.js'];
 
     /**
-     * @param string|list<string>|null $entries Caminhos relativos à raiz do projeto, como no
-     *                                          input do vite.config.js. Vazio: a entrada do tema ativo.
+     * @param string|list<string>|null $entries Paths relative to the project root, as in the
+     *                                          vite.config.js input. Empty: the active theme's entry.
      */
     public static function tags(string|array|null $entries = null): string
     {
@@ -50,11 +50,11 @@ final class vite
     }
 
     /**
-     * Entrada JavaScript do tema ativo (config system.theme, inclusive na prévia de temas):
-     * themes/{tema}/vue/app.js ou themes/{tema}/react/app.jsx. Sem uma, usa a do tema default.
-     * Com 'stack' => 'vue' (ou 'react') em config/system.php, só as entradas dessa stack contam.
+     * JavaScript entry of the active theme (config system.theme, including theme previews):
+     * themes/{theme}/vue/app.js or themes/{theme}/react/app.jsx. Without one, it uses the default theme's.
+     * With 'stack' => 'vue' (or 'react') in config/system.php, only that stack's entries count.
      *
-     * @throws \RuntimeException Se nenhum dos temas tiver entrada.
+     * @throws \RuntimeException When none of the themes has an entry.
      */
     public static function theme_entry(): string
     {
@@ -74,17 +74,17 @@ final class vite
         );
     }
 
-    /** npm run dev está rodando (public/hot existe). */
+    /** npm run dev is running (public/hot exists). */
     public static function is_running_hot(): bool
     {
         return self::hot_url() !== null;
     }
 
     /**
-     * URL do dev server gravada em public/hot.
+     * Dev server URL written in public/hot.
      *
-     * Quando a URL é local (localhost, 127.0.0.1, [::1]) e nada responde na porta, o
-     * dev server foi encerrado sem limpar o arquivo: ele é apagado e o retorno é null.
+     * When the URL is local (localhost, 127.0.0.1, [::1]) and nothing answers on the port, the
+     * dev server was stopped without clearing the file: it is deleted and the return is null.
      */
     public static function hot_url(): ?string
     {
@@ -109,7 +109,7 @@ final class vite
         return $url;
     }
 
-    /** Hash do manifest de produção (versão dos assets), ou null sem build. */
+    /** Hash of the production manifest (asset version), or null with no build. */
     public static function manifest_hash(): ?string
     {
         $path = self::manifest_path();
@@ -128,7 +128,7 @@ final class vite
         return self::public_file(self::BUILD_DIRECTORY . '/manifest.json');
     }
 
-    /** URL de um arquivo processado pelo Vite (ex.: uma imagem importada pelo app). */
+    /** URL of a file processed by Vite (for example an image imported by the app). */
     public static function asset(string $entry): string
     {
         $entry = ltrim(str_replace('\\', '/', $entry), '/');
@@ -141,7 +141,7 @@ final class vite
         return self::build_url((string) self::chunk(self::manifest(), $entry)['file']);
     }
 
-    /** Descarta o cache dos manifests (testes, ou depois de um build no mesmo processo). */
+    /** Drops the manifest cache (tests, or after a build in the same process). */
     public static function flush(): void
     {
         self::$manifests = [];
@@ -149,8 +149,8 @@ final class vite
     }
 
     /**
-     * O dev server da URL aceita conexões? Só testa endereços locais; em outros hosts
-     * (Docker, máquina remota) o PHP pode não alcançar o que o navegador alcança.
+     * Does the dev server at this URL accept connections? Only local addresses are tested; on other hosts
+     * (Docker, a remote machine) PHP may not reach what the browser can reach.
      */
     private static function is_alive(string $url): bool
     {
@@ -237,7 +237,7 @@ final class vite
     }
 
     /**
-     * CSS da entrada e dos chunks que ela importa (estáticos).
+     * CSS of the entry and of the chunks it imports (static).
      *
      * @param array<string, mixed> $manifest
      * @param array<string, bool>  $seen
@@ -260,7 +260,7 @@ final class vite
     }
 
     /**
-     * Arquivos dos chunks importados (estáticos), para modulepreload.
+     * Files of the imported chunks (static), for modulepreload.
      *
      * @param array<string, mixed> $manifest
      * @param array<string, bool>  $seen

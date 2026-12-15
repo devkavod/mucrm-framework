@@ -1,6 +1,6 @@
 <?php
 
-// Nenhuma rota para o endereço.
+// No route matches this address.
 layout('errors.minimal', [
     'title'   => __('errors.404.title'),
     'code'    => 404,

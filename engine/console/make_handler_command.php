@@ -3,7 +3,7 @@
 namespace MUCRM\engine\console;
 
 /**
- * make:handler — cria um handler e a view (ou página) dele, na stack do projeto.
+ * make:handler — creates a handler and its view (or page), on the project's stack.
  *
  *   php mucrm make:handler Home                  → app/http/home_handler.php
  *                                                  + themes/default/home.mucrm.php         (stack php)
@@ -14,21 +14,21 @@ namespace MUCRM\engine\console;
  *                                                  + app/modules/blog/views/{stack}/...
  *   php mucrm make:handler Admin/Products --resource
  *                                                → app/http/admin/products_handler.php (index, create,
- *                                                  store, edit, update, destroy) + uma página por tela:
- *                                                  pages/admin/products/Index.vue, Create.vue e Edit.vue
+ *                                                  store, edit, update, destroy) + one page per screen:
+ *                                                  pages/admin/products/Index.vue, Create.vue and Edit.vue
  *
- * A stack vem de config/system.php ('stack'). O sufixo _handler é automático e as pastas
- * saem em snake_case. Se algum dos arquivos já existir, nada é criado.
+ * The stack comes from config/system.php ('stack'). The _handler suffix is automatic and folders
+ * come out in snake_case. If any of the files already exists, nothing is created.
  *
- * Formas anteriores continuam valendo: make:handler web/user profile e
+ * Older forms still work: make:handler web/user profile and
  * make:handler modules/finance/admin entry.
  */
 final class make_handler_command
 {
     /**
-     * @param list<string> $argv Argumentos no formato do CLI: [0 => 'mucrm', 1 => comando, 2.. => argumentos].
-     * @param output       $out  Saída do comando (terminal ou buffer).
-     * @return int Código de saída: 0 em caso de sucesso.
+     * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
+     * @param output       $out  Command output (terminal or buffer).
+     * @return int Exit code: 0 on success.
      */
     public function handle(array $argv, output $out): int
     {
@@ -57,8 +57,8 @@ final class make_handler_command
                 $page['path']    => $page['contents'],
             ], array_filter([$page['legacy'] ?? null]));
 
-            $out->line('Handler criado: ' . scaffolding::relative($handler['path']));
-            $out->line(($stack === 'php' ? 'View criada:    ' : 'Página criada:  ') . scaffolding::relative($page['path']));
+            $out->line('Handler created: ' . scaffolding::relative($handler['path']));
+            $out->line(($stack === 'php' ? 'View created:    ' : 'Page created:   ') . scaffolding::relative($page['path']));
 
             return 0;
         } catch (\Throwable $e) {
@@ -67,8 +67,8 @@ final class make_handler_command
     }
 
     /**
-     * --resource: o handler com index/create/store/edit/update/destroy e uma página por
-     * tela (Index, Create e Edit), cada uma no seu arquivo. Mostra as rotas para colar.
+     * --resource: the handler with index/create/store/edit/update/destroy and one page per
+     * screen (Index, Create and Edit), each in its own file. Prints the routes to paste.
      *
      * @param array{path: string, namespace: string, class: string, page: string} $handler
      */
@@ -88,14 +88,14 @@ final class make_handler_command
 
         scaffolding::write_files($files, array_values(array_filter(array_column($pages, 'legacy'))));
 
-        $out->line('Handler criado: ' . scaffolding::relative($handler['path']));
+        $out->line('Handler created: ' . scaffolding::relative($handler['path']));
 
         foreach ($pages as $page) {
-            $out->line(($stack === 'php' ? 'View criada:    ' : 'Página criada:  ') . scaffolding::relative($page['path']));
+            $out->line(($stack === 'php' ? 'View created:    ' : 'Page created:   ') . scaffolding::relative($page['path']));
         }
 
         $out->line();
-        $out->line("Rotas (use {$handler['namespace']}\\{$handler['class']};):");
+        $out->line("Routes (use {$handler['namespace']}\\{$handler['class']};):");
 
         foreach (generator::resource_routes($handler) as $route) {
             $out->line('  ' . $route);
@@ -105,7 +105,7 @@ final class make_handler_command
     }
 
     /**
-     * modules/blog/admin/entry (forma anterior) → ['admin/entry', 'blog'].
+     * modules/blog/admin/entry (the older form) → ['admin/entry', 'blog'].
      *
      * @return array{0: string, 1: ?string}
      */
@@ -124,10 +124,10 @@ final class make_handler_command
 
     private function usage(output $out): void
     {
-        $out->error('Uso:');
+        $out->error('Usage:');
         $out->error('  php mucrm make:handler Home');
         $out->error('  php mucrm make:handler Admin/Dashboard');
         $out->error('  php mucrm make:handler Home --module=blog');
-        $out->error('  php mucrm make:handler Admin/Products --resource   (páginas Index, Create e Edit)');
+        $out->error('  php mucrm make:handler Admin/Products --resource   (Index, Create and Edit pages)');
     }
 }

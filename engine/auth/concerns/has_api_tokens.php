@@ -7,10 +7,10 @@ use MUCRM\engine\auth\{new_access_token, personal_access_token, token_manager};
 use MUCRM\engine\eloquent\container;
 
 /**
- * Adiciona tokens de API (Bearer) a um model autenticável.
+ * Adds API tokens (Bearer) to an authenticatable model.
  *
- * Toda a lógica fica no token_manager registrado pelo auth_service_provider
- * (`auth.tokens`); o trait apenas expõe os métodos no model.
+ * The logic lives in the token_manager registered by auth_service_provider
+ * (`auth.tokens`); the trait only exposes the methods on the model.
  *
  *   class user extends schema
  *   {
@@ -22,11 +22,11 @@ use MUCRM\engine\eloquent\container;
  */
 trait has_api_tokens
 {
-    /** Token da requisição atual (Bearer). */
+    /** Token of the current request (Bearer). */
     protected ?personal_access_token $currentAccessToken = null;
 
     /**
-     * Resolve o token_manager do container.
+     * Resolves the token_manager from the container.
      */
     protected function token_manager(): token_manager
     {
@@ -42,7 +42,7 @@ trait has_api_tokens
     }
 
     /**
-     * Cria um personal access token (plain text só no retorno).
+     * Creates a personal access token (plaintext only in the return value).
      */
     public function create_token(
         string $name,
@@ -53,9 +53,9 @@ trait has_api_tokens
     }
 
     /**
-     * Cria o token padronizado de login (nome em auth.login_token_name).
-     * Revoga o login anterior deste user (1 sessão API por vez).
-     * TTL via auth.login_token_ttl_days (null = não expira).
+     * Creates the standard login token (name in auth.login_token_name).
+     * Revokes this user's previous login (one API session at a time).
+     * TTL via auth.login_token_ttl_days (null = does not expire).
      */
     public function create_login_token(array $abilities = ['*']): new_access_token
     {
@@ -74,7 +74,7 @@ trait has_api_tokens
     }
 
     /**
-     * Logout API: revoga o token de login e limpa o token da request atual.
+     * API logout: revokes the login token and clears the token on the current request.
      *
      * Uso: request()->user()->logout();
      */
@@ -91,7 +91,7 @@ trait has_api_tokens
     }
 
     /**
-     * Tokens associados a este model.
+     * Tokens attached to this model.
      *
      * @return \MUCRM\engine\eloquent\relations\collection
      */
@@ -101,7 +101,7 @@ trait has_api_tokens
     }
 
     /**
-     * Revoga todos os tokens deste model.
+     * Revokes every token of this model.
      */
     public function revoke_all_tokens(): bool
     {
@@ -109,7 +109,7 @@ trait has_api_tokens
     }
 
     /**
-     * Revoga um token pelo nome.
+     * Revokes a token by name.
      */
     public function revoke_token(string $name): bool
     {
@@ -117,7 +117,7 @@ trait has_api_tokens
     }
 
     /**
-     * Define o token autenticado na requisição atual.
+     * Sets the authenticated token on the current request.
      */
     public function with_access_token(personal_access_token $token): static
     {
@@ -127,7 +127,7 @@ trait has_api_tokens
     }
 
     /**
-     * Token da requisição atual (quando autenticado via Bearer).
+     * Token of the current request (when authenticated via Bearer).
      */
     public function current_access_token(): ?personal_access_token
     {
@@ -135,7 +135,7 @@ trait has_api_tokens
     }
 
     /**
-     * Verifica ability no token atual.
+     * Checks an ability on the current token.
      */
     public function token_can(string $ability): bool
     {

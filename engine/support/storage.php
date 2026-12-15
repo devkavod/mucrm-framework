@@ -9,16 +9,16 @@ use MUCRM\engine\http\responsable;
 use MUCRM\engine\http\streamed_response;
 
 /**
- * Onde os arquivos enviados ficam guardados: uma pasta do site (padrão) ou um bucket S3.
+ * Where uploaded files are stored: a folder on the site (the default) or an S3 bucket.
  *
- *   $path = storage::put('products/mesa.webp', $bytes);   // 'products/mesa.webp'
- *   storage::url($path);                                  // https://site.com.br/uploads/products/mesa.webp
+ *   $path = storage::put('products/table.webp', $bytes);   // 'products/table.webp'
+ *   storage::url($path);                                  // https://site.example/uploads/products/table.webp
  *   storage::delete($path);
  *
- * Sem configuração, os arquivos vão para public/uploads e são servidos direto pelo
- * servidor web: funciona em hospedagem compartilhada, sem symlink.
+ * With no configuration, files go to public/uploads and are served directly by the
+ * web server: it works on shared hosting, with no symlink.
  *
- * Para usar S3 (AWS, Cloudflare R2, DigitalOcean Spaces, MinIO...), crie config/storage.php:
+ * To use S3 (AWS, Cloudflare R2, DigitalOcean Spaces, MinIO, ...), create config/storage.php:
  *
  *   return [
  *       'default' => 's3',
@@ -28,19 +28,19 @@ use MUCRM\engine\http\streamed_response;
  *               'key'      => '...',
  *               'secret'   => '...',
  *               'region'   => 'us-east-1',
- *               'bucket'   => 'minha-loja',
- *               'endpoint' => null,   // R2/Spaces/MinIO: a URL do serviço
- *               'url'      => null,   // URL pública/CDN dos arquivos (opcional)
+ *               'bucket'   => 'my-store',
+ *               'endpoint' => null,   // R2/Spaces/MinIO: the service URL
+ *               'url'      => null,   // public/CDN URL of the files (optional)
  *           ],
  *       ],
  *   ];
  *
- * Guarde no banco o caminho devolvido por put() ('products/mesa.webp'), não a URL:
- * trocar de disco depois não exige mudar os registros.
+ * Store in the database the path put() returns ('products/table.webp'), not the URL:
+ * switching disks later does not require changing the records.
  */
 final class storage
 {
-    /** Disco padrão quando não há config/storage.php. */
+    /** Default disk when there is no config/storage.php. */
     private const DEFAULT_DISKS = [
         'public' => [
             'driver' => 'local',
@@ -49,11 +49,11 @@ final class storage
         ],
     ];
 
-    /** @var array<string, s3_client> Clientes S3 já criados, por disco. */
+    /** @var array<string, s3_client> S3 clients already created, by disk. */
     private static array $clients = [];
 
     /**
-     * Grava o conteúdo no caminho do disco e devolve o caminho.
+     * Writes the contents at the path on the disk and returns the path.
      */
     public static function put(string $path, string $contents, ?string $disk = null): string
     {
@@ -80,7 +80,7 @@ final class storage
     }
 
     /**
-     * Copia um arquivo do disco local do servidor para o storage.
+     * Copies a file from the server's local disk into storage.
      */
     public static function put_file(string $path, string $source, ?string $disk = null): string
     {
@@ -94,7 +94,7 @@ final class storage
     }
 
     /**
-     * Conteúdo do arquivo, ou null se não existir.
+     * File contents, or null when it does not exist.
      */
     public static function get(string $path, ?string $disk = null): ?string
     {
@@ -111,10 +111,10 @@ final class storage
     }
 
     /**
-     * O arquivo como stream (resource), sem carregar na memória; null se não existir.
-     * Feche com fclose() depois de usar.
+     * The file as a stream (resource), without loading it into memory; null when it does not exist.
+     * Close it with fclose() after use.
      *
-     *   $stream = storage::read_stream('contratos/2026/0042.pdf', 'private');
+     *   $stream = storage::read_stream('contracts/2026/0042.pdf', 'private');
      *
      * @return resource|null
      */
@@ -139,12 +139,12 @@ final class storage
     }
 
     /**
-     * Resposta de download do arquivo do storage. Devolva com return no handler.
+     * Download response for a file in storage. Return it from the handler.
      *
-     *   return storage::download($invoice->pdf_path, "fatura-{$invoice->number}.pdf", 'private');
+     *   return storage::download($invoice->pdf_path, "invoice-{$invoice->number}.pdf", 'private');
      *
-     * Disco local: lido em blocos, com Range. S3: baixado para um temporário (memória
-     * constante) e repassado; para arquivos grandes prefira redirecionar para
+     * Local disk: read in chunks, with Range. S3: downloaded to a temp file (constant
+     * memory) and passed through; for large files, prefer redirecting to
      * temporary_url().
      */
     public static function download(string $path, ?string $name = null, ?string $disk = null, string $disposition = 'attachment'): responsable
@@ -188,12 +188,12 @@ final class storage
     }
 
     /**
-     * Link que abre o arquivo por um tempo, sem login: no S3, URL pré-assinada (até 7
-     * dias); no disco local, URL assinada com a app_key servida pelo próprio site.
-     * Depois do prazo, 403.
+     * Link that opens the file for a while, with no login: on S3, a presigned URL (up to 7
+     * days); on the local disk, a URL signed with the app_key and served by the site itself.
+     * After it expires, 403.
      *
-     *   storage::temporary_url('notas/0042.pdf', 10, 'private');                          // abre no navegador
-     *   storage::temporary_url('notas/0042.pdf', 10, 'private', ['download' => 'nota.pdf']); // baixa com esse nome
+     *   storage::temporary_url('invoices/0042.pdf', 10, 'private');                          // opens in the browser
+     *   storage::temporary_url('invoices/0042.pdf', 10, 'private', ['download' => 'invoice.pdf']); // downloads with that name
      *
      * @param array{download?: string} $options
      */
@@ -226,8 +226,8 @@ final class storage
     }
 
     /**
-     * Caminho absoluto do arquivo num disco local, ou null se o disco é S3 ou o arquivo
-     * não existe. O caminho passa pela mesma limpeza do put() ('..' é recusado).
+     * Absolute path of a file on a local disk, or null when the disk is S3 or the file
+     * does not exist. The path goes through the same cleanup as put() ('..' is refused).
      */
     public static function local_file(string $path, ?string $disk = null): ?string
     {
@@ -244,7 +244,7 @@ final class storage
     }
 
     /**
-     * O arquivo existe?
+     * Does the file exist?
      */
     public static function exists(string $path, ?string $disk = null): bool
     {
@@ -259,10 +259,10 @@ final class storage
     }
 
     /**
-     * Apaga o arquivo. Aceita null/'' (nada a apagar) para facilitar:
+     * Deletes the file. Accepts null/'' (nothing to delete) so this is easy:
      * storage::delete($product->image).
      *
-     * @return bool true se apagou.
+     * @return bool true when it deleted the file.
      */
     public static function delete(?string $path, ?string $disk = null): bool
     {
@@ -283,7 +283,7 @@ final class storage
     }
 
     /**
-     * URL pública do arquivo. null/'' devolve ''.
+     * Public URL of the file. null/'' returns ''.
      */
     public static function url(?string $path, ?string $disk = null): string
     {
@@ -291,7 +291,7 @@ final class storage
             return '';
         }
 
-        // Já é uma URL completa (ex.: imagem externa salva no banco).
+        // Already a full URL (for example an external image saved in the database).
         if (preg_match('~^https?://~i', $path)) {
             return $path;
         }
@@ -305,7 +305,7 @@ final class storage
 
         $base = self::base_url($disk);
 
-        // Disco local sem 'url' (ex.: arquivos privados em storage/app) não é público.
+        // A local disk with no 'url' (for example private files in storage/app) is not public.
         if ($base === '') {
             throw new \LogicException('O disco [' . ($disk ?? self::default_disk()) . "] não tem URL pública ('url' em config/storage.php).");
         }
@@ -314,9 +314,9 @@ final class storage
     }
 
     /**
-     * Endereço público da raiz do disco, sem barra no fim: 'https://loja.com/uploads',
-     * 'https://img.loja.com' (R2/CDN) ou o endereço do bucket. '' quando o disco não é
-     * público (ex.: private). É o que o storage_url() do JavaScript usa.
+     * Public address of the disk root, with no trailing slash: 'https://shop.example/uploads',
+     * 'https://img.shop.example' (R2/CDN), or the bucket address. '' when the disk is not
+     * public (for example private). This is what JavaScript's storage_url() uses.
      */
     public static function base_url(?string $disk = null): string
     {
@@ -331,7 +331,7 @@ final class storage
             return '';
         }
 
-        // URL relativa ('/uploads') fica com o endereço do site na frente.
+        // A relative URL ('/uploads') gets the site address in front.
         if (!preg_match('~^https?://~i', $url)) {
             $url = rtrim(url_manager::get_base_url(), '/') . '/' . ltrim($url, '/');
         }
@@ -340,7 +340,7 @@ final class storage
     }
 
     /**
-     * Configuração do disco: config/storage.php por cima dos padrões do framework.
+     * Disk configuration: config/storage.php on top of the framework defaults.
      *
      * @return array<string, mixed>
      */
@@ -367,7 +367,7 @@ final class storage
     }
 
     /**
-     * Nome de disco padrão (config storage.default ou 'public').
+     * Default disk name (config storage.default, or 'public').
      */
     public static function default_disk(): string
     {
@@ -375,7 +375,7 @@ final class storage
     }
 
     /**
-     * Esquece os clientes S3 criados (útil em testes ao trocar a configuração).
+     * Forgets the S3 clients that were created (useful in tests when the configuration changes).
      */
     public static function flush(): void
     {
@@ -383,7 +383,7 @@ final class storage
     }
 
     /**
-     * Caminho relativo seguro: barras normais, sem '..', sem começar em '/' ou em letra de drive.
+     * Safe relative path: normal slashes, no '..', and it does not start with '/' or a drive letter.
      */
     private static function clean(string $path): string
     {
@@ -397,13 +397,13 @@ final class storage
     }
 
     /**
-     * Caminho absoluto do arquivo no disco local (root relativo à raiz do projeto).
+     * Absolute path of the file on the local disk (root relative to the project root).
      */
     private static function local_path(array $config, string $path): string
     {
         $root = str_replace('\\', '/', (string) ($config['root'] ?? 'public/uploads'));
 
-        // root relativo ('public/uploads') parte da raiz do projeto.
+        // A relative root ('public/uploads') starts from the project root.
         if (!preg_match('~^([a-zA-Z]:)?/~', $root)) {
             $root = kernel::base_path($root);
         }
@@ -412,7 +412,7 @@ final class storage
     }
 
     /**
-     * Codifica cada pedaço do caminho para a URL (espaços, acentos), mantendo as barras.
+     * Encodes each path segment for the URL (spaces, accents), keeping the slashes.
      */
     private static function encode_path(string $path): string
     {
@@ -420,7 +420,7 @@ final class storage
     }
 
     /**
-     * Content-Type pelo nome do arquivo (para o S3 entregar com o tipo certo).
+     * Content-Type from the file name (so S3 serves it with the right type).
      */
     private static function mime_for(string $path): string
     {

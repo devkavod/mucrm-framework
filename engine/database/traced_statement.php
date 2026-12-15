@@ -5,8 +5,8 @@ namespace MUCRM\engine\database;
 use PDOStatement;
 
 /**
- * Decorador de PDOStatement: o span db.query e as métricas cobrem o execute().
- * Só é usado quando o tracer tem exportador ou as métricas estão ligadas.
+ * PDOStatement decorator: the db.query span and metrics cover execute().
+ * Used only when the tracer has an exporter or metrics are enabled.
  */
 final class traced_statement
 {

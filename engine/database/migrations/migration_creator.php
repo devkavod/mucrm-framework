@@ -3,21 +3,21 @@
 namespace MUCRM\engine\database\migrations;
 
 /**
- * Gera arquivos de migration (usado por make:migration e make:model -m).
+ * Generates migration files (used by make:migration and make:model -m).
  */
 final class migration_creator
 {
     /**
-     * Cria o arquivo {Y_m_d_His}_{nome}.php com o esqueleto adequado: criação de tabela,
-     * alteração de tabela ou vazio. A tabela é deduzida do nome quando não informada
+     * Creates {Y_m_d_His}_{name}.php with the right stub: create table,
+     * alter table, or blank. The table is guessed from the name when omitted
      * (create_x_table, add_y_to_x, remove_y_from_x, update_x_table).
      *
-     * @param string      $name   Nome da migration (convertido para snake_case).
-     * @param string|null $path   Pasta de destino; padrão: database/migrations.
-     * @param string|null $table  Tabela da migration.
-     * @param bool        $create Gera o esqueleto de criação de tabela.
-     * @return string Caminho do arquivo criado.
-     * @throws migrator_exception Se a pasta ou o arquivo não puderem ser criados.
+     * @param string      $name   Migration name (converted to snake_case).
+     * @param string|null $path   Destination folder; default: database/migrations.
+     * @param string|null $table  Migration table.
+     * @param bool        $create Emit the create-table stub.
+     * @return string Path of the created file.
+     * @throws migrator_exception If the folder or the file cannot be created.
      */
     public function create(string $name, ?string $path = null, ?string $table = null, bool $create = false): string
     {
@@ -40,10 +40,10 @@ final class migration_creator
     }
 
     /**
-     * Caminho e conteúdo da migration, sem gravar nada (usado por make:model -m, que
-     * confere todos os arquivos antes de criar qualquer um).
+     * Path and contents of the migration, without writing anything (used by make:model -m,
+     * which checks every file before creating any of them).
      *
-     * @return array{0: string, 1: string} [caminho absoluto, conteúdo]
+     * @return array{0: string, 1: string} [absolute path, contents]
      */
     public function plan(string $name, ?string $path = null, ?string $table = null, bool $create = false): array
     {

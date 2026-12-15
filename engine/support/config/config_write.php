@@ -5,28 +5,28 @@ namespace MUCRM\engine\support\config;
 use Exception;
 
 /**
- * Grava valores nos arquivos de config/ (usado pelos painéis de configuração).
+ * Writes values into config/ files (used by the settings screens).
  *
  *   config_write::set('system.theme', 'muvoke');
- *   config_write::set_many(['system.mail.host' => 'smtp.exemplo.com', 'system.mail.port' => 587]);
+ *   config_write::set_many(['system.mail.host' => 'smtp.example.com', 'system.mail.port' => 587]);
  *
- * O primeiro segmento da chave é o arquivo (system → config/system.php).
+ * The first segment of the key is the file (system → config/system.php).
  */
 class config_write
 {
     /**
-     * Retorna o caminho base do diretório de configurações do framework.
+     * Returns the base path of the framework configuration directory.
      */
     protected static function get_config_base_path(): string
     {
-        // Raiz do projeto consumidor (não a pasta do engine, que pode estar em vendor/).
+        // Root of the consuming project (not the engine folder, which may live in vendor/).
         $root = \MUCRM\engine\core\kernel::base_path();
 
         return ($root !== '' ? $root : dirname(__DIR__, 4)) . '/config';
     }
 
     /**
-     * Altera com segurança o valor de uma única chave em um arquivo de configuração PHP.
+     * Safely changes a single key in a PHP configuration file.
      */
     public static function set(string $keyPath, $newValue): bool
     {
@@ -34,9 +34,9 @@ class config_write
     }
 
     /**
-     * Altera múltiplos valores em arquivos de configuração abrindo e salvando o arquivo apenas 1 vez por lote.
+     * Changes several values in configuration files, opening and saving each file once per batch.
      *
-     * @param array $data Array associativo no formato ['app.admin.username' => 'novo_user', 'app.admin.password' => '123']
+     * @param array $data Associative array such as ['app.admin.username' => 'new_user', 'app.admin.password' => '123']
      * @return bool
      * @throws Exception
      */
@@ -46,13 +46,13 @@ class config_write
             return true;
         }
 
-        // Agrupa as chaves pelo nome do arquivo para abrir cada arquivo apenas uma vez
+        // Group keys by file name so each file is opened only once
         $filesToUpdate = [];
 
         foreach ($data as $keyPath => $value) {
             $parts        = explode('.', $keyPath);
-            $fileName     = array_shift($parts); // Ex: 'app'
-            $internalPath = implode('.', $parts); // Ex: 'admin.username'
+            $fileName     = array_shift($parts); // e.g. 'app'
+            $internalPath = implode('.', $parts); // e.g. 'admin.username'
 
             if (!is_string($fileName) || !preg_match('/^[a-zA-Z0-9_]+$/', $fileName)) {
                 throw new Exception("Nome de arquivo de configuração inválido.");
@@ -68,7 +68,7 @@ class config_write
             throw new Exception("Diretório de configuração indisponível.");
         }
 
-        // Processa cada arquivo individualmente em lote único
+        // Process each file on its own, in a single batch
         foreach ($filesToUpdate as $fileName => $changes) {
             $filePath = $basePath . DIRECTORY_SEPARATOR . $fileName . '.php';
             $realFile = realpath($filePath);
@@ -77,18 +77,18 @@ class config_write
                 throw new Exception("O arquivo de configuração [{$fileName}.php] não foi encontrado.");
             }
 
-            // Abre o arquivo uma única vez para a memória
+            // Load the file into memory once
             $config = include $realFile;
 
             if (!is_array($config)) {
                 throw new Exception("O arquivo [{$fileName}.php] não retorna um array válido.");
             }
 
-            //  Preserva os comentários do topo do arquivo
+            // Keep the comments at the top of the file
             $originalContent = file_get_contents($realFile);
 
-            // O arquivo é regravado inteiro: cada env('...') viraria o valor de agora, e
-            // senhas do .env iriam parar no arquivo, que vai para o Git.
+            // The file is rewritten in full: each env('...') would become today's value,
+            // and .env passwords would land in the file, which goes into Git.
             if (preg_match('/\benv\s*\(/', (string) $originalContent)) {
                 throw new Exception("O arquivo [{$fileName}.php] lê valores do .env (env()). Mude o valor no .env.");
             }
@@ -102,7 +102,7 @@ class config_write
                 $headerComments = "<?php\n\n";
             }
 
-            //  Aplica TODAS as mudanças deste arquivo em memória usando referências
+            // Apply every change for this file in memory, using references
             foreach ($changes as $internalPath => $newValue) {
                 $newValue = self::normalize_value($newValue);
                 $parts    = explode('.', $internalPath);
@@ -116,10 +116,10 @@ class config_write
                     $current = &$current[$key];
                 }
                 $current = $newValue;
-                unset($current); // Libera a referência por segurança a cada ciclo
+                unset($current); // Drop the reference each cycle so it does not leak
             }
 
-            // Exporta todo o bloco alterado para sintaxe moderna []
+            // Export the changed block with modern [] syntax
             $exportedArray = var_export($config, true);
             $exportedArray = preg_replace("/\barray\s*\(/", '[', $exportedArray);
             $exportedArray = preg_replace("/\)(?=\s*(,|$))/", ']', $exportedArray);
@@ -130,10 +130,10 @@ class config_write
                 $exportedArray = substr($exportedArray, 0, -1) . ']';
             }
 
-            // Monta o conteúdo final do arquivo completo
+            // Build the final contents of the whole file
             $finalContent = rtrim($headerComments) . "\n\nreturn " . $exportedArray . ";\n";
 
-            //  Escreve no disco apenas 1 vez para fechar o lote
+            // Write to disk once to close the batch
             if (file_put_contents($realFile, $finalContent, LOCK_EX) === false) {
                 $success = false;
             }
@@ -143,7 +143,7 @@ class config_write
     }
 
     /**
-     * Normaliza os valores vindos do Request para seus tipos nativos corretos.
+     * Turns values coming from the request into the right native types.
      */
     protected static function normalize_value($value)
     {
@@ -162,7 +162,7 @@ class config_write
                 return false;
             }
 
-            // Formato de milhar (Ex: 32.767 -> 32767)
+            // Thousands separator (example: 32.767 -> 32767)
             if (strpos($trimmed, '.') !== false && ctype_digit(str_replace('.', '', $trimmed))) {
                 $trimmed = str_replace('.', '', $trimmed);
             }

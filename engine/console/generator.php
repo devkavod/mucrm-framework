@@ -7,22 +7,22 @@ use MUCRM\engine\support\stack;
 use MUCRM\engine\template\view;
 
 /**
- * Generator: decide onde nascem handlers, views e páginas e com que nome.
+ * Generator: decides where handlers, views and pages are born, and under what name.
  *
- * A stack vem de config/system.php ('stack' => 'php' | 'vue' | 'react'); os comandos
- * nunca perguntam. Toda a conversão de nomes fica aqui:
+ * The stack comes from config/system.php ('stack' => 'php' | 'vue' | 'react'); the commands
+ * never ask. All name conversion lives here:
  *
- *   pastas             snake_case      Admin/UserProfile → admin/
+ *   folders            snake_case      Admin/UserProfile → admin/
  *   handler            snake_case      user_profile_handler.php
- *   view (php)         snake_case      themes/{tema}/admin/user_profile.mucrm.php
- *   página (vue/react) PascalCase      themes/{tema}/vue/pages/admin/UserProfile.vue
+ *   view (php)         snake_case      themes/{theme}/admin/user_profile.mucrm.php
+ *   page (vue/react)   PascalCase      themes/{theme}/vue/pages/admin/UserProfile.vue
  *
- * Com módulo, o handler vai para app/modules/{modulo}/handlers/, a view (php) para
- * app/modules/{modulo}/views/ e a página (vue/react) para app/modules/{modulo}/views/{stack}/.
+ * With a module, the handler goes to app/modules/{module}/handlers/, the view (php) to
+ * app/modules/{module}/views/ and the page (vue/react) to app/modules/{module}/views/{stack}/.
  */
 final class generator
 {
-    /** Carrega config/ quando o comando roda sem inicializar o engine. */
+    /** Loads config/ when the command runs without booting the engine. */
     public static function load_config(): void
     {
         if (config::get('system') === null) {
@@ -30,7 +30,7 @@ final class generator
         }
     }
 
-    /** Stack do projeto (config system.stack ou deduzida do tema). */
+    /** Project stack (config system.stack, or guessed from the theme). */
     public static function stack(): string
     {
         self::load_config();
@@ -38,7 +38,7 @@ final class generator
         return stack::current();
     }
 
-    /** Tema ativo (system.theme). */
+    /** Active theme (system.theme). */
     public static function theme(): string
     {
         self::load_config();
@@ -47,7 +47,7 @@ final class generator
     }
 
     /**
-     * --module=blog → 'blog' (snake_case validado); sem a opção, null.
+     * --module=blog → 'blog' (validated snake_case); without the option, null.
      */
     public static function module(?string $value): ?string
     {
@@ -56,22 +56,22 @@ final class generator
         }
 
         if (!preg_match('/^[A-Za-z][A-Za-z0-9_\-]*$/', trim($value))) {
-            throw new \InvalidArgumentException('Nome do módulo inválido: use letras, números e _ (ex.: blog, hall_fame).');
+            throw new \InvalidArgumentException('Invalid module name: use letters, numbers and _ (e.g. blog, hall_fame).');
         }
 
         $module = scaffolding::snake($value);
-        scaffolding::assert_identifier($module, 'Nome do módulo');
+        scaffolding::assert_identifier($module, 'Module name');
 
         return $module;
     }
 
-    /** Pasta das migrations de um módulo: app/modules/{modulo}/migrations. */
+    /** A module's migrations folder: app/modules/{module}/migrations. */
     public static function migrations_path(string $module): string
     {
         return kernel::base_path("app/modules/{$module}/migrations");
     }
 
-    /** @var array<string, array{0: string, 1: string}> tipo => [pasta no projeto, namespace] */
+    /** @var array<string, array{0: string, 1: string}> kind => [folder in the project, namespace] */
     private const PLACES = [
         'models'        => ['app/shared/models', 'MUCRM\\shared\\models'],
         'jobs'          => ['app/shared/jobs', 'MUCRM\\shared\\jobs'],
@@ -84,15 +84,15 @@ final class generator
     ];
 
     /**
-     * Onde nasce uma classe de um tipo (models, jobs, data, middlewares, seeders, commands,
-     * mailers, notifications): no projeto
-     * ou, com módulo, em app/modules/{modulo}/{tipo}.
+     * Where a class of a kind is born (models, jobs, data, middlewares, seeders, commands,
+     * mailers, notifications): in the project,
+     * or, with a module, in app/modules/{module}/{kind}.
      *
      * @return array{path: string, namespace: string}
      */
     public static function place(string $kind, string $class, ?string $module = null): array
     {
-        [$dir, $namespace] = self::PLACES[$kind] ?? throw new \InvalidArgumentException("Tipo desconhecido: {$kind}");
+        [$dir, $namespace] = self::PLACES[$kind] ?? throw new \InvalidArgumentException("Unknown kind: {$kind}");
 
         if ($module !== null) {
             $dir       = "app/modules/{$module}/{$kind}";
@@ -106,19 +106,19 @@ final class generator
      * Handler: Admin/Dashboard → app/http/admin/dashboard_handler.php.
      *
      * @return array{path: string, namespace: string, class: string, page: string}
-     *         page é o nome sem o sufixo, com as pastas (admin/Dashboard), para a view.
+     *         page is the name without the suffix, with the folders (admin/Dashboard), for the view.
      */
     public static function handler(string $name, ?string $module = null): array
     {
-        [$dirs, $base] = scaffolding::split_name($name, 'Nome do handler');
+        [$dirs, $base] = scaffolding::split_name($name, 'Handler name');
 
         $class = scaffolding::ensure_suffix(scaffolding::snake($base), 'handler');
-        scaffolding::assert_identifier($class, 'Nome do handler');
+        scaffolding::assert_identifier($class, 'Handler name');
 
         $page = preg_replace('/_handler$/', '', $class);
 
         if ($page === '' || $page === 'handler') {
-            throw new \InvalidArgumentException('Nome do handler inválido: informe um nome (ex.: Home).');
+            throw new \InvalidArgumentException('Invalid handler name: pass a name (e.g. Home).');
         }
 
         $relative = $module === null
@@ -138,18 +138,18 @@ final class generator
     }
 
     /**
-     * View (stack php) ou página Inertia (vue/react).
+     * View (php stack) or Inertia page (vue/react).
      *
      * @return array{path: string, name: string, stack: string, contents: string, legacy?: string|null}
-     *         name: o que o handler passa para $this->view() ou inertia().
-     *         legacy: o mesmo arquivo na pasta php/ (projetos 2.3 a 2.5); se existir, bloqueia.
+     *         name: what the handler passes to $this->view() or inertia().
+     *         legacy: the same file in the php/ folder (projects 2.3 through 2.5); if it exists, it blocks.
      */
     public static function page(string $name, ?string $module, string $stack): array
     {
-        [$dirs, $base] = scaffolding::split_name($name, 'Nome da página');
+        [$dirs, $base] = scaffolding::split_name($name, 'Page name');
 
         foreach ($dirs as $dir) {
-            scaffolding::assert_identifier($dir, 'Nome da pasta');
+            scaffolding::assert_identifier($dir, 'Folder name');
         }
 
         return $stack === stack::PHP
@@ -157,7 +157,7 @@ final class generator
             : self::inertia_page($dirs, $base, $module, $stack);
     }
 
-    /** Conteúdo do handler. */
+    /** Handler contents. */
     public static function handler_stub(array $handler, array $page): string
     {
         $namespace = $handler['namespace'];
@@ -168,7 +168,7 @@ final class generator
             $title  = self::title($page['name']);
             $return = "return \$this->view('{$page['name']}', [])->title('{$title}');";
 
-            // Handlers do painel (admin) usam o layout do painel, quando o projeto tem um.
+            // Admin handlers use the admin layout, when the project has one.
             if (str_contains($namespace, '\\admin') && is_dir(kernel::base_path('themes/panels/admin/_layouts'))) {
                 $layout = "\n    protected string \$layout = 'panels.admin._layouts.app';\n";
             }
@@ -180,8 +180,8 @@ final class generator
 <?php
 
 /**
- * Gerado pelo MUCRM Framework.
- * Em caso de dúvidas, acesse: https://mucrm.com.br/docs
+ * Generated by the MUCRM Framework.
+ * Questions: https://mucrm.com.br/docs
  */
 
 namespace {$namespace};
@@ -201,11 +201,11 @@ PHP;
     }
 
     /**
-     * Handler de cadastro (make:handler Admin/Products --resource): listar, criar, salvar,
-     * editar, atualizar e apagar, com uma página por tela.
+     * Resource handler (make:handler Admin/Products --resource): list, create, store,
+     * edit, update and delete, with one page per screen.
      *
      * @param array{namespace: string, class: string, page: string} $handler
-     * @param array{index: array, create: array, edit: array} $pages Saída de page() de cada tela.
+     * @param array{index: array, create: array, edit: array} $pages Output of page() for each screen.
      */
     public static function resource_handler_stub(array $handler, array $pages): string
     {
@@ -224,7 +224,7 @@ PHP;
                 : "return inertia('{$page['name']}', {$data});";
         }
 
-        // Handlers do painel (admin) usam o layout do painel, quando o projeto tem um.
+        // Admin handlers use the admin layout, when the project has one.
         if ($pages['index']['stack'] === stack::PHP && str_contains($namespace, '\\admin') && is_dir(kernel::base_path('themes/panels/admin/_layouts'))) {
             $layout = "\n    protected string \$layout = 'panels.admin._layouts.app';\n";
         }
@@ -233,8 +233,8 @@ PHP;
 <?php
 
 /**
- * Gerado pelo MUCRM Framework.
- * Em caso de dúvidas, acesse: https://mucrm.com.br/docs
+ * Generated by the MUCRM Framework.
+ * Questions: https://mucrm.com.br/docs
  */
 
 namespace {$namespace};
@@ -260,7 +260,7 @@ class {$class} extends handler
     {
         // \$data = request()->check(['name' => 'required|max:255']);
 
-        res()->success('Cadastro salvo.')->to('{$route}.index');
+        res()->success('Record saved.')->to('{$route}.index');
     }
 
     /** GET {$url}/{id}/edit */
@@ -274,13 +274,13 @@ class {$class} extends handler
     {
         // \$data = request()->check(['name' => 'required|max:255']);
 
-        res()->success('Alterações salvas.')->to('{$route}.index');
+        res()->success('Changes saved.')->to('{$route}.index');
     }
 
     /** DELETE {$url}/{id} */
     public function destroy(int \$id)
     {
-        res()->success('Cadastro apagado.')->to('{$route}.index');
+        res()->success('Record deleted.')->to('{$route}.index');
     }
 }
 
@@ -288,7 +288,7 @@ PHP;
     }
 
     /**
-     * Rotas do handler de cadastro, prontas para colar no routes/web.php.
+     * Routes for the resource handler, ready to paste into routes/web.php.
      *
      * @param array{class: string, page: string} $handler
      * @return list<string>
@@ -316,19 +316,19 @@ PHP;
     private static function php_view(array $dirs, string $base, ?string $module): array
     {
         $file = scaffolding::snake($base);
-        scaffolding::assert_identifier($file, 'Nome da view');
+        scaffolding::assert_identifier($file, 'View name');
 
         $path = implode('/', array_merge($dirs, [$file]));
         $dots = implode('.', array_merge($dirs, [$file]));
 
-        // legacy: o mesmo arquivo na pasta php/ (projetos 2.3 a 2.5), que também é lida. Se ele
-        // existir, nada é gerado: a view nova na raiz esconderia a que o projeto já tem.
+        // legacy: the same file in the php/ folder (projects 2.3 through 2.5), which is also read. If it
+        // exists, nothing is generated: a new view at the root would hide the one the project already has.
         if ($module !== null) {
             $relative = "app/modules/{$module}/views/{$path}.mucrm.php";
             $legacy   = "app/modules/{$module}/views/php/{$path}.mucrm.php";
             $name     = "{$module}.{$dots}";
         } elseif (self::is_shared_folder($dirs)) {
-            // themes/panels/admin/...: pasta compartilhada, fora dos temas (como no view::render)
+            // themes/panels/admin/...: a shared folder, outside the themes (as in view::render)
             $relative = "themes/{$path}.mucrm.php";
             $legacy   = null;
             $name     = $dots;
@@ -341,7 +341,7 @@ PHP;
         $title = self::title($file);
 
         $contents = <<<PHP
-<?php // No handler: return \$this->view('{$name}', [...]); ?>
+<?php // In the handler: return \$this->view('{$name}', [...]); ?>
 
 <main>
     <h1>{$title}</h1>
@@ -367,10 +367,10 @@ PHP;
         $component = scaffolding::pascal($base);
 
         if (!preg_match('/^[A-Z][A-Za-z0-9]*$/', $component)) {
-            throw new \InvalidArgumentException("Nome de componente inválido: {$base}.");
+            throw new \InvalidArgumentException("Invalid component name: {$base}.");
         }
 
-        // As páginas ficam no tema da entrada JavaScript (o ativo ou, como fallback, o default).
+        // Pages live in the JavaScript entry's theme (the active one or, as a fallback, default).
         $entry      = stack::entry_in(view::theme_stack(), $stack);
         $theme      = $entry !== null ? explode('/', $entry[1])[1] : self::theme();
         $typescript = stack::typescript($stack, $theme);
@@ -393,7 +393,7 @@ PHP;
     }
 
     /**
-     * Pasta de themes/ que não é tema (panels, mails, gates...), como em view::render.
+     * A themes/ folder that is not a theme (panels, mails, gates...), as in view::render.
      *
      * @param list<string> $dirs
      */
@@ -424,10 +424,10 @@ PHP;
 import { Head } from '@inertiajs/vue3'
 import AppLayout from '@/layouts/AppLayout.vue'
 
-// Layout em volta da página (ex.: AdminLayout nas páginas do painel).
+// Layout around the page (e.g. AdminLayout on the admin pages).
 defineOptions({ layout: AppLayout })
 
-// Props do handler: return inertia('{$name}', ['server' => \$server]);
+// Handler props: return inertia('{$name}', ['server' => \$server]);
 {$props}
 </script>
 
@@ -449,7 +449,7 @@ VUE;
 import { Head } from '@inertiajs/react'
 import AppLayout from '@/layouts/AppLayout'
 
-{$types}// Props do handler: return inertia('{$name}', ['server' => \$server]);
+{$types}// Handler props: return inertia('{$name}', ['server' => \$server]);
 export default function {$component}({$signature}) {
     return (
         <>
@@ -460,7 +460,7 @@ export default function {$component}({$signature}) {
     )
 }
 
-// Layout em volta da página (ex.: AdminLayout nas páginas do painel).
+// Layout around the page (e.g. AdminLayout on the admin pages).
 {$component}.layout = (page) => <AppLayout>{page}</AppLayout>
 
 JSX;

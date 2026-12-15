@@ -1,17 +1,17 @@
 <?php
 
 /**
- * Lido pelo plugin mucrm() do Vite no npm run dev e no npm run build.
- * Não é um comando: imprime o JSON das rotas nomeadas e nada mais.
+ * Read by the mucrm() Vite plugin on npm run dev and npm run build.
+ * Not a CLI command: prints named routes as JSON and exits.
  *
- *   php routes.php C:/projeto
+ *   php routes.php C:/project
  */
 
 $root = $argv[1] ?? getcwd();
 $root = rtrim(str_replace('\\', '/', $root), '/');
 
 if (!is_file($root . '/vendor/autoload.php')) {
-    fwrite(STDERR, "mucrm: não achei vendor/autoload.php em {$root}\n");
+    fwrite(STDERR, "mucrm: vendor/autoload.php not found in {$root}\n");
     exit(1);
 }
 
@@ -22,7 +22,7 @@ require $root . '/vendor/autoload.php';
 $json = \MUCRM\engine\support\js_routes::client_json();
 
 if ($json === '' || $json[0] !== '{') {
-    fwrite(STDERR, "mucrm: a lista de rotas não veio como JSON.\n");
+    fwrite(STDERR, "mucrm: named routes were not valid JSON.\n");
     exit(1);
 }
 

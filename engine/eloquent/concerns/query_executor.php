@@ -5,43 +5,43 @@ namespace MUCRM\engine\eloquent\concerns;
 /**
  * Trait query_executor
  *
- * Fornece os comandos de escrita e leitura direta ao banco de dados para o Query builder:
- * INSERT, UPDATE, DELETE, COUNT, SELECT por PK (find), e criação em lote (insert).
+ * Direct read and write commands for the query builder:
+ * INSERT, UPDATE, DELETE, COUNT, SELECT by primary key (find), and bulk insert.
  *
- * Toda chamada executa via PDO e retorna resultados tipados ou lança exceções rastreáveis.
+ * Every call runs through PDO and returns typed results or throws a traceable exception.
  *
- * Utilizado exclusivamente por {@see \MUCRM\engine\eloquent\builder}.
+ * Used only by {@see \MUCRM\engine\eloquent\builder}.
  *
- * ── Propriedades herdadas de builder ──────────────────────────────────────────
- * @property mixed        $db          Instância PDO da conexão ativa.
- * @property string       $table       Nome da tabela principal da query.
- * @property string       $primaryKey  Nome da coluna da chave primária.
- * @property array        $wheres      Condições WHERE registradas.
- * @property array        $bindings    Parâmetros vinculados (\? placeholders).
- * @property array        $joinBindings Bindings dos JOINs (join_raw / left_join_raw).
- * @property string       $modelClass  FQCN da classe de model para hidratação.
- * @property array        $columns     Colunas selecionadas no SELECT.
- * @property array        $with        Relações para Eager Loading.
- * @property array        $withCounts  Relações para contagem via with_count().
- * @property \MUCRM\engine\eloquent\query\grammar $grammar Gramática SQL ativa.
- * @property ?string      $softDeleteColumn Coluna de soft delete (null = sem soft delete).
- * @property bool         $forceDeleting    true durante force_delete().
+ * Inherited from builder:
+ * @property mixed        $db          PDO instance of the active connection.
+ * @property string       $table       Main table of the query.
+ * @property string       $primaryKey  Primary key column name.
+ * @property array        $wheres      Registered WHERE conditions.
+ * @property array        $bindings    Bound parameters (\? placeholders).
+ * @property array        $joinBindings Bindings of the JOINs (join_raw / left_join_raw).
+ * @property string       $modelClass  FQCN of the model class used for hydration.
+ * @property array        $columns     Columns selected in the SELECT.
+ * @property array        $with        Relations for eager loading.
+ * @property array        $withCounts  Relations to count via with_count().
+ * @property \MUCRM\engine\eloquent\query\grammar $grammar Active SQL grammar.
+ * @property ?string      $softDeleteColumn Soft-delete column (null = no soft delete).
+ * @property bool         $forceDeleting    true during force_delete().
  *
- * ── Métodos herdados de builder / builds_queries ─────────────────────────────
- * @method bool uses_soft_deletes()                              Indica se a query usa soft delete.
- * @method \MUCRM\engine\eloquent\builder where(mixed $col, mixed $op, mixed $val)  Adiciona WHERE.
- * @method \MUCRM\engine\eloquent\builder clone_query()         Clona o builder preservando o estado.
- * @method array get_final_bindings()                            Retorna todos os bindings.
- * @method \MUCRM\engine\eloquent\builder select(mixed ...$c) Define as colunas do SELECT.
- * @method \MUCRM\engine\eloquent\builder limit(int $value)    Define o limite de registros.
+ * Inherited from builder / builds_queries:
+ * @method bool uses_soft_deletes()                              Whether the query uses soft delete.
+ * @method \MUCRM\engine\eloquent\builder where(mixed $col, mixed $op, mixed $val)  Adds a WHERE.
+ * @method \MUCRM\engine\eloquent\builder clone_query()         Clones the builder, keeping its state.
+ * @method array get_final_bindings()                            Returns every binding.
+ * @method \MUCRM\engine\eloquent\builder select(mixed ...$c) Sets the SELECT columns.
+ * @method \MUCRM\engine\eloquent\builder limit(int $value)    Sets the row limit.
  *
- * ── Métodos herdados de sanitize_identifier ──────────────────────────────────
- * @method string sanitize_identifier(string $value)           Escapa um identificador (coluna/tabela).
+ * Inherited from sanitize_identifier:
+ * @method string sanitize_identifier(string $value)           Escapes an identifier (column/table).
  */
 trait query_executor
 {
     /**
-     * Define a chave primária para o builder.
+     * Sets the primary key for the builder.
      * @param string $key
      * @return \MUCRM\engine\eloquent\builder
      */
@@ -53,7 +53,7 @@ trait query_executor
     }
 
     /**
-    * Define as colunas para o SELECT.
+    * Sets the columns for the SELECT.
     * @param mixed ...$columns
     * @return self
     */
@@ -89,10 +89,10 @@ trait query_executor
     }
 
     /**
-     * Define colunas do SELECT com expressão SQL bruta.
+     * Sets SELECT columns from a raw SQL expression.
      *
-     * Substitui o SELECT atual quando ainda é ["*"]; caso contrário, acumula.
-     * Bindings (?) da expressão são executados antes dos bindings de WHERE.
+     * Replaces the current SELECT while it is still ["*"]; otherwise it appends.
+     * Bindings (?) in the expression run before the WHERE bindings.
      *
      * Exemplo:
      *   ->select_raw('SUM(price) as total, COUNT(*) as qty')
@@ -118,10 +118,10 @@ trait query_executor
     }
 
     /**
-     * Tenta encontrar um único registro baseando-se no valor da Chave Primária.
+     * Looks up a single row by the primary key value.
      *
-     * @param mixed $value O valor do ID (inteiro, string).
-     * @return \MUCRM\engine\eloquent\model|\stdClass|null O registro localizado ou null.
+     * @param mixed $value The ID value (int or string).
+     * @return \MUCRM\engine\eloquent\model|\stdClass|null The row that was found, or null.
      */
     public function find($value)
     {
@@ -129,11 +129,11 @@ trait query_executor
     }
 
     /**
-     * Busca um registro pelo ID ou falha de forma ruidosa (lançando exceção).
+     * Looks up a row by ID, or fails loudly (throws).
      *
-     * @param mixed $value O valor do ID procurado.
-     * @return \MUCRM\engine\eloquent\model|\stdClass A instância encontrada no banco de dados.
-     * @throws \Exception Se o ID não constar na base.
+     * @param mixed $value The ID being looked up.
+     * @return \MUCRM\engine\eloquent\model|\stdClass The instance found in the database.
+     * @throws \Exception When the ID is not in the table.
      */
     public function find_or_fail($value)
     {
@@ -147,22 +147,22 @@ trait query_executor
     }
 
     /**
-    * Insere um novo registro no banco de dados.
+    * Inserts a new row into the database.
     *
-    * @param array $attributes Array associativo com os pares coluna => valor para inserção.
-    * @return bool Retorna true em caso de sucesso.
-    * @throws \Exception|\Throwable Lança uma exceção se a inserção falhar.
+    * @param array $attributes Associative array of column => value pairs to insert.
+    * @return bool True on success.
+    * @throws \Exception|\Throwable When the insert fails.
     */
     public function insert(array $attributes): bool
     {
-        // Nada para gravar (lista de linhas vazia).
+        // Nothing to write (empty list of rows).
         if ($attributes === []) {
             $this->reset_builder();
 
             return true;
         }
 
-        // Lista de linhas: insert([[...], [...]]) grava em lote (ver handles_volume).
+        // List of rows: insert([[...], [...]]) writes in bulk (see handles_volume).
         if (array_is_list($attributes) && is_array($attributes[0])) {
             return $this->insert_many($attributes);
         }
@@ -199,17 +199,16 @@ trait query_executor
     }
 
     /**
-     * Retorna a contagem (COUNT) matemática e escalar das linhas da query.
+     * Returns the scalar COUNT of the query's rows.
      *
-     * Utiliza agrupamento seguro das bindings locais e aninhadas para calcular
-     * a quantidade exata retornada pela consulta.
+     * Groups local and nested bindings so the count matches what the query would return.
      *
-     * @return int A quantidade de registros que satisfazem o `where`.
-     * @throws \Exception|\Throwable Em caso de falha de execução SQL.
+     * @return int How many rows match the `where`.
+     * @throws \Exception|\Throwable When the SQL fails.
      */
     public function count(): int
     {
-        // GROUP BY, HAVING ou DISTINCT: conta as linhas que a query devolveria.
+        // GROUP BY, HAVING, or DISTINCT: count the rows the query would return.
         if ($this->group !== '' || $this->havings !== [] || $this->distinct) {
             return (int) $this->aggregate_over_subquery('COUNT', '*');
         }
@@ -219,7 +218,7 @@ trait query_executor
         $where = $this->grammar->compile_wheres($this);
 
         if ($joins !== '') {
-            // JOINs podem duplicar linhas — conta distinct da PK da tabela base
+            // JOINs can duplicate rows — count distinct on the base table's primary key
             $pk  = $this->sanitize_identifier($this->table . '.' . $this->primaryKey);
             $sql = "SELECT COUNT(*) as total FROM (SELECT DISTINCT {$pk} AS mucrm_pk FROM {$table}{$joins}{$where}) AS mucrm_count_sub";
         } else {
@@ -250,14 +249,14 @@ trait query_executor
     }
 
     /**
-     * Atalho para inserir e retornar o modelo instanciado.
+     * Shortcut that inserts and returns the instantiated model.
      *
-     * Este método encapsula o `insert` seguido de uma busca para retornar a
-     * instância recém-criada. É a principal forma de persistir um novo registro
-     * com Active Record.
+     * Wraps `insert` followed by a lookup that returns the
+     * newly created instance. This is the usual way to persist a new row
+     * with Active Record.
      *
-     * @param array $attributes Os atributos do novo registro.
-     * @return \MUCRM\engine\eloquent\model|\stdClass|bool Retorna a instância hidratada do novo registro, ou booleano em caso de falha.
+     * @param array $attributes Attributes of the new row.
+     * @return \MUCRM\engine\eloquent\model|\stdClass|bool The hydrated instance of the new row, or a boolean when it fails.
      */
     public function create(array $attributes)
     {
@@ -284,13 +283,13 @@ trait query_executor
     }
 
     /**
-     * Atualiza registros no banco de dados.
+     * Updates rows in the database.
      *
-     * @param array $attributes Array associativo com os pares coluna => valor para atualização.
-     * @param mixed $id ID opcional do registro para atualização direta. Se omitido, aplica os wheres atuais.
-     * @return bool Retorna true em caso de sucesso.
-     * @throws \Exception Se o update for chamado sem condições (WHERE), por segurança.
-     * @throws \Throwable Se ocorrer um erro durante a execução da query.
+     * @param array $attributes Associative array of column => value pairs to update.
+     * @param mixed $id Optional ID for a direct update. When omitted, the current wheres apply.
+     * @return bool True on success.
+     * @throws \Exception When update is called with no WHERE, as a safety check.
+     * @throws \Throwable When the query fails.
      */
     public function update(array $attributes, $id = null): bool
     {
@@ -307,7 +306,7 @@ trait query_executor
             $this->where($this->primaryKey, $id);
         }
 
-        // O escopo global sozinho não conta: update em massa precisa de condição.
+        // A global scope alone does not count: a bulk update needs a condition.
         if (!$this->has_user_wheres()) {
             throw new \Exception("Update sem WHERE!");
         }
@@ -336,12 +335,12 @@ trait query_executor
     }
 
     /**
-     * Incrementa atomicamente uma coluna via UPDATE col = col + $amount.
+     * Atomically increments a column via UPDATE col = col + $amount.
      *
-     * @param string $column  Nome da coluna.
-     * @param int    $amount  Quantidade a somar (padrão 1).
+     * @param string $column  Column name.
+     * @param int    $amount  Amount to add (default 1).
      * @return bool
-     * @throws \Exception Se chamado sem WHERE.
+     * @throws \Exception When called with no WHERE.
      */
     public function increment(string $column, int $amount = 1): bool
     {
@@ -349,12 +348,12 @@ trait query_executor
     }
 
     /**
-     * Decrementa atomicamente uma coluna via UPDATE col = col - $amount.
+     * Atomically decrements a column via UPDATE col = col - $amount.
      *
-     * @param string $column  Nome da coluna.
-     * @param int    $amount  Quantidade a subtrair (padrão 1).
+     * @param string $column  Column name.
+     * @param int    $amount  Amount to subtract (default 1).
      * @return bool
-     * @throws \Exception Se chamado sem WHERE.
+     * @throws \Exception When called with no WHERE.
      */
     public function decrement(string $column, int $amount = 1): bool
     {
@@ -362,10 +361,10 @@ trait query_executor
     }
 
     /**
-     * Aplica incremento/decremento atômico na coluna informada.
+     * Applies an atomic increment or decrement on the given column.
      *
      * @param string $column
-     * @param int    $amount Positivo incrementa; negativo decrementa.
+     * @param int    $amount Positive increments; negative decrements.
      * @return bool
      * @throws \Exception
      */
@@ -401,12 +400,12 @@ trait query_executor
     }
 
     /**
-     * Deleta registros do banco de dados.
+     * Deletes rows from the database.
      *
-     * @param mixed $id ID opcional do registro para deleção direta. Se omitido, aplica os wheres atuais.
-     * @return bool Retorna true em caso de sucesso.
-     * @throws \Exception Se a deleção for chamada sem condições (WHERE), para evitar truncamento acidental.
-     * @throws \Throwable Se ocorrer um erro durante a execução da query.
+     * @param mixed $id Optional ID for a direct delete. When omitted, the current wheres apply.
+     * @return bool True on success.
+     * @throws \Exception When delete is called with no WHERE, so the table is not truncated by accident.
+     * @throws \Throwable When the query fails.
      */
     public function destroy($id = null): bool
     {
@@ -419,7 +418,7 @@ trait query_executor
             throw new \Exception("Delete sem WHERE!");
         }
 
-        // Tabela com soft delete: marca deleted_at em vez de apagar (force_delete() apaga).
+        // Soft-delete table: sets deleted_at instead of removing the row (force_delete() removes it).
         if ($this->uses_soft_deletes() && !$this->forceDeleting) {
             return $this->update([$this->softDeleteColumn => date('Y-m-d\TH:i:s')]);
         }
@@ -448,21 +447,21 @@ trait query_executor
     }
 
     /**
-     * Compila as condições WHERE sem o prefixo WHERE.
+     * Compiles the WHERE conditions without the WHERE prefix.
      * @return string
      */
     public function compile_wheres_raw(): string
     {
-        // Remove só o prefixo: subqueries (EXISTS) também contêm " WHERE ".
+        // Drops only the prefix: subqueries (EXISTS) also contain " WHERE ".
         return $this->grammar->compile_conditions($this);
     }
 
     /**
-     * Bindings na ordem do SQL: SELECT (select_raw), JOIN (join_raw), WHERE e HAVING.
+     * Bindings in SQL order: SELECT (select_raw), JOIN (join_raw), WHERE, and HAVING.
      *
-     * Grupos aninhados, EXISTS e subqueries têm seus bindings copiados para
-     * $this->bindings no momento em que são adicionados (flag 'merged'),
-     * preservando a posição dos placeholders.
+     * Nested groups, EXISTS, and subqueries copy their bindings onto
+     * $this->bindings when they are added (the 'merged' flag),
+     * which keeps the placeholders in place.
      *
      * @return array
      */
@@ -472,14 +471,14 @@ trait query_executor
     }
 
     /**
-     * Bindings apenas de WHERE/EXISTS (sem select_raw e sem JOIN) — usado por count()/update.
+     * WHERE/EXISTS bindings only (no select_raw, no JOIN) — used by count()/update.
      */
     public function get_where_bindings(): array
     {
         $all = $this->bindings;
 
         foreach ($this->wheres as $w) {
-            // Compatibilidade: entradas antigas sem a flag 'merged' (bindings não copiados).
+            // Compatibility: old entries without the 'merged' flag (bindings not copied).
             if (
                 isset($w['query']) &&
                 $w['query'] instanceof \MUCRM\engine\eloquent\builder &&

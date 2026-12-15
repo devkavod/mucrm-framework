@@ -3,37 +3,37 @@
 namespace MUCRM\engine\support;
 
 /**
- * Arquivo enviado por upload ($_FILES).
+ * A file sent by upload ($_FILES).
  *
- *   // Imagem: redimensiona, converte e grava no storage (public/uploads ou S3).
+ *   // Image: resize, convert, and write to storage (public/uploads or S3).
  *   $path = request()->file('photo')->image()->resize(1200)->webp()->put('products');
  *
- *   // Outro arquivo (PDF, planilha...): grava como veio, com nome aleatório.
+ *   // Another file (PDF, spreadsheet, ...): stored as it arrived, with a random name.
  *   $path = request()->file('manual')->put('manuals');
  *
- *   // Vários arquivos (campo images[]):
+ *   // Several files (images[] field):
  *   foreach (request()->files('images') as $file) { ... }
  *
- *   storage::url($path);   // URL para a página
+ *   storage::url($path);   // URL for the page
  *
- * Métodos antigos, que gravam direto em public/:
+ * Older methods, which write straight into public/:
  *
  *   $file = uploaded_file::resolve('avatar');
  *
  *   if ($file && $file->store_as_webp('platform/avatar', $user->id . '.webp', 256, 256)) {
- *       // salvo em public/platform/avatar/
+ *       // saved in public/platform/avatar/
  *   }
  *
- * Os destinos são sempre relativos à pasta public e validados por safe_public_path()
- * (caminhos absolutos e '..' são recusados). O MIME é verificado pelo conteúdo real
- * do arquivo, não pelo informado pelo navegador.
+ * Destinations are always relative to the public folder and checked by safe_public_path()
+ * (absolute paths and '..' are refused). The MIME is checked from the real file
+ * contents, not from what the browser reported.
  */
 class uploaded_file
 {
     /**
-     * Tipos que put() aceita, pela extensão. A extensão gravada vem do conteúdo real do
-     * arquivo, nunca do nome enviado: um .php disfarçado de .jpg é recusado.
-     * Fora da lista de propósito: html, svg, js e qualquer coisa executável.
+     * Types put() accepts, by extension. The stored extension comes from the real file
+     * contents, never from the submitted name: a .php disguised as .jpg is refused.
+     * Left out on purpose: html, svg, js, and anything executable.
      */
     public const MIME_BY_EXTENSION = [
         'jpg'  => 'image/jpeg',
@@ -57,17 +57,17 @@ class uploaded_file
     ];
 
     /**
-     * Entrada de $_FILES (name, type, tmp_name, error, size).
+     * A $_FILES entry (name, type, tmp_name, error, size).
      *
      * @var array<string, mixed>
      */
     protected array $file;
 
-    /** true quando criado por from_path() (arquivo do servidor, não de upload HTTP). */
+    /** true when created by from_path() (a server file, not an HTTP upload). */
     protected bool $local = false;
 
     /**
-     * @param array<string, mixed> $file Entrada de $_FILES. Prefira uploaded_file::resolve().
+     * @param array<string, mixed> $file A $_FILES entry. Prefer uploaded_file::resolve().
      */
     public function __construct(array $file)
     {
@@ -75,9 +75,9 @@ class uploaded_file
     }
 
     /**
-     * Indica se a requisição trouxe o arquivo, enviado sem erro.
+     * Whether the request brought the file, uploaded with no error.
      *
-     * @param string $key Nome do campo em $_FILES.
+     * @param string $key Field name in $_FILES.
      */
     public static function has(string $key): bool
     {
@@ -87,10 +87,10 @@ class uploaded_file
     }
 
     /**
-     * Cria a instância a partir de $_FILES.
+     * Builds the instance from $_FILES.
      *
-     * @param string $key Nome do campo em $_FILES.
-     * @return self|null null quando o arquivo não foi enviado ou chegou com erro.
+     * @param string $key Field name in $_FILES.
+     * @return self|null null when the file was not sent or arrived with an error.
      */
     public static function resolve(string $key): ?self
     {
@@ -102,8 +102,8 @@ class uploaded_file
     }
 
     /**
-     * Todos os arquivos de um campo múltiplo (<input type="file" name="images[]" multiple>).
-     * Também aceita um campo simples. Arquivos com erro ou vazios ficam de fora.
+     * Every file of a multiple field (<input type="file" name="images[]" multiple>).
+     * A single field is accepted too. Files with an error or empty ones are left out.
      *
      * @return list<self>
      */
@@ -139,7 +139,7 @@ class uploaded_file
     }
 
     /**
-     * Trata um arquivo que já está no servidor como se fosse um upload (importações, testes).
+     * Treats a file already on the server as if it were an upload (imports, tests).
      */
     public static function from_path(string $path, ?string $name = null): self
     {
@@ -161,11 +161,11 @@ class uploaded_file
     }
 
     /**
-     * Abre o arquivo como imagem para redimensionar, converter e gravar.
+     * Opens the file as an image so it can be resized, converted, and stored.
      *
      *   $path = $file->image()->cover(1200, 1200)->webp()->put('products');
      *
-     * @throws \InvalidArgumentException Se não for uma imagem JPG, PNG, GIF, WebP ou BMP.
+     * @throws \InvalidArgumentException When it is not a JPG, PNG, GIF, WebP, or BMP image.
      */
     public function image(): image
     {
@@ -173,15 +173,15 @@ class uploaded_file
     }
 
     /**
-     * Grava o arquivo como veio, com nome aleatório, e devolve o caminho no storage.
-     * A extensão vem do conteúdo real (MIME_BY_EXTENSION).
+     * Stores the file as it arrived, with a random name, and returns the path in storage.
+     * The extension comes from the real contents (MIME_BY_EXTENSION).
      *
      *   $path = request()->file('manual')->put('manuals');   // 'manuals/3f9a....pdf'
      *
-     * @param string      $folder Pasta no disco.
-     * @param string|null $name   Nome sem extensão; null gera um aleatório.
-     * @param string|null $disk   Disco de config/storage.php; null usa o padrão.
-     * @throws \InvalidArgumentException Se o tipo do arquivo não for aceito.
+     * @param string      $folder Folder on the disk.
+     * @param string|null $name   Name without an extension; null generates a random one.
+     * @param string|null $disk   Disk from config/storage.php; null uses the default.
+     * @throws \InvalidArgumentException When the file type is not accepted.
      */
     public function put(string $folder, ?string $name = null, ?string $disk = null): string
     {
@@ -200,7 +200,7 @@ class uploaded_file
     }
 
     /**
-     * Tamanho do arquivo, em bytes.
+     * File size, in bytes.
      */
     public function size(): int
     {
@@ -208,8 +208,8 @@ class uploaded_file
     }
 
     /**
-     * Extensão gravada para o MIME real (text/csv e text/plain se confundem no finfo:
-     * vale a extensão do nome quando ela é uma das duas).
+     * Extension stored for the real MIME (text/csv and text/plain get mixed up in finfo:
+     * the name's extension wins when it is one of those two).
      */
     private function extension_for(string $mime): ?string
     {
@@ -229,8 +229,8 @@ class uploaded_file
     }
 
     /**
-     * Caminho do arquivo a ler: o temporário do upload (conferido por is_uploaded_file)
-     * ou o arquivo do servidor de from_path().
+     * Path of the file to read: the upload temp (checked with is_uploaded_file)
+     * or the server file from from_path().
      */
     private function source_path(): string
     {
@@ -244,8 +244,8 @@ class uploaded_file
     }
 
     /**
-     * Caminho do arquivo para leitura, ou null se não for um upload válido
-     * (enviado com erro, temporário sumido, caminho que não veio de upload).
+     * Path of the file to read, or null when it is not a valid upload
+     * (sent with an error, temp file gone, path that did not come from an upload).
      */
     public function readable_path(): ?string
     {
@@ -257,7 +257,7 @@ class uploaded_file
     }
 
     /**
-     * MIME real, lido do conteúdo (finfo), ou null se o arquivo não for legível.
+     * Real MIME, read from the contents (finfo), or null when the file is not readable.
      */
     public function real_mime(): ?string
     {
@@ -273,7 +273,7 @@ class uploaded_file
     }
 
     /**
-     * Nome original do arquivo, como veio do navegador (não confiável).
+     * Original file name, as it came from the browser (not trustworthy).
      */
     public function get_client_original_name(): string
     {
@@ -281,7 +281,7 @@ class uploaded_file
     }
 
     /**
-     * Extensão do nome original, em minúsculas.
+     * Extension of the original name, in lower case.
      */
     public function get_client_original_extension(): string
     {
@@ -289,7 +289,7 @@ class uploaded_file
     }
 
     /**
-     * MIME real do arquivo, detectado pelo conteúdo (finfo).
+     * Real MIME of the file, detected from the contents (finfo).
      */
     public function get_mime_type_original(): string
     {
@@ -299,15 +299,15 @@ class uploaded_file
     }
 
     /**
-     * Caminho do arquivo temporário do upload.
+     * Path of the upload's temporary file.
      *
-     * @return string Caminho, ou '' se não for um upload válido.
+     * @return string The path, or '' when it is not a valid upload.
      */
     public function get_real_path(): string
     {
         $path = $this->file['tmp_name'] ?? '';
 
-        // Verifica se o caminho existe e se é um arquivo válido
+        // Checks that the path exists and that it is a valid file.
         if ($path && is_uploaded_file($path)) {
             return $path;
         }
@@ -316,14 +316,14 @@ class uploaded_file
     }
 
     /**
-     * Redimensiona a imagem e a salva em WebP (aceita JPEG, PNG, GIF e WebP de até 5 MB).
+     * Resizes the image and saves it as WebP (accepts JPEG, PNG, GIF, and WebP up to 5 MB).
      *
-     * @param string $path     Pasta relativa a public; aceita pontos como separador ('platform.avatar').
-     * @param string $fileName Nome do arquivo de destino.
-     * @param int    $width    Largura final, em pixels.
-     * @param int    $height   Altura final, em pixels.
-     * @param int    $quality  Qualidade WebP (0–100).
-     * @return bool false se o arquivo, o caminho ou a imagem forem inválidos.
+     * @param string $path     Folder relative to public; dots work as separators ('platform.avatar').
+     * @param string $fileName Destination file name.
+     * @param int    $width    Final width, in pixels.
+     * @param int    $height   Final height, in pixels.
+     * @param int    $quality  WebP quality (0–100).
+     * @return bool false when the file, the path, or the image is invalid.
      */
     public function store_as_webp(string $path, string $fileName, int $width = 300, int $height = 300, int $quality = 80): bool
     {
@@ -383,15 +383,15 @@ class uploaded_file
     }
 
     /**
-     * Move o arquivo, sem conversão, para uma pasta de public (limite de 5 MB).
+     * Moves the file, with no conversion, into a public folder (5 MB limit).
      *
-     * @param string            $path         Pasta relativa a public.
-     * @param string            $fileName     Nome do arquivo de destino; a extensão é validada.
-     * @param list<string>      $allowedExts  Extensões permitidas.
-     * @param list<string>|null $allowedMimes MIMEs permitidos; null usa os de imagem
-     *                                         (e application/pdf, se 'pdf' estiver em $allowedExts).
-     * @return bool Resultado de move_uploaded_file().
-     * @throws \Exception Se a extensão, o MIME ou o tamanho não forem permitidos.
+     * @param string            $path         Folder relative to public.
+     * @param string            $fileName     Destination file name; the extension is checked.
+     * @param list<string>      $allowedExts  Allowed extensions.
+     * @param list<string>|null $allowedMimes Allowed MIMEs; null uses the image ones
+     *                                         (and application/pdf, when 'pdf' is in $allowedExts).
+     * @return bool Result of move_uploaded_file().
+     * @throws \Exception When the extension, the MIME, or the size is not allowed.
      */
     public function store(string $path, string $fileName, array $allowedExts = ['jpg', 'jpeg', 'png', 'gif', 'webp'], ?array $allowedMimes = null): bool
     {
@@ -424,9 +424,9 @@ class uploaded_file
     }
 
     /**
-     * Indica se o arquivo está dentro do limite de tamanho.
+     * Whether the file is within the size limit.
      *
-     * @param int $maxMb Tamanho máximo, em MB.
+     * @param int $maxMb Maximum size, in MB.
      */
     public function is_valid_size(int $maxMb = 2): bool
     {
@@ -434,13 +434,13 @@ class uploaded_file
     }
 
     /**
-     * Indica se o MIME real do arquivo (detectado pelo conteúdo) está na lista.
+     * Whether the file's real MIME (detected from the contents) is in the list.
      *
-     * @param list<string> $allowed MIMEs permitidos.
+     * @param list<string> $allowed Allowed MIMEs.
      */
     public function is_valid_mime(array $allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/jpg']): bool
     {
-        // finfo lê os bytes do arquivo, sem confiar no MIME informado pelo navegador
+        // finfo reads the file bytes, without trusting the MIME the browser reported.
         $finfo    = new \finfo(FILEINFO_MIME_TYPE);
         $realMime = $finfo->file($this->file['tmp_name']);
 
@@ -448,10 +448,10 @@ class uploaded_file
     }
 
     /**
-     * Remove um arquivo do diretório public.
+     * Removes a file from the public directory.
      *
-     * @param string|null $path Caminho relativo a public (ex.: 'platform/avatar/foto.webp').
-     * @return bool true se o arquivo existia e foi removido.
+     * @param string|null $path Path relative to public (for example 'platform/avatar/photo.webp').
+     * @return bool true when the file existed and was removed.
      */
     public static function delete(?string $path): bool
     {

@@ -8,29 +8,29 @@ use PDO;
 use PDOException;
 
 /**
- * Uma conexão com o banco: o objeto que o ORM, o Query builder e a facade DB usam.
+ * One database connection: the object the ORM, the query builder, and the DB facade use.
  *
- * Cada conexão nomeada (system.database.connections) tem o seu proxy, com o próprio
- * driver, a própria gramática, as próprias réplicas e o próprio lock timeout:
+ * Each named connection (system.database.connections) has its own proxy, with its own
+ * driver, grammar, replicas, and lock timeout:
  *
- *   DB::table('customers')->get();                        // conexão padrão
- *   DB::connection('erp')->table('TB_CLIENTES')->get();   // outra conexão
- *   DB::connection('erp')->transaction(fn () => ...);     // transação só no ERP
+ *   DB::table('customers')->get();                        // default connection
+ *   DB::connection('erp')->table('TB_CLIENTES')->get();   // another connection
+ *   DB::connection('erp')->transaction(fn () => ...);     // a transaction on ERP only
  *
- * prepare()/query() escolhem leitura ou escrita pelo SQL; dentro de transação tudo vai
- * para o primário. Os métodos que o proxy não tem vão para o PDO de escrita.
+ * prepare() and query() pick read or write from the SQL; inside a transaction everything
+ * goes to the primary. Methods the proxy does not define are forwarded to the write PDO.
  */
 final class connection_proxy
 {
     use manages_transactions;
 
     /**
-     * @param PDO           $pdo           PDO de escrita (primário).
-     * @param list<PDO>     $reads         PDOs de leitura; vazio = o primário.
-     * @param string        $driver        mysql, sqlsrv, dblib ou pgsql.
-     * @param string        $name          Nome da conexão ('default' para a padrão).
-     * @param \Closure|null $repair        Conserto do ANSI_NULLS do SQL Server (uma tentativa).
-     * @param int           $lockTimeoutMs Espera máxima por lock na transação; 0 desliga.
+     * @param PDO           $pdo           Write PDO (primary).
+     * @param list<PDO>     $reads         Read PDOs; empty = the primary.
+     * @param string        $driver        mysql, sqlsrv, dblib, or pgsql.
+     * @param string        $name          Connection name ('default' for the default one).
+     * @param \Closure|null $repair        SQL Server ANSI_NULLS repair (one attempt).
+     * @param int           $lockTimeoutMs Max wait for a lock inside a transaction; 0 turns it off.
      */
     public function __construct(
         private readonly PDO $pdo,
@@ -42,37 +42,37 @@ final class connection_proxy
     ) {
     }
 
-    /** Nome da conexão ('default' para a padrão). */
+    /** Connection name ('default' for the default one). */
     public function connection_name(): string
     {
         return $this->name;
     }
 
-    /** Driver desta conexão (mysql, sqlsrv, dblib, pgsql). */
+    /** Driver of this connection (mysql, sqlsrv, dblib, pgsql). */
     public function driver_name(): string
     {
         return $this->driver;
     }
 
-    /** Outra conexão pelo nome: DB::connection('erp'). */
+    /** Another connection by name: DB::connection('erp'). */
     public function connection(?string $name = null): self
     {
         return connection::get_instance($name);
     }
 
-    /** PDO de escrita (primário). */
+    /** Write PDO (primary). */
     public function getPdo(): PDO
     {
         return $this->pdo;
     }
 
-    /** PDO de leitura (réplica ou o mesmo do primário). */
+    /** Read PDO (a replica, or the same as the primary). */
     public function getReadPdo(): PDO
     {
         return $this->pick_read();
     }
 
-    /** Gramática SQL do driver desta conexão. */
+    /** SQL grammar for this connection's driver. */
     public function grammar(): object
     {
         return match ($this->driver) {
@@ -87,16 +87,16 @@ final class connection_proxy
         };
     }
 
-    /** Query builder para a tabela; os resultados são objetos stdClass. */
+    /** Query builder for the table; results are stdClass objects. */
     public function table(string $table): builder
     {
         return new builder($this, $table, \stdClass::class);
     }
 
     /**
-     * Cria uma expressão SQL bruta, inserida na query sem escape.
+     * Creates a raw SQL expression, inserted into the query without escaping.
      *
-     * @param string $value Expressão SQL (ex: "SUM(price) as total").
+     * @param string $value SQL expression (e.g. "SUM(price) as total").
      */
     public function raw(string $value): \MUCRM\engine\eloquent\query\expression
     {
@@ -104,7 +104,7 @@ final class connection_proxy
     }
 
     /**
-     * Executa SQL com bindings (INSERT/UPDATE/DELETE/DDL parametrizado).
+     * Runs SQL with bindings (parameterized INSERT/UPDATE/DELETE/DDL).
      */
     public function statement(string $sql, array $bindings = []): bool
     {
@@ -116,7 +116,7 @@ final class connection_proxy
     }
 
     /**
-     * Executa SQL sem prepare (DDL multi-statement quando o driver exige).
+     * Runs SQL without prepare (multi-statement DDL when the driver requires it).
      */
     public function unprepared(string $sql): bool
     {
@@ -126,7 +126,7 @@ final class connection_proxy
     }
 
     /**
-     * SELECT com bindings; retorna lista de objetos.
+     * SELECT with bindings; returns a list of objects.
      *
      * @return list<object>
      */
@@ -145,14 +145,14 @@ final class connection_proxy
         return is_array($rows) ? $rows : [];
     }
 
-    /** Indica se há uma transação aberta. */
+    /** Whether a transaction is open. */
     public function inTransaction(): bool
     {
         return $this->pdo->inTransaction();
     }
 
     /**
-     * prepare() escolhe leitura ou escrita pelo SQL.
+     * prepare() picks read or write from the SQL.
      */
     public function prepare(string $query, array $options = []): \PDOStatement|traced_statement|false
     {
@@ -182,16 +182,16 @@ final class connection_proxy
         return $this->pdo->exec($statement);
     }
 
-    /** Repassa ao PDO de escrita os métodos não definidos no proxy. */
+    /** Forwards methods the proxy does not define to the write PDO. */
     public function __call(string $method, array $args): mixed
     {
         return $this->pdo->{$method}(...$args);
     }
 
-    // ─── Transação: ganchos do manages_transactions ─────────────────────────
+    // Transaction: hooks from manages_transactions
 
     /**
-     * Lock timeout na transação de fora.
+     * Lock timeout on the outer transaction.
      *
      * SQL Server: SET LOCK_TIMEOUT {ms}
      * MySQL:      innodb_lock_wait_timeout {s}
@@ -204,7 +204,7 @@ final class connection_proxy
 
         try {
             if (in_array($this->driver, ['sqlsrv', 'dblib'], true)) {
-                // ms — default do SQL Server é -1 (infinito)
+                // ms — SQL Server's default is -1 (infinite)
                 $this->pdo->exec('SET LOCK_TIMEOUT ' . $this->lockTimeoutMs);
 
                 return true;
@@ -236,13 +236,13 @@ final class connection_proxy
                 $this->pdo->exec('SET SESSION innodb_lock_wait_timeout = 50');
             }
         } catch (\Throwable) {
-            // Conexão pode já ter caído após timeout — ignore.
+            // The connection may already be gone after a timeout — ignore.
         }
     }
 
     protected function normalize_transaction_exception(\Throwable $e): \Throwable
     {
-        // Sem lock timeout ligado (ex.: conexão dos testes), o erro sobe como veio.
+        // With no lock timeout (the test connection, for example), the error bubbles up as it came.
         if ($this->lockTimeoutMs <= 0 || !$this->is_lock_timeout($e)) {
             return $e;
         }
@@ -277,12 +277,12 @@ final class connection_proxy
             || str_contains($msg, 'deadlock');
     }
 
-    // ─── Internos ───────────────────────────────────────────────────────────
+    // Internals
 
     /**
-     * Se o SQL Server recusar o índice porque a tabela nasceu com ANSI_NULLS
-     * desligado, recria a tabela na sessão atual (que está com a opção ligada)
-     * e tenta o comando de novo. Uma vez só.
+     * If SQL Server rejects the index because the table was created with ANSI_NULLS
+     * off, rebuilds the table on the current session (which has the option on)
+     * and tries the statement again. Once.
      */
     private function attempt(callable $run): mixed
     {

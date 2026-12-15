@@ -6,7 +6,7 @@ use MUCRM\engine\inertia\response;
 use PHPUnit\Framework\Assert;
 
 /**
- * Asserts de páginas Inertia para os testes do app (PHPUnit).
+ * Inertia page asserts for the app's tests (PHPUnit).
  *
  *   use MUCRM\engine\testing\inertia_assertions;
  *
@@ -25,15 +25,15 @@ use PHPUnit\Framework\Assert;
  *       }
  *   }
  *
- * As props são conferidas como o navegador as recebe: closures executadas, models e
- * to() já em JSON. Chaves com ponto entram em arrays (server.name).
+ * Props are checked the way the browser receives them: closures run, models and
+ * to() already as JSON. Dotted keys walk into arrays (server.name).
  */
 trait inertia_assertions
 {
     /**
-     * Página Inertia como o navegador recebe.
+     * Inertia page the way the browser receives it.
      *
-     * @param array<string, string> $headers Simula uma visita: ['X-Inertia-Partial-Data' => 'logs', ...].
+     * @param array<string, string> $headers Simulates a visit: ['X-Inertia-Partial-Data' => 'logs', ...].
      * @return array<string, mixed>
      */
     protected function inertia_page(response $response, array $headers = []): array
@@ -48,10 +48,10 @@ trait inertia_assertions
     }
 
     /**
-     * Confere o componente e as props (valor esperado ou closure que devolve true).
+     * Checks the component and the props (an expected value, or a closure that returns true).
      *
-     * @param array<string, mixed> $props 'server.name' => 'Flame' ou 'servers' => fn ($v) => count($v) === 3
-     * @return array<string, mixed> A página, para outros asserts sem montá-la de novo.
+     * @param array<string, mixed> $props 'server.name' => 'Flame' or 'servers' => fn ($v) => count($v) === 3
+     * @return array<string, mixed> The page, for other asserts without building it again.
      */
     protected function assert_inertia(mixed $response, string $component, array $props = []): array
     {
@@ -80,7 +80,7 @@ trait inertia_assertions
         return $page;
     }
 
-    /** As props existem (aceita a página devolvida por assert_inertia). */
+    /** The props exist (accepts the page returned by assert_inertia). */
     protected function assert_inertia_has(response|array $page, string ...$keys): void
     {
         $page = $page instanceof response ? $this->inertia_page($page) : $page;
@@ -90,7 +90,7 @@ trait inertia_assertions
         }
     }
 
-    /** As props não existem: bom para garantir que um dado sensível não vai para o navegador. */
+    /** The props are absent: useful to make sure sensitive data does not go to the browser. */
     protected function assert_inertia_missing(response|array $page, string ...$keys): void
     {
         $page = $page instanceof response ? $this->inertia_page($page) : $page;

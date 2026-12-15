@@ -3,33 +3,33 @@
 namespace MUCRM\engine\eloquent;
 
 /**
- * Gerencia o registro e a recuperação de dependências globais (Service container).
- * Utilizado para armazenar instâncias de banco de dados, configurações e serviços.
+ * Registers and retrieves global dependencies (service container).
+ * Used to store database instances, configuration, and services.
  *
- *   container::set('mailer', $mailer);                              // instância pronta
- *   container::factory('db', fn () => connection::get_instance());  // criada no primeiro get()
+ *   container::set('mailer', $mailer);                              // ready-made instance
+ *   container::factory('db', fn () => connection::get_instance());  // created on the first get()
  */
 class container
 {
     /**
-     * Armazena as instâncias e valores registrados.
+     * Stores registered instances and values.
      *
      * @var array<string, mixed>
      */
     protected static $entries = [];
 
     /**
-     * Fábricas ainda não resolvidas.
+     * Factories not yet resolved.
      *
      * @var array<string, callable>
      */
     protected static $factories = [];
 
     /**
-     * Registra um serviço ou valor no container (substitui uma fábrica com o mesmo id).
+     * Registers a service or value in the container (replaces a factory with the same id).
      *
-     * @param string $id Identificador único (ex: 'db', 'config').
-     * @param mixed $value A instância ou valor a ser armazenado.
+     * @param string $id Unique identifier (e.g. 'db', 'config').
+     * @param mixed $value The instance or value to store.
      */
     public static function set(string $id, $value)
     {
@@ -39,11 +39,11 @@ class container
     }
 
     /**
-     * Registra uma fábrica: o serviço só é criado no primeiro get() e reaproveitado depois.
-     * Ex.: a conexão com o banco só abre quando algo realmente usa o banco.
+     * Registers a factory: the service is created on the first get() and reused after that.
+     * The database connection, for example, opens only when something actually uses it.
      *
-     * @param string $id Identificador único.
-     * @param callable $factory Cria o serviço.
+     * @param string $id Unique identifier.
+     * @param callable $factory Creates the service.
      */
     public static function factory(string $id, callable $factory): void
     {
@@ -53,10 +53,10 @@ class container
     }
 
     /**
-     * Recupera um serviço ou valor do container.
+     * Retrieves a service or value from the container.
      *
-     * @param string $id Identificador único.
-     * @param mixed $default Valor de retorno caso o ID não exista.
+     * @param string $id Unique identifier.
+     * @param mixed $default Value returned when the id does not exist.
      * @return mixed
      */
     public static function get(string $id, $default = null)
@@ -72,9 +72,9 @@ class container
     }
 
     /**
-     * Verifica se um serviço ou valor existe no container (sem criar fábricas pendentes).
+     * Checks whether a service or value exists in the container (without creating pending factories).
      *
-     * @param string $id Identificador único.
+     * @param string $id Unique identifier.
      * @return bool
      */
     public static function has(string $id): bool

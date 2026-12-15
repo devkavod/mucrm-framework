@@ -3,8 +3,8 @@
 namespace MUCRM\engine\support\validation;
 
 /**
- * Resultado de uma validação. Os erros ficam aqui, não num estático: dois
- * validator::validate() no mesmo processo (worker, job, importação) não se misturam.
+ * Result of one validation. Errors live here, not on a static: two
+ * validator::validate() calls in the same process (worker, job, import) do not mix.
  *
  *   $result = validator::validate($row, ['document' => 'required|cnpj']);
  *
@@ -15,8 +15,8 @@ namespace MUCRM\engine\support\validation;
 final class result
 {
     /**
-     * @param array<string, string> $errors    Campo => primeira mensagem de erro do campo.
-     * @param array<string, mixed>  $validated Dados das chaves que tinham regra.
+     * @param array<string, string> $errors    Field => first error message for that field.
+     * @param array<string, mixed>  $validated Data for the keys that had a rule.
      */
     public function __construct(
         private readonly array $errors,
@@ -35,7 +35,7 @@ final class result
     }
 
     /**
-     * Uma mensagem por campo, na ordem das regras.
+     * One message per field, in rule order.
      *
      * @return array<string, string>
      */
@@ -44,13 +44,13 @@ final class result
         return $this->errors;
     }
 
-    /** O campo tem erro? */
+    /** Does the field have an error? */
     public function has(string $field): bool
     {
         return isset($this->errors[$field]);
     }
 
-    /** Erro do campo, ou o primeiro erro de todos sem campo. */
+    /** Error for the field, or the first error of all when no field is given. */
     public function first(?string $field = null): ?string
     {
         if ($field !== null) {
@@ -63,7 +63,7 @@ final class result
     }
 
     /**
-     * Dados das chaves de primeiro nível que tinham regra (para 'items.*.price' vem 'items' inteiro).
+     * Data for the top-level keys that had a rule (for 'items.*.price', the whole 'items' value).
      *
      * @return array<string, mixed>
      */

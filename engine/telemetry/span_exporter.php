@@ -3,7 +3,7 @@
 namespace MUCRM\engine\telemetry;
 
 /**
- * Quem recebe spans terminados. Sem exportador, o tracer não faz nada.
+ * Receives finished spans. With no exporter, the tracer does nothing.
  */
 interface span_exporter
 {

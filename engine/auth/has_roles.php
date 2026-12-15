@@ -3,7 +3,7 @@
 namespace MUCRM\engine\auth;
 
 /**
- * Papéis do usuário (tabela role_user). Use no model do login:
+ * User roles (table role_user). Use it on the login model:
  *
  *   class user extends model
  *   {
@@ -12,22 +12,22 @@ namespace MUCRM\engine\auth;
  *
  *   $user->assign_role('supervisor-vendas', 'financeiro');
  *   $user->remove_role('financeiro');
- *   $user->sync_roles(['supervisor-vendas']);        // fica só com estes
+ *   $user->sync_roles(['supervisor-vendas']);        // left with only these
  *   $user->has_role('supervisor-vendas');            // true
- *   $user->has_role(['financeiro', 'diretoria']);    // algum deles?
- *   $user->roles();                                  // os models role
+ *   $user->has_role(['financeiro', 'diretoria']);    // any of them?
+ *   $user->roles();                                  // the role models
  *   $user->role_names();                             // ['supervisor-vendas']
  *
- * Com a trait, can('invoice.approve') consulta os papéis quando a permissão não tem
- * closure em app/permissions.php. A closure continua vencendo, inclusive o '*'.
+ * With the trait, can('invoice.approve') checks the roles when the permission has no
+ * closure in app/permissions.php. The closure still wins, including '*'.
  *
- * O vínculo guarda o tipo do usuário (apelido do morph_map ou a classe) e o id: o
- * mesmo papel serve para o user do site e para o admin de outro guard.
+ * The link stores the user type (morph_map alias or the class) and the id: the
+ * same role works for the site user and for an admin on another guard.
  */
 trait has_roles
 {
     /**
-     * Os papéis do usuário.
+     * The user's roles.
      *
      * @return list<role>
      */
@@ -48,14 +48,14 @@ trait has_roles
         return $roles;
     }
 
-    /** @return list<string> Nomes dos papéis, em ordem. */
+    /** @return list<string> Role names, in order. */
     public function role_names(): array
     {
         return array_map(static fn (role $role): string => (string) $role->name, $this->roles());
     }
 
     /**
-     * Tem o papel? Com uma lista, basta um deles.
+     * Has the role? With a list, one of them is enough.
      *
      * @param string|list<string> $roles
      */
@@ -72,7 +72,7 @@ trait has_roles
         return false;
     }
 
-    /** Dá papéis ao usuário (pelo nome ou o model). Os que ele já tem ficam. */
+    /** Gives roles to the user (by name or model). Ones they already have stay. */
     public function assign_role(string|role ...$roles): static
     {
         [$type, $id] = $this->role_user_columns();
@@ -94,7 +94,7 @@ trait has_roles
         return $this;
     }
 
-    /** Tira papéis do usuário. Nome que não existe é ignorado. */
+    /** Takes roles off the user. A name that does not exist is ignored. */
     public function remove_role(string|role ...$roles): static
     {
         [$type, $id] = $this->role_user_columns();
@@ -115,7 +115,7 @@ trait has_roles
     }
 
     /**
-     * O usuário fica exatamente com estes papéis.
+     * The user is left with exactly these roles.
      *
      * @param list<string|role> $roles
      */
@@ -123,7 +123,7 @@ trait has_roles
     {
         [$type, $id] = $this->role_user_columns();
 
-        // Confere todos antes de mexer: um nome errado não deixa o usuário sem papel.
+        // Check them all before changing anything: a bad name must not leave the user with no role.
         $models = array_map(fn ($role) => $this->resolve_role($role), $roles);
 
         role::db()->prepare('DELETE FROM role_user WHERE user_type = ? AND user_id = ?')->execute([$type, $id]);
@@ -138,7 +138,7 @@ trait has_roles
     }
 
     /**
-     * Permissões que os papéis dão (com os grupos 'x.*' e '*').
+     * Permissions the roles grant (including the 'x.*' groups and '*').
      *
      * @return list<string>
      */

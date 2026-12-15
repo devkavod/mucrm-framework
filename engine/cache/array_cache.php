@@ -6,7 +6,7 @@ use Closure;
 use MUCRM\engine\support\clock;
 
 /**
- * Store de cache em memória (testes / cache_fake). Respeita o clock do motor.
+ * In-memory cache store (tests / cache_fake). Follows the engine clock.
  */
 final class array_cache implements store
 {

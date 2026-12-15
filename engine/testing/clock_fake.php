@@ -6,7 +6,7 @@ use DateTimeInterface;
 use MUCRM\engine\support\clock;
 
 /**
- * Dublê do relógio: congela ou avança o instante do motor (cron, trava, cache).
+ * Stand-in for the clock: freezes or moves the engine's instant (cron, lock, cache).
  *
  *   clock_fake::freeze('2026-12-12 10:00:00');
  *   clock_fake::travel(60);

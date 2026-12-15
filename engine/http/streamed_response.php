@@ -3,24 +3,24 @@
 namespace MUCRM\engine\http;
 
 /**
- * Resposta gerada aos poucos: o callback imprime (echo) e cada pedaço sai na hora, sem
- * juntar tudo na memória.
+ * A response built in pieces: the callback prints (echo) and each chunk goes out
+ * immediately, without gathering everything in memory.
  *
  *   return res()->stream(function () {
  *       foreach (order::lazy_by_id(2000) as $order) {
  *           echo $order->number, "\n";
  *       }
- *   }, 'pedidos.txt');
+ *   }, 'orders.txt');
  *
- *   // CSV pronto, linha a linha (relatório de 500 mil linhas sem estourar a memória):
- *   return res()->csv(invoice::where_year('issued_at', 2026)->lazy_by_id(2000), 'faturas-2026.csv', [
- *       'number'   => 'Número',
- *       'customer' => 'Cliente',
+ *   // CSV ready, row by row (a 500-thousand-row report without blowing memory):
+ *   return res()->csv(invoice::where_year('issued_at', 2026)->lazy_by_id(2000), 'invoices-2026.csv', [
+ *       'number'   => 'Number',
+ *       'customer' => 'Customer',
  *       'total'    => 'Total',
  *   ]);
  *
- * Com nome, o navegador baixa (Content-Disposition: attachment); sem nome, mostra.
- * Manda X-Accel-Buffering: no, para o nginx não segurar a resposta.
+ * With a name, the browser downloads it (Content-Disposition: attachment); without one, it displays it.
+ * Sends X-Accel-Buffering: no, so nginx does not hold the response.
  */
 final class streamed_response implements responsable
 {
@@ -34,9 +34,9 @@ final class streamed_response implements responsable
     private array $headers;
 
     /**
-     * @param callable(): void      $callback Imprime o corpo.
-     * @param string|null           $name     Nome do arquivo baixado; null mostra no navegador.
-     * @param array<string, string> $headers  Cabeçalhos extras (vencem os calculados).
+     * @param callable(): void      $callback Prints the body.
+     * @param string|null           $name     Downloaded file name; null displays it in the browser.
+     * @param array<string, string> $headers  Extra headers (they win over the computed ones).
      */
     public function __construct(callable $callback, ?string $name = null, array $headers = [], int $status = 200)
     {
@@ -47,17 +47,17 @@ final class streamed_response implements responsable
     }
 
     /**
-     * CSV linha a linha a partir de qualquer iterável (generator do lazy_by_id, array,
-     * coleção). Cada linha pode ser array, model ou objeto.
+     * CSV row by row from any iterable (lazy_by_id generator, array, collection).
+     * Each row can be an array, a model, or an object.
      *
-     * @param iterable<mixed>              $rows    As linhas.
-     * @param string                       $name    Nome do arquivo.
-     * @param array<int|string, string>|null $columns Colunas: ['campo' => 'Título'] ou
-     *                                              ['campo', ...]; null usa as chaves da 1ª linha.
+     * @param iterable<mixed>              $rows    The rows.
+     * @param string                       $name    File name.
+     * @param array<int|string, string>|null $columns Columns: ['field' => 'Title'] or
+     *                                              ['field', ...]; null uses the keys of the first row.
      * @param array{delimiter?: string, bom?: bool, escape_formulas?: bool, header?: bool} $options
-     *        delimiter: ',' (padrão) ou ';' para o Excel em português; bom: true põe o BOM
-     *        UTF-8 (o Excel lê os acentos); escape_formulas: true (padrão) neutraliza
-     *        texto começado por = + - @ (injeção de fórmula); header: false tira o cabeçalho.
+     *        delimiter: ',' (default) or ';' for Excel in locales that use semicolons; bom: true
+     *        writes the UTF-8 BOM (Excel reads the accents); escape_formulas: true (default)
+     *        neutralizes text starting with = + - @ (formula injection); header: false drops the header.
      */
     public static function csv(iterable $rows, string $name, ?array $columns = null, array $options = [], array $headers = []): self
     {
@@ -79,7 +79,7 @@ final class streamed_response implements responsable
                 fwrite($out, "\xEF\xBB\xBF");
             }
 
-            // Colunas normalizadas para ['campo' => 'Título'].
+            // Columns normalized to ['field' => 'Title'].
             $map = null;
 
             if ($columns !== null) {
@@ -111,13 +111,13 @@ final class streamed_response implements responsable
 
                 fputcsv($out, $line, $delimiter, '"', '', "\r\n");
 
-                // A cada bloco, empurra para o cliente.
+                // After each chunk, push it to the client.
                 if (++$count % 500 === 0) {
                     self::flush_output();
                 }
             }
 
-            // Sem linhas: só o cabeçalho, se as colunas foram dadas.
+            // No rows: only the header, if the columns were given.
             if ($count === 0 && $header && $map !== null && $map !== []) {
                 fputcsv($out, array_map(static fn ($label) => self::cell($label, $escape), array_values($map)), $delimiter, '"', '', "\r\n");
             }
@@ -127,7 +127,7 @@ final class streamed_response implements responsable
     }
 
     /**
-     * Cabeçalhos desta resposta.
+     * Headers for this response.
      *
      * @return array<string, string>
      */
@@ -160,10 +160,10 @@ final class streamed_response implements responsable
         return $this->name;
     }
 
-    /** Envia status e cabeçalhos e roda o callback, que imprime o corpo. */
+    /** Sends the status and headers and runs the callback, which prints the body. */
     public function send(): void
     {
-        // O kernel abre um buffer sem limite: sem fechá-lo, tudo ficaria na memória.
+        // The kernel opens an unlimited buffer: without closing it, everything would stay in memory.
         if (PHP_SAPI !== 'cli') {
             while (ob_get_level() > 0) {
                 ob_end_clean();
@@ -187,7 +187,7 @@ final class streamed_response implements responsable
         self::flush_output();
     }
 
-    /** Empurra o que já foi impresso para o cliente (no CLI, nada a fazer). */
+    /** Pushes what was already printed to the client (in the CLI, nothing to do). */
     public static function flush_output(): void
     {
         if (PHP_SAPI !== 'cli') {
@@ -216,7 +216,7 @@ final class streamed_response implements responsable
     }
 
     /**
-     * Valor do campo; aceita 'customer.name' para relação carregada.
+     * Field value; accepts 'customer.name' for a loaded relation.
      *
      * @param array<string, mixed> $data
      */
@@ -242,9 +242,9 @@ final class streamed_response implements responsable
     }
 
     /**
-     * Texto da célula. Datas em 'Y-m-d H:i:s', bool em 1/0, enum pelo valor, array em
-     * JSON. Texto começado por = + - @ (ou tab/CR) ganha um apóstrofo na frente, para o
-     * Excel não executar como fórmula; números negativos ficam como estão.
+     * Cell text. Dates as 'Y-m-d H:i:s', bool as 1/0, enum by its value, array as
+     * JSON. Text starting with = + - @ (or tab/CR) gets a leading apostrophe so Excel
+     * does not run it as a formula; negative numbers stay as they are.
      */
     private static function cell(mixed $value, bool $escape): string
     {

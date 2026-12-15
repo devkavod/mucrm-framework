@@ -7,30 +7,30 @@ use MUCRM\engine\foundation\{health, maintenance};
 use MUCRM\engine\support\{env, stack, storage};
 
 /**
- * about — o retrato do projeto nesta máquina, para achar erro de servidor rápido.
+ * about — a snapshot of the project on this machine, to find a server problem quickly.
  *
  *   php mucrm about
  *
- * Mostra versão, ambiente, debug, tema, stack, banco (e se ele conecta), cache, modo
- * manutenção, disco de upload, pastas graváveis e o .env (APP_KEY e as chaves do
- * .env.example que faltam). No fim, lista o que precisa de atenção.
+ * Shows version, environment, debug, theme, stack, database (and whether it connects), cache,
+ * maintenance mode, the upload disk, writable folders and .env (APP_KEY and the keys from
+ * .env.example that are missing). At the end, it lists what needs attention.
  *
- * Só lê: não muda nada no projeto.
+ * Read only: it does not change anything in the project.
  */
 final class about_command
 {
     private const LABEL_WIDTH = 26;
 
-    /** @var list<string> O que precisa de atenção (mostrado no fim). */
+    /** @var list<string> What needs attention (shown at the end). */
     private array $problems = [];
 
     /**
-     * @param list<string> $argv Argumentos no formato do CLI: [0 => 'mucrm', 1 => comando, 2.. => argumentos].
+     * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
      */
     public function handle(array $argv, output $out): int
     {
         if (count($argv) > 2) {
-            $out->error('Uso: php mucrm about');
+            $out->error('Usage: php mucrm about');
 
             return 1;
         }
@@ -46,12 +46,12 @@ final class about_command
         $out->line();
 
         if ($this->problems === []) {
-            $out->line('Tudo certo.');
+            $out->line('All good.');
 
             return 0;
         }
 
-        $out->line('Atenção:');
+        $out->line('Attention:');
 
         foreach ($this->problems as $problem) {
             $out->line("  - {$problem}");
@@ -65,19 +65,19 @@ final class about_command
         $environment = (string) (config('system.environment') ?: 'production');
         $debug       = (bool) config('system.debug');
 
-        $this->section($out, 'Aplicação');
-        $this->row($out, 'Nome', (string) (config('app.server.name') ?: 'MUCRM'));
+        $this->section($out, 'Application');
+        $this->row($out, 'Name', (string) (config('app.server.name') ?: 'MUCRM'));
         $this->row($out, 'MUCRM', $this->version());
         $this->row($out, 'PHP', PHP_VERSION);
-        $this->row($out, 'Ambiente', $environment);
-        $this->row($out, 'Debug', $debug ? 'ligado' : 'desligado');
-        $this->row($out, 'URL', (string) (config('system.url') ?: '(automática)'));
-        $this->row($out, 'Fuso horário', (string) (config('system.timezone') ?: date_default_timezone_get()));
+        $this->row($out, 'Environment', $environment);
+        $this->row($out, 'Debug', $debug ? 'on' : 'off');
+        $this->row($out, 'URL', (string) (config('system.url') ?: '(automatic)'));
+        $this->row($out, 'Timezone', (string) (config('system.timezone') ?: date_default_timezone_get()));
         $this->row($out, 'Tema', (string) (config('system.theme') ?: 'default'));
         $this->row($out, 'Stack', stack::current());
 
         if ($debug && $environment === 'production') {
-            $this->problems[] = 'debug ligado em produção: APP_DEBUG=false no .env';
+            $this->problems[] = 'debug is on in production: APP_DEBUG=false in .env';
         }
     }
 
@@ -85,10 +85,10 @@ final class about_command
     {
         $driver = (string) config('system.database.default');
 
-        $this->section($out, 'Banco');
+        $this->section($out, 'Database');
 
         if ($driver === '') {
-            $this->row($out, 'Driver', '(nenhum)');
+            $this->row($out, 'Driver', '(none)');
 
             return;
         }
@@ -98,18 +98,18 @@ final class about_command
         $port       = (string) ($connection['port'] ?? '');
 
         $this->row($out, 'Driver', $driver);
-        $this->row($out, 'Banco', ($connection['database'] ?? '') . ' em ' . $host . ($port !== '' ? ":{$port}" : ''));
+        $this->row($out, 'Database', ($connection['database'] ?? '') . ' at ' . $host . ($port !== '' ? ":{$port}" : ''));
 
         $result = health::database();
 
         if ($result === true) {
-            $this->row($out, 'Conexão', 'ok');
+            $this->row($out, 'Connection', 'ok');
 
             return;
         }
 
-        $this->row($out, 'Conexão', 'FALHOU');
-        $this->problems[] = "o banco não conecta: {$result}";
+        $this->row($out, 'Connection', 'FAILED');
+        $this->problems[] = "the database does not connect: {$result}";
     }
 
     private function cache(output $out): void
@@ -117,36 +117,36 @@ final class about_command
         $compiled = is_file(kernel::base_path('storage/framework/cache/config.php'));
         $down     = maintenance::active();
 
-        $this->section($out, 'Cache e manutenção');
-        $this->row($out, 'Cache compilado', $compiled ? 'sim (depois de mudar config ou .env: cache:clear)' : 'não');
-        $this->row($out, 'Manutenção', $down ? 'LIGADA (php mucrm up)' : 'desligada');
+        $this->section($out, 'Cache and maintenance');
+        $this->row($out, 'Compiled cache', $compiled ? 'yes (after changing config or .env: cache:clear)' : 'no');
+        $this->row($out, 'Maintenance', $down ? 'ON (php mucrm up)' : 'off');
 
         if ($down) {
-            $this->problems[] = 'o site está em manutenção: php mucrm up';
+            $this->problems[] = 'the site is in maintenance: php mucrm up';
         }
     }
 
     private function files(output $out): void
     {
-        $this->section($out, 'Arquivos');
+        $this->section($out, 'Files');
 
         try {
             $disk   = storage::default_disk();
             $config = storage::disk($disk);
         } catch (\Throwable $e) {
-            $this->row($out, 'Disco de upload', 'ERRO');
+            $this->row($out, 'Upload disk', 'ERROR');
             $this->problems[] = $e->getMessage();
 
             return;
         }
 
-        $this->row($out, 'Disco de upload', $disk . ($config['driver'] === 's3' ? ' (S3, bucket ' . ($config['bucket'] ?? '') . ')' : ''));
-        $this->row($out, 'URL dos uploads', storage::base_url($disk) ?: '(não é público)');
+        $this->row($out, 'Upload disk', $disk . ($config['driver'] === 's3' ? ' (S3, bucket ' . ($config['bucket'] ?? '') . ')' : ''));
+        $this->row($out, 'Upload URL', storage::base_url($disk) ?: '(not public)');
 
-        // O R2 não entrega arquivos pelo endereço da API: precisa do domínio público.
+        // R2 does not serve files from the API address: it needs the public domain.
         if ($config['driver'] === 's3' && (string) ($config['url'] ?? '') === ''
             && str_contains((string) ($config['endpoint'] ?? ''), 'r2.cloudflarestorage.com')) {
-            $this->problems[] = 'R2 sem AWS_URL: defina o domínio público do bucket (domínio próprio ou r2.dev), senão as imagens não abrem';
+            $this->problems[] = 'R2 without AWS_URL: set the bucket public domain (your own domain or r2.dev), or images will not open';
         }
 
         $this->writable($out, 'storage');
@@ -157,8 +157,8 @@ final class about_command
     }
 
     /**
-     * A pasta do disco local nasce no primeiro upload (o storage cria): ausente está certo,
-     * desde que a pasta acima dela aceite escrita.
+     * The local disk folder is born on the first upload (storage creates it): missing is fine,
+     * as long as the folder above it is writable.
      */
     private function uploads_folder(output $out, string $folder): void
     {
@@ -175,35 +175,35 @@ final class about_command
         }
 
         if (is_writable(kernel::base_path($parent === '.' ? '' : $parent))) {
-            $this->row($out, "{$folder}/", 'criada no primeiro upload');
+            $this->row($out, "{$folder}/", 'created on the first upload');
 
             return;
         }
 
-        $this->row($out, "{$folder}/", 'SEM PERMISSÃO PARA CRIAR');
-        $this->problems[] = "o PHP não consegue criar {$folder}/: dê permissão de escrita em " . ($parent === '.' ? 'raiz do projeto' : "{$parent}/");
+        $this->row($out, "{$folder}/", 'NO PERMISSION TO CREATE');
+        $this->problems[] = "PHP cannot create {$folder}/: grant write permission on " . ($parent === '.' ? 'the project root' : "{$parent}/");
     }
 
-    /** Linha "pasta/ ... gravável"; pasta ausente ou sem permissão entra nos problemas. */
+    /** Line "folder/ ... writable"; a missing folder or one without permission goes into the problems. */
     private function writable(output $out, string $folder): void
     {
         $path = kernel::base_path($folder);
 
         if (!is_dir($path)) {
-            $this->row($out, "{$folder}/", 'NÃO EXISTE');
-            $this->problems[] = "a pasta {$folder}/ não existe: php mucrm storage:prepare";
+            $this->row($out, "{$folder}/", 'DOES NOT EXIST');
+            $this->problems[] = "the folder {$folder}/ does not exist: php mucrm storage:prepare";
 
             return;
         }
 
         if (!is_writable($path)) {
-            $this->row($out, "{$folder}/", 'SEM PERMISSÃO DE ESCRITA');
-            $this->problems[] = "{$folder}/ sem permissão de escrita para o usuário do PHP: php mucrm storage:prepare";
+            $this->row($out, "{$folder}/", 'NO WRITE PERMISSION');
+            $this->problems[] = "{$folder}/ has no write permission for the PHP user: php mucrm storage:prepare";
 
             return;
         }
 
-        $this->row($out, "{$folder}/", 'gravável');
+        $this->row($out, "{$folder}/", 'writable');
     }
 
     private function env_file(output $out): void
@@ -215,29 +215,29 @@ final class about_command
         $this->section($out, '.env');
 
         if (!$hasEnv && !is_file($examplePath)) {
-            $this->row($out, 'Arquivo', '(o projeto não usa .env)');
+            $this->row($out, 'File', '(the project does not use .env)');
 
             return;
         }
 
-        $this->row($out, 'Arquivo', $hasEnv ? 'encontrado' : 'NÃO ENCONTRADO');
+        $this->row($out, 'File', $hasEnv ? 'found' : 'NOT FOUND');
 
         if (!$hasEnv) {
-            $this->problems[] = 'sem .env: cp .env.example .env e ajuste os valores';
+            $this->problems[] = 'no .env: cp .env.example .env and adjust the values';
         }
 
         $hasKey = (string) config('system.app_key') !== '';
-        $this->row($out, 'APP_KEY', $hasKey ? 'definida' : 'VAZIA');
+        $this->row($out, 'APP_KEY', $hasKey ? 'set' : 'EMPTY');
 
         if (!$hasKey) {
-            $this->problems[] = 'APP_KEY vazia: php mucrm key:generate';
+            $this->problems[] = 'APP_KEY is empty: php mucrm key:generate';
         }
 
-        // Chaves anteriores (key:rotate): só leem; quando tudo foi regravado, podem sair.
+        // Previous keys (key:rotate): they only read; once everything has been rewritten, they can go.
         $previous = \MUCRM\engine\support\app_key::previous();
 
         if ($previous !== []) {
-            $this->row($out, 'Chaves anteriores', (string) count($previous) . (in_array(\MUCRM\engine\support\app_key::legacy(), $previous, true) ? ' (inclui legacy)' : ''));
+            $this->row($out, 'Previous keys', (string) count($previous) . (in_array(\MUCRM\engine\support\app_key::legacy(), $previous, true) ? ' (includes legacy)' : ''));
         }
 
         if (!$hasEnv || !is_file($examplePath)) {
@@ -249,20 +249,20 @@ final class about_command
             env::parse((string) file_get_contents($envPath))
         ));
 
-        $this->row($out, 'Faltam do .env.example', $missing === [] ? 'nenhuma' : implode(', ', $missing));
+        $this->row($out, 'Missing from .env.example', $missing === [] ? 'none' : implode(', ', $missing));
 
         if ($missing !== []) {
-            $this->problems[] = 'faltam no .env as chaves ' . implode(', ', $missing) . ' (veja o .env.example)';
+            $this->problems[] = 'missing from .env: ' . implode(', ', $missing) . ' (see .env.example)';
         }
     }
 
-    /** Versão do framework instalada pelo Composer. */
+    /** Framework version installed by Composer. */
     private function version(): string
     {
         try {
             return (string) \Composer\InstalledVersions::getPrettyVersion('devkavod/mucrm-framework');
         } catch (\Throwable) {
-            return 'desconhecida';
+            return 'unknown';
         }
     }
 
@@ -272,7 +272,7 @@ final class about_command
         $out->line($title);
     }
 
-    /** "  Nome ............ valor" */
+    /** "  Name ............ value" */
     private function row(output $out, string $label, string $value): void
     {
         $dots = max(2, self::LABEL_WIDTH - mb_strlen($label));

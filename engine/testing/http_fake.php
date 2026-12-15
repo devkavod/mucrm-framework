@@ -5,8 +5,8 @@ namespace MUCRM\engine\testing;
 use MUCRM\engine\http\response;
 
 /**
- * Dublê do cliente HTTP. Intercepta get/post/put/delete do pending_request
- * e grava o que foi pedido, sem abrir socket.
+ * Stand-in for the HTTP client. Intercepts get/post/put/delete on pending_request
+ * and records what was asked, without opening a socket.
  *
  *   http_fake::fake([
  *       'https://api.exemplo.com/status' => ['body' => '{"ok":true}', 'status' => 200],
@@ -31,8 +31,8 @@ final class http_fake
     private static array $sequence_index = [];
 
     /**
-     * Liga o fake. Array de URL => resposta, ou callable(method, url, data, headers).
-     * Resposta: response, array {body, status, headers?} ou lista disso (fila).
+     * Turns the fake on. Array of URL => response, or callable(method, url, data, headers).
+     * A response is a response, an array {body, status, headers?} or a list of those (a queue).
      *
      * @param array<string, mixed>|callable $stub
      */
@@ -67,7 +67,7 @@ final class http_fake
             'url'     => $url,
             'data'    => $data,
             'headers' => $headers,
-            // O corpo como sairia no cURL (JSON, formulário ou o with_body()).
+            // The body as it would go out on cURL (JSON, a form, or with_body()).
             'body'    => $body,
         ];
 
@@ -140,7 +140,7 @@ final class http_fake
     }
 
     /**
-     * Atalho para montar a resposta do stub.
+     * Shortcut for building the stub response.
      *
      * @param array<string, mixed>|string $body
      */
@@ -182,7 +182,7 @@ final class http_fake
             return true;
         }
 
-        // "GET https://..." ou só a URL
+        // "GET https://..." or just the URL
         if (preg_match('/^(GET|POST|PUT|PATCH|DELETE)\s+(.+)$/i', $pattern, $m)) {
             if (strtoupper($m[1]) !== $method) {
                 return false;

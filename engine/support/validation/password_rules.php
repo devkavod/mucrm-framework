@@ -6,13 +6,13 @@ use MUCRM\engine\auth\password_policy;
 use MUCRM\engine\support\translator;
 
 /**
- * Regra password: senha forte pela política de config/auth.php (ver password_policy).
+ * password rule: a strong password from the config/auth.php policy (see password_policy).
  *
- *   'password' => 'required|password|confirmed',            // a política do projeto
- *   'password' => 'required|password:12,symbols|confirmed', // mínimo 12 e símbolo, só aqui
+ *   'password' => 'required|password|confirmed',            // the project's policy
+ *   'password' => 'required|password:12,symbols|confirmed', // minimum 12 and a symbol, only here
  *
- * A mensagem diz tudo o que falta de uma vez: "A senha precisa ter pelo menos 10
- * caracteres, letras maiúsculas e minúsculas e números."
+ * The message lists everything that is missing at once: "The password must be at least 10
+ * characters and include uppercase and lowercase letters and numbers."
  */
 trait password_rules
 {
@@ -37,7 +37,7 @@ trait password_rules
     }
 
     /**
-     * Texto com o que falta. Fica com :attribute para o validador trocar pelo nome do campo.
+     * Text listing what is missing. Keeps :attribute so the validator can swap in the field name.
      *
      * @param array<string, mixed> $policy
      * @param list<string>         $missing
@@ -48,11 +48,11 @@ trait password_rules
             return translator::get('validation.password_max', ['max' => (string) $policy['max']]);
         }
 
-        // Lista completa do que a política pede, para a pessoa acertar na próxima.
+        // Full list of what the policy requires, so the person can get it right next time.
         $parts = [];
 
         foreach (['min', 'letters', 'mixed_case', 'numbers', 'symbols'] as $requirement) {
-            // Maiúscula e minúscula já são letras: não repete.
+            // Upper and lower case already count as letters: do not repeat them.
             if ($requirement === 'letters' && $policy['mixed_case']) {
                 continue;
             }

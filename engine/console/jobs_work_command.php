@@ -6,25 +6,25 @@ use InvalidArgumentException;
 use MUCRM\engine\queue\worker;
 
 /**
- * jobs:work: worker que fica de pé, para rodar sob supervisor, systemd ou Kubernetes
- * (no lugar do jobs:run no cron).
+ * jobs:work: a worker that stays up, for supervisor, systemd or Kubernetes
+ * (instead of jobs:run on cron).
  *
  *   php mucrm jobs:work
- *   php mucrm jobs:work --queue=high,default,low   high esvazia antes de default, que esvazia antes de low
- *   php mucrm jobs:work --sleep=3                  segundos de espera quando a fila está vazia
- *   php mucrm jobs:work --max-time=3600            sai depois de 1 hora (o supervisor sobe outro)
- *   php mucrm jobs:work --memory=128               sai ao passar de 128 MB
- *   php mucrm jobs:work --max-jobs=1000            sai depois de 1000 jobs
- *   php mucrm jobs:work --stop-when-empty          sai quando a fila esvaziar
+ *   php mucrm jobs:work --queue=high,default,low   high empties before default, which empties before low
+ *   php mucrm jobs:work --sleep=3                  seconds to wait when the queue is empty
+ *   php mucrm jobs:work --max-time=3600            exits after 1 hour (the supervisor starts another)
+ *   php mucrm jobs:work --memory=128               exits past 128 MB
+ *   php mucrm jobs:work --max-jobs=1000            exits after 1000 jobs
+ *   php mucrm jobs:work --stop-when-empty          exits when the queue empties
  *
- * No SIGTERM (deploy, docker stop, kubectl), com a extensão pcntl, o job atual
- * termina antes de o processo sair. Em manutenção (php mucrm down), espera sem
- * pegar jobs.
+ * On SIGTERM (deploy, docker stop, kubectl), with the pcntl extension, the current
+ * job finishes before the process exits. In maintenance (php mucrm down), it waits
+ * without taking jobs.
  */
 final class jobs_work_command
 {
     /**
-     * Opções numéricas aceitas e a chave correspondente em worker::work().
+     * Accepted numeric options and the matching key in worker::work().
      */
     private const NUMERIC = [
         'sleep'    => 'sleep',
@@ -34,9 +34,9 @@ final class jobs_work_command
     ];
 
     /**
-     * @param list<string> $argv Argumentos no formato do CLI: [0 => 'mucrm', 1 => comando, 2.. => argumentos].
-     * @param output       $out  Saída do comando (terminal ou buffer).
-     * @return int Código de saída: 0 em caso de sucesso.
+     * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
+     * @param output       $out  Command output (terminal or buffer).
+     * @return int Exit code: 0 on success.
      */
     public function handle(array $argv, output $out): int
     {
@@ -46,25 +46,25 @@ final class jobs_work_command
         $queues = $worker->queues();
 
         $out->line(
-            '[' . date('Y-m-d H:i:s') . '] jobs:work de pé'
-            . ($queues !== null ? ' (filas ' . implode(' > ', $queues) . ')' : ' (todas as filas)')
-            . (worker::supports_signals() ? '' : '; sem pcntl, o SIGTERM interrompe o job atual')
+            '[' . date('Y-m-d H:i:s') . '] jobs:work up'
+            . ($queues !== null ? ' (queues ' . implode(' > ', $queues) . ')' : ' (every queue)')
+            . (worker::supports_signals() ? '' : '; without pcntl, SIGTERM interrupts the current job')
         );
 
         $reason = $worker->work($options);
 
-        $out->line('[' . date('Y-m-d H:i:s') . '] jobs:work saiu: ' . self::reason_text($reason));
+        $out->line('[' . date('Y-m-d H:i:s') . '] jobs:work exited: ' . self::reason_text($reason));
 
         return 0;
     }
 
     /**
-     * Lê --queue= e as opções numéricas.
+     * Reads --queue= and the numeric options.
      *
      * @param list<string> $args
      * @return array{0: string|null, 1: array<string, int|bool>}
      *
-     * @throws InvalidArgumentException Opção desconhecida ou valor que não é número inteiro.
+     * @throws InvalidArgumentException Unknown option or a value that is not an integer.
      */
     public static function parse(array $args): array
     {
@@ -79,7 +79,7 @@ final class jobs_work_command
             }
 
             if (!preg_match('/^--([a-z-]+)=(.*)$/', $arg, $m)) {
-                throw new InvalidArgumentException("Opção desconhecida: {$arg}");
+                throw new InvalidArgumentException("Unknown option: {$arg}");
             }
 
             [, $name, $value] = $m;
@@ -91,11 +91,11 @@ final class jobs_work_command
             }
 
             if (!isset(self::NUMERIC[$name])) {
-                throw new InvalidArgumentException("Opção desconhecida: --{$name}");
+                throw new InvalidArgumentException("Unknown option: --{$name}");
             }
 
             if (!ctype_digit($value)) {
-                throw new InvalidArgumentException("--{$name} precisa ser um número inteiro (recebido: {$value}).");
+                throw new InvalidArgumentException("--{$name} must be an integer (got: {$value}).");
             }
 
             $options[self::NUMERIC[$name]] = (int) $value;
@@ -107,12 +107,12 @@ final class jobs_work_command
     private static function reason_text(string $reason): string
     {
         return match ($reason) {
-            'stopped'  => 'pedido de parada (sinal)',
-            'max_time' => 'chegou no --max-time',
-            'memory'   => 'chegou no --memory',
-            'max_jobs' => 'chegou no --max-jobs',
-            'empty'    => 'fila vazia (--stop-when-empty)',
-            'restart'  => 'pedido de reinício (jobs:restart)',
+            'stopped'  => 'stop requested (signal)',
+            'max_time' => 'reached --max-time',
+            'memory'   => 'reached --memory',
+            'max_jobs' => 'reached --max-jobs',
+            'empty'    => 'queue empty (--stop-when-empty)',
+            'restart'  => 'restart requested (jobs:restart)',
             default    => $reason,
         };
     }

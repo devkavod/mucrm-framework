@@ -5,7 +5,7 @@ namespace MUCRM\engine\console;
 use MUCRM\engine\core\kernel;
 
 /**
- * Utilitários compartilhados pelos comandos make:*.
+ * Helpers shared by the make:* commands.
  */
 final class scaffolding
 {
@@ -23,7 +23,7 @@ final class scaffolding
     }
 
     /**
-     * Garante sufixo (_handler, _job, _data…).
+     * Ensures the suffix (_handler, _job, _data...).
      */
     public static function ensure_suffix(string $snake, string $suffix): string
     {
@@ -37,7 +37,7 @@ final class scaffolding
     }
 
     /**
-     * Plural simples para nome de tabela.
+     * Simple plural for a table name.
      */
     public static function pluralize(string $snake): string
     {
@@ -57,19 +57,19 @@ final class scaffolding
     }
 
     /**
-     * Valida identificador snake_case (só a-z, 0-9, _).
+     * Validates a snake_case identifier (only a-z, 0-9, _).
      */
-    public static function assert_identifier(string $name, string $label = 'nome'): void
+    public static function assert_identifier(string $name, string $label = 'name'): void
     {
         if ($name === '' || !preg_match('/^[a-z][a-z0-9_]*$/', $name)) {
             throw new \InvalidArgumentException(
-                "{$label} inválido: use letras minúsculas, números e underscore (ex.: user_data)."
+                "Invalid {$label}: use lowercase letters, numbers and underscore (e.g. user_data)."
             );
         }
     }
 
     /**
-     * Normaliza path relativo (sem .. / absoluto).
+     * Normalizes a relative path (no .. / absolute).
      *
      * @return list<string>
      */
@@ -92,7 +92,7 @@ final class scaffolding
             }
 
             if ($part === '..' || str_contains($part, ':')) {
-                throw new \InvalidArgumentException('Caminho inválido.');
+                throw new \InvalidArgumentException('Invalid path.');
             }
 
             $parts[] = self::snake($part);
@@ -103,7 +103,7 @@ final class scaffolding
 
     /**
      * UserProfile / user_profile / user-profile / userProfile → UserProfile
-     * (nome de componente Vue/React).
+     * (a Vue/React component name).
      */
     public static function pascal(string $name): string
     {
@@ -111,19 +111,19 @@ final class scaffolding
     }
 
     /**
-     * Separa um nome com caminho: Admin/UserProfile → [['admin'], 'UserProfile'].
-     * As pastas saem em snake_case; o nome final volta como foi digitado, para o
-     * chamador converter (snake_case no PHP, PascalCase no Vue/React).
+     * Splits a name with a path: Admin/UserProfile → [['admin'], 'UserProfile'].
+     * Folders come out in snake_case; the final name comes back as typed, so the
+     * caller can convert it (snake_case in PHP, PascalCase in Vue/React).
      *
      * @return array{0: list<string>, 1: string}
      */
-    public static function split_name(string $name, string $label = 'Nome'): array
+    public static function split_name(string $name, string $label = 'Name'): array
     {
         $name = trim(str_replace('\\', '/', $name), '/');
 
         if ($name === '' || !preg_match('#^[A-Za-z][A-Za-z0-9_\-]*(/[A-Za-z][A-Za-z0-9_\-]*)*$#', $name)) {
             throw new \InvalidArgumentException(
-                "{$label} inválido: use letras, números, _ e / para pastas (ex.: Admin/Dashboard)."
+                "Invalid {$label}: use letters, numbers, _ and / for folders (e.g. Admin/Dashboard)."
             );
         }
 
@@ -134,9 +134,9 @@ final class scaffolding
     }
 
     /**
-     * Escreve um arquivo novo. Cria diretórios. Nunca sobrescreve.
+     * Writes a new file. Creates directories. Never overwrites.
      *
-     * @throws files_exist_exception Se o arquivo já existir.
+     * @throws files_exist_exception If the file already exists.
      */
     public static function write_file(string $absolutePath, string $contents): void
     {
@@ -144,15 +144,15 @@ final class scaffolding
     }
 
     /**
-     * Escreve um conjunto de arquivos novos: tudo ou nada.
+     * Writes a set of new files: all or nothing.
      *
-     * Confere todos os destinos antes de gravar o primeiro. Se algum já existir, nenhum
-     * arquivo é criado nem alterado e a exceção lista os que existem. Não há --force:
-     * um arquivo existente pode ter sido personalizado e nunca é sobrescrito.
+     * Checks every destination before writing the first one. If any already exists, no
+     * file is created or changed and the exception lists the ones that exist. There is no --force:
+     * an existing file may have been customized and is never overwritten.
      *
-     * @param array<string, string> $files caminho absoluto => conteúdo
-     * @param list<string>          $also  Outros caminhos que, se existirem, também impedem a geração.
-     * @param bool                  $lf    Grava as quebras de linha em LF (moldes gerados); false copia como veio.
+     * @param array<string, string> $files absolute path => contents
+     * @param list<string>          $also  Other paths that, if they exist, also block generation.
+     * @param bool                  $lf    Writes line breaks as LF (generated stubs); false copies them as they came.
      * @throws files_exist_exception
      */
     public static function write_files(array $files, array $also = [], bool $lf = true): void
@@ -173,20 +173,20 @@ final class scaffolding
             $dir = dirname($path);
 
             if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
-                throw new \RuntimeException("Não foi possível criar o diretório: {$dir}");
+                throw new \RuntimeException("Could not create the directory: {$dir}");
             }
 
-            // Sempre LF: os moldes vivem no código do framework e, num checkout com
-            // core.autocrlf, chegariam em CRLF (ou misturados com os \n dos geradores).
+            // Always LF: the stubs live in the framework code and, in a checkout with
+            // core.autocrlf, would arrive as CRLF (or mixed with the generators' \n).
             if ($lf) {
                 $contents = str_replace("\r\n", "\n", $contents);
             }
 
-            // x: falha se o arquivo surgir entre a conferência e a gravação.
+            // x: fails if the file appears between the check and the write.
             $handle = @fopen($path, 'x');
 
             if ($handle === false || fwrite($handle, $contents) === false) {
-                throw new \RuntimeException('Falha ao escrever: ' . self::relative($path));
+                throw new \RuntimeException('Failed to write: ' . self::relative($path));
             }
 
             fclose($handle);
@@ -194,8 +194,8 @@ final class scaffolding
     }
 
     /**
-     * Mostra o erro de um comando make:*. Arquivos existentes não são erro de uso:
-     * a mensagem sai sozinha, sem o "Uso:".
+     * Shows the error of a make:* command. Existing files are not a usage error:
+     * the message goes out on its own, without the "Usage:".
      */
     public static function fail(output $out, \Throwable $e, callable $usage): int
     {
@@ -207,14 +207,14 @@ final class scaffolding
             return 1;
         }
 
-        $out->error('ERRO: ' . $e->getMessage());
+        $out->error('ERROR: ' . $e->getMessage());
         $usage($out);
 
         return 1;
     }
 
     /**
-     * Caminho relativo à raiz do projeto (para echo).
+     * Path relative to the project root (for echo).
      */
     public static function relative(string $absolutePath): string
     {
@@ -229,7 +229,7 @@ final class scaffolding
     }
 
     /**
-     * Extrai flags e argumentos posicionais de argv (após o comando).
+     * Extracts flags and positional arguments from argv (after the command).
      *
      * @param list<string> $argv
      * @return array{0: list<string>, 1: array<string, string|bool>}
@@ -296,7 +296,7 @@ final class scaffolding
             }
 
             if (str_starts_with($arg, '--')) {
-                throw new \InvalidArgumentException("Flag desconhecida: {$arg}");
+                throw new \InvalidArgumentException("Unknown flag: {$arg}");
             }
 
             $positionals[] = $arg;

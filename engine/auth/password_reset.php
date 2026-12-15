@@ -8,25 +8,25 @@ use MUCRM\engine\support\auth\auth;
 use MUCRM\engine\support\hash;
 
 /**
- * Recuperação de senha: token de uso único, guardado só como hash, com prazo curto.
+ * Password recovery: a single-use token, stored only as a hash, with a short lifetime.
  *
- *   // POST /esqueci-a-senha: a mesma resposta exista ou não a conta.
+ *   // POST /esqueci-a-senha: the same answer whether the account exists or not.
  *   password_reset::send_link($email, function (object $user, string $token): void {
  *       mailer::queue($user->email, new password_reset_mail($user, $token));
  *   });
  *
  *   // POST /redefinir-senha
- *   $result = password_reset::reset($email, $token, $newPassword);   // true, 'invalid' ou 'expired'
+ *   $result = password_reset::reset($email, $token, $newPassword);   // true, 'invalid', or 'expired'
  *
- * Tabela password_reset_tokens (email, token, created_at); o make:auth cria a migration.
- * Um token por e-mail: pedir de novo troca o anterior. Trocar a senha derruba as outras
- * sessões do usuário (ver auth::user()).
+ * Table password_reset_tokens (email, token, created_at); make:auth creates the migration.
+ * One token per email: asking again replaces the previous one. Changing the password drops the user's
+ * other sessions (see auth::user()).
  *
  * config/auth.php:
  *   'passwords' => [
  *       'table'    => 'password_reset_tokens',
- *       'expire'   => 60,   // minutos de validade do link
- *       'throttle' => 60,   // segundos entre dois e-mails para a mesma conta
+ *       'expire'   => 60,   // minutes the link stays valid
+ *       'throttle' => 60,   // seconds between two emails for the same account
  *   ],
  */
 final class password_reset
@@ -49,9 +49,9 @@ final class password_reset
     }
 
     /**
-     * Gera o link para a conta do e-mail e chama $send($user, $token). Devolve 'sent',
-     * 'throttled' (pediu de novo antes do intervalo) ou 'unknown' (e-mail sem conta).
-     * Mostre a mesma mensagem nos três casos: dizer "não existe" revela quem é cliente.
+     * Builds the link for the email's account and calls $send($user, $token). Returns 'sent',
+     * 'throttled' (asked again before the interval) or 'unknown' (email with no account).
+     * Show the same message in all three cases: saying "does not exist" reveals who is a customer.
      *
      * @param callable(object, string): void $send
      */
@@ -77,7 +77,7 @@ final class password_reset
     }
 
     /**
-     * Token novo para o usuário (troca o anterior). Só o hash vai para o banco.
+     * A new token for the user (replaces the previous one). Only the hash goes to the database.
      */
     public static function create_token(object $user, ?int $now = null): string
     {
@@ -100,8 +100,8 @@ final class password_reset
     }
 
     /**
-     * O token vale para o e-mail? true, 'invalid' ou 'expired' (nunca false; bool|string
-     * em vez de true|string porque o tipo true só existe a partir do PHP 8.2).
+     * Is the token valid for the email? true, 'invalid', or 'expired' (never false; bool|string
+     * instead of true|string because the true type only exists from PHP 8.2 on).
      */
     public static function check(string $email, string $token, ?int $now = null): bool|string
     {
@@ -119,8 +119,8 @@ final class password_reset
     }
 
     /**
-     * Troca a senha e apaga o token (uso único). true, 'invalid' ou 'expired'.
-     * As outras sessões do usuário caem no próximo acesso.
+     * Changes the password and deletes the token (single use). true, 'invalid', or 'expired'.
+     * The user's other sessions drop on the next request.
      */
     public static function reset(string $email, string $token, string $password, ?int $now = null): bool|string
     {
@@ -128,7 +128,7 @@ final class password_reset
         $result = self::check($email, $token, $now);
 
         if ($result !== true) {
-            // Link vencido não serve mais para nada.
+            // An expired link is no longer useful.
             if ($result === 'expired') {
                 self::delete($email);
             }
@@ -144,7 +144,7 @@ final class password_reset
             return 'invalid';
         }
 
-        // Apaga antes de gravar a senha: duas abas com o mesmo link não trocam duas vezes.
+        // Delete before saving the password: two tabs with the same link must not both change it.
         if (self::delete_rows('email = ? AND token = ?', [$email, self::hash_token($token)]) < 1) {
             return 'invalid';
         }
@@ -155,15 +155,15 @@ final class password_reset
         return true;
     }
 
-    /** Apaga o token do e-mail. */
+    /** Deletes the token for the email. */
     public static function delete(string $email): void
     {
         self::delete_rows('email = ?', [self::normalize($email)]);
     }
 
     /**
-     * Apaga os tokens vencidos. Devolve quantos. Para rodar todo dia, chame num comando do
-     * app com schedule() '@daily' (php mucrm make:command).
+     * Deletes expired tokens. Returns how many. To run it every day, call it from an app
+     * command with schedule() '@daily' (php mucrm make:command).
      */
     public static function prune(?int $now = null): int
     {
@@ -178,8 +178,8 @@ final class password_reset
     }
 
     /**
-     * DELETE com a contagem de linhas apagadas (o builder só devolve true/false, e o
-     * uso único precisa saber se foi esta requisição que apagou o token).
+     * DELETE with the count of deleted rows (the builder only returns true/false, and
+     * single use needs to know whether this request was the one that deleted the token).
      *
      * @param list<string> $bindings
      */

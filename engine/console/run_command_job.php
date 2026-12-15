@@ -6,20 +6,20 @@ use MUCRM\engine\queue\job;
 use MUCRM\engine\support\log;
 
 /**
- * Roda pela fila um comando do app agendado (command::schedule()). O cron:run só põe na
- * fila: o comando roda no worker, com o log da saída e a falha registrada como a de
- * qualquer job (php mucrm jobs:failed).
+ * Runs a scheduled app command through the queue (command::schedule()). cron:run only
+ * queues it: the command runs on the worker, with its output logged and a failure recorded
+ * like any other job (php mucrm jobs:failed).
  *
- * Só comandos do app: um payload nunca roda migrate:fresh nem outro comando do framework.
+ * App commands only: a payload never runs migrate:fresh or another framework command.
  *
- * Payload: ['command' => 'financeiro:fechar-mes', 'arguments' => ['--mes=anterior']].
+ * Payload: ['command' => 'billing:close-month', 'arguments' => ['--month=previous']].
  */
 final class run_command_job extends job
 {
-    /** Um comando (fechar o mês, importar) nem sempre pode rodar duas vezes: uma tentativa. */
+    /** A command (close the month, import) cannot always run twice: one attempt. */
     public int $tries = 1;
 
-    /** Linhas da saída guardadas no log. */
+    /** Output lines kept in the log. */
     private const LOG_LINES = 50;
 
     public function handle(): void
@@ -30,7 +30,7 @@ final class run_command_job extends job
         $application = new application();
 
         if (!$application->is_schedulable($name)) {
-            throw new \RuntimeException("Comando do app não encontrado: [{$name}].");
+            throw new \RuntimeException("App command not found: [{$name}].");
         }
 
         $out   = output::buffer();
@@ -50,14 +50,14 @@ final class run_command_job extends job
         ];
 
         if ($code !== 0) {
-            log::error("Comando agendado {$name} terminou com o código {$code}.", $context);
+            log::error("Scheduled command {$name} exited with code {$code}.", $context);
 
             $errors = array_values(array_filter($out->lines(), static fn (array $line): bool => $line['stream'] === output::ERR && $line['text'] !== ''));
             $last   = $errors === [] ? '' : ': ' . end($errors)['text'];
 
-            throw new \RuntimeException("{$name} terminou com o código {$code}{$last}");
+            throw new \RuntimeException("{$name} exited with code {$code}{$last}");
         }
 
-        log::info("Comando agendado {$name} terminou.", $context);
+        log::info("Scheduled command {$name} finished.", $context);
     }
 }

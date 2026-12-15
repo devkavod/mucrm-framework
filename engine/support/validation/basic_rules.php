@@ -6,12 +6,12 @@ use MUCRM\engine\eloquent\container;
 use MUCRM\engine\support\log;
 
 /**
- * Regras básicas do validator: tipo, tamanho, lista e banco.
- * Cada regra recebe (valor, parâmetros, caminho do campo) e devolve true se passou.
+ * Basic validator rules: type, size, list, and database.
+ * Each rule receives (value, parameters, field path) and returns true when it passes.
  */
 trait basic_rules
 {
-    /** Campo presente e não vazio. */
+    /** Field is present and not empty. */
     private function rule_required(mixed $value, array $params, string $path): bool
     {
         return !self::is_empty($value);
@@ -57,19 +57,19 @@ trait basic_rules
         return is_string($value) && filter_var($value, FILTER_VALIDATE_URL) !== false;
     }
 
-    /** Só letras (sem acento, espaço ou símbolo). */
+    /** Letters only (no accents, spaces, or symbols). */
     private function rule_alpha(mixed $value, array $params, string $path): bool
     {
         return is_scalar($value) && ctype_alpha((string) $value);
     }
 
-    /** Só letras e números. */
+    /** Letters and numbers only. */
     private function rule_alphanumeric(mixed $value, array $params, string $path): bool
     {
         return is_scalar($value) && ctype_alnum((string) $value);
     }
 
-    /** Pelo menos N caracteres (min:8). */
+    /** At least N characters (min:8). */
     private function rule_min(mixed $value, array $params, string $path): bool
     {
         if (!is_scalar($value) || $value === '') {
@@ -79,7 +79,7 @@ trait basic_rules
         return mb_strlen((string) $value) >= (int) ($params[0] ?? 0);
     }
 
-    /** No máximo N caracteres (max:120). */
+    /** At most N characters (max:120). */
     private function rule_max(mixed $value, array $params, string $path): bool
     {
         if ($value !== null && !is_scalar($value)) {
@@ -89,7 +89,7 @@ trait basic_rules
         return mb_strlen((string) ($value ?? '')) <= (int) ($params[0] ?? 0);
     }
 
-    /** Número entre min e max (between:1,10). */
+    /** Number between min and max (between:1,10). */
     private function rule_between(mixed $value, array $params, string $path): bool
     {
         if (!is_numeric($value)) {
@@ -99,7 +99,7 @@ trait basic_rules
         return $value >= (int) ($params[0] ?? 0) && $value <= (int) ($params[1] ?? 0);
     }
 
-    /** Número com quantidade de dígitos entre min e max (digits_between:4,6). */
+    /** Number whose digit count is between min and max (digits_between:4,6). */
     private function rule_digits_between(mixed $value, array $params, string $path): bool
     {
         if (!is_numeric($value)) {
@@ -111,7 +111,7 @@ trait basic_rules
         return $length >= (int) ($params[0] ?? 0) && $length <= (int) ($params[1] ?? 0);
     }
 
-    /** Valor em uma lista (in:pf,pj). Comparado como texto: true não passa por 'pf'. */
+    /** Value is in a list (in:pf,pj). Compared as text: true does not pass for 'pf'. */
     private function rule_in(mixed $value, array $params, string $path): bool
     {
         if (!is_scalar($value)) {
@@ -125,13 +125,13 @@ trait basic_rules
         return in_array((string) $value, $params, true);
     }
 
-    /** Igual (===) a outro campo (match:password_confirm). */
+    /** Equal (===) to another field (match:password_confirm). */
     private function rule_match(mixed $value, array $params, string $path): bool
     {
         return $value === $this->lookup($params[0] ?? '')[1];
     }
 
-    /** Data que o strtotime entende (2026-03-04, 'today'). Para d/m/Y use date_format. */
+    /** A date strtotime understands (2026-03-04, 'today'). For d/m/Y use date_format. */
     private function rule_date(mixed $value, array $params, string $path): bool
     {
         if ($value instanceof \DateTimeInterface) {
@@ -142,8 +142,8 @@ trait basic_rules
     }
 
     /**
-     * Registro existe no banco: exists:tabela,coluna[,coluna_extra,valor_extra].
-     * Vazio passa (deixe o required barrar).
+     * A row exists in the database: exists:table,column[,extra_column,extra_value].
+     * Empty passes (let required reject it).
      */
     private function rule_exists(mixed $value, array $params, string $path): bool
     {
@@ -160,7 +160,7 @@ trait basic_rules
         $extraColumn = isset($params[2]) ? preg_replace('/[^a-zA-Z0-9_]/', '', $params[2]) : null;
         $extraValue  = $params[3] ?? null;
 
-        // 'true'/'false' viram 1/0 (colunas TINYINT/BIT).
+        // 'true'/'false' become 1/0 (TINYINT/BIT columns).
         if ($extraValue !== null) {
             $lower = strtolower($extraValue);
 
@@ -189,8 +189,8 @@ trait basic_rules
     }
 
     /**
-     * Valor ainda não usado: unique:tabela,coluna[,id_ignorado,coluna_id[,coluna,valor...]].
-     * O id ignorado serve para a edição (o próprio registro não conta).
+     * Value is not already used: unique:table,column[,ignored_id,id_column[,column,value...]].
+     * The ignored id is for edits (the row itself does not count).
      */
     private function rule_unique(mixed $value, array $params, string $path): bool
     {
@@ -210,13 +210,13 @@ trait basic_rules
         $sql   = "SELECT 1 FROM {$table} WHERE {$column} = ?";
         $binds = [$value];
 
-        // Vazio = criação: não ignora nada.
+        // Empty = create: ignore nothing.
         if ($ignoreValue !== null && $ignoreValue !== '' && $ignoreValue !== 'null') {
             $sql .= " AND {$ignoreColumn} != ?";
             $binds[] = $ignoreValue;
         }
 
-        // Pares 'coluna', 'valor' a partir do índice 4.
+        // 'column', 'value' pairs starting at index 4.
         for ($i = 4; $i < count($params); $i += 2) {
             if (isset($params[$i], $params[$i + 1])) {
                 $extraCol = preg_replace('/[^a-zA-Z0-9_]/', '', $params[$i]);
@@ -240,7 +240,7 @@ trait basic_rules
     }
 
     /**
-     * A consulta trouxe alguma linha? Usa a conexão padrão do container (a mesma do DB::).
+     * Did the query return a row? Uses the container's default connection (the same one as DB::).
      *
      * @param list<mixed> $binds
      */

@@ -5,16 +5,16 @@ namespace MUCRM\engine\support\styler;
 use PhpCsFixer\{Config, Finder};
 
 /**
- * Regras de formatação do padrão MUCRM para o PHP CS Fixer (friendsofphp/php-cs-fixer).
+ * MUCRM formatting rules for PHP CS Fixer (friendsofphp/php-cs-fixer).
  *
- *   // .php-cs-fixer.php na raiz do projeto
+ *   // .php-cs-fixer.php at the project root
  *   return \MUCRM\engine\support\styler\rules::get();
  */
 class rules
 {
     /**
-     * Configuração com as regras e os arquivos .php do diretório atual (exceto vendor,
-     * storage e public).
+     * Config with the rules and the .php files in the current directory (except vendor,
+     * storage, and public).
      */
     public static function get(): Config
     {

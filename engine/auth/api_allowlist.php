@@ -5,16 +5,16 @@ namespace MUCRM\engine\auth;
 use MUCRM\engine\support\request;
 
 /**
- * Verifica se a requisição está liberada pela allowlist da API
- * (IP, domínio, Origin URL ou comodín `*`).
+ * Checks whether the request is allowed by the API allowlist
+ * (IP, domain, Origin URL, or the `*` wildcard).
  */
 class api_allowlist
 {
     /**
-     * Indica se a requisição atende a alguma regra da lista.
+     * Whether the request matches any rule in the list.
      *
-     * @param request            $request Requisição atual.
-     * @param array<int, string> $allowed Regras (IPs, CIDR, origens, domínios ou '*').
+     * @param request            $request Current request.
+     * @param array<int, string> $allowed Rules (IPs, CIDR, origins, domains, or '*').
      */
     public function allows(request $request, array $allowed): bool
     {
@@ -40,7 +40,7 @@ class api_allowlist
                 return true;
             }
 
-            // IP literal
+            // Literal IP
             if (filter_var($rule, FILTER_VALIDATE_IP)) {
                 if (strcasecmp($ip, $rule) === 0) {
                     return true;
@@ -49,12 +49,12 @@ class api_allowlist
                 continue;
             }
 
-            // CIDR (ex: 192.168.0.0/24)
+            // CIDR (for example 192.168.0.0/24)
             if (str_contains($rule, '/') && $this->ip_in_cidr($ip, $rule)) {
                 return true;
             }
 
-            // Origin completa (https://app.exemplo.com)
+            // Full origin (https://app.example.com)
             if (str_starts_with($rule, 'http://') || str_starts_with($rule, 'https://')) {
                 $ruleOrigin = $this->normalize_origin($rule);
 
@@ -71,7 +71,7 @@ class api_allowlist
                 continue;
             }
 
-            // Domínio / wildcard (exemplo.com, *.exemplo.com)
+            // Domain / wildcard (example.com, *.example.com)
             if ($this->hosts_match($hosts, $rule)) {
                 return true;
             }
@@ -81,7 +81,7 @@ class api_allowlist
     }
 
     /**
-     * Hosts derivados de Origin e Referer.
+     * Hosts taken from Origin and Referer.
      *
      * @return list<string>
      */
@@ -112,10 +112,10 @@ class api_allowlist
     }
 
     /**
-     * Indica se algum dos hosts casa com o padrão ('*', '*.exemplo.com' ou host exato).
+     * Whether any of the hosts matches the pattern ('*', '*.example.com', or an exact host).
      *
-     * @param list<string> $hosts   Hosts de Origin e Referer.
-     * @param string       $pattern Padrão configurado.
+     * @param list<string> $hosts   Hosts from Origin and Referer.
+     * @param string       $pattern Configured pattern.
      */
     protected function hosts_match(array $hosts, string $pattern): bool
     {
@@ -140,9 +140,9 @@ class api_allowlist
             return true;
         }
 
-        // *.exemplo.com
+        // *.example.com
         if (str_starts_with($pattern, '*.')) {
-            $suffix = substr($pattern, 1); // .exemplo.com
+            $suffix = substr($pattern, 1); // .example.com
 
             return str_ends_with($host, $suffix) || $host === substr($pattern, 2);
         }

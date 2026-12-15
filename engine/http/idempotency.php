@@ -6,8 +6,8 @@ use MUCRM\engine\cache\cache_manager;
 use MUCRM\engine\cache\store;
 
 /**
- * Gravação e leitura de respostas idempotentes (cabeçalho Idempotency-Key).
- * Usado pelo middleware idempotency; o store é o do cache.
+ * Stores and reads idempotent responses (Idempotency-Key header).
+ * Used by the idempotency middleware; the store is the cache store.
  */
 final class idempotency
 {
@@ -21,7 +21,7 @@ final class idempotency
 
     private static bool $buffering = false;
 
-    /** Resposta 5xx desta chave não fica gravada (webhook: o remetente tenta de novo). */
+    /** A 5xx response for this key is not stored (webhook: the sender tries again). */
     private static bool $retryOnServerError = false;
 
     public static function store(): store
@@ -49,7 +49,7 @@ final class idempotency
     }
 
     /**
-     * Impressão do pedido: método + path + corpo.
+     * Fingerprint of the request: method + path + body.
      */
     public static function fingerprint(string $method, string $path, string $body): string
     {
@@ -67,7 +67,7 @@ final class idempotency
     }
 
     /**
-     * Marca a chave como em andamento. false se outra requisição já a usa.
+     * Marks the key as in progress. false if another request already holds it.
      */
     public static function begin(string $idempotencyKey, string $fingerprint, int $ttl = 86400, bool $retryOnServerError = false): bool
     {
@@ -84,7 +84,7 @@ final class idempotency
         self::$fingerprint = $fingerprint;
         self::$retryOnServerError = $retryOnServerError;
 
-        // Buffer só em HTTP real (não no CLI / PHPUnit).
+        // Buffer only on real HTTP (not in the CLI / PHPUnit).
         if (PHP_SAPI !== 'cli' && !self::$buffering) {
             ob_start();
             self::$buffering = true;
@@ -95,8 +95,8 @@ final class idempotency
     }
 
     /**
-     * Persiste a resposta capturada (shutdown). O test_case passa o corpo que ele
-     * capturou: no teste não há o buffer nem o shutdown.
+     * Stores the captured response (shutdown). test_case passes the body it
+     * captured: a test has neither the buffer nor the shutdown.
      */
     public static function finish(?string $capturedBody = null): void
     {
@@ -130,7 +130,7 @@ final class idempotency
         ];
 
         if (self::$retryOnServerError && $record['code'] >= 500) {
-            // Falhou do nosso lado: a próxima tentativa do remetente processa de novo.
+            // Failed on our side: the sender's next attempt is processed again.
             self::store()->forget(self::cache_key(self::$activeKey));
         } else {
             self::store()->set_seconds(self::cache_key(self::$activeKey), $record, 86400);
@@ -142,7 +142,7 @@ final class idempotency
     }
 
     /**
-     * Reenvia uma resposta já gravada.
+     * Sends a response that was already stored.
      *
      * @param array{code?: int, body?: string, headers?: array<string, string>} $record
      */

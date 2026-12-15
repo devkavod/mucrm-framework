@@ -3,23 +3,23 @@
 namespace MUCRM\engine\http;
 
 /**
- * Assinatura de webhook: quem envia assina, quem recebe confere.
+ * Webhook signature: the sender signs, the receiver checks.
  *
- * Cabeçalhos:
+ * Headers:
  *
- *   X-Webhook-Id: 0f8e...          id do evento, o mesmo em todas as tentativas
- *   X-Timestamp:  1765630800       hora do envio (segundos Unix)
- *   X-Signature:  sha256=9c1d...   HMAC-SHA256 de "{X-Timestamp}.{corpo}" com o segredo
+ *   X-Webhook-Id: 0f8e...          event id, the same on every attempt
+ *   X-Timestamp:  1765630800       send time (Unix seconds)
+ *   X-Signature:  sha256=9c1d...   HMAC-SHA256 of "{X-Timestamp}.{body}" with the secret
  *
- * A hora entra na conta: quem copiar uma requisição antiga não consegue trocar o
- * X-Timestamp sem invalidar a assinatura, e o recebedor recusa o que tiver mais de 5
- * minutos. Na troca de segredo, o X-Signature pode trazer mais de uma assinatura
- * separada por vírgula; basta uma bater.
+ * The time is part of the signature: copying an old request cannot change
+ * X-Timestamp without invalidating it, and the receiver rejects anything older
+ * than 5 minutes. While rotating secrets, X-Signature may carry more than one
+ * signature separated by commas; one match is enough.
  *
- * Conferir no destino (qualquer linguagem; em PHP):
+ * Check on the receiving side (any language; in PHP):
  *
- *   $esperado = 'sha256=' . hash_hmac('sha256', $timestamp . '.' . $corpoCru, $segredo);
- *   hash_equals($esperado, $assinatura) && abs(time() - (int) $timestamp) <= 300;
+ *   $expected = 'sha256=' . hash_hmac('sha256', $timestamp . '.' . $rawBody, $secret);
+ *   hash_equals($expected, $signature) && abs(time() - (int) $timestamp) <= 300;
  */
 final class webhook_signature
 {
@@ -27,15 +27,15 @@ final class webhook_signature
     public const HEADER_TIMESTAMP = 'X-Timestamp';
     public const HEADER_SIGNATURE = 'X-Signature';
 
-    /** Janela padrão (segundos) para aceitar o X-Timestamp, para frente ou para trás. */
+    /** Default window (seconds) for accepting X-Timestamp, ahead or behind. */
     public const TOLERANCE = 300;
 
-    /** Motivos de recusa devolvidos por check(). */
+    /** Rejection reasons returned by check(). */
     public const MISSING   = 'missing';
     public const EXPIRED   = 'expired';
     public const INVALID   = 'invalid';
 
-    /** Assinatura de um corpo: "sha256={hex}". */
+    /** Signature of a body: "sha256={hex}". */
     public static function sign(string $body, string $secret, int $timestamp): string
     {
         if ($secret === '') {
@@ -46,7 +46,7 @@ final class webhook_signature
     }
 
     /**
-     * Cabeçalhos para enviar o corpo assinado.
+     * Headers for sending the signed body.
      *
      * @return array{X-Timestamp: string, X-Signature: string}
      */
@@ -61,10 +61,10 @@ final class webhook_signature
     }
 
     /**
-     * Confere a assinatura e a janela de tempo. Devolve null quando vale, ou o motivo:
-     * missing (faltam cabeçalhos), expired (fora da janela) ou invalid.
+     * Checks the signature and the time window. Returns null when it is valid, or the reason:
+     * missing (headers absent), expired (outside the window), or invalid.
      *
-     * @param string|list<string> $secrets Um segredo, ou o atual e os anteriores (troca de segredo).
+     * @param string|list<string> $secrets One secret, or the current one plus the previous (secret rotation).
      */
     public static function check(
         string $body,
@@ -97,7 +97,7 @@ final class webhook_signature
             throw new \InvalidArgumentException('Nenhum segredo configurado para conferir o webhook.');
         }
 
-        // Várias assinaturas separadas por vírgula (o remetente trocando de segredo).
+        // Several signatures separated by commas (the sender rotating secrets).
         $given = array_filter(array_map('trim', explode(',', strtolower($signature))));
 
         foreach ($secrets as $secret) {
@@ -113,7 +113,7 @@ final class webhook_signature
         return self::INVALID;
     }
 
-    /** Id novo para um evento (32 hex). */
+    /** New id for an event (32 hex). */
     public static function new_id(): string
     {
         return bin2hex(random_bytes(16));

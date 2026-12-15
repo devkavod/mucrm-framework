@@ -3,7 +3,7 @@
 namespace MUCRM\engine\notification;
 
 /**
- * Atalho para modelos/objetos que recebem notificações.
+ * Shortcut for models and objects that receive notifications.
  *
  *   class user {
  *       use notifiable;

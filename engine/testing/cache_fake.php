@@ -6,7 +6,7 @@ use MUCRM\engine\cache\array_cache;
 use MUCRM\engine\cache\cache_manager;
 
 /**
- * Dublê do cache: todos os stores passam a ser array_cache em memória.
+ * Stand-in for the cache: every store becomes an in-memory array_cache.
  *
  *   cache_fake::fake();
  *   cache()->put('k', 'v', 10);

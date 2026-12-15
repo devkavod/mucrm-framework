@@ -3,7 +3,7 @@
 namespace MUCRM\engine\database\migrations;
 
 /**
- * Base das migrations. Cada arquivo de database/migrations devolve uma classe anônima:
+ * Base for migrations. Each file in database/migrations returns an anonymous class:
  *
  *   return new class extends migration
  *   {
@@ -25,14 +25,14 @@ namespace MUCRM\engine\database\migrations;
 abstract class migration
 {
     /**
-     * Reservado: o migrator não executa migrations dentro de transação
-     * (no MySQL, DDL faz commit implícito).
+     * Reserved: the migrator does not run migrations inside a transaction
+     * (on MySQL, DDL commits implicitly).
      */
     public bool $withinTransaction = false;
 
-    /** Aplica a migration. */
+    /** Applies the migration. */
     abstract public function up(): void;
 
-    /** Desfaz o que up() fez (usado por rollback, reset e refresh). */
+    /** Undoes what up() did (used by rollback, reset, and refresh). */
     abstract public function down(): void;
 }

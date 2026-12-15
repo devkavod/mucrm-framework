@@ -3,29 +3,28 @@
 namespace MUCRM\engine\support\config;
 
 /**
- * Gerencia as configurações globais da aplicação MUCRM.
- * Suporta acesso a arrays aninhados e arquivos em subpastas
- * utilizando a sintaxe de ponto (Dot Notation).
+ * Holds the global MUCRM application settings.
+ * Nested arrays and files in subfolders are reached with dot notation.
  *
- * Exemplo: config/novapasta/arquivo.php → config::get('novapasta.arquivo.chave')
+ * Example: config/newfolder/file.php → config::get('newfolder.file.key')
  */
 class config
 {
     /**
-     * Repositório central de chaves e valores de configuração.
+     * Central store of configuration keys and values.
      *
      * @var array
      */
     private static $settings = [];
 
     /**
-     * Carrega recursivamente todos os arquivos PHP de configuração.
+     * Loads every PHP configuration file, recursively.
      *
-     * Arquivos na raiz viram a chave do filename (app.php → app).
-     * Arquivos em subpastas usam notação ponto pelo caminho relativo
-     * (novapasta/arquivo.php → novapasta.arquivo).
+     * Files at the root become the filename key (app.php → app).
+     * Files in subfolders use dot notation from the relative path
+     * (newfolder/file.php → newfolder.file).
      *
-     * @param string $root Caminho absoluto de config (ou raiz do projeto legado).
+     * @param string $root Absolute path of config (or the legacy project root).
      *
      * @return self
      */
@@ -33,7 +32,7 @@ class config
     {
         $configPath = rtrim(str_replace(['\\'], '/', (string) $root), '/');
 
-        // Aceita tanto o path da pasta config quanto a raiz do projeto
+        // Accepts either the config folder path or the project root
         if (!str_ends_with($configPath, '/config') && is_dir($configPath . '/config')) {
             $configPath .= '/config';
         }
@@ -57,7 +56,7 @@ class config
 
             $absolute = str_replace('\\', '/', $file->getPathname());
             $relative = ltrim(substr($absolute, strlen($configPath)), '/');
-            $key      = str_replace('/', '.', substr($relative, 0, -4)); // remove .php
+            $key      = str_replace('/', '.', substr($relative, 0, -4)); // drop .php
 
             if ($key === '') {
                 continue;
@@ -82,7 +81,7 @@ class config
     }
 
     /**
-     * Retorna o repositório completo de configurações (útil para cache de produção).
+     * Returns the full configuration store (useful for a production cache).
      *
      * @return array
      */
@@ -92,38 +91,38 @@ class config
     }
 
     /**
-     * Define dinamicamente um valor de configuração.
+     * Sets a configuration value.
      *
-     * @param string $key Identificador da configuração.
-     * @param mixed $value Valor a ser armazenado.
+     * @param string $key Configuration key.
+     * @param mixed $value Value to store.
      */
     public static function set($key, $value)
     {
         $keys   = explode('.', $key);
-        $config = &self::$settings; // Usa referência para o array original
+        $config = &self::$settings; // Reference into the original array
 
         foreach ($keys as $i => $innerKey) {
-            // Se ainda não chegamos na última chave do ponto
+            // Still walking toward the last segment of the dotted key
             if ($i < count($keys) - 1) {
                 if (!isset($config[$innerKey]) || !is_array($config[$innerKey])) {
                     $config[$innerKey] = [];
                 }
-                $config = &$config[$innerKey]; // Mergulha um nível
+                $config = &$config[$innerKey]; // Step one level down
             } else {
-                // Chegamos na chave final (ex: 'base_url'), define o valor
+                // Last segment (for example 'base_url'): set the value
                 $config[$innerKey] = $value;
             }
         }
     }
 
     /**
-     * Recupera um valor de configuração.
+     * Reads a configuration value.
      *
-     * Aceita sintaxe de ponto para acessar sub-arrays.
-     * Exemplo: config::get('database.sqlserver.host')
+     * Dot syntax reaches into nested arrays.
+     * Example: config::get('database.sqlserver.host')
      *
-     * @param string $key A chave da configuração (suporta dot notation).
-     * @param mixed $default Valor de retorno caso a chave não seja encontrada.
+     * @param string $key Configuration key (supports dot notation).
+     * @param mixed $default Value returned when the key is missing.
      *
      * @return mixed
      */

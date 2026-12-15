@@ -3,58 +3,58 @@
 namespace MUCRM\engine\console;
 
 /**
- * Base dos comandos do app no CLI (app/console/commands e app/modules/{modulo}/commands).
+ * Base for app commands on the CLI (app/console/commands and app/modules/{module}/commands).
  *
  *   class import_customers_command extends command
  *   {
- *       protected string $name        = 'clientes:importar';
- *       protected string $description = 'Importa a planilha de clientes (CSV)';
+ *       protected string $name        = 'customers:import';
+ *       protected string $description = 'Imports the customer spreadsheet (CSV)';
  *
- *       // Na ordem: nome => descrição. '?' no fim = opcional.
- *       protected array $arguments = ['arquivo' => 'Caminho do CSV'];
+ *       // In order: name => description. '?' at the end = optional.
+ *       protected array $arguments = ['file' => 'Path to the CSV'];
  *
- *       // nome => descrição. '=' no fim = recebe valor (--limite=500).
+ *       // name => description. '=' at the end = takes a value (--limit=500).
  *       protected array $options = [
- *           'dry-run' => 'Só confere a planilha, não grava nada',
- *           'limite=' => 'Máximo de linhas',
+ *           'dry-run' => 'Only checks the spreadsheet, writes nothing',
+ *           'limit='  => 'Maximum number of rows',
  *       ];
  *
  *       public function handle(): int
  *       {
- *           $file = $this->argument('arquivo');
+ *           $file = $this->argument('file');
  *
  *           if ($this->option('dry-run')) { ... }
  *
- *           $this->line('Clientes importados: 120');
+ *           $this->line('Customers imported: 120');
  *
  *           return self::SUCCESS;
  *       }
  *   }
  *
- *   php mucrm clientes:importar clientes.csv --dry-run --limite=500
- *   php mucrm clientes:importar --help
+ *   php mucrm customers:import customers.csv --dry-run --limit=500
+ *   php mucrm customers:import --help
  *
- * O comando aparece no "php mucrm" sem argumento. Com schedule(), o cron:run põe o
- * comando na fila no horário (o worker roda, com tentativas e falhas como um job).
+ * The command shows up in "php mucrm" with no argument. With schedule(), cron:run puts the
+ * command on the queue at that time (the worker runs it, with retries and failures like a job).
  */
 abstract class command
 {
     public const SUCCESS = 0;
     public const FAILURE = 1;
 
-    /** Argumento ou opção errados (o uso é mostrado). */
+    /** A bad argument or option (the usage is shown). */
     public const INVALID = 2;
 
-    /** Nome no CLI: letras minúsculas, números e '-', em grupos separados por ':' (clientes:importar). */
+    /** CLI name: lowercase letters, numbers and '-', in groups separated by ':' (customers:import). */
     protected string $name = '';
 
-    /** Uma linha, mostrada no "php mucrm" e no --help. */
+    /** One line, shown in "php mucrm" and in --help. */
     protected string $description = '';
 
-    /** @var array<string, string> argumento => descrição; '?' no fim do nome = opcional. */
+    /** @var array<string, string> argument => description; '?' at the end of the name = optional. */
     protected array $arguments = [];
 
-    /** @var array<string, string> opção => descrição; '=' no fim do nome = recebe valor. */
+    /** @var array<string, string> option => description; '=' at the end of the name = takes a value. */
     protected array $options = [];
 
     /** @var array<string, string|null> */
@@ -65,12 +65,12 @@ abstract class command
 
     private ?output $out = null;
 
-    /** O trabalho do comando. Devolve o código de saída (self::SUCCESS, self::FAILURE). */
+    /** The command's work. Returns the exit code (self::SUCCESS, self::FAILURE). */
     abstract public function handle(): int;
 
     /**
-     * Cron opcional ('0 2 * * *', '@daily'): o cron:run põe o comando na fila nesse
-     * horário. null = só roda quando chamado.
+     * Optional cron ('0 2 * * *', '@daily'): cron:run puts the command on the queue at that
+     * time. null = only runs when called.
      */
     public function schedule(): ?string
     {
@@ -78,9 +78,9 @@ abstract class command
     }
 
     /**
-     * Argumentos usados quando o comando roda pelo agendamento.
+     * Arguments used when the command runs from the schedule.
      *
-     * @return list<string> Como no terminal: ['relatorio.csv', '--mes=anterior'].
+     * @return list<string> As on the terminal: ['report.csv', '--month=previous'].
      */
     public function scheduled_arguments(): array
     {
@@ -98,9 +98,9 @@ abstract class command
     }
 
     /**
-     * Chamado pela application: lê os argumentos, confere e chama handle().
+     * Called by the application: reads the arguments, checks them and calls handle().
      *
-     * @param list<string> $argv Formato do CLI: [0 => 'mucrm', 1 => comando, 2.. => argumentos].
+     * @param list<string> $argv CLI format: [0 => 'mucrm', 1 => command, 2.. => arguments].
      */
     final public function execute(array $argv, output $out): int
     {
@@ -127,15 +127,13 @@ abstract class command
         return $this->handle();
     }
 
-    // ------------------------------------------------------------------
-    // Dentro do handle()
-    // ------------------------------------------------------------------
+    // Inside handle()
 
-    /** Valor do argumento (null se opcional e não informado). */
+    /** Argument value (null if optional and not given). */
     public function argument(string $name): ?string
     {
         if (!array_key_exists($name, $this->argumentValues)) {
-            throw new \InvalidArgumentException("Argumento [{$name}] não declarado em \$arguments.");
+            throw new \InvalidArgumentException("Argument [{$name}] is not declared in \$arguments.");
         }
 
         return $this->argumentValues[$name];
@@ -148,12 +146,12 @@ abstract class command
     }
 
     /**
-     * Opção sem valor: true/false. Opção com valor ('limite='): o texto ou null.
+     * Option without a value: true/false. Option with a value ('limit='): the text or null.
      */
     public function option(string $name): string|bool|null
     {
         if (!array_key_exists($name, $this->optionValues)) {
-            throw new \InvalidArgumentException("Opção [--{$name}] não declarada em \$options.");
+            throw new \InvalidArgumentException("Option [--{$name}] is not declared in \$options.");
         }
 
         return $this->optionValues[$name];
@@ -176,7 +174,7 @@ abstract class command
     }
 
     /**
-     * Tabela simples, alinhada por coluna.
+     * A simple table, aligned by column.
      *
      * @param list<string>             $headers
      * @param list<array<int, mixed>>  $rows
@@ -212,9 +210,9 @@ abstract class command
     }
 
     /**
-     * Roda outro comando (do framework ou do app) com a mesma saída.
+     * Runs another command (framework or app) with the same output.
      *
-     *   $this->call('clientes:importar', ['clientes.csv', '--dry-run']);
+     *   $this->call('customers:import', ['customers.csv', '--dry-run']);
      *
      * @param list<string> $arguments
      */
@@ -223,10 +221,8 @@ abstract class command
         return (new application())->run(['mucrm', $command, ...array_map('strval', $arguments)], $this->output());
     }
 
-    // ------------------------------------------------------------------
-
     /**
-     * Linha de uso: "php mucrm clientes:importar <arquivo> [<mes>] [--dry-run] [--limite=]".
+     * Usage line: "php mucrm customers:import <file> [<month>] [--dry-run] [--limit=]".
      */
     public function synopsis(): string
     {
@@ -251,21 +247,21 @@ abstract class command
 
         $write($this->name . ($this->description !== '' ? ' — ' . $this->description : ''));
         $write('');
-        $write('Uso: ' . $this->synopsis());
+        $write('Usage: ' . $this->synopsis());
 
         $rows = [];
 
         foreach ($this->arguments as $declared => $text) {
-            $rows['Argumentos'][self::argument_spec($declared)[0]] = $text;
+            $rows['Arguments'][self::argument_spec($declared)[0]] = $text;
         }
 
         foreach ($this->options as $declared => $text) {
             [$name, $takesValue] = self::option_spec($declared);
 
-            $rows['Opções']['--' . $name . ($takesValue ? '=' : '')] = $text;
+            $rows['Options']['--' . $name . ($takesValue ? '=' : '')] = $text;
         }
 
-        $rows['Opções']['--help'] = 'Mostra esta ajuda';
+        $rows['Options']['--help'] = 'Shows this help';
 
         foreach ($rows as $title => $items) {
             $width = max(array_map('mb_strlen', array_keys($items)));
@@ -279,7 +275,7 @@ abstract class command
     }
 
     /**
-     * Separa argumentos e opções; devolve o erro em texto ou null.
+     * Splits arguments and options; returns the error as text or null.
      *
      * @param list<string> $words
      */
@@ -297,7 +293,7 @@ abstract class command
         $onlyValues  = false;
 
         foreach ($words as $word) {
-            // Depois de "--", tudo é argumento (um arquivo chamado "--teste.csv").
+            // After "--", everything is an argument (a file named "--test.csv").
             if (!$onlyValues && $word === '--') {
                 $onlyValues = true;
 
@@ -315,12 +311,12 @@ abstract class command
             $name  = $equal === false ? $body : substr($body, 0, $equal);
 
             if (!array_key_exists($name, $declaredOptions)) {
-                return "Opção desconhecida: --{$name}";
+                return "Unknown option: --{$name}";
             }
 
             if ($declaredOptions[$name]) {
                 if ($equal === false) {
-                    return "A opção --{$name} recebe um valor: --{$name}=...";
+                    return "The option --{$name} takes a value: --{$name}=...";
                 }
 
                 $this->optionValues[$name] = substr($body, $equal + 1);
@@ -329,7 +325,7 @@ abstract class command
             }
 
             if ($equal !== false) {
-                return "A opção --{$name} não recebe valor.";
+                return "The option --{$name} does not take a value.";
             }
 
             $this->optionValues[$name] = true;
@@ -341,7 +337,7 @@ abstract class command
             [$name, $optional] = self::argument_spec($declared);
 
             if (!array_key_exists($index, $positionals) && !$optional) {
-                return "Falta o argumento <{$name}>.";
+                return "Missing argument <{$name}>.";
             }
 
             $this->argumentValues[$name] = $positionals[$index] ?? null;
@@ -350,19 +346,19 @@ abstract class command
         if (count($positionals) > count($declaredArguments)) {
             $extra = implode(' ', array_slice($positionals, count($declaredArguments)));
 
-            return "Argumento a mais: {$extra}";
+            return "Unexpected argument: {$extra}";
         }
 
         return null;
     }
 
-    /** @return array{0: string, 1: bool} nome e se é opcional */
+    /** @return array{0: string, 1: bool} name and whether it is optional */
     private static function argument_spec(string $declared): array
     {
         return str_ends_with($declared, '?') ? [substr($declared, 0, -1), true] : [$declared, false];
     }
 
-    /** @return array{0: string, 1: bool} nome e se recebe valor */
+    /** @return array{0: string, 1: bool} name and whether it takes a value */
     private static function option_spec(string $declared): array
     {
         return str_ends_with($declared, '=') ? [substr($declared, 0, -1), true] : [$declared, false];

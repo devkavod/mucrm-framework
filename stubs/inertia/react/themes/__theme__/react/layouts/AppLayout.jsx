@@ -1,8 +1,18 @@
 import { Link, usePage } from '@inertiajs/react'
 import { to } from '@mucrm/url'
+import { bootFromPage, hydrateFromWindow } from '@mucrm/lang.js'
 
+/**
+ * MUCRM Translator Initialization: bootFromPage + hydrateFromWindow.
+ * Pages only import { t } from '@mucrm/lang.js'.
+ * Flash: Toaster + router.on('flash') in app.jsx (sonner).
+ */
 export default function AppLayout({ children }) {
-    const { props, flash } = usePage()
+    const page = usePage()
+    const { props } = page
+
+    bootFromPage(props)
+    hydrateFromWindow()
 
     return (
         <div className="min-h-screen bg-slate-950 text-slate-300 antialiased">
@@ -15,17 +25,6 @@ export default function AppLayout({ children }) {
                     {props.auth.user && <span className="text-sm text-slate-400">{props.auth.user.name}</span>}
                 </nav>
             </header>
-
-            {Object.entries(flash || {}).map(([type, message]) => (
-                <div
-                    key={type}
-                    className={`mx-auto mt-6 max-w-3xl rounded-md border px-4 py-3 text-sm ${
-                        type === 'error' ? 'border-red-900 bg-red-950 text-red-200' : 'border-emerald-900 bg-emerald-950 text-emerald-200'
-                    }`}
-                >
-                    {String(message)}
-                </div>
-            ))}
 
             <main className="mx-auto max-w-3xl px-4 py-12">{children}</main>
         </div>

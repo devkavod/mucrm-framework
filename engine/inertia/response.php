@@ -7,8 +7,8 @@ use MUCRM\engine\inertia\props\{always_prop, defer_prop, ignore_first_load, prop
 use MUCRM\engine\template\view;
 
 /**
- * Página Inertia: monta o objeto de página do protocolo e envia HTML (primeira
- * visita) ou JSON (visitas com X-Inertia).
+ * Inertia page: builds the protocol page object and sends HTML (first visit)
+ * or JSON (visits with X-Inertia).
  *
  *   return inertia('users/Index', ['users' => $users])
  *       ->with('filters', $filters)
@@ -36,7 +36,7 @@ final class response implements responsable
     }
 
     /**
-     * Acrescenta props à página.
+     * Adds props to the page.
      *
      * @param string|array<string, mixed> $key
      */
@@ -52,7 +52,7 @@ final class response implements responsable
     }
 
     /**
-     * Variáveis da root view (não vão para o JavaScript).
+     * Variables for the root view (they do not go to JavaScript).
      *
      * @param string|array<string, mixed> $key
      */
@@ -94,9 +94,9 @@ final class response implements responsable
     }
 
     /**
-     * Objeto de página do protocolo Inertia para a requisição.
+     * Inertia protocol page object for this request.
      *
-     * @param array<string, mixed>|null $server Padrão: $_SERVER.
+     * @param array<string, mixed>|null $server Defaults to $_SERVER.
      * @return array<string, mixed>
      */
     public function to_page(?array $server = null): array
@@ -140,7 +140,7 @@ final class response implements responsable
 
     public function send(): void
     {
-        // Assets novos desde que o cliente carregou: ele recarrega a página inteira.
+        // Assets changed since the client loaded: it reloads the whole page.
         if ($this->manager->version_conflict()) {
             $this->manager->location(manager::full_url());
         }
@@ -171,7 +171,7 @@ final class response implements responsable
     }
 
     /**
-     * props e flash vazios viram {} no JSON (o cliente espera objetos).
+     * Empty props and flash become {} in JSON (the client expects objects).
      *
      * @param array<string, mixed> $page
      * @return array<string, mixed>
@@ -230,7 +230,7 @@ final class response implements responsable
     }
 
     /**
-     * deferredProps: { grupo: [props] }.
+     * deferredProps: { group: [props] }.
      *
      * @param array<string, mixed> $props
      * @return array<string, list<string>>
@@ -249,7 +249,7 @@ final class response implements responsable
     }
 
     /**
-     * mergeProps e deepMergeProps; X-Inertia-Reset tira a prop da mescla.
+     * mergeProps and deepMergeProps; X-Inertia-Reset drops the prop from the merge.
      *
      * @param array<string, mixed> $props
      * @param list<string>         $reset
@@ -284,7 +284,7 @@ final class response implements responsable
     }
 
     /**
-     * Executa closures e props especiais, também dentro de arrays.
+     * Runs closures and special props, including inside arrays.
      *
      * @param array<array-key, mixed> $props
      * @return array<array-key, mixed>
@@ -313,7 +313,7 @@ final class response implements responsable
     }
 
     /**
-     * Com X-Inertia-Error-Bag, os erros vão dentro do nome do bag
+     * With X-Inertia-Error-Bag, errors nest under the bag name
      * (useForm('login', {...}) → errors.login.email).
      *
      * @param array<string, mixed> $props

@@ -5,38 +5,38 @@ namespace MUCRM\engine\support\validation;
 use MUCRM\engine\support\uploaded_file;
 
 /**
- * Arquivo enviado. O tipo vem do conteúdo (finfo), nunca do nome ou do que o navegador
- * informou: um .php renomeado para .pdf não passa em mimes:pdf.
+ * An uploaded file. The type comes from the contents (finfo), never from the name or
+ * what the browser claimed: a .php renamed to .pdf does not pass mimes:pdf.
  *
  *   'contract' => 'required|file|mimes:pdf|max_kb:5120',
  *   'logo'     => 'nullable|image|dimensions:min_width=200,max_width=2000',
  *   'photos.*' => 'image|max_kb:2048',
  *
- * Em request()->check() o arquivo de $_FILES entra sozinho no campo de mesmo nome.
- * Fora da requisição, passe um uploaded_file (uploaded_file::from_path() em importações).
+ * In request()->check() the $_FILES entry lands on the field of the same name by itself.
+ * Outside a request, pass an uploaded_file (uploaded_file::from_path() in imports).
  */
 trait file_rules
 {
-    /** MIMEs de imagem aceitos por image (SVG fica de fora: pode carregar script). */
+    /** Image MIMEs accepted by image (SVG is left out: it can carry a script). */
     private static array $imageMimes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/avif', 'image/bmp', 'image/x-ms-bmp'];
 
-    /** Extensões além das de uploaded_file::MIME_BY_EXTENSION, ou com mais de um MIME possível. */
+    /** Extensions beyond uploaded_file::MIME_BY_EXTENSION, or ones with more than one possible MIME. */
     private static array $extraMimes = [
         'jpeg' => ['image/jpeg'],
         'bmp'  => ['image/bmp', 'image/x-ms-bmp'],
-        // O finfo costuma ler CSV como text/plain.
+        // finfo often reads CSV as text/plain.
         'csv'  => ['text/csv', 'text/plain', 'application/csv'],
         'xml'  => ['text/xml', 'application/xml'],
         'json' => ['application/json', 'text/plain'],
     ];
 
-    /** Um arquivo legível chegou no campo. */
+    /** A readable file arrived on the field. */
     private function rule_file(mixed $value, array $params, string $path): bool
     {
         return self::readable_file($value) !== null;
     }
 
-    /** Imagem JPG, PNG, GIF, WebP, AVIF ou BMP, pelo conteúdo. */
+    /** A JPG, PNG, GIF, WebP, AVIF, or BMP image, judged by its contents. */
     private function rule_image(mixed $value, array $params, string $path): bool
     {
         $file = self::readable_file($value);
@@ -44,7 +44,7 @@ trait file_rules
         return $file !== null && in_array($file->real_mime(), self::$imageMimes, true);
     }
 
-    /** Tipo pelas extensões permitidas (mimes:pdf,docx), conferido pelo conteúdo. */
+    /** Type from the allowed extensions (mimes:pdf,docx), checked against the contents. */
     private function rule_mimes(mixed $value, array $params, string $path): bool
     {
         $file = self::readable_file($value);
@@ -69,7 +69,7 @@ trait file_rules
         return in_array($file->real_mime(), $allowed, true);
     }
 
-    /** Tipo pelo MIME (mimetypes:application/pdf,image/png), conferido pelo conteúdo. */
+    /** Type from the MIME (mimetypes:application/pdf,image/png), checked against the contents. */
     private function rule_mimetypes(mixed $value, array $params, string $path): bool
     {
         $file = self::readable_file($value);
@@ -77,7 +77,7 @@ trait file_rules
         return $file !== null && in_array($file->real_mime(), array_map('trim', $params), true);
     }
 
-    /** Tamanho máximo em KB (max_kb:5120 = 5 MB), pelo tamanho real do arquivo. */
+    /** Maximum size in KB (max_kb:5120 = 5 MB), from the real file size. */
     private function rule_max_kb(mixed $value, array $params, string $path): bool
     {
         $file = self::readable_file($value);
@@ -92,8 +92,8 @@ trait file_rules
     }
 
     /**
-     * Dimensões da imagem: width, height, min_width, max_width, min_height,
-     * max_height e ratio (16/9 ou 1.5). Ex.: dimensions:min_width=200,ratio=1/1.
+     * Image dimensions: width, height, min_width, max_width, min_height,
+     * max_height, and ratio (16/9 or 1.5). Example: dimensions:min_width=200,ratio=1/1.
      */
     private function rule_dimensions(mixed $value, array $params, string $path): bool
     {
@@ -128,10 +128,8 @@ trait file_rules
         return true;
     }
 
-    // ------------------------------------------------------------------
-
     /**
-     * uploaded_file legível, ou null. Aceita também a entrada crua de $_FILES.
+     * A readable uploaded_file, or null. Also accepts the raw $_FILES entry.
      */
     private static function readable_file(mixed $value): ?uploaded_file
     {
@@ -146,7 +144,7 @@ trait file_rules
         return $value;
     }
 
-    /** Proporção com folga de um pixel (1920x1081 ainda é 16/9). */
+    /** Ratio with one pixel of slack (1920x1081 still counts as 16/9). */
     private static function matches_ratio(int $width, int $height, string $expected): bool
     {
         if (str_contains($expected, '/')) {

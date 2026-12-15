@@ -8,25 +8,26 @@ use MUCRM\engine\support\crypt;
 use RuntimeException;
 
 /**
- * Entrega por HTTP (pending_request / http_fake). Resposta fora de 2xx conta como
- * falha: aparece em notifier::failures() e, pela fila, o worker tenta de novo com
- * espera crescente.
+ * Delivers over HTTP (pending_request / http_fake). A response outside 2xx counts
+ * as failure: it shows up in notifier::failures() and, on the queue, the worker
+ * retries with a growing delay.
  *
  *   public function to_webhook(object $notifiable): array
  *   {
  *       return [
  *           'url'     => $notifiable->webhook_url,
  *           'payload' => ['evento' => 'fatura.paga', 'fatura' => $this->invoice->id],
- *           'secret'  => $notifiable->webhook_secret,   // assina (X-Signature)
+ *           'secret'  => $notifiable->webhook_secret,   // signs it (X-Signature)
  *       ];
  *   }
  *
- * Com segredo (na mensagem ou no método webhook_secret() do notifiable), cada tentativa
- * leva X-Webhook-Id (o mesmo em todas), X-Timestamp e X-Signature (ver
- * http\webhook_signature). Pela fila, o segredo vai cifrado com a APP_KEY no payload.
+ * With a secret (on the message, or webhook_secret() on the notifiable), every
+ * attempt carries X-Webhook-Id (the same one each time), X-Timestamp and
+ * X-Signature (see http\webhook_signature). On the queue, the secret is encrypted
+ * with APP_KEY inside the payload.
  *
- * Tentativas pela fila: 'tries' e 'backoff' na mensagem, ou system.webhooks.tries e
- * system.webhooks.backoff; padrão 5 tentativas com 30 s, 2 min, 10 min e 1 h de espera.
+ * Queue attempts: 'tries' and 'backoff' on the message, or system.webhooks.tries
+ * and system.webhooks.backoff; default is 5 tries with waits of 30s, 2 min, 10 min and 1 h.
  */
 final class webhook_channel implements queueable_channel
 {
@@ -56,7 +57,7 @@ final class webhook_channel implements queueable_channel
             throw new RuntimeException('Webhook sem URL.');
         }
 
-        // GET leva os dados na URL; os outros, o JSON no corpo. É esse texto que se assina.
+        // GET puts the data on the URL; the others put JSON in the body. That text is what gets signed.
         $body = $method === 'GET' ? '' : (string) json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
         $headers['User-Agent'] ??= 'MUCRM-Webhook';
@@ -68,7 +69,7 @@ final class webhook_channel implements queueable_channel
         $secret = self::secret($prepared);
 
         if ($secret !== null) {
-            // Hora desta tentativa: uma nova tentativa horas depois continua dentro da janela.
+            // Time of this attempt: a retry hours later still falls inside the window.
             $headers = array_merge($headers, webhook_signature::headers($body, $secret));
         }
 
@@ -87,7 +88,7 @@ final class webhook_channel implements queueable_channel
     }
 
     /**
-     * Destino, corpo, cabeçalhos, id do evento, segredo (cifrado) e tentativas, em dados.
+     * Target, body, headers, event id, secret (encrypted) and attempts, as data.
      *
      * @return array<string, mixed>
      */
@@ -96,7 +97,7 @@ final class webhook_channel implements queueable_channel
         $message = $notification->to_webhook($notifiable);
 
         if ($message === null) {
-            // Sem to_webhook(): URL do notifiable e to_array() como corpo.
+            // No to_webhook(): the notifiable's URL, and to_array() as the body.
             $url = self::url($notifiable);
 
             if ($url === '') {
@@ -119,14 +120,14 @@ final class webhook_channel implements queueable_channel
         ];
 
         if (is_string($secret) && $secret !== '') {
-            // No payload da fila (banco ou Redis) o segredo não fica legível.
+            // In the queue payload (database or Redis) the secret is not readable.
             $prepared['secret'] = crypt::encrypt_string($secret);
         }
 
         return $prepared;
     }
 
-    /** O segredo decifrado, ou null (webhook sem assinatura). */
+    /** The decrypted secret, or null (unsigned webhook). */
     private static function secret(array $prepared): ?string
     {
         $encrypted = $prepared['secret'] ?? null;

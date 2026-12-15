@@ -5,36 +5,36 @@ namespace MUCRM\engine\console;
 use MUCRM\engine\core\kernel;
 
 /**
- * assets:clear — apaga as cópias feitas pelo assets:publish (public/themes e public/modules).
+ * assets:clear — deletes the copies made by assets:publish (public/themes and public/modules).
  *
  *   php mucrm assets:clear
  *
- * Depois disso os assets de temas e módulos voltam a ser entregues pelo asset_server,
- * direto das pastas originais (o normal durante o desenvolvimento).
+ * After that, theme and module assets are served again by the asset_server,
+ * straight from the original folders (the usual setup during development).
  */
 final class assets_clear_command
 {
-    /** Pastas geradas pelo assets:publish. */
+    /** Folders created by assets:publish. */
     private const PUBLISHED = ['public/themes', 'public/modules'];
 
     /**
-     * @param list<string> $argv Argumentos no formato do CLI: [0 => 'mucrm', 1 => comando, 2.. => argumentos].
+     * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
      */
     public function handle(array $argv, output $out): int
     {
         if (array_slice($argv, 2) !== []) {
-            $out->error('Uso: php mucrm assets:clear');
+            $out->error('Usage: php mucrm assets:clear');
 
             return 1;
         }
 
         self::remove_published();
-        $out->line('assets publicados apagados (public/themes e public/modules).');
+        $out->line('Published assets deleted (public/themes and public/modules).');
 
         return 0;
     }
 
-    /** Apaga public/themes e public/modules, se existirem. */
+    /** Deletes public/themes and public/modules, if they exist. */
     public static function remove_published(): void
     {
         foreach (self::PUBLISHED as $folder) {

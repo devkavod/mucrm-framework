@@ -5,23 +5,19 @@ namespace MUCRM\engine\eloquent\relations;
 use MUCRM\engine\eloquent\{builder, model};
 
 /**
- * class has_many
- *
- * Representa uma relação de banco de dados do tipo "um para muitos".
- * Exemplo prático: Um Post tem muitos Comentários (Post has many Comments).
+ * One-to-many relation.
+ * A post has many comments.
  */
 class has_many extends relation
 {
     /**
-     * Construtor da relação has_many.
+     * Calls the base constructor and applies constraints when the parent
+     * already has its local key set.
      *
-     * Invoca o construtor da relação base e imediatamente tenta aplicar as
-     * constraints se o model pai já possuir a chave local preenchida.
-     *
-     * @param builder $query Construtor de query do model relacionado.
-     * @param model $parent model que atua como pai na relação.
-     * @param string $foreignKey Chave estrangeira na tabela filha.
-     * @param string $localKey Chave primária/local no model pai.
+     * @param builder $query Query builder for the related model.
+     * @param model $parent Parent model of the relation.
+     * @param string $foreignKey Foreign key on the child table.
+     * @param string $localKey Primary or local key on the parent.
      */
     public function __construct(builder $query, model $parent, string $foreignKey, string $localKey)
     {
@@ -30,16 +26,16 @@ class has_many extends relation
         if ($this->parent->get_attribute($this->localKey) !== null) {
             $this->add_constraints();
         } else {
-            // Pai sem chave (ex.: model novo): nenhum registro. Sem isso a consulta
-            // ficava sem WHERE e devolvia a tabela inteira.
+            // Parent with no key (a new model, for example): no rows. Without this
+            // the query had no WHERE and returned the whole table.
             $this->constrain_to_nothing();
         }
     }
 
     /**
-     * Retorna o nome da chave estrangeira qualificada com a tabela filha.
+     * Foreign key qualified with the child table.
      *
-     * @return string Exemplo: 'comments.post_id'
+     * @return string Example: 'comments.post_id'
      */
     public function get_qualified_foreign_key_name(): string
     {
@@ -47,9 +43,9 @@ class has_many extends relation
     }
 
     /**
-     * Retorna o nome da chave do proprietário (local) qualificada com a tabela pai.
+     * Owner (local) key qualified with the parent table.
      *
-     * @return string Exemplo: 'posts.id'
+     * @return string Example: 'posts.id'
      */
     public function get_qualified_owner_key_name(): string
     {
@@ -57,12 +53,11 @@ class has_many extends relation
     }
 
     /**
-     * Define a restrição WHERE principal para a relação.
+     * Main WHERE for the relation.
      *
-     * Restringe os resultados da query para que retornem apenas os registros
-     * filhos onde a FK corresponde ao valor da chave local do pai atual.
-     * Caso o pai não possua o valor (ex: model recém instanciado sem dados),
-     * aplica uma cláusula que forçará o retorno vazio.
+     * Keeps child rows whose foreign key matches the current parent's local key.
+     * If the parent has no value (a freshly created model, for example), the
+     * query matches nothing.
      */
     public function add_constraints(): void
     {
@@ -76,12 +71,12 @@ class has_many extends relation
     }
 
     /**
-     * Define a condição WHERE IN para resolver o problema N+1 via Eager Loading.
+     * WHERE IN used by eager loading to avoid N+1 queries.
      *
-     * Extrai todas as chaves locais dos models pais fornecidos e adiciona uma
-     * única cláusula WHERE IN na query relacionada.
+     * Collects the local keys of the given parents and adds one WHERE IN
+     * on the related query.
      *
-     * @param array<int, model> $models Array de instâncias do model pai.
+     * @param array<int, model> $models Parent models.
      */
     public function add_eager_constraints(array $models): void
     {
@@ -97,7 +92,7 @@ class has_many extends relation
     }
 
     /**
-     * Chave estrangeira na tabela relacionada (tabela.chave_estrangeira).
+     * Foreign key on the related table (table.foreign_key).
      */
     public function get_eager_match_column(): string
     {
@@ -105,7 +100,7 @@ class has_many extends relation
     }
 
     /**
-     * Valor da chave local do model pai.
+     * Local key value of the parent model.
      */
     public function get_eager_parent_key(model $model): mixed
     {
@@ -113,7 +108,7 @@ class has_many extends relation
     }
 
     /**
-     * Sempre true: a relação devolve uma collection.
+     * Always true: the relation returns a collection.
      */
     public function is_eager_many(): bool
     {
@@ -121,9 +116,9 @@ class has_many extends relation
     }
 
     /**
-     * Executa a query da relação e retorna os registros encontrados.
+     * Runs the relation query and returns the matching records.
      *
-     * @return array<int, model> Retorna um array contendo as instâncias filhas relacionadas.
+     * @return array<int, model> Related child models.
      */
     public function get()
     {
@@ -131,14 +126,13 @@ class has_many extends relation
     }
 
     /**
-     * Cria um novo registro relacionado, auto-preenchendo a chave estrangeira.
+     * Creates a related record and fills the foreign key.
      *
-     * O model filho será criado via model::create() para garantir que todo o
-     * ciclo de vida (boot de traits, eventos creating/created, UUID, etc.) seja
-     * executado corretamente.
+     * The child is created through model::create() so the full lifecycle runs
+     * (trait boot, creating/created events, UUID, and so on).
      *
-     * @param array $attributes Atributos para o novo registro filho.
-     * @return model A instância recém-criada e persistida.
+     * @param array $attributes Attributes for the new child.
+     * @return model The new persisted model.
      */
     public function create(array $attributes)
     {
@@ -150,12 +144,12 @@ class has_many extends relation
     }
 
     /**
-     * Atualiza os registros do relacionamento em lote.
+     * Updates the related records in bulk.
      *
-     * Exemplo: `$post->comments()->update(['active' => 0]);`
+     * Example: `$post->comments()->update(['active' => 0]);`
      *
-     * @param array $attributes Atributos e valores que devem ser atualizados.
-     * @return bool True em caso de sucesso na atualização, false caso contrário.
+     * @param array $attributes Columns and values to update.
+     * @return bool True when the update succeeds, false otherwise.
      */
     public function update(array $attributes)
     {
@@ -163,11 +157,11 @@ class has_many extends relation
     }
 
     /**
-     * Exclui em lote todos os registros atrelados a este relacionamento.
+     * Deletes every record attached to this relation.
      *
-     * Exemplo: `$post->comments()->delete();`
+     * Example: `$post->comments()->delete();`
      *
-     * @return bool True em caso de sucesso na exclusão, false caso contrário.
+     * @return bool True when the delete succeeds, false otherwise.
      */
     public function delete()
     {

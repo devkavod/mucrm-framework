@@ -5,24 +5,24 @@ namespace MUCRM\engine\console;
 use MUCRM\engine\database\seeders\seeder;
 
 /**
- * db:seed — grava os dados dos seeders no banco.
+ * db:seed — writes seeder data into the database.
  *
- *   php mucrm db:seed                        roda database/seeders/database_seeder.php
- *   php mucrm db:seed --class=brand_seeder   roda só esse seeder
- *   php mucrm db:seed --class="MUCRM\modules\blog\seeders\post_seeder"   seeder de módulo
- *   php mucrm migrate:refresh --seed         recria as tabelas e roda o database_seeder
+ *   php mucrm db:seed                        runs database/seeders/database_seeder.php
+ *   php mucrm db:seed --class=brand_seeder   runs only that seeder
+ *   php mucrm db:seed --class="MUCRM\modules\blog\seeders\post_seeder"   a module seeder
+ *   php mucrm migrate:refresh --seed         recreates the tables and runs database_seeder
  *
- * --force é obrigatório quando system.environment é production.
+ * --force is required when system.environment is production.
  */
 final class db_seed_command
 {
-    /** Seeder rodado quando não se passa --class. */
+    /** Seeder run when --class is not passed. */
     public const DEFAULT_SEEDER = 'database_seeder';
 
     /**
-     * @param list<string> $argv Argumentos no formato do CLI: [0 => 'mucrm', 1 => comando, 2.. => argumentos].
-     * @param output       $out  Saída do comando (terminal ou buffer).
-     * @return int Código de saída: 0 em caso de sucesso.
+     * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
+     * @param output       $out  Command output (terminal or buffer).
+     * @return int Exit code: 0 on success.
      */
     public function handle(array $argv, output $out): int
     {
@@ -35,15 +35,15 @@ final class db_seed_command
             } elseif (str_starts_with($arg, '--class=') && trim(substr($arg, 8)) !== '') {
                 $class = trim(substr($arg, 8));
             } else {
-                $out->error("Opção desconhecida: {$arg}");
-                $out->error('Uso: php mucrm db:seed [--class=brand_seeder] [--force]');
+                $out->error("Unknown option: {$arg}");
+                $out->error('Usage: php mucrm db:seed [--class=brand_seeder] [--force]');
 
                 return 1;
             }
         }
 
         if (!$force && $this->is_production()) {
-            $out->error('Ambiente de produção: use --force para continuar.');
+            $out->error('Production environment: use --force to continue.');
 
             return 1;
         }
@@ -52,9 +52,9 @@ final class db_seed_command
     }
 
     /**
-     * Roda o seeder e mostra o progresso. Usado também pelo migrate --seed.
+     * Runs the seeder and shows progress. Also used by migrate --seed.
      *
-     * @return int Código de saída: 0 em caso de sucesso.
+     * @return int Exit code: 0 on success.
      */
     public function seed(string $class, output $out): int
     {
@@ -65,16 +65,16 @@ final class db_seed_command
 
             seeder::make($class, $note)->execute();
         } catch (\Throwable $e) {
-            $out->error('ERRO: ' . $e->getMessage());
+            $out->error('ERROR: ' . $e->getMessage());
 
             if ($class === self::DEFAULT_SEEDER && !is_file(base_path('database/seeders/database_seeder.php'))) {
-                $out->error('Crie o seeder principal com: php mucrm make:seeder database_seeder');
+                $out->error('Create the main seeder with: php mucrm make:seeder database_seeder');
             }
 
             return 1;
         }
 
-        $out->line('Banco populado.');
+        $out->line('Database seeded.');
 
         return 0;
     }

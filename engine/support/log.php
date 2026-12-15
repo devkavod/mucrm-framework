@@ -7,36 +7,36 @@ use JsonSerializable;
 use Throwable;
 
 /**
- * Log do framework e da aplicação.
+ * Log for the framework and the application.
  *
- *   log::info('Pedido criado', ['order_id' => 981]);
- *   log::channel('billing')->error('Gateway recusou', ['invoice_id' => 77]);
+ *   log::info('Order created', ['order_id' => 981]);
+ *   log::channel('billing')->error('Gateway refused', ['invoice_id' => 77]);
  *
- * Níveis do PSR-3, do menor para o maior: debug, info, notice, warning, error,
- * critical, alert, emergency. O que fica abaixo de system.log.level não é gravado.
+ * PSR-3 levels, from lowest to highest: debug, info, notice, warning, error,
+ * critical, alert, emergency. Anything below system.log.level is not written.
  *
- * Configuração (config/system.php, chave log; tudo opcional):
+ * Configuration (config/system.php, log key; everything is optional):
  *
  *   'log' => [
- *       'driver' => 'file',     // file: storage/logs/{canal}.log
- *                               // daily: storage/logs/{canal}-2026-12-13.log, apagando os de mais de 'days' dias
- *                               // stderr: saída de erro do processo (contêiner, Kubernetes)
- *       'level'  => 'debug',    // nível mínimo
- *       'format' => 'line',     // line: [2026-12-13T10:00:00] ERROR: mensagem {"contexto":1}
- *                               // json: um objeto por linha (Datadog, ELK, Loki)
- *       'days'   => 14,         // retenção do daily (0 = não apaga)
- *       'redact' => ['password', 'token', ...],  // chaves do contexto gravadas como ***
+ *       'driver' => 'file',     // file: storage/logs/{channel}.log
+ *                               // daily: storage/logs/{channel}-2026-12-13.log, deleting those older than 'days'
+ *                               // stderr: the process error output (container, Kubernetes)
+ *       'level'  => 'debug',    // minimum level
+ *       'format' => 'line',     // line: [2026-12-13T10:00:00] ERROR: message {"context":1}
+ *                               // json: one object per line (Datadog, ELK, Loki)
+ *       'days'   => 14,         // daily retention (0 = do not delete)
+ *       'redact' => ['password', 'token', ...],  // context keys written as ***
  *   ]
  *
- * Toda linha leva request_id, trace_id e user_id quando existirem.
+ * Every line carries request_id, trace_id, and user_id when they exist.
  */
 class log
 {
-    /** Canal padrão do framework. */
+    /** Default channel of the framework. */
     public const DEFAULT_CHANNEL = 'mucrm';
 
     /**
-     * Níveis do PSR-3 e o peso de cada um (o mesmo do Monolog).
+     * PSR-3 levels and the weight of each one (the same as Monolog).
      */
     public const LEVELS = [
         'debug'     => 100,
@@ -50,8 +50,8 @@ class log
     ];
 
     /**
-     * Chaves sensíveis padrão: um item da lista basta estar contido no nome da chave
-     * (password pega new_password e password_confirmation).
+     * Default sensitive keys: a list item only has to be contained in the key name
+     * (password catches new_password and password_confirmation).
      */
     public const DEFAULT_REDACT = [
         'password',
@@ -67,22 +67,22 @@ class log
         'cvv',
     ];
 
-    /** Texto gravado no lugar de um valor sensível. */
+    /** Text written in place of a sensitive value. */
     public const REDACTED = '***';
 
-    /** Canal ativo para chamadas estáticas diretas. */
+    /** Active channel for direct static calls. */
     private static string $defaultChannel = self::DEFAULT_CHANNEL;
 
     /** @var array<string, log_writer> */
     private static array $writers = [];
 
-    /** @var resource|null Saída do driver stderr trocada nos testes. */
+    /** @var resource|null Stderr driver output swapped in tests. */
     private static $stderr = null;
 
     /**
-     * Retorna um writer fluente para o canal informado.
+     * Returns a fluent writer for the given channel.
      *
-     * Uso: log::channel('admin')->info('Painel acessado');
+     * Usage: log::channel('admin')->info('Panel opened');
      */
     public static function channel(string $channel): log_writer
     {
@@ -96,7 +96,7 @@ class log
     }
 
     /**
-     * Sanitiza o nome do canal para uso em filesystem.
+     * Sanitizes the channel name for use on the filesystem.
      */
     private static function sanitize_channel(string $channel): string
     {
@@ -107,11 +107,11 @@ class log
     }
 
     /**
-     * Escreve uma entrada no canal default.
+     * Writes an entry on the default channel.
      *
-     * @param string $level   Nível do PSR-3 (debug ... emergency).
-     * @param string $message Mensagem descritiva do evento.
-     * @param array  $context Dados adicionais (opcional).
+     * @param string $level   PSR-3 level (debug ... emergency).
+     * @param string $message Descriptive message for the event.
+     * @param array  $context Extra data (optional).
      */
     public static function write(string $level, string $message, array $context = []): void
     {
@@ -158,10 +158,10 @@ class log
         self::write('emergency', $message, $context);
     }
 
-    // ─── Configuração ────────────────────────────────────────────────────────
+    // Configuration
 
     /**
-     * Configuração do log com os padrões aplicados (file, debug, line, 14 dias).
+     * Log configuration with the defaults applied (file, debug, line, 14 days).
      *
      * @return array{driver: string, level: string, format: string, days: int, redact: list<string>}
      */
@@ -185,20 +185,20 @@ class log
     }
 
     /**
-     * Peso do nível; um nome fora do PSR-3 conta como info.
+     * Weight of the level; a name outside PSR-3 counts as info.
      */
     public static function priority(string $level): int
     {
         return self::LEVELS[strtolower($level)] ?? self::LEVELS['info'];
     }
 
-    // ─── Contexto ────────────────────────────────────────────────────────────
+    // Context
 
     /**
-     * request_id, trace_id e user_id do ciclo atual, quando existirem.
+     * request_id, trace_id, and user_id of the current cycle, when they exist.
      *
-     * O user_id vem de request_context::set('user_id', ...) ou da sessão do guard
-     * 'user', sem consultar o banco (o log não pode depender dele).
+     * user_id comes from request_context::set('user_id', ...) or from the 'user'
+     * guard session, without querying the database (the log must not depend on it).
      *
      * @return array<string, string|int>
      */
@@ -232,10 +232,10 @@ class log
     }
 
     /**
-     * Troca os valores das chaves sensíveis por ***, em qualquer profundidade.
+     * Replaces the values of sensitive keys with ***, at any depth.
      *
      * @param array<array-key, mixed> $context
-     * @param list<string>|null       $keys Lista de chaves; null usa system.log.redact.
+     * @param list<string>|null       $keys Key list; null uses system.log.redact.
      * @return array<array-key, mixed>
      */
     public static function redact(array $context, ?array $keys = null): array
@@ -288,8 +288,8 @@ class log
     }
 
     /**
-     * Deixa o contexto pronto para JSON: exceção vira classe, mensagem, arquivo e linha;
-     * data vira texto ISO; objeto com __toString vira texto; outros objetos, o nome da classe.
+     * Makes the context ready for JSON: an exception becomes class, message, file, and line;
+     * a date becomes ISO text; an object with __toString becomes text; other objects, the class name.
      *
      * @param array<array-key, mixed> $context
      * @return array<array-key, mixed>
@@ -326,10 +326,10 @@ class log
         };
     }
 
-    // ─── Saída stderr ────────────────────────────────────────────────────────
+    // Stderr output
 
     /**
-     * Grava no stderr do processo (ou na saída trocada por use_stderr_for_test).
+     * Writes to the process stderr (or the output swapped by use_stderr_for_test).
      */
     public static function write_stderr(string $line): void
     {
@@ -345,7 +345,7 @@ class log
     }
 
     /**
-     * Testes: o driver stderr grava neste stream (php://memory, por exemplo); null volta ao real.
+     * Tests: the stderr driver writes to this stream (php://memory, for example); null goes back to the real one.
      *
      * @param resource|null $stream
      */

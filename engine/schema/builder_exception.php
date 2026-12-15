@@ -5,8 +5,8 @@ namespace MUCRM\engine\schema;
 use RuntimeException;
 
 /**
- * Erro na definição ou na compilação do schema (nome inválido, recurso não suportado
- * pelo banco etc.).
+ * Error in schema definition or compilation (invalid name, feature the database
+ * does not support, and so on).
  */
 final class builder_exception extends RuntimeException
 {

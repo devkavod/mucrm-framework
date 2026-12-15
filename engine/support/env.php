@@ -5,41 +5,41 @@ namespace MUCRM\engine\support;
 use MUCRM\engine\core\kernel;
 
 /**
- * Variáveis do arquivo .env da raiz do projeto, lidas pelo helper env():
+ * Variables from the project-root .env file, read by the env() helper:
  *
  *   // config/system.php
  *   'host'     => env('DB_HOST', '127.0.0.1'),
  *   'password' => env('DB_PASSWORD', ''),
  *
- * O .env fica fora do Git: cada máquina tem o seu, com o que muda de um lugar para
- * outro (banco, senhas, debug). No deploy por releases ele é um arquivo compartilhado,
- * então um release novo já sobe com o banco configurado.
+ * The .env stays out of Git: each machine has its own, with whatever changes from
+ * one place to another (database, passwords, debug). On a release deploy it is a
+ * shared file, so a new release already comes up with the database configured.
  *
- * Uma variável que já existe no ambiente do servidor (painel, Docker, export) vale
- * mais que a do .env.
+ * A variable already set in the server environment (panel, Docker, export) wins
+ * over the one in .env.
  *
- * Formato, uma variável por linha:
+ * Format, one variable per line:
  *
- *   # comentário
+ *   # comment
  *   DB_HOST=127.0.0.1
- *   DB_PASSWORD="senha com espaço e # no meio"
- *   APP_NAME='Minha Loja'
+ *   DB_PASSWORD="password with spaces and # in the middle"
+ *   APP_NAME='My Store'
  *   export MAIL_PORT=587
  *
- * true, false, null e empty (com ou sem parênteses) viram true, false, null e ''.
+ * true, false, null, and empty (with or without parentheses) become true, false, null, and ''.
  *
- * Nos testes (APP_ENV=testing no phpunit.xml), o .env.testing é lido por cima do .env:
- * basta ele ter o que muda, como o banco de teste (DB_DATABASE=loja_test).
+ * In tests (APP_ENV=testing in phpunit.xml), .env.testing is read on top of .env:
+ * it only needs what changes, such as the test database (DB_DATABASE=loja_test).
  */
 final class env
 {
-    /** @var array<string, string>|null Valores lidos do .env (null: ainda não leu). */
+    /** @var array<string, string>|null Values read from .env (null: not read yet). */
     private static ?array $values = null;
 
     /**
-     * Valor da variável, ou $default quando ela não existe.
+     * The variable's value, or $default when it does not exist.
      *
-     * O .env é lido na primeira chamada, da raiz do projeto.
+     * The .env is read on the first call, from the project root.
      */
     public static function get(string $key, mixed $default = null): mixed
     {
@@ -57,7 +57,7 @@ final class env
     }
 
     /**
-     * Lê o .env da pasta informada (a raiz do projeto). Sem arquivo, nada é definido.
+     * Reads the .env from the given folder (the project root). With no file, nothing is set.
      */
     public static function load(string $basePath): void
     {
@@ -75,7 +75,7 @@ final class env
     }
 
     /**
-     * Arquivos lidos, na ordem: o .env e, nos testes, o .env.testing.
+     * Files read, in order: .env and, in tests, .env.testing.
      *
      * @return list<string>
      */
@@ -91,21 +91,21 @@ final class env
         return $files;
     }
 
-    /** APP_ENV=testing no ambiente do processo (o phpunit.xml define). */
+    /** APP_ENV=testing in the process environment (phpunit.xml sets it). */
     public static function testing(): bool
     {
         return self::from_server('APP_ENV') === 'testing';
     }
 
-    /** Esquece o que foi lido: a próxima chamada de env() lê o .env de novo. */
+    /** Forgets what was read: the next env() call reads .env again. */
     public static function reset(): void
     {
         self::$values = null;
     }
 
     /**
-     * Transforma o conteúdo de um .env em [nome => valor]. Linhas que não seguem o
-     * formato NOME=valor são ignoradas.
+     * Turns the contents of a .env into [name => value]. Lines that do not follow
+     * the NAME=value format are ignored.
      *
      * @return array<string, string>
      */
@@ -143,10 +143,10 @@ final class env
     }
 
     /**
-     * Valor depois do "=":
-     *   "entre aspas duplas"  aceita \n, \t, \" e \\
-     *   'entre aspas simples' fica exatamente como está
-     *   sem aspas             termina no " #" de um comentário no fim da linha
+     * Value after "=":
+     *   "double quoted"  accepts \n, \t, \" and \\
+     *   'single quoted'  stays exactly as written
+     *   unquoted         stops at " #" of a trailing comment
      */
     private static function value(string $raw): string
     {
@@ -163,7 +163,7 @@ final class env
         }
 
         if ($quote === '"') {
-            // Até a próxima aspa que não tem uma barra antes.
+            // Up to the next quote that is not preceded by a backslash.
             preg_match('/^"((?:[^"\\\\]|\\\\.)*)"?/s', $raw, $match);
 
             return strtr($match[1] ?? '', ['\\n' => "\n", '\\r' => "\r", '\\t' => "\t", '\\"' => '"', '\\\\' => '\\']);
@@ -174,7 +174,7 @@ final class env
         return $comment === false ? $raw : rtrim(substr($raw, 0, $comment));
     }
 
-    /** Variável do ambiente do servidor, se existir. */
+    /** Server environment variable, when it exists. */
     private static function from_server(string $key): ?string
     {
         $value = getenv($key);
@@ -186,7 +186,7 @@ final class env
         return isset($_ENV[$key]) && is_string($_ENV[$key]) ? $_ENV[$key] : null;
     }
 
-    /** true, false, null e empty escritos no .env viram os valores do PHP. */
+    /** true, false, null, and empty written in .env become the PHP values. */
     private static function cast(string $value): mixed
     {
         return match (strtolower($value)) {

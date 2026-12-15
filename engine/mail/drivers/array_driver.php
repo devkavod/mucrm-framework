@@ -5,8 +5,8 @@ namespace MUCRM\engine\mail\drivers;
 use MUCRM\engine\mail\message;
 
 /**
- * Não envia: guarda as mensagens na memória do processo. Para testes e
- * scripts que conferem o que sairia.
+ * Does not send: keeps the messages in process memory. For tests and
+ * scripts that check what would have gone out.
  *
  *   array_driver::messages();   // list<message>
  *   array_driver::flush();

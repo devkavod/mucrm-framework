@@ -6,27 +6,27 @@ use MUCRM\engine\http\http;
 use MUCRM\engine\support\log;
 
 /**
- * Política de senha: tamanho e mistura de caracteres, e (opcional) a checagem em
- * vazamentos conhecidos. É o que a regra 'password' do validador usa.
+ * Password policy: length and character mix, and (optional) a check against
+ * known breaches. This is what the validator's 'password' rule uses.
  *
  *   // config/auth.php (php mucrm publish:auth)
  *   'password' => [
  *       'min'           => 10,
- *       'letters'       => true,    // pelo menos uma letra
- *       'mixed_case'    => true,    // maiúscula e minúscula
+ *       'letters'       => true,    // at least one letter
+ *       'mixed_case'    => true,    // upper and lower case
  *       'numbers'       => true,
  *       'symbols'       => false,
- *       'uncompromised' => true,    // recusa senha que apareceu em vazamento
+ *       'uncompromised' => true,    // refuse a password that showed up in a breach
  *   ],
  *
- * A checagem de vazamento usa k-anonimato (Have I Been Pwned): só os 5 primeiros
- * caracteres do SHA-1 da senha saem do servidor; a senha e o hash inteiro, nunca. Se o
- * serviço não responder, a senha é aceita (e fica um aviso no log): o cadastro não para
- * por causa de um serviço de fora.
+ * The breach check uses k-anonymity (Have I Been Pwned): only the first 5
+ * characters of the password's SHA-1 leave the server; the password and the full hash never do. If the
+ * service does not answer, the password is accepted (and a warning is logged): signup does not stop
+ * because of an outside service.
  */
 final class password_policy
 {
-    /** Padrões quando config/auth.php não diz nada. */
+    /** Defaults when config/auth.php says nothing. */
     public const DEFAULTS = [
         'min'           => 8,
         'max'           => 255,
@@ -37,11 +37,11 @@ final class password_policy
         'uncompromised' => false,
     ];
 
-    /** Endereço do serviço de senhas vazadas (troca nos testes ou por um espelho interno). */
+    /** Address of the breached-password service (swap it in tests or for an internal mirror). */
     public const PWNED_ENDPOINT = 'https://api.pwnedpasswords.com/range/';
 
     /**
-     * Política em uso: config auth.password por cima dos padrões.
+     * Policy in use: config auth.password on top of the defaults.
      *
      * @return array{min: int, max: int, letters: bool, mixed_case: bool, numbers: bool, symbols: bool, uncompromised: bool}
      */
@@ -53,8 +53,8 @@ final class password_policy
     }
 
     /**
-     * Política com os parâmetros da regra por cima: 'password:12' troca o mínimo;
-     * 'password:12,symbols,uncompromised' também liga as exigências citadas.
+     * Policy with the rule parameters on top: 'password:12' changes the minimum;
+     * 'password:12,symbols,uncompromised' also turns on the requirements it names.
      *
      * @param list<string> $params
      * @return array{min: int, max: int, letters: bool, mixed_case: bool, numbers: bool, symbols: bool, uncompromised: bool}
@@ -89,8 +89,8 @@ final class password_policy
     }
 
     /**
-     * O que falta na senha, na ordem da mensagem: 'min', 'max', 'letters', 'mixed_case',
-     * 'numbers', 'symbols'. Lista vazia: passa (sem contar o vazamento).
+     * What the password is missing, in message order: 'min', 'max', 'letters', 'mixed_case',
+     * 'numbers', 'symbols'. An empty list means it passes (the breach check is separate).
      *
      * @param array<string, mixed> $policy
      * @return list<string>
@@ -128,8 +128,8 @@ final class password_policy
     }
 
     /**
-     * Quantas vezes a senha aparece em vazamentos conhecidos (0 = nenhuma), ou null se o
-     * serviço não respondeu.
+     * How many times the password appears in known breaches (0 = none), or null when the
+     * service did not answer.
      */
     public static function times_pwned(string $password): ?int
     {
@@ -138,7 +138,7 @@ final class password_policy
         $suffix = substr($hash, 5);
 
         try {
-            // Add-Padding: a resposta vem com linhas falsas, e o tamanho não revela o prefixo.
+            // Add-Padding: the response includes dummy lines, so the size does not reveal the prefix.
             $response = http::with_headers(['Add-Padding' => 'true', 'User-Agent' => 'MUCRM-Framework'])
                 ->timeout(5)
                 ->get(self::endpoint() . $prefix);

@@ -59,7 +59,7 @@ final class redis_session_handler implements \SessionHandlerInterface
 
     public function gc(int $max_lifetime): int|false
     {
-        // TTL do Redis cuida da expiração.
+        // Redis TTL handles expiry.
         return 0;
     }
 }

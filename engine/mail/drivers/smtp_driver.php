@@ -6,9 +6,9 @@ use MUCRM\engine\mail\message;
 use PHPMailer\PHPMailer\PHPMailer;
 
 /**
- * Envio por SMTP (PHPMailer), com system.mail: host, port, username, password,
- * scheme (ssl, tls ou vazio). Sem usuário, conecta sem autenticação (servidor
- * interno, MailHog/Mailpit em desenvolvimento).
+ * Sends over SMTP (PHPMailer), using system.mail: host, port, username, password,
+ * scheme (ssl, tls or empty). With no username, it connects without auth (an
+ * internal server, MailHog/Mailpit in development).
  */
 final class smtp_driver implements mail_driver
 {
@@ -48,8 +48,8 @@ final class smtp_driver implements mail_driver
     }
 
     /**
-     * PHPMailer com a mensagem montada (sem transporte). Usado também para gerar o
-     * MIME do driver HTTP do SES.
+     * PHPMailer with the message composed (no transport). Also used to build the
+     * MIME for the SES HTTP driver.
      */
     public static function compose(message $message): PHPMailer
     {

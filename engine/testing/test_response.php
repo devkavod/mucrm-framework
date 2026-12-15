@@ -5,21 +5,21 @@ namespace MUCRM\engine\testing;
 use PHPUnit\Framework\Assert;
 
 /**
- * Resposta de uma requisição feita no teste ($this->get(), $this->post_json()...).
+ * Response from a request made in the test ($this->get(), $this->post_json()...).
  *
  *   $this->get('/clientes')
  *       ->assert_ok()
  *       ->assert_json(['total' => 10])
  *       ->assert_json_count(10, 'data');
  *
- * Os asserts devolvem a própria resposta, para encadear.
+ * Asserts return the response itself, so you can chain them.
  */
 final class test_response
 {
     /**
-     * @param list<string>                                                $headers Linhas "Nome: valor".
+     * @param list<string>                                                $headers "Name: value" lines.
      * @param array<string, array{value: string, options: array<string, mixed>}> $cookies
-     * @param array<string, mixed>                                         $session $_SESSION depois da requisição.
+     * @param array<string, mixed>                                         $session $_SESSION after the request.
      */
     public function __construct(
         public readonly int $status,
@@ -31,9 +31,9 @@ final class test_response
     ) {
     }
 
-    // ─── Leitura ─────────────────────────────────────────────────────────────
+    // Reading
 
-    /** Valor do cabeçalho (o último com o nome), ou null. */
+    /** Header value (the last one with this name), or null. */
     public function header(string $name): ?string
     {
         $found = null;
@@ -50,7 +50,7 @@ final class test_response
     }
 
     /**
-     * Corpo em JSON (ou um caminho dentro dele: 'data.0.name').
+     * Body as JSON (or a path inside it: 'data.0.name').
      */
     public function json(?string $path = null): mixed
     {
@@ -64,8 +64,8 @@ final class test_response
     }
 
     /**
-     * Página Inertia: o JSON de uma visita Inertia (X-Inertia) ou o que está no HTML da
-     * primeira visita.
+     * Inertia page: the JSON of an Inertia visit (X-Inertia), or what is in the HTML
+     * of the first visit.
      *
      * @return array<string, mixed>
      */
@@ -82,7 +82,7 @@ final class test_response
         return (array) json_decode($match[1], true, 512, JSON_THROW_ON_ERROR);
     }
 
-    // ─── Status ──────────────────────────────────────────────────────────────
+    // Status
 
     public function assert_status(int $expected): self
     {
@@ -121,11 +121,11 @@ final class test_response
         return $this->assert_status(422);
     }
 
-    // ─── Redirect ────────────────────────────────────────────────────────────
+    // Redirect
 
     /**
-     * Redirect (3xx com Location). Com destino, confere o caminho (a URL completa ou
-     * só o caminho: '/clientes').
+     * Redirect (3xx with Location). With a target, checks the path (the full URL or
+     * just the path: '/clientes').
      */
     public function assert_redirect(?string $to = null): self
     {
@@ -145,9 +145,9 @@ final class test_response
         return $this;
     }
 
-    // ─── Corpo ───────────────────────────────────────────────────────────────
+    // Body
 
-    /** O texto aparece no corpo (com o HTML escapado, como a view mostra). */
+    /** The text shows up in the body (HTML-escaped, the way the view prints it). */
     public function assert_see(string $text, bool $escape = true): self
     {
         $needle = $escape ? htmlspecialchars($text, ENT_QUOTES, 'UTF-8') : $text;
@@ -167,8 +167,8 @@ final class test_response
     }
 
     /**
-     * O JSON contém estes valores (as chaves que não foram passadas não importam).
-     * Chave com ponto entra no JSON: ['data.0.name' => 'Padaria Sol'].
+     * The JSON contains these values (keys you didn't pass don't matter).
+     * A dotted key walks into the JSON: ['data.0.name' => 'Padaria Sol'].
      *
      * @param array<string, mixed> $subset
      */
@@ -184,7 +184,7 @@ final class test_response
         return $this;
     }
 
-    /** O JSON é exatamente este. */
+    /** The JSON is exactly this. */
     public function assert_exact_json(array $expected): self
     {
         Assert::assertEquals($expected, $this->json());
@@ -192,7 +192,7 @@ final class test_response
         return $this;
     }
 
-    /** Valor de um caminho do JSON (ou uma função que recebe o valor e devolve true). */
+    /** Value at a JSON path (or a function that receives the value and returns true). */
     public function assert_json_path(string $path, mixed $expected): self
     {
         $data = $this->json();
@@ -210,7 +210,7 @@ final class test_response
         return $this;
     }
 
-    /** Quantos itens a lista tem (a raiz do JSON, ou um caminho). */
+    /** How many items the list has (the JSON root, or a path). */
     public function assert_json_count(int $count, ?string $path = null): self
     {
         $list = $this->json($path);
@@ -228,7 +228,7 @@ final class test_response
         return $this;
     }
 
-    // ─── Cabeçalhos e cookies ────────────────────────────────────────────────
+    // Headers and cookies
 
     public function assert_header(string $name, ?string $value = null): self
     {
@@ -261,11 +261,11 @@ final class test_response
         return $this;
     }
 
-    // ─── Sessão e validação ──────────────────────────────────────────────────
+    // Session and validation
 
     /**
-     * A sessão tem a chave (e o valor, se informado). Mensagens de res()->success(),
-     * with_input e flash entram pela chave delas: 'message', '__old_post'...
+     * The session has the key (and the value, if given). Messages from res()->success(),
+     * with_input and flash are stored under their own key: 'message', '__old_post'...
      */
     public function assert_session_has(string $key, mixed $value = null): self
     {
@@ -286,8 +286,8 @@ final class test_response
     }
 
     /**
-     * O campo falhou na validação: no JSON 422 de uma API ou nos erros guardados na
-     * sessão (formulário que volta com os erros). Com mensagem, confere o texto.
+     * The field failed validation: in a 422 JSON from an API, or in the errors kept
+     * in the session (a form that comes back with the errors). With a message, checks the text.
      */
     public function assert_validation_error(string $field, ?string $message = null): self
     {
@@ -306,7 +306,7 @@ final class test_response
         return $this;
     }
 
-    /** Nenhum erro de validação (ou nenhum nos campos informados). */
+    /** No validation errors (or none on the given fields). */
     public function assert_valid(string ...$fields): self
     {
         $errors = $this->validation_errors();
@@ -325,7 +325,7 @@ final class test_response
     }
 
     /**
-     * Erros de validação por campo, de onde vierem (JSON 422 ou sessão).
+     * Validation errors by field, from wherever they came (422 JSON or the session).
      *
      * @return array<string, list<string>>
      */
@@ -349,11 +349,11 @@ final class test_response
         return $errors;
     }
 
-    // ─── Inertia ─────────────────────────────────────────────────────────────
+    // Inertia
 
     /**
-     * Componente e props da página Inertia (props com ponto; valor ou função que
-     * devolve true).
+     * Component and props of the Inertia page (dotted props; a value, or a function
+     * that returns true).
      *
      * @param array<string, mixed> $props
      */
@@ -380,7 +380,7 @@ final class test_response
         return $this;
     }
 
-    /** A prop não vai para o navegador (dado sensível). */
+    /** The prop does not go to the browser (sensitive data). */
     public function assert_inertia_missing(string ...$keys): self
     {
         $page = $this->inertia_page();
@@ -392,9 +392,9 @@ final class test_response
         return $this;
     }
 
-    // ─── Apoio ───────────────────────────────────────────────────────────────
+    // Helpers
 
-    /** Início do corpo, para as mensagens de falha. */
+    /** Start of the body, for failure messages. */
     private function preview(): string
     {
         $body = trim($this->body);
@@ -402,7 +402,7 @@ final class test_response
         return mb_strlen($body) > 400 ? mb_substr($body, 0, 400) . '...' : $body;
     }
 
-    /** O erro do app (se houve) e o começo do corpo, para entender a falha. */
+    /** The app error (if there was one) and the start of the body, to make sense of the failure. */
     private function details(): string
     {
         $text = '';

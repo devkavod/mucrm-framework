@@ -7,20 +7,20 @@ use MUCRM\engine\queue\worker;
 use MUCRM\engine\support\app_key;
 
 /**
- * key:rotate — troca a app_key sem perder o que já foi cifrado ou assinado.
+ * key:rotate — replaces app_key without losing what was already encrypted or signed.
  *
- *   php mucrm key:rotate             chave nova; a atual vai para as anteriores
- *   php mucrm key:rotate --keep=3    e guarda só as 3 anteriores mais recentes
+ *   php mucrm key:rotate             a new key; the current one moves to the previous keys
+ *   php mucrm key:rotate --keep=3    and keeps only the 3 most recent previous keys
  *
- * Grava onde a chave já está: no .env (APP_KEY e APP_PREVIOUS_KEYS) quando o
- * config/system.php lê de lá, ou direto no config/system.php ('app_key' e
- * 'previous_keys', texto separado por vírgula). Depois pede o reinício dos workers da
- * fila (jobs:restart), para eles lerem a chave nova.
+ * Writes where the key already lives: in .env (APP_KEY and APP_PREVIOUS_KEYS) when
+ * config/system.php reads from there, or straight in config/system.php ('app_key' and
+ * 'previous_keys', comma-separated text). Then it asks the queue workers to restart
+ * (jobs:restart), so they pick up the new key.
  *
- * Use em vazamento, saída de alguém com acesso ao servidor ou na troca anual. Quando
- * tudo tiver sido regravado com a chave nova (crypt::reencrypt), tire as antigas.
+ * Use it after a leak, when someone with server access leaves, or on the yearly rotation. Once
+ * everything has been rewritten with the new key (crypt::reencrypt), drop the old ones.
  *
- * Não inicializa o engine.
+ * Does not boot the engine.
  */
 final class key_rotate_command
 {
@@ -28,7 +28,7 @@ final class key_rotate_command
 
     private const PREVIOUS = "/^([ \\t]*(['\"])previous_keys\\2[ \\t]*=>[ \\t]*)(['\"])(.*?)\\3/m";
 
-    /** 'previous_keys' => [ ... ] (lista no PHP: o comando não reescreve). */
+    /** 'previous_keys' => [ ... ] (a PHP list: the command does not rewrite it). */
     private const PREVIOUS_ARRAY = "/(['\"])previous_keys\\1\\s*=>\\s*(\\[|array\\s*\\()/";
 
     private const KEY_FROM_ENV = "/(['\"])app_key\\1\\s*=>\\s*env\\(\\s*(['\"])APP_KEY\\2/";
@@ -40,7 +40,7 @@ final class key_rotate_command
     private const ENV_PREVIOUS = '/^([ \t]*(?:export[ \t]+)?APP_PREVIOUS_KEYS[ \t]*=)(.*)$/m';
 
     /**
-     * @param list<string> $argv Argumentos no formato do CLI: [0 => 'mucrm', 1 => comando, 2.. => argumentos].
+     * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
      */
     public function handle(array $argv, output $out): int
     {
@@ -53,8 +53,8 @@ final class key_rotate_command
                 continue;
             }
 
-            $out->error('ERRO: opção desconhecida: ' . $arg);
-            $out->error('Uso: php mucrm key:rotate [--keep=N]   (N: quantas chaves anteriores guardar, a partir de 1)');
+            $out->error('ERROR: unknown option: ' . $arg);
+            $out->error('Usage: php mucrm key:rotate [--keep=N]   (N: how many previous keys to keep, from 1)');
 
             return 1;
         }
@@ -73,17 +73,17 @@ final class key_rotate_command
 
         try {
             worker::request_restart();
-            $out->line('Workers da fila: pedido de reinício enviado (jobs:restart). Em outros servidores,');
-            $out->line('copie a chave nova e rode php mucrm jobs:restart em cada um.');
+            $out->line('Queue workers: restart requested (jobs:restart). On other servers,');
+            $out->line('copy the new key and run php mucrm jobs:restart on each one.');
         } catch (\Throwable $e) {
-            $out->error('Aviso: não consegui pedir o reinício dos workers (' . $e->getMessage() . '). Reinicie o jobs:work.');
+            $out->error('Warning: could not request a worker restart (' . $e->getMessage() . '). Restart jobs:work.');
         }
 
         return 0;
     }
 
     /**
-     * Lista nova de anteriores: a atual na frente, sem repetidas, cortada em $keep.
+     * New previous-key list: the current one first, no duplicates, cut to $keep.
      *
      * @param list<string> $previous
      * @return list<string>
@@ -106,8 +106,8 @@ final class key_rotate_command
     private function rotate_in_env(string $config, string $new, ?int $keep, output $out): int
     {
         if (!preg_match(self::PREVIOUS_FROM_ENV, $config)) {
-            $out->error('ERRO: o config/system.php não lê as chaves anteriores. Sem isso a chave atual');
-            $out->error('se perderia na troca. Acrescente, abaixo da app_key:');
+            $out->error('ERROR: config/system.php does not read the previous keys. Without that the current key');
+            $out->error('would be lost on rotation. Add this, below app_key:');
             $out->error("  'previous_keys' => env('APP_PREVIOUS_KEYS', ''),");
 
             return 1;
@@ -116,7 +116,7 @@ final class key_rotate_command
         $path = kernel::base_path('.env');
 
         if (!is_file($path)) {
-            $out->error('ERRO: o config/system.php lê a app_key do .env, mas o .env não existe.');
+            $out->error('ERROR: config/system.php reads app_key from .env, but .env does not exist.');
 
             return 1;
         }
@@ -125,7 +125,7 @@ final class key_rotate_command
         $current = preg_match(self::ENV_KEY, $source, $match) ? self::unquote($match[2]) : '';
 
         if ($current === '') {
-            $out->error('ERRO: a APP_KEY está vazia; não há o que trocar. Use php mucrm key:generate.');
+            $out->error('ERROR: APP_KEY is empty; there is nothing to rotate. Use php mucrm key:generate.');
 
             return 1;
         }
@@ -134,13 +134,13 @@ final class key_rotate_command
         $list     = implode(',', self::next_previous($current, $previous, $keep));
         $newline  = str_contains($source, "\r\n") ? "\r\n" : "\n";
 
-        // Mantém o \r de um .env com CRLF: o (.*) do padrão para antes do \n.
+        // Keeps the \r of a CRLF .env: the pattern's (.*) stops before the \n.
         $updated = preg_replace_callback(self::ENV_KEY, static fn (array $m): string => $m[1] . $new . (str_ends_with($m[2], "\r") ? "\r" : ''), $source, 1);
 
         if (preg_match(self::ENV_PREVIOUS, (string) $updated)) {
             $updated = preg_replace_callback(self::ENV_PREVIOUS, static fn (array $m): string => $m[1] . $list . (str_ends_with($m[2], "\r") ? "\r" : ''), (string) $updated, 1);
         } else {
-            // Logo abaixo da APP_KEY.
+            // Right below APP_KEY.
             $updated = preg_replace_callback(self::ENV_KEY, static function (array $m) use ($list, $newline): string {
                 $cr = str_ends_with($m[2], "\r") ? "\r" : '';
 
@@ -149,15 +149,15 @@ final class key_rotate_command
         }
 
         if (!is_string($updated) || file_put_contents($path, $updated) === false) {
-            $out->error('ERRO: não foi possível gravar o .env.');
+            $out->error('ERROR: could not write .env.');
 
             return 1;
         }
 
         \MUCRM\engine\support\env::reset();
 
-        $out->line('APP_KEY nova gravada no .env. A anterior foi para APP_PREVIOUS_KEYS: o que foi');
-        $out->line('cifrado ou assinado com ela (dados, jobs na fila, links) continua valendo.');
+        $out->line('New APP_KEY written to .env. The previous one went to APP_PREVIOUS_KEYS: what was');
+        $out->line('encrypted or signed with it (data, queued jobs, links) still works.');
 
         return 0;
     }
@@ -165,20 +165,20 @@ final class key_rotate_command
     private function rotate_in_config(string $path, string $source, string $new, ?int $keep, output $out): int
     {
         if (!preg_match(self::KEY, $source, $match)) {
-            $out->error("ERRO: não encontrei 'app_key' em config/system.php.");
+            $out->error("ERROR: could not find 'app_key' in config/system.php.");
 
             return 1;
         }
 
         if ($match[4] === '') {
-            $out->error('ERRO: a app_key está vazia; não há o que trocar. Use php mucrm key:generate.');
+            $out->error('ERROR: app_key is empty; there is nothing to rotate. Use php mucrm key:generate.');
 
             return 1;
         }
 
         if (preg_match(self::PREVIOUS_ARRAY, $source)) {
-            $out->error("ERRO: 'previous_keys' está como lista no config/system.php e o comando não");
-            $out->error("reescreve listas. Use texto separado por vírgula: 'previous_keys' => 'chave1,chave2',");
+            $out->error("ERROR: 'previous_keys' is a list in config/system.php and the command does not");
+            $out->error("rewrite lists. Use comma-separated text: 'previous_keys' => 'key1,key2',");
 
             return 1;
         }
@@ -186,8 +186,8 @@ final class key_rotate_command
         $current = $match[4];
 
         if (!preg_match(self::PREVIOUS, $source, $prevMatch)) {
-            $out->error("ERRO: falta 'previous_keys' no config/system.php. Sem isso a chave atual se");
-            $out->error('perderia na troca. Acrescente, abaixo da app_key:');
+            $out->error("ERROR: 'previous_keys' is missing from config/system.php. Without it the current key");
+            $out->error('would be lost on rotation. Add this, below app_key:');
             $out->error("  'previous_keys' => '',");
 
             return 1;
@@ -199,18 +199,18 @@ final class key_rotate_command
         $updated = preg_replace_callback(self::PREVIOUS, static fn (array $m): string => $m[1] . $m[3] . $list . $m[3], (string) $updated, 1);
 
         if (!is_string($updated) || file_put_contents($path, $updated) === false) {
-            $out->error('ERRO: não foi possível gravar config/system.php.');
+            $out->error('ERROR: could not write config/system.php.');
 
             return 1;
         }
 
-        $out->line("app_key nova gravada em config/system.php. A anterior foi para 'previous_keys': o que");
-        $out->line('foi cifrado ou assinado com ela (dados, jobs na fila, links) continua valendo.');
+        $out->line("New app_key written to config/system.php. The previous one went to 'previous_keys': what");
+        $out->line('was encrypted or signed with it (data, queued jobs, links) still works.');
 
         return 0;
     }
 
-    /** Valor do .env sem espaços nem aspas. */
+    /** .env value with spaces and quotes stripped. */
     private static function unquote(string $value): string
     {
         return trim($value, " \t\r\"'");

@@ -5,28 +5,28 @@ namespace MUCRM\engine\support;
 use GdImage;
 
 /**
- * Imagem em memória (GD): redimensiona, corta, converte e grava no storage.
+ * An image in memory (GD): resizes, crops, converts, and writes to storage.
  *
  *   $path = request()->file('photo')
  *       ->image()
- *       ->resize(1200)      // cabe em 1200 px de largura, sem distorcer
+ *       ->resize(1200)      // fits in 1200 px of width, without distorting
  *       ->webp()
- *       ->put('products');  // 'products/9f1c2e....webp' no disco padrão
+ *       ->put('products');  // 'products/9f1c2e....webp' on the default disk
  *
- *   ->cover(400, 400)       // corta no centro e fica exatamente 400 x 400
- *   ->jpg(85) / ->png() / ->bmp()   // outro formato
+ *   ->cover(400, 400)       // crops from the center and ends up exactly 400 x 400
+ *   ->jpg(85) / ->png() / ->bmp()   // another format
  *
- * Fotos de celular já chegam na posição certa (a rotação do EXIF é aplicada).
- * Nunca aumenta uma imagem pequena.
+ * Phone photos already arrive the right way up (the EXIF rotation is applied).
+ * A small image is never enlarged.
  */
 final class image
 {
-    /** MIMEs que o GD abre. */
+    /** MIMEs that GD can open. */
     public const MIMES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/bmp', 'image/x-ms-bmp'];
 
     private GdImage $gd;
 
-    /** Formato de saída: webp, jpg, png, gif ou bmp. */
+    /** Output format: webp, jpg, png, gif, or bmp. */
     private string $format;
 
     private int $quality;
@@ -39,9 +39,9 @@ final class image
     }
 
     /**
-     * Abre uma imagem do disco do servidor (JPEG, PNG, GIF, WebP ou BMP).
+     * Opens an image from the server disk (JPEG, PNG, GIF, WebP, or BMP).
      *
-     * @throws \InvalidArgumentException Se o arquivo não for uma imagem válida.
+     * @throws \InvalidArgumentException When the file is not a valid image.
      */
     public static function open(string $file): self
     {
@@ -51,7 +51,7 @@ final class image
             throw new \InvalidArgumentException('O arquivo não é uma imagem JPG, PNG, GIF, WebP ou BMP.');
         }
 
-        // Proteção contra "bombas" de pixels (ex.: 20000 x 20000) que estouram a memória.
+        // Guard against pixel bombs (for example 20000 x 20000) that blow up memory.
         if ($info[0] * $info[1] > 40_000_000) {
             throw new \InvalidArgumentException('Imagem grande demais (máximo de 40 megapixels).');
         }
@@ -86,7 +86,7 @@ final class image
     }
 
     /**
-     * Abre uma imagem a partir dos bytes (ex.: storage::get()).
+     * Opens an image from bytes (for example storage::get()).
      */
     public static function from_string(string $bytes): self
     {
@@ -112,8 +112,8 @@ final class image
     }
 
     /**
-     * Diminui para caber em largura x altura, mantendo a proporção.
-     * Sem altura, limita só a largura. Imagem menor que o limite fica como está.
+     * Shrinks to fit width x height, keeping the ratio.
+     * Without a height, only the width is limited. An image smaller than the limit stays as it is.
      */
     public function resize(int $width, ?int $height = null): self
     {
@@ -134,8 +134,8 @@ final class image
     }
 
     /**
-     * Preenche exatamente largura x altura, cortando as sobras no centro
-     * (fotos quadradas de vitrine, banners). Imagem menor é ampliada só o necessário.
+     * Fills exactly width x height, cropping the leftovers from the center
+     * (square product photos, banners). A smaller image is enlarged only as much as needed.
      */
     public function cover(int $width, int $height): self
     {
@@ -143,11 +143,11 @@ final class image
         $targetRatio = $width / $height;
 
         if ($sourceRatio > $targetRatio) {
-            // Mais larga que o destino: corta as laterais.
+            // Wider than the target: crop the sides.
             $cropHeight = $this->height();
             $cropWidth  = (int) round($cropHeight * $targetRatio);
         } else {
-            // Mais alta: corta em cima e embaixo.
+            // Taller: crop the top and bottom.
             $cropWidth  = $this->width();
             $cropHeight = (int) round($cropWidth / $targetRatio);
         }
@@ -158,41 +158,41 @@ final class image
         return $this->resample($x, $y, $cropWidth, $cropHeight, $width, $height);
     }
 
-    /** Grava em WebP (menor arquivo; todos os navegadores atuais exibem). */
+    /** Writes WebP (smaller file; current browsers all display it). */
     public function webp(int $quality = 80): self
     {
         return $this->format('webp', $quality);
     }
 
-    /** Grava em JPEG (o fundo transparente vira branco). */
+    /** Writes JPEG (a transparent background becomes white). */
     public function jpg(int $quality = 85): self
     {
         return $this->format('jpg', $quality);
     }
 
-    /** Grava em PNG (sem perda). */
+    /** Writes PNG (lossless). */
     public function png(): self
     {
         return $this->format('png', 100);
     }
 
     /**
-     * Grava em BMP de 24 bits, sem compressão (o fundo transparente vira branco).
-     * Para clientes e sistemas legados que só leem bitmap.
+     * Writes uncompressed 24-bit BMP (a transparent background becomes white).
+     * For clients and legacy systems that only read bitmaps.
      */
     public function bmp(): self
     {
         return $this->format('bmp', 100);
     }
 
-    /** Extensão do formato de saída (webp, jpg, png, gif, bmp). */
+    /** Extension of the output format (webp, jpg, png, gif, bmp). */
     public function extension(): string
     {
         return $this->format;
     }
 
     /**
-     * Bytes da imagem no formato escolhido.
+     * Image bytes in the chosen format.
      */
     public function encode(): string
     {
@@ -216,11 +216,11 @@ final class image
     }
 
     /**
-     * Grava no storage, dentro da pasta, e devolve o caminho para guardar no banco.
+     * Writes to storage, inside the folder, and returns the path to store in the database.
      *
-     * @param string      $folder Pasta no disco ('products').
-     * @param string|null $name   Nome sem extensão; null gera um nome aleatório.
-     * @param string|null $disk   Disco de config/storage.php; null usa o padrão.
+     * @param string      $folder Folder on the disk ('products').
+     * @param string|null $name   Name without an extension; null generates a random name.
+     * @param string|null $disk   Disk from config/storage.php; null uses the default.
      */
     public function put(string $folder, ?string $name = null, ?string $disk = null): string
     {
@@ -231,7 +231,7 @@ final class image
     }
 
     /**
-     * Grava num arquivo do servidor (caminho absoluto), fora do storage.
+     * Writes to a server file (absolute path), outside storage.
      */
     public function save(string $file): void
     {
@@ -249,7 +249,7 @@ final class image
     }
 
     /**
-     * Copia o recorte (x, y, largura, altura) para uma tela nova do tamanho final.
+     * Copies the crop (x, y, width, height) onto a new canvas of the final size.
      */
     private function resample(int $x, int $y, int $width, int $height, int $newWidth, int $newHeight): self
     {
@@ -263,7 +263,7 @@ final class image
     }
 
     /**
-     * Gira/espelha a foto conforme a tag Orientation do EXIF (câmeras e celulares).
+     * Rotates or flips the photo according to the EXIF Orientation tag (cameras and phones).
      */
     private function apply_exif_orientation(string $file): void
     {
@@ -294,7 +294,7 @@ final class image
     }
 
     /**
-     * Cópia com fundo branco (JPEG não tem transparência).
+     * A copy with a white background (JPEG has no transparency).
      */
     private function flatten(): GdImage
     {
@@ -306,7 +306,7 @@ final class image
     }
 
     /**
-     * Tela transparente do tamanho pedido.
+     * A transparent canvas of the requested size.
      */
     private static function canvas(int $width, int $height): GdImage
     {
@@ -319,7 +319,7 @@ final class image
     }
 
     /**
-     * PNG/GIF com paleta viram true color (para redimensionar sem perder cores).
+     * Palette PNG/GIF become true color (so resizing does not lose colors).
      */
     private static function true_color(GdImage $gd): GdImage
     {

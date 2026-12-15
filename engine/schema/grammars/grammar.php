@@ -8,15 +8,15 @@ use MUCRM\engine\schema\column_definition;
 use MUCRM\engine\schema\foreign_key_definition;
 
 /**
- * Base das gramáticas DDL: transforma um blueprint em comandos SQL.
+ * Base for the DDL grammars: turns a blueprint into SQL statements.
  */
 abstract class grammar
 {
-    /** Envolve um identificador com o delimitador do banco. */
+    /** Wraps an identifier with the database delimiter. */
     abstract public function wrap(string $value): string;
 
     /**
-     * @return list<string> Comandos SQL para a ação do blueprint.
+     * @return list<string> SQL statements for the blueprint action.
      */
     public function compile(blueprint $blueprint): array
     {
@@ -46,7 +46,7 @@ abstract class grammar
 
     abstract protected function type_string(column_definition $column): string;
 
-    /** Tipo SQL da coluna. */
+    /** SQL type of the column. */
     public function compile_column_type(column_definition $column): string
     {
         return match ($column->type) {
@@ -196,7 +196,7 @@ abstract class grammar
     }
 
     /**
-     * PK UUID: Engine escolhe NEWID() / (UUID()) — migrations não usam defaultRaw.
+     * UUID primary key: the engine picks NEWID() / (UUID()) — migrations do not use defaultRaw.
      */
     protected function auto_uuid_default(column_definition $column): ?string
     {
@@ -229,12 +229,12 @@ abstract class grammar
     }
 
     /**
-     * Expressão de coluna calculada definida por stored_as() ou virtual_as().
+     * Generated-column expression set by stored_as() or virtual_as().
      *
-     * @return array{expression: string, stored: bool}|null null se a coluna não for calculada.
+     * @return array{expression: string, stored: bool}|null null when the column is not generated.
      *
-     * @throws builder_exception Se a coluna calculada também tiver default, useCurrent,
-     *                           useCurrentOnUpdate ou autoIncrement.
+     * @throws builder_exception If the generated column also has default, useCurrent,
+     *                           useCurrentOnUpdate, or autoIncrement.
      */
     protected function generated_expression(column_definition $column): ?array
     {

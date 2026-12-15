@@ -3,7 +3,7 @@
 namespace MUCRM\engine\auth;
 
 /**
- * TOTP (RFC 6238) — segundo fator baseado em tempo, sem pacote externo.
+ * TOTP (RFC 6238) — time-based second factor, with no external package.
  */
 final class totp
 {
@@ -51,7 +51,7 @@ final class totp
     }
 
     /**
-     * URI otpauth para apps autenticadores.
+     * otpauth URI for authenticator apps.
      */
     public static function provisioning_uri(string $secret, string $account, string $issuer = 'MUCRM'): string
     {

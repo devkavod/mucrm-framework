@@ -7,7 +7,7 @@ use MUCRM\engine\queue\queue;
 use MUCRM\engine\queue\queue_driver;
 
 /**
- * Dublê da fila: guarda jobs na memória e não grava no banco/Redis.
+ * Stand-in for the queue: keeps jobs in memory and does not write to the database or Redis.
  *
  *   queue_fake::fake();
  *   MeuJob::dispatch(['x' => 1]);

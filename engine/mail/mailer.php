@@ -11,29 +11,29 @@ use MUCRM\engine\queue\queue;
 use MUCRM\engine\testing\mail_fake;
 
 /**
- * Envio de e-mails. O transporte vem de system.mail.driver:
+ * Sends email. The transport comes from system.mail.driver:
  *
- *   smtp  — servidor SMTP (padrão);
- *   log   — grava no log e não envia (desenvolvimento, homologação);
- *   array — guarda na memória (testes);
- *   http  — API do Postmark, Resend ou SES (system.mail.http).
+ *   smtp  — SMTP server (default);
+ *   log   — writes to the log and does not send (development, staging);
+ *   array — keeps messages in memory (tests);
+ *   http  — Postmark, Resend or SES API (system.mail.http).
  *
  *   mailer::send('cliente@empresa.com.br', new invoice_mail($invoice));
  *   mailer::send(['a@empresa.com' => 'Ana', 'b@empresa.com'], new report_mail());
- *   mailer::queue($customer->email, new invoice_mail($invoice));   // worker envia
+ *   mailer::queue($customer->email, new invoice_mail($invoice));   // the worker sends it
  */
 class mailer
 {
-    /** Driver trocado por código (testes); null = o do config. */
+    /** Driver swapped in code (tests); null = the one from config. */
     private static ?mail_driver $driver = null;
 
-    /** @var array<string, callable(array<string, mixed>): mail_driver> Drivers do app. */
+    /** @var array<string, callable(array<string, mixed>): mail_driver> App drivers. */
     private static array $extensions = [];
 
     /**
-     * Envia agora. Lança exceção se o transporte recusar.
+     * Sends now. Throws if the transport refuses.
      *
-     * @param string|array<int|string, string> $to Destinatários (além dos de $mail->to()).
+     * @param string|array<int|string, string> $to Recipients (in addition to $mail->to()).
      */
     public static function send(string|array $to, mail $mail): bool
     {
@@ -47,13 +47,13 @@ class mailer
     }
 
     /**
-     * Monta o e-mail agora e entrega para a fila; o worker envia.
-     * Vai para a fila só o dado (a mensagem pronta), não o objeto: anexos de arquivo
-     * entram no payload, anexos do storage são lidos no envio.
+     * Builds the email now and hands it to the queue; the worker sends it.
+     * Only the data goes on the queue (the finished message), not the object: file
+     * attachments go into the payload, storage attachments are read at send time.
      *
      * @param string|array<int|string, string> $to
-     * @param int         $delay Segundos até o envio.
-     * @param string|null $queue Nome da fila (padrão: system.mail.queue ou default).
+     * @param int         $delay Seconds until the send.
+     * @param string|null $queue Queue name (default: system.mail.queue or default).
      */
     public static function queue(string|array $to, mail $mail, int $delay = 0, ?string $queue = null): bool
     {
@@ -70,7 +70,7 @@ class mailer
     }
 
     /**
-     * Envia uma mensagem já montada pelo driver configurado.
+     * Sends an already-built message through the configured driver.
      */
     public static function send_message(message $message): bool
     {
@@ -80,8 +80,8 @@ class mailer
     }
 
     /**
-     * Driver em uso: o trocado por use_driver() ou o de system.mail.driver
-     * (system.mail.mailer também é lido, para projetos antigos).
+     * Driver in use: the one swapped by use_driver(), or system.mail.driver
+     * (system.mail.mailer is also read, for older projects).
      */
     public static function driver(): mail_driver
     {
@@ -105,23 +105,23 @@ class mailer
         };
     }
 
-    /** Troca o driver por código (null volta ao do config). */
+    /** Swaps the driver in code (null goes back to the one from config). */
     public static function use_driver(?mail_driver $driver): void
     {
         self::$driver = $driver;
     }
 
     /**
-     * Registra um driver do app, escolhido pelo nome em system.mail.driver.
+     * Registers an app driver, chosen by name in system.mail.driver.
      *
-     * @param callable(array<string, mixed>): mail_driver $factory Recebe system.mail.
+     * @param callable(array<string, mixed>): mail_driver $factory Receives system.mail.
      */
     public static function extend(string $name, callable $factory): void
     {
         self::$extensions[strtolower($name)] = $factory;
     }
 
-    /** Esquece driver trocado e drivers do app (para testes). */
+    /** Forgets the swapped driver and app drivers (for tests). */
     public static function flush(): void
     {
         self::$driver     = null;

@@ -1,27 +1,27 @@
 <?php
 
 /**
- * Cabeçalhos de segurança das respostas HTML. Criado pelo
- * "php mucrm publish:security". Sem este arquivo, valem os padrões do engine.
+ * Security headers on HTML responses. Published by
+ * "php mucrm publish:security". Without this file, the engine defaults apply.
  *
- * Documentação: https://mucrm.com.br/docs/tools/security
+ * Docs: https://mucrm.com.br/docs/tools/security
  */
 
 return [
     'headers' => [
-        // false desliga CSP, HSTS e X-Content-Type-Options.
+        // false turns off CSP, HSTS, and X-Content-Type-Options.
         'enabled' => true,
 
-        // CSP desativado por padrão: não bloqueia imagens, fontes, scripts
-        // ou APIs externas. Ative explicitamente quando estiver pronto.
+        // CSP is off by default, so it does not block images, fonts, scripts,
+        // or external APIs. Turn it on when you are ready.
         'csp' => [
             'enabled' => false,
 
             // enforce | report-only | disabled
             'mode' => 'enforce',
 
-            // null = política restritiva nativa do engine quando enabled=true.
-            // Para liberar URLs externas, liste-as nas diretivas:
+            // null = the engine's built-in strict policy when enabled=true.
+            // To allow external URLs, list them in the directives:
             //
             // 'policy' => implode('; ', [
             //     "default-src 'self'",
@@ -36,14 +36,14 @@ return [
         ],
 
         'hsts' => [
-            // Só sai em HTTPS. Em http://localhost não aparece.
+            // Sent only over HTTPS. Not sent on http://localhost.
             'enabled'            => true,
             'max_age'            => 31536000,
             'include_subdomains' => true,
             'preload'            => false,
         ],
 
-        // 'nosniff' ou '' para não enviar.
+        // 'nosniff', or '' to skip the header.
         'x_content_type_options' => 'nosniff',
     ],
 ];

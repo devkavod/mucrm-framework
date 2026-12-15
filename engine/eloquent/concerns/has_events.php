@@ -5,8 +5,8 @@ namespace MUCRM\engine\eloquent\concerns;
 /**
  * Trait has_events
  *
- * Fornece o ecossistema de eventos do ciclo de vida dos Models (creating, created,
- * saving, saved, updating, updated, deleting, deleted).
+ * Model lifecycle events (creating, created, saving, saved, updating, updated,
+ * deleting, deleted).
  *
  * @property-read array $attributes
  * @property-read array $original
@@ -20,9 +20,9 @@ namespace MUCRM\engine\eloquent\concerns;
 trait has_events
 {
     /**
-     * Dispara um evento do modelo.
+     * Fires a model event.
      *
-     * @param string $event Nome do evento.
+     * @param string $event Event name.
      * @return bool
      */
     protected function fire_event(string $event): bool
@@ -47,10 +47,10 @@ trait has_events
     }
 
     /**
-     * Registra um callback para um evento do modelo.
+     * Registers a callback for a model event.
      *
-     * @param string $event Nome do evento.
-     * @param callable $callback Callback a ser executado.
+     * @param string $event Event name.
+     * @param callable $callback Callback to run.
      */
     protected static function register_event(string $event, callable $callback)
     {
@@ -60,9 +60,9 @@ trait has_events
     }
 
     /**
-     * Registra um evento 'creating'.
+     * Registers a 'creating' event.
      *
-     * @param callable $callback Função de callback.
+     * @param callable $callback Callback.
      */
     public static function creating($callback)
     {
@@ -70,9 +70,9 @@ trait has_events
     }
 
     /**
-     * Registra um evento 'created'.
+     * Registers a 'created' event.
      *
-     * @param callable $callback Função de callback.
+     * @param callable $callback Callback.
      */
     public static function created($callback)
     {
@@ -80,9 +80,9 @@ trait has_events
     }
 
     /**
-     * Registra um evento 'updating'.
+     * Registers an 'updating' event.
      *
-     * @param callable $callback Função de callback.
+     * @param callable $callback Callback.
      */
     public static function updating($callback)
     {
@@ -90,9 +90,9 @@ trait has_events
     }
 
     /**
-     * Registra um evento 'updated'.
+     * Registers an 'updated' event.
      *
-     * @param callable $callback Função de callback.
+     * @param callable $callback Callback.
      */
     public static function updated($callback)
     {
@@ -100,9 +100,9 @@ trait has_events
     }
 
     /**
-     * Registra um evento 'saving'.
+     * Registers a 'saving' event.
      *
-     * @param callable $callback Função de callback.
+     * @param callable $callback Callback.
      */
     public static function saving($callback)
     {
@@ -110,9 +110,9 @@ trait has_events
     }
 
     /**
-     * Registra um evento 'saved'.
+     * Registers a 'saved' event.
      *
-     * @param callable $callback Função de callback.
+     * @param callable $callback Callback.
      */
     public static function saved($callback)
     {
@@ -120,9 +120,9 @@ trait has_events
     }
 
     /**
-     * Registra um evento 'deleting'.
+     * Registers a 'deleting' event.
      *
-     * @param callable $callback Função de callback.
+     * @param callable $callback Callback.
      */
     public static function deleting($callback)
     {
@@ -130,9 +130,9 @@ trait has_events
     }
 
     /**
-     * Registra um evento 'deleted'.
+     * Registers a 'deleted' event.
      *
-     * @param callable $callback Função de callback.
+     * @param callable $callback Callback.
      */
     public static function deleted($callback)
     {
@@ -140,10 +140,10 @@ trait has_events
     }
 
     /**
-     * Inicializa a classe se ainda não tiver sido inicializada ("booted").
+     * Boots the class if it has not been booted yet.
      *
-     * Detecta automaticamente métodos boot{TraitName}() em todas as traits
-     * utilizadas pelo model e os executa uma única vez por classe.
+     * Finds boot{TraitName}() methods on every trait the model uses and runs
+     * them once per class.
      */
     protected static function boot_if_not_booted()
     {
@@ -152,10 +152,10 @@ trait has_events
         if (!isset(static::$bootedModels[$class])) {
             static::$bootedModels[$class] = true;
 
-            // Boot de todas as traits (boot{TraitName})
+            // Boot every trait (boot{TraitName})
             static::boot_traits();
 
-            // Callback customizado do model (se definido)
+            // Custom model callback, when defined
             if (method_exists($class, 'booted')) {
                 $class::booted();
             }
@@ -163,10 +163,10 @@ trait has_events
     }
 
     /**
-     * Executa os métodos boot{TraitName}() de todas as traits usadas pelo model.
+     * Runs the boot{TraitName}() methods of every trait the model uses.
      *
-     * Itera recursivamente sobre as traits da classe (incluindo traits de traits)
-     * e chama qualquer método estático que siga a convenção boot{TraitName}.
+     * Walks the class traits recursively (including traits of traits) and calls
+     * any static method that follows the boot{TraitName} convention.
      */
     protected static function boot_traits(): void
     {
@@ -183,10 +183,10 @@ trait has_events
     }
 
     /**
-     * Retorna todas as traits usadas por uma classe, incluindo traits de traits (recursivo).
+     * Returns every trait used by a class, including traits of traits.
      *
-     * @param string $class Nome completo da classe.
-     * @return array Lista de FQCNs das traits.
+     * @param string $class Fully qualified class name.
+     * @return array List of trait FQCNs.
      */
     protected static function class_uses_recursive(string $class): array
     {
@@ -202,10 +202,10 @@ trait has_events
     }
 
     /**
-     * Retorna todas as traits usadas por uma classe/trait, recursivamente.
+     * Returns every trait used by a class or trait, recursively.
      *
-     * @param string $trait Nome completo da classe ou trait.
-     * @return array Lista de FQCNs das traits.
+     * @param string $trait Fully qualified class or trait name.
+     * @return array List of trait FQCNs.
      */
     protected static function trait_uses_recursive(string $trait): array
     {

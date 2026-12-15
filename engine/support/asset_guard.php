@@ -3,14 +3,13 @@
 namespace MUCRM\engine\support;
 
 /**
- * Responsável por proteger a aplicação contra o processamento indevido de arquivos estáticos.
- * Intercepta a requisição antes do roteamento para garantir que arquivos de assets
- * não sejam tratados como rotas dinâmicas.
+ * Stops the app from treating static files as routes.
+ * Runs before routing so asset paths are not handled as dynamic routes.
  */
 class asset_guard
 {
     /**
-     * Lista categorizada de extensões de arquivos conhecidas.
+     * Known file extensions, grouped by kind.
      *
      * @var array<string, array<int, string>>
      */
@@ -24,13 +23,12 @@ class asset_guard
     private static ?array $flattened = null;
 
     /**
-     * Valida o caminho da requisição.
+     * Checks the request path.
      *
-     * Caso o caminho termine em uma das extensões protegidas, o script interrompe
-     * a execução com um erro 404. Isso evita que o roteador consuma memória
-     * tentando processar arquivos que não existem ou que são estáticos.
+     * If the path ends in a protected extension, the script stops with a 404.
+     * That keeps the router from spending memory on files that are missing or static.
      *
-     * @param string $path O caminho (uri) da requisição atual.
+     * @param string $path Path (URI) of the current request.
      */
     public static function enforce(string $path): void
     {

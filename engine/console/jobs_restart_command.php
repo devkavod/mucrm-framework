@@ -5,13 +5,13 @@ namespace MUCRM\engine\console;
 use MUCRM\engine\queue\worker;
 
 /**
- * jobs:restart — pede que cada jobs:work de pé saia depois do job atual. O supervisor
- * (ou systemd) sobe outro, já com o código e a configuração novos.
+ * jobs:restart — asks each running jobs:work to exit after the current job. The
+ * supervisor (or systemd) starts another one, already on the new code and config.
  *
  *   php mucrm jobs:restart
  *
- * Rode depois de um deploy ou de trocar o .env. O pedido fica em
- * storage/framework/queue-restart: com vários servidores, rode em cada um.
+ * Run it after a deploy or after changing .env. The request lives in
+ * storage/framework/queue-restart: with several servers, run it on each one.
  */
 final class jobs_restart_command
 {
@@ -21,14 +21,14 @@ final class jobs_restart_command
     public function handle(array $argv, output $out): int
     {
         if (array_slice($argv, 2) !== []) {
-            $out->error('Uso: php mucrm jobs:restart');
+            $out->error('Usage: php mucrm jobs:restart');
 
             return 1;
         }
 
         worker::request_restart();
 
-        $out->line('Pedido de reinício enviado: cada jobs:work sai depois do job atual e o supervisor sobe outro.');
+        $out->line('Restart requested: each jobs:work exits after the current job and the supervisor starts another.');
 
         return 0;
     }

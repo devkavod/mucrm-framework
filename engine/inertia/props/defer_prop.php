@@ -3,8 +3,8 @@
 namespace MUCRM\engine\inertia\props;
 
 /**
- * Fora da primeira visita; o cliente pede o valor logo depois que a página
- * aparece. Props do mesmo grupo vêm juntas na mesma requisição.
+ * Left off the first visit; the client asks for the value right after the page
+ * appears. Props in the same group arrive together in one request.
  *
  *   'stats' => inertia()->defer(fn () => report::stats(), 'dashboard')
  */

@@ -3,7 +3,7 @@
 namespace MUCRM\engine\support\facades;
 
 /**
- * facade Crypt — criptografia simétrica AES (MUCRM v3).
+ * Crypt facade — AES symmetric encryption (MUCRM v3).
  *
  * @method static string encrypt(mixed $value)
  * @method static mixed decrypt(string $payload)
@@ -17,7 +17,7 @@ namespace MUCRM\engine\support\facades;
 class crypt
 {
     /**
-     * Encaminha chamadas estáticas para App\mucrm\engine\support\crypt.
+     * Forwards static calls to App\mucrm\engine\support\crypt.
      */
     public static function __callStatic(string $method, array $arguments)
     {

@@ -8,8 +8,8 @@ use MUCRM\engine\mail\message;
 use RuntimeException;
 
 /**
- * Entrega pelo mailer (driver de system.mail.driver, ou mail_fake nos testes).
- * Com $queue = true, vai por mailer::queue().
+ * Delivers through the mailer (system.mail.driver, or mail_fake in tests).
+ * With $queue = true, it goes through mailer::queue().
  */
 final class mail_channel implements queueable_channel
 {

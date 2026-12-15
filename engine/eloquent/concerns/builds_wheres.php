@@ -12,39 +12,39 @@ use Stringable;
 /**
  * Trait builds_wheres
  *
- * Interface fluente das condições WHERE do Query builder.
+ * Fluent WHERE conditions for the query builder.
  *
- * Cada método registra uma entrada em `$this->wheres` (com um `type`) e empilha
- * os valores em `$this->bindings` NA MESMA ORDEM em que os placeholders (?)
- * aparecem no SQL. A tradução de cada `type` para SQL fica na gramática do
- * driver ({@see \MUCRM\engine\eloquent\query\grammar::compile_where()}).
+ * Each method records an entry on `$this->wheres` (with a `type`) and pushes
+ * values onto `$this->bindings` in the same order the placeholders (?)
+ * appear in the SQL. Turning each `type` into SQL is the driver's grammar
+ * ({@see \MUCRM\engine\eloquent\query\grammar::compile_where()}).
  *
- * Tipos registrados:
+ * Registered types:
  *   basic, null, in, between, column, date, date_part, like, raw,
  *   nested, Exists, NotExists, sub
  *
- * Todos os métodos aceitam o conector `$boolean` ('AND' | 'OR') e possuem
- * atalhos `or_*` para os casos mais comuns.
+ * Every method accepts the `$boolean` connector ('AND' | 'OR') and has
+ * `or_*` shortcuts for the common cases.
  *
- * Utilizado exclusivamente por {@see \MUCRM\engine\eloquent\builder}.
+ * Used only by {@see \MUCRM\engine\eloquent\builder}.
  */
 trait builds_wheres
 {
-    // ─── Wheres básicos ──────────────────────────────────────────────────────
+    // Basic wheres
 
     /**
-     * Adiciona uma condição WHERE à query.
+     * Adds a WHERE condition to the query.
      *
-     * Assinaturas aceitas:
-     * - `where('col', 'valor')`            → operador '='
-     * - `where('col', '>', 'valor')`
-     * - `where('col', null)`               → col = NULL (nunca casa; use where_null())
-     * - `where('col', 'IN', [1, 2])`       → delega para where_in()
-     * - `where(['col1' => 1, 'col2' => 2])` → várias condições AND
-     * - `where(function ($q) { ... })`     → grupo aninhado (...)
+     * Accepted signatures:
+     * - `where('col', 'value')`            → operator '='
+     * - `where('col', '>', 'value')`
+     * - `where('col', null)`               → col = NULL (never matches; use where_null())
+     * - `where('col', 'IN', [1, 2])`       → delegates to where_in()
+     * - `where(['col1' => 1, 'col2' => 2])` → several AND conditions
+     * - `where(function ($q) { ... })`     → nested group (...)
      *
      * @param string|array|Closure|expression $column
-     * @param mixed $operator Operador ou valor (quando chamado com 2 argumentos).
+     * @param mixed $operator Operator or value (when called with 2 arguments).
      * @param mixed $value
      * @param string $boolean 'AND' | 'OR'
      * @return builder
@@ -79,10 +79,10 @@ trait builds_wheres
                 : $this->where_not_in($column, $value, $boolean);
         }
 
-        // NULL é vinculado como valor (comportamento histórico): `col = NULL` nunca é
-        // verdadeiro em SQL. NÃO convertemos para IS NULL de forma implícita porque
-        // uma variável nula por engano (ex.: login sem usuário) passaria a casar
-        // registros com a coluna vazia. Para IS NULL use where_null() explicitamente.
+        // NULL is bound as a value (historical behavior): `col = NULL` is never
+        // true in SQL. We do not convert it to IS NULL implicitly, because a
+        // variable that is null by mistake (a login with no user, for example)
+        // would start matching rows whose column is empty. For IS NULL, call where_null().
 
         $this->wheres[] = [
             'type'     => 'basic',
@@ -97,9 +97,9 @@ trait builds_wheres
     }
 
     /**
-     * Adiciona uma condição WHERE unida por OR.
+     * Adds a WHERE condition joined with OR.
      *
-     * Aceita as mesmas assinaturas de where(), inclusive `or_where('col', 'valor')`.
+     * Accepts the same signatures as where(), including `or_where('col', 'value')`.
      *
      * @param string|array|Closure|expression $column
      * @param mixed $operator
@@ -116,14 +116,14 @@ trait builds_wheres
     }
 
     /**
-     * Compara duas colunas entre si (sem bindings).
+     * Compares two columns (no bindings).
      *
      * - `where_column('updated_at', 'created_at')`        → [updated_at] = [created_at]
      * - `where_column('stock', '<', 'min_stock')`
-     * - `where_column('a', 'b', 'OR')` (assinatura antiga) continua aceita.
+     * - `where_column('a', 'b', 'OR')` (the old signature) is still accepted.
      *
      * @param string $first
-     * @param string|null $operator Operador ou a segunda coluna (com 2 argumentos).
+     * @param string|null $operator Operator, or the second column (with 2 arguments).
      * @param string|null $second
      * @param string $boolean
      * @return builder
@@ -135,7 +135,7 @@ trait builds_wheres
         if ($args === 2) {
             [$second, $operator] = [$operator, '='];
         } elseif ($args === 3 && $this->is_boolean_keyword($second) && !$this->is_operator($operator)) {
-            // Assinatura legada: where_column($first, $second, $boolean)
+            // Legacy signature: where_column($first, $second, $boolean)
             [$boolean, $second, $operator] = [$second, $operator, '='];
         }
 
@@ -157,9 +157,9 @@ trait builds_wheres
     }
 
     /**
-     * Compara a primeira coluna, convertida em texto, com uma coluna de texto. Usado no
-     * where_has() de uma polimórfica: a chave do dono (número ou UUID) com o id gravado
-     * como texto (attachable_id).
+     * Compares the first column, cast to text, with a text column. Used by
+     * where_has() on a polymorphic relation: the owner key (number or UUID) against the id
+     * stored as text (attachable_id).
      */
     public function where_column_as_text(string $first, string $second, string $boolean = 'AND'): builder
     {
@@ -176,7 +176,7 @@ trait builds_wheres
     }
 
     /**
-     * Atalho OR para where_column().
+     * OR shortcut for where_column().
      */
     public function or_where_column($first, $operator = null, $second = null): builder
     {
@@ -187,13 +187,13 @@ trait builds_wheres
         return $this->where_column($first, $operator, $second, 'OR');
     }
 
-    // ─── Listas e valores ────────────────────────────────────────────────────
+    // Lists and values
 
     /**
-     * WHERE coluna IN (...).
+     * WHERE column IN (...).
      *
-     * Valores null e '' são descartados. Lista vazia gera `1 = 0` (nenhum registro),
-     * evitando o SQL inválido `IN ()`.
+     * null and '' are dropped. An empty list becomes `1 = 0` (no rows),
+     * which avoids the invalid SQL `IN ()`.
      *
      * @param string|expression $column
      * @param array $values
@@ -206,9 +206,9 @@ trait builds_wheres
     }
 
     /**
-     * WHERE coluna NOT IN (...).
+     * WHERE column NOT IN (...).
      *
-     * Lista vazia gera `1 = 1` (não restringe nada), pois "não está em nada" é sempre verdadeiro.
+     * An empty list becomes `1 = 1` (it restricts nothing), because "not in nothing" is always true.
      *
      * @param string|expression $column
      * @param array $values
@@ -221,7 +221,7 @@ trait builds_wheres
     }
 
     /**
-     * Atalho OR para where_in().
+     * OR shortcut for where_in().
      */
     public function or_where_in($column, array $values): builder
     {
@@ -229,7 +229,7 @@ trait builds_wheres
     }
 
     /**
-     * Atalho OR para where_not_in().
+     * OR shortcut for where_not_in().
      */
     public function or_where_not_in($column, array $values): builder
     {
@@ -237,11 +237,11 @@ trait builds_wheres
     }
 
     /**
-     * WHERE coluna IS NULL.
+     * WHERE column IS NULL.
      *
      * @param string|expression $column
      * @param string $boolean
-     * @param bool $not true gera IS NOT NULL.
+     * @param bool $not true produces IS NOT NULL.
      * @return builder
      */
     public function where_null($column, string $boolean = 'AND', bool $not = false): builder
@@ -257,7 +257,7 @@ trait builds_wheres
     }
 
     /**
-     * WHERE coluna IS NOT NULL.
+     * WHERE column IS NOT NULL.
      */
     public function where_not_null($column, string $boolean = 'AND'): builder
     {
@@ -265,7 +265,7 @@ trait builds_wheres
     }
 
     /**
-     * Atalho OR para where_null().
+     * OR shortcut for where_null().
      */
     public function or_where_null($column): builder
     {
@@ -273,7 +273,7 @@ trait builds_wheres
     }
 
     /**
-     * Atalho OR para where_not_null().
+     * OR shortcut for where_not_null().
      */
     public function or_where_not_null($column): builder
     {
@@ -281,12 +281,12 @@ trait builds_wheres
     }
 
     /**
-     * WHERE coluna BETWEEN ? AND ? (inclusivo).
+     * WHERE column BETWEEN ? AND ? (inclusive).
      *
      * @param string|expression $column
-     * @param array{0:mixed,1:mixed} $values Exatamente [início, fim].
+     * @param array{0:mixed,1:mixed} $values Exactly [start, end].
      * @param string $boolean
-     * @param bool $not true gera NOT BETWEEN.
+     * @param bool $not true produces NOT BETWEEN.
      * @return builder
      */
     public function where_between($column, array $values, string $boolean = 'AND', bool $not = false): builder
@@ -315,7 +315,7 @@ trait builds_wheres
     }
 
     /**
-     * WHERE coluna NOT BETWEEN ? AND ?.
+     * WHERE column NOT BETWEEN ? AND ?.
      */
     public function where_not_between($column, array $values, string $boolean = 'AND'): builder
     {
@@ -323,7 +323,7 @@ trait builds_wheres
     }
 
     /**
-     * Atalho OR para where_between().
+     * OR shortcut for where_between().
      */
     public function or_where_between($column, array $values): builder
     {
@@ -331,26 +331,26 @@ trait builds_wheres
     }
 
     /**
-     * Atalho OR para where_not_between().
+     * OR shortcut for where_not_between().
      */
     public function or_where_not_between($column, array $values): builder
     {
         return $this->where_between($column, $values, 'OR', true);
     }
 
-    // ─── Datas ───────────────────────────────────────────────────────────────
+    // Dates
 
     /**
-     * Compara apenas a parte de data (Y-m-d) de uma coluna datetime.
+     * Compares only the date part (Y-m-d) of a datetime column.
      *
      *   ->where_date('created_at', '2024-01-15')
      *   ->where_date('created_at', '>=', now()->sub_days(7))
      *
-     * MySQL/PgSQL → DATE(coluna) = ?   |   SQL Server → CAST(coluna AS DATE) = ?
+     * MySQL/PgSQL → DATE(column) = ?   |   SQL Server → CAST(column AS DATE) = ?
      *
      * @param string|expression $column
-     * @param mixed $operator Operador ou valor (com 2 argumentos).
-     * @param mixed $value string, timestamp (int) ou DateTimeInterface.
+     * @param mixed $operator Operator or value (with 2 arguments).
+     * @param mixed $value string, timestamp (int), or DateTimeInterface.
      * @param string $boolean
      * @return builder
      */
@@ -375,7 +375,7 @@ trait builds_wheres
     }
 
     /**
-     * Atalho OR para where_date().
+     * OR shortcut for where_date().
      */
     public function or_where_date($column, $operator = null, $value = null): builder
     {
@@ -387,9 +387,9 @@ trait builds_wheres
     }
 
     /**
-     * Compara o dia do mês (1–31) de uma coluna datetime.
+     * Compares the day of the month (1–31) of a datetime column.
      *
-     * MySQL → DAY(coluna)  |  SQL Server → DATEPART(day, coluna)  |  PgSQL → EXTRACT(DAY FROM coluna)
+     * MySQL → DAY(column)  |  SQL Server → DATEPART(day, column)  |  PgSQL → EXTRACT(DAY FROM column)
      */
     public function where_day($column, $operator = null, $value = null, string $boolean = 'AND'): builder
     {
@@ -401,9 +401,9 @@ trait builds_wheres
     }
 
     /**
-     * Compara o mês (1–12) de uma coluna datetime.
+     * Compares the month (1–12) of a datetime column.
      *
-     * MySQL → MONTH(coluna)  |  SQL Server → DATEPART(month, coluna)  |  PgSQL → EXTRACT(MONTH FROM coluna)
+     * MySQL → MONTH(column)  |  SQL Server → DATEPART(month, column)  |  PgSQL → EXTRACT(MONTH FROM column)
      */
     public function where_month($column, $operator = null, $value = null, string $boolean = 'AND'): builder
     {
@@ -415,9 +415,9 @@ trait builds_wheres
     }
 
     /**
-     * Compara o ano (ex.: 2025) de uma coluna datetime.
+     * Compares the year (e.g. 2025) of a datetime column.
      *
-     * MySQL → YEAR(coluna)  |  SQL Server → DATEPART(year, coluna)  |  PgSQL → EXTRACT(YEAR FROM coluna)
+     * MySQL → YEAR(column)  |  SQL Server → DATEPART(year, column)  |  PgSQL → EXTRACT(YEAR FROM column)
      */
     public function where_year($column, $operator = null, $value = null, string $boolean = 'AND'): builder
     {
@@ -429,7 +429,7 @@ trait builds_wheres
     }
 
     /**
-     * Atalho OR para where_day().
+     * OR shortcut for where_day().
      */
     public function or_where_day($column, $operator = null, $value = null): builder
     {
@@ -439,7 +439,7 @@ trait builds_wheres
     }
 
     /**
-     * Atalho OR para where_month().
+     * OR shortcut for where_month().
      */
     public function or_where_month($column, $operator = null, $value = null): builder
     {
@@ -449,7 +449,7 @@ trait builds_wheres
     }
 
     /**
-     * Atalho OR para where_year().
+     * OR shortcut for where_year().
      */
     public function or_where_year($column, $operator = null, $value = null): builder
     {
@@ -458,10 +458,10 @@ trait builds_wheres
             : $this->where_year($column, $operator, $value, 'OR');
     }
 
-    // ─── Avançados ───────────────────────────────────────────────────────────
+    // Advanced
 
     /**
-     * Agrupa condições entre parênteses.
+     * Groups conditions in parentheses.
      *
      *   ->where('status', 1)
      *   ->where_nested(function ($q) {
@@ -469,11 +469,11 @@ trait builds_wheres
      *   })
      *   → [status] = ? AND ([role] = ? OR [role] = ?)
      *
-     * Um grupo vazio (callback sem condições) é ignorado.
+     * An empty group (a callback that adds no conditions) is ignored.
      *
-     * @param Closure $callback Recebe um builder novo da mesma tabela.
+     * @param Closure $callback Receives a fresh builder on the same table.
      * @param string $boolean
-     * @param bool $not true gera NOT (...).
+     * @param bool $not true produces NOT (...).
      * @return builder
      */
     public function where_nested(Closure $callback, string $boolean = 'AND', bool $not = false): builder
@@ -485,7 +485,7 @@ trait builds_wheres
     }
 
     /**
-     * Atalho OR para where_nested().
+     * OR shortcut for where_nested().
      */
     public function or_where_nested(Closure $callback): builder
     {
@@ -495,18 +495,18 @@ trait builds_wheres
     /**
      * WHERE EXISTS (subquery).
      *
-     * Aceita um builder pronto ou uma Closure que recebe um builder vazio
-     * (defina a tabela com ->table('Nome')):
+     * Accepts a ready builder, or a Closure that receives an empty builder
+     * (set the table with ->table('Name')):
      *
      *   ->where_exists(function ($q) {
      *       $q->table('orders')->where_column('orders.customer_id', 'customers.id');
      *   })
      *
-     * Os bindings da subquery são incorporados no ponto exato em que ela aparece no SQL.
+     * The subquery bindings are merged at the exact point it appears in the SQL.
      *
      * @param builder|Closure $subquery
      * @param string $boolean
-     * @param bool $not true gera NOT EXISTS.
+     * @param bool $not true produces NOT EXISTS.
      * @return builder
      */
     public function where_exists($subquery, string $boolean = 'AND', bool $not = false): builder
@@ -538,7 +538,7 @@ trait builds_wheres
     }
 
     /**
-     * Atalho OR para where_exists().
+     * OR shortcut for where_exists().
      */
     public function or_where_exists($subquery): builder
     {
@@ -546,7 +546,7 @@ trait builds_wheres
     }
 
     /**
-     * Atalho OR para where_not_exists().
+     * OR shortcut for where_not_exists().
      */
     public function or_where_not_exists($subquery): builder
     {
@@ -554,7 +554,7 @@ trait builds_wheres
     }
 
     /**
-     * Compara uma coluna com o resultado de uma subquery.
+     * Compares a column with the result of a subquery.
      *
      *   ->where_sub('salary', '>', function ($q) {
      *       $q->table('employees')->select_raw('AVG(salary)');
@@ -563,8 +563,8 @@ trait builds_wheres
      *
      *   ->where_sub('Name', 'IN', $builder)  → [Name] IN (SELECT ...)
      *
-     * A subquery deve retornar uma única coluna (e uma única linha para operadores
-     * de comparação). Os bindings dela entram na posição correta.
+     * The subquery must return a single column (and a single row for comparison
+     * operators). Its bindings are inserted in the right position.
      *
      * @param string|expression $column
      * @param string $operator =, !=, <>, >, <, >=, <=, IN, NOT IN
@@ -597,30 +597,30 @@ trait builds_wheres
     }
 
     /**
-     * Atalho OR para where_sub().
+     * OR shortcut for where_sub().
      */
     public function or_where_sub($column, string $operator, $subquery): builder
     {
         return $this->where_sub($column, $operator, $subquery, 'OR');
     }
 
-    // ─── Pesquisa ────────────────────────────────────────────────────────────
+    // Search
 
     /**
-     * WHERE coluna LIKE ?.
+     * WHERE column LIKE ?.
      *
-     * Os curingas (% e _) fazem parte do valor: `where_like('Name', 'Mago%')`.
+     * Wildcards (% and _) are part of the value: `where_like('Name', 'Mago%')`.
      *
-     * Sensibilidade a maiúsculas:
-     *   - $case_sensitive = false (padrão): MySQL e SQL Server usam a collation da coluna
-     *     (normalmente *_ci / CI_AS = sem diferenciar); PostgreSQL usa ILIKE.
-     *   - $case_sensitive = true: MySQL compara em binário, SQL Server força
-     *     COLLATE Latin1_General_CS_AS, PostgreSQL usa LIKE.
+     * Case sensitivity:
+     *   - $case_sensitive = false (default): MySQL and SQL Server use the column collation
+     *     (usually *_ci / CI_AS = case-insensitive); PostgreSQL uses ILIKE.
+     *   - $case_sensitive = true: MySQL compares as binary, SQL Server forces
+     *     COLLATE Latin1_General_CS_AS, PostgreSQL uses LIKE.
      *
      * @param string|expression $column
-     * @param string $value Padrão com curingas.
+     * @param string $value Pattern, wildcards included.
      * @param string $boolean
-     * @param bool $not true gera NOT LIKE.
+     * @param bool $not true produces NOT LIKE.
      * @param bool $case_sensitive
      * @return builder
      */
@@ -644,7 +644,7 @@ trait builds_wheres
     }
 
     /**
-     * WHERE coluna NOT LIKE ?.
+     * WHERE column NOT LIKE ?.
      */
     public function where_not_like($column, $value, string $boolean = 'AND', bool $case_sensitive = false): builder
     {
@@ -652,7 +652,7 @@ trait builds_wheres
     }
 
     /**
-     * Atalho OR para where_like().
+     * OR shortcut for where_like().
      */
     public function or_where_like($column, $value, bool $case_sensitive = false): builder
     {
@@ -660,22 +660,22 @@ trait builds_wheres
     }
 
     /**
-     * Atalho OR para where_not_like().
+     * OR shortcut for where_not_like().
      */
     public function or_where_not_like($column, $value, bool $case_sensitive = false): builder
     {
         return $this->where_like($column, $value, 'OR', true, $case_sensitive);
     }
 
-    // ─── Múltiplas colunas ───────────────────────────────────────────────────
+    // Multiple columns
 
     /**
-     * Pelo menos UMA das colunas atende à condição: (a op ? OR b op ?).
+     * At least ONE of the columns matches: (a op ? OR b op ?).
      *
      *   ->where_any(['name', 'email'], 'LIKE', '%maria%')
      *
      * @param array $columns
-     * @param mixed $operator Operador ou valor (com 2 argumentos).
+     * @param mixed $operator Operator or value (with 2 arguments).
      * @param mixed $value
      * @param string $boolean
      * @return builder
@@ -690,7 +690,7 @@ trait builds_wheres
     }
 
     /**
-     * TODAS as colunas atendem à condição: (a op ? AND b op ?).
+     * ALL of the columns match: (a op ? AND b op ?).
      */
     public function where_all(array $columns, $operator = null, $value = null, string $boolean = 'AND'): builder
     {
@@ -702,10 +702,10 @@ trait builds_wheres
     }
 
     /**
-     * NENHUMA das colunas atende à condição: NOT (a op ? OR b op ?).
+     * NONE of the columns match: NOT (a op ? OR b op ?).
      *
-     * Atenção: em SQL, linhas cujas colunas sejam NULL não satisfazem nem a condição
-     * nem a negação dela (lógica de três valores).
+     * In SQL, rows whose columns are NULL satisfy neither the condition
+     * nor its negation (three-valued logic).
      */
     public function where_none(array $columns, $operator = null, $value = null, string $boolean = 'AND'): builder
     {
@@ -717,7 +717,7 @@ trait builds_wheres
     }
 
     /**
-     * Atalho OR para where_any().
+     * OR shortcut for where_any().
      */
     public function or_where_any(array $columns, $operator = null, $value = null): builder
     {
@@ -727,7 +727,7 @@ trait builds_wheres
     }
 
     /**
-     * Atalho OR para where_all().
+     * OR shortcut for where_all().
      */
     public function or_where_all(array $columns, $operator = null, $value = null): builder
     {
@@ -737,7 +737,7 @@ trait builds_wheres
     }
 
     /**
-     * Atalho OR para where_none().
+     * OR shortcut for where_none().
      */
     public function or_where_none(array $columns, $operator = null, $value = null): builder
     {
@@ -746,10 +746,10 @@ trait builds_wheres
             : $this->where_none($columns, $operator, $value, 'OR');
     }
 
-    // ─── Internos ────────────────────────────────────────────────────────────
+    // Internals
 
     /**
-     * Compatibilidade: usado por where(Closure) em versões anteriores.
+     * Compatibility: used by where(Closure) in earlier versions.
      */
     protected function add_nested_where(Closure $callback, string $boolean): builder
     {
@@ -757,7 +757,7 @@ trait builds_wheres
     }
 
     /**
-     * Registra um builder já preenchido como grupo aninhado.
+     * Registers an already filled builder as a nested group.
      */
     protected function add_nested_query(builder $query, string $boolean, bool $not = false): builder
     {
@@ -870,7 +870,7 @@ trait builds_wheres
     }
 
     /**
-     * Resolve builder|Closure em um builder de subquery com tabela definida.
+     * Turns a builder or Closure into a subquery builder with a table set.
      */
     protected function resolve_subquery($subquery, string $method): builder
     {
@@ -892,7 +892,7 @@ trait builds_wheres
     }
 
     /**
-     * Copia os bindings da subquery (SELECT + WHERE) para a posição atual.
+     * Copies the subquery bindings (SELECT + WHERE) into the current position.
      */
     protected function merge_subquery_bindings(builder $subquery): void
     {
@@ -902,7 +902,7 @@ trait builds_wheres
     }
 
     /**
-     * Valida e protege o nome de uma coluna (aceita Tabela.Coluna e expression).
+     * Validates and quotes a column name (accepts Table.Column and expression).
      */
     protected function resolve_where_column($column): string
     {
@@ -928,7 +928,7 @@ trait builds_wheres
     }
 
     /**
-     * Converte o valor para algo que o PDO consegue vincular com segurança.
+     * Converts the value into something PDO can bind safely.
      */
     protected function normalize_where_value(mixed $value): mixed
     {
@@ -965,7 +965,7 @@ trait builds_wheres
     }
 
     /**
-     * Operadores de comparação aceitos em datas (sem LIKE/IN).
+     * Comparison operators allowed on dates (no LIKE/IN).
      */
     protected function sanitize_comparison_operator($operator, string $method): string
     {

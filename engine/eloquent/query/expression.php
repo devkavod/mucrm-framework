@@ -3,11 +3,11 @@
 namespace MUCRM\engine\eloquent\query;
 
 /**
- * Expressão SQL bruta, criada por DB::raw() ou pelo helper raw().
+ * Raw SQL expression, created by DB::raw() or the raw() helper.
  *
- * Quando usada em select()/group_by()/order_by(), a expressão é injetada
- * sem passar por sanitize_identifier(), permitindo funções e aliases livres.
- * Nunca monte a expressão com dados vindos do usuário.
+ * When used in select(), group_by(), or order_by(), the expression is injected
+ * without going through sanitize_identifier(), so functions and free aliases work.
+ * Never build the expression from user input.
  *
  * Exemplo:
  *   donation::query()->select(DB::raw('SUM(price) as total'))->first();
@@ -15,14 +15,14 @@ namespace MUCRM\engine\eloquent\query;
 final class expression
 {
     /**
-     * @param string $value SQL da expressão.
+     * @param string $value Expression SQL.
      */
     public function __construct(private readonly string $value)
     {
     }
 
     /**
-     * Retorna o SQL da expressão, sem escape.
+     * Returns the expression SQL, unescaped.
      */
     public function get_value(): string
     {
@@ -30,7 +30,7 @@ final class expression
     }
 
     /**
-     * Mesmo que get_value().
+     * Same as get_value().
      */
     public function __toString(): string
     {

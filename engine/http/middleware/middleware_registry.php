@@ -3,7 +3,7 @@
 namespace MUCRM\engine\http\middleware;
 
 /**
- * Registro de aliases de middleware (admin, user, auth:api, ...).
+ * Registry of middleware aliases (admin, user, auth:api, ...).
  */
 class middleware_registry
 {
@@ -11,7 +11,7 @@ class middleware_registry
     protected static array $aliases = [];
 
     /**
-     * Middlewares que já vêm no framework. Um alias igual no app vence.
+     * Middleware that ships with the framework. The same alias in the app wins.
      *
      * @var array<string, class-string>
      */
@@ -27,10 +27,10 @@ class middleware_registry
     ];
 
     /**
-     * Registra os middlewares encontrados na pasta (namespace MUCRM\http\middlewares).
-     * Sem pasta informada: app/http/middlewares e app/modules/{modulo}/middlewares.
+     * Registers middleware found in the folder (namespace MUCRM\http\middlewares).
+     * With no folder given: app/http/middlewares and app/modules/{module}/middlewares.
      *
-     * @param string|null $directory Pasta; padrão: app/http/middlewares e as dos módulos.
+     * @param string|null $directory Folder; default: app/http/middlewares and the modules'.
      */
     public static function discover(?string $directory = null): void
     {
@@ -77,8 +77,8 @@ class middleware_registry
     }
 
     /**
-     * Registra o alias de cada classe; classes que não estendem middleware ou sem alias
-     * são ignoradas.
+     * Registers each class's alias; classes that do not extend middleware, or have no alias,
+     * are ignored.
      *
      * @param array<class-string> $classes
      */
@@ -102,7 +102,7 @@ class middleware_registry
     }
 
     /**
-     * Classe do alias informado; se não for um alias registrado, devolve o próprio valor.
+     * Class for the given alias; if it is not a registered alias, returns the value itself.
      */
     public static function resolve(string $middleware): string
     {
@@ -110,18 +110,18 @@ class middleware_registry
     }
 
     /**
-     * Separa o middleware da rota em classe e parâmetros.
+     * Splits a route middleware into class and parameters.
      *
      *   'admin'            → [admin_auth::class, []]
-     *   'auth:api'         → [authenticate_api::class, []]   (alias registrado com ':')
+     *   'auth:api'         → [authenticate_api::class, []]   (alias registered with ':')
      *   'can:product.edit' → [authorize::class, ['product.edit']]
-     *   'role:admin,staff' → [classe do alias role, ['admin', 'staff']]
+     *   'role:admin,staff' → [class of the role alias, ['admin', 'staff']]
      *
      * @return array{0: string, 1: list<string>}
      */
     public static function parse(string $middleware): array
     {
-        // O nome inteiro é um alias (ex.: 'auth:api'): sem parâmetros.
+        // The whole name is an alias (e.g. 'auth:api'): no parameters.
         if (isset(self::$aliases[$middleware]) || isset(self::BUILT_IN[$middleware]) || !str_contains($middleware, ':')) {
             return [self::resolve($middleware), []];
         }

@@ -5,12 +5,12 @@ use MUCRM\engine\schema\blueprint;
 use MUCRM\engine\schema\schema;
 
 /**
- * Papéis no banco (trait has_roles no user): o admin cria o papel, marca as
- * permissões e dá o papel aos usuários, sem deploy.
+ * Database roles (has_roles trait on the user): the admin creates the role, sets the
+ * permissions, and assigns the role to users, with no deploy.
  *
- *   roles            o papel ("supervisor-vendas")
- *   permission_role  as permissões de cada papel ("invoice.approve", "customer.*")
- *   role_user        quem tem cada papel (tipo + id do usuário: serve para qualquer guard)
+ *   roles            the role ("supervisor-vendas")
+ *   permission_role  each role's permissions ("invoice.approve", "customer.*")
+ *   role_user        who has each role (user type + id: works for any guard)
  */
 return new class extends migration
 {

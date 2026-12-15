@@ -1,11 +1,11 @@
 const EXTENSION = /\.(vue|jsx|tsx|js|ts)$/
 
 /**
- * Encontra a página pedida pelo servidor no resultado de import.meta.glob.
+ * Finds the page the server asked for inside an import.meta.glob map.
  *
  *   inertia('users/Index')        → pages/users/Index.vue
- *   inertia('shop::admin/Index')  → modules/shop/admin/Index.vue do tema (sobrescrita)
- *                                   ou app/modules/shop/views/{vue|react}/admin/Index.vue
+ *   inertia('shop::admin/Index')  → theme modules/shop/admin/Index.vue (override)
+ *                                   or app/modules/shop/views/{vue|react}/admin/Index.vue
  *
  *   resolve: (name) => resolvePage(name, import.meta.glob([
  *       './pages/**\/*.vue',
@@ -17,7 +17,7 @@ export async function resolvePage(name, pages) {
     const loader = find(String(name), pages || {})
 
     if (!loader) {
-        throw new Error(`Página Inertia [${name}] não encontrada. Procurei em: ${candidates(String(name)).map(String).join(', ')}`)
+        throw new Error(`Inertia page [${name}] not found. Looked in: ${candidates(String(name)).map(String).join(', ')}`)
     }
 
     const module = typeof loader === 'function' ? await loader() : loader
@@ -41,7 +41,7 @@ function find(name, pages) {
 
 function candidates(name) {
     if (!/^([a-z][a-z0-9_]*::)?[A-Za-z0-9_\-]+(\/[A-Za-z0-9_\-]+)*$/.test(name)) {
-        throw new Error(`Nome de página Inertia inválido: [${name}].`)
+        throw new Error(`Invalid Inertia page name: [${name}].`)
     }
 
     const [module, page] = name.includes('::') ? name.split('::') : [null, name]

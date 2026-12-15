@@ -3,7 +3,7 @@
 namespace MUCRM\engine\eloquent\relations;
 
 /**
- * Relação polimórfica "um para um": como morph_many, mas devolve um registro.
+ * One-to-one polymorphic relation: like morph_many, but returns a single record.
  *
  *   class employee extends model
  *   {

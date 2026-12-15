@@ -3,9 +3,9 @@
 namespace MUCRM\engine\support;
 
 /**
- * Contexto de um ciclo: o ID da requisição e o que o kernel pendurar nele.
- * Abre no handle_request, no worker ao restaurar o job, e fecha no fim.
- * O log, a fila e o cliente HTTP leem sozinhos — o app não precisa passar.
+ * Context for one cycle: the request id and whatever the kernel hangs on it.
+ * Opens in handle_request, in the worker when a job is restored, and closes at the end.
+ * The log, the queue, and the HTTP client read it on their own — the app does not have to pass it.
  *
  *   request_context::id();           // string|null
  *   request_id();                    // helper
@@ -19,7 +19,7 @@ final class request_context
     private static ?array $bag = null;
 
     /**
-     * Abre o contexto. Sem $id, reaproveita o cabeçalho de entrada ou gera um novo.
+     * Opens the context. Without $id, reuses the incoming header or generates a new one.
      */
     public static function start(?string $id = null): void
     {
@@ -34,7 +34,7 @@ final class request_context
         ];
     }
 
-    /** Fecha o contexto do ciclo atual. */
+    /** Closes the context of the current cycle. */
     public static function end(): void
     {
         self::$bag = null;
@@ -77,7 +77,7 @@ final class request_context
     }
 
     /**
-     * Inclui request_id no array de contexto do log, sem sobrescrever se já veio na mão.
+     * Adds request_id to the log context array, without overwriting one that was passed in.
      *
      * @param array<string, mixed> $context
      * @return array<string, mixed>
@@ -99,7 +99,7 @@ final class request_context
     }
 
     /**
-     * Lê X-Request-ID (ou X-Correlation-ID) da requisição atual.
+     * Reads X-Request-ID (or X-Correlation-ID) from the current request.
      */
     public static function incoming_id(): ?string
     {

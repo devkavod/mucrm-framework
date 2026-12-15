@@ -5,23 +5,22 @@ namespace MUCRM\engine\support;
 use ArrayAccess;
 
 /**
- * Proxy "null-safe" usado pelo helper optional().
+ * Null-safe proxy used by the optional() helper.
  *
- * Acessar propriedades, chaves ou métodos de um valor null retorna null
- * em vez de gerar erro:
+ * Reading a property, key, or method on null returns null instead of an error:
  *
- *   optional(auth())->name;          // null quando não há usuário logado
- *   optional($team)->get_members();  // null quando $team é null
- *   optional($row)['score'];         // null quando $row é null
+ *   optional(auth())->name;          // null when nobody is logged in
+ *   optional($team)->get_members();  // null when $team is null
+ *   optional($row)['score'];         // null when $row is null
  */
 class optional implements ArrayAccess
 {
-    /** @param mixed $value Valor envolvido (pode ser null). */
+    /** @param mixed $value Wrapped value (may be null). */
     public function __construct(private mixed $value)
     {
     }
 
-    /** Propriedade do objeto ou chave do array; null se não existir. */
+    /** Object property or array key; null when it is missing. */
     public function __get(string $key): mixed
     {
         if (is_object($this->value)) {
@@ -35,7 +34,7 @@ class optional implements ArrayAccess
         return null;
     }
 
-    /** Indica se a propriedade ou chave existe e não é null. */
+    /** Whether the property or key exists and is not null. */
     public function __isset(string $key): bool
     {
         if (is_object($this->value)) {
@@ -49,7 +48,7 @@ class optional implements ArrayAccess
         return false;
     }
 
-    /** Chama o método no objeto; null se o valor não for objeto. */
+    /** Calls the method on the object; null when the value is not an object. */
     public function __call(string $method, array $arguments): mixed
     {
         if (is_object($this->value)) {
@@ -59,7 +58,7 @@ class optional implements ArrayAccess
         return null;
     }
 
-    /** Indica se a chave existe (arrays e ArrayAccess). */
+    /** Whether the key exists (arrays and ArrayAccess). */
     public function offsetExists(mixed $offset): bool
     {
         return is_array($this->value) || $this->value instanceof ArrayAccess
@@ -67,7 +66,7 @@ class optional implements ArrayAccess
             : false;
     }
 
-    /** Valor da chave; null se não existir. */
+    /** Value at the key; null when it is missing. */
     public function offsetGet(mixed $offset): mixed
     {
         return is_array($this->value) || $this->value instanceof ArrayAccess
@@ -75,7 +74,7 @@ class optional implements ArrayAccess
             : null;
     }
 
-    /** Define a chave (arrays e ArrayAccess). */
+    /** Sets the key (arrays and ArrayAccess). */
     public function offsetSet(mixed $offset, mixed $value): void
     {
         if (is_array($this->value) || $this->value instanceof ArrayAccess) {
@@ -83,7 +82,7 @@ class optional implements ArrayAccess
         }
     }
 
-    /** Remove a chave (arrays e ArrayAccess). */
+    /** Removes the key (arrays and ArrayAccess). */
     public function offsetUnset(mixed $offset): void
     {
         if (is_array($this->value) || $this->value instanceof ArrayAccess) {

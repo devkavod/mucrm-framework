@@ -8,11 +8,11 @@ use MUCRM\engine\schema\column_definition;
 use MUCRM\engine\schema\foreign_key_definition;
 
 /**
- * Gramática DDL do SQL Server (drivers sqlsrv e dblib).
+ * SQL Server DDL grammar (sqlsrv and dblib drivers).
  */
 final class sql_server_grammar extends grammar
 {
-    /** Envolve o identificador com colchetes: [nome]. */
+    /** Wraps the identifier in brackets: [name]. */
     public function wrap(string $value): string
     {
         return '[' . str_replace(']', ']]', $value) . ']';
@@ -114,8 +114,8 @@ final class sql_server_grammar extends grammar
             $this->unsupported('after/before/first no SQL Server (ordem física de coluna não é suportada)');
         }
 
-        // Coluna calculada (stored_as / virtual_as): [coluna] AS (expressão) [PERSISTED],
-        // sem tipo nem DEFAULT. NOT NULL e PRIMARY KEY exigem PERSISTED.
+        // Generated column (stored_as / virtual_as): [column] AS (expression) [PERSISTED],
+        // with no type and no DEFAULT. NOT NULL and PRIMARY KEY require PERSISTED.
         $generated = $this->generated_expression($column);
 
         if ($generated !== null) {
@@ -149,7 +149,7 @@ final class sql_server_grammar extends grammar
         $sql .= $nullable ? ' NULL' : ' NOT NULL';
 
         if (!$alter) {
-            // DEFAULT sem nome explícito: evita colisão de CONSTRAINT entre tabelas.
+            // DEFAULT with no explicit name: avoids CONSTRAINT name collisions across tables.
             if (!empty($column->attributes['useCurrent'])) {
                 $sql .= ' DEFAULT GETDATE()';
             } elseif (!empty($column->attributes['defaultRaw'])) {
@@ -169,20 +169,20 @@ final class sql_server_grammar extends grammar
             $this->unsupported('useCurrentOnUpdate no SQL Server');
         }
 
-        // comment() é ignorado: no SQL Server comentários de coluna são extended
-        // properties (sp_addextendedproperty), fora do DDL da coluna.
+        // comment() is ignored: on SQL Server column comments are extended
+        // properties (sp_addextendedproperty), outside the column DDL.
 
         return $sql;
     }
 
     /**
-     * Filtro WHERE ... IS NOT NULL para índice único com colunas nullable da própria
-     * blueprint. No SQL Server um índice único aceita um único NULL; com o filtro vale a
-     * regra do MySQL e do PostgreSQL (vários NULLs). Colunas que não estão na blueprint
-     * (índice criado depois, em schema::table) ficam sem filtro: a nulidade é desconhecida.
+     * WHERE ... IS NOT NULL filter for a unique index on nullable columns defined on
+     * this blueprint. On SQL Server a unique index allows a single NULL; the filter
+     * matches MySQL and PostgreSQL (many NULLs). Columns that are not on the blueprint
+     * (an index added later, in schema::table) get no filter: nullability is unknown.
      *
-     * @param blueprint    $blueprint Tabela do índice, com as colunas definidas nela.
-     * @param list<string> $columns   Colunas do índice.
+     * @param blueprint    $blueprint Table the index belongs to, with the columns defined on it.
+     * @param list<string> $columns   Index columns.
      */
     private function nullable_filter(blueprint $blueprint, array $columns): string
     {
@@ -198,8 +198,8 @@ final class sql_server_grammar extends grammar
     }
 
     /**
-     * @param blueprint                                                   $blueprint Tabela do índice.
-     * @param array{type: string, columns: list<string>, name: ?string} $index     Definição do índice.
+     * @param blueprint                                                   $blueprint Table the index belongs to.
+     * @param array{type: string, columns: list<string>, name: ?string} $index     Index definition.
      */
     private function compile_index_statement(blueprint $blueprint, array $index): string
     {
@@ -243,8 +243,8 @@ final class sql_server_grammar extends grammar
     }
 
     /**
-     * @param blueprint         $blueprint Tabela alterada.
-     * @param array<int, mixed> $command   Comando: [tipo, argumentos...].
+     * @param blueprint         $blueprint Table being altered.
+     * @param array<int, mixed> $command   Command: [type, arguments...].
      * @return list<string>
      */
     private function compile_command(blueprint $blueprint, array $command): array
@@ -287,8 +287,8 @@ final class sql_server_grammar extends grammar
     }
 
     /**
-     * No SQL Server, uma coluna com DEFAULT tem uma restrição (nome gerado, ex.: DF__tabela__col__4CF5)
-     * que impede o DROP COLUMN. Remove essa restrição, se existir, antes de remover a coluna.
+     * On SQL Server, a column with a DEFAULT has a constraint (generated name, e.g. DF__tabela__col__4CF5)
+     * that blocks DROP COLUMN. Drops that constraint, if it exists, before dropping the column.
      */
     private function compile_drop_default_constraint(string $table, string $column): string
     {
@@ -298,15 +298,15 @@ final class sql_server_grammar extends grammar
             . ' INNER JOIN sys.columns c ON c.object_id = dc.parent_object_id AND c.column_id = dc.parent_column_id'
             . ' WHERE dc.parent_object_id = OBJECT_ID(' . $this->quote_string($table) . ')'
             . ' AND c.name = ' . $this->quote_string($column) . ');'
-            // EXEC(...) não aceita chamadas de função: o comando é montado numa variável antes.
+            // EXEC(...) does not accept function calls: the statement is built in a variable first.
             . " DECLARE @drop_df nvarchar(400) = N'" . $alterTable . "' + QUOTENAME(@df);"
             . ' IF @df IS NOT NULL EXEC(@drop_df);';
     }
 
     /**
-     * Remove os índices (e restrições UNIQUE) que usam a coluna antes do DROP COLUMN, como o
-     * MySQL faz automaticamente. A chave primária nunca é removida. Usa um laço simples
-     * (compatível com SQL Server 2008+, sem STRING_AGG).
+     * Drops indexes (and UNIQUE constraints) that use the column before DROP COLUMN, the
+     * way MySQL does it automatically. The primary key is never dropped. Uses a simple loop
+     * (compatible with SQL Server 2008+, no STRING_AGG).
      */
     private function compile_drop_column_indexes(string $table, string $column): string
     {
@@ -329,11 +329,11 @@ final class sql_server_grammar extends grammar
     }
 
     /**
-     * Nome do índice a remover: usa o nome informado ou monta o nome padrão a partir das colunas.
+     * Name of the index to drop: the given name, or the default name built from the columns.
      *
-     * @param blueprint           $blueprint Tabela do índice.
-     * @param list<string>|string $index     Nome do índice ou lista de colunas.
-     * @param string              $type      Comando (dropIndex, dropUnique, dropFullText, dropSpatialIndex ou foreign).
+     * @param blueprint           $blueprint Table the index belongs to.
+     * @param list<string>|string $index     Index name or list of columns.
+     * @param string              $type      Command (dropIndex, dropUnique, dropFullText, dropSpatialIndex, or foreign).
      */
     private function resolve_index_name(blueprint $blueprint, array|string $index, string $type): string
     {

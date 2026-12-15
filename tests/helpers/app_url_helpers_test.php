@@ -20,6 +20,7 @@ class app_url_helpers_test extends TestCase
     protected function tearDown(): void
     {
         $_SERVER = $this->server;
+        $_GET = [];
         config::set('system.environment', null);
         config::set('system.debug', null);
         url_manager::reset_cache();
@@ -87,6 +88,31 @@ class app_url_helpers_test extends TestCase
 
         unset($_SERVER['HTTP_REFERER']);
         $this->assertSame('/inicio', previous_url('/inicio'));
+    }
+
+    public function test_intended_url_prefers_safe_redirect_query(): void
+    {
+        $_GET = ['redirect' => '/empresa?tab=sobre'];
+        unset($_SERVER['HTTP_REFERER']);
+        $this->assertSame('/empresa?tab=sobre', intended_url('/inicio'));
+
+        $_GET = ['redirect' => 'http://127.0.0.1/doar'];
+        $this->assertSame('http://127.0.0.1/doar', intended_url('/inicio'));
+
+        $_GET = ['redirect' => 'https://site-malicioso.com/x'];
+        $_SERVER['HTTP_REFERER'] = 'http://127.0.0.1/noticias';
+        $this->assertSame('http://127.0.0.1/noticias', intended_url('/inicio'));
+
+        $_GET = ['redirect' => '//evil.com'];
+        unset($_SERVER['HTTP_REFERER']);
+        $this->assertSame('/inicio', intended_url('/inicio'));
+
+        $_GET = ['redirect' => 'javascript:alert(1)'];
+        $this->assertSame('/inicio', intended_url('/inicio'));
+
+        $_GET = [];
+        unset($_SERVER['HTTP_REFERER']);
+        $this->assertSame('/inicio', intended_url('/inicio'));
     }
 
     public function test_query_string(): void

@@ -5,8 +5,8 @@ use MUCRM\engine\schema\blueprint;
 use MUCRM\engine\schema\schema;
 
 /**
- * Trilha de auditoria (trait auditable): quem mudou o quê, quando e de onde.
- * Lida pelo model MUCRM\engine\audit\audit e por $registro->audits.
+ * Audit trail (auditable trait): who changed what, when, and from where.
+ * Read by the MUCRM\engine\audit\audit model and by $record->audits.
  */
 return new class extends migration
 {

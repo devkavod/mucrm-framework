@@ -3,14 +3,14 @@
 namespace MUCRM\engine\queue;
 
 /**
- * Driver de fila que sabe dizer quantos jobs esperam e há quanto tempo. Os drivers
- * database e redis implementam; /up (checagem queue) e /metrics usam.
+ * Queue driver that can say how many jobs are waiting and for how long. The
+ * database and redis drivers implement this; /up (queue check) and /metrics use it.
  *
- * Por fila:
- *   size                jobs prontos para rodar agora (inclui os agendados que já venceram)
- *   delayed             jobs agendados para mais tarde
- *   reserved            jobs que um worker está processando
- *   oldest_age_seconds  há quantos segundos o job pronto mais velho espera (0 sem fila)
+ * Per queue:
+ *   size                jobs ready to run now (includes scheduled ones that are already due)
+ *   delayed             jobs scheduled for later
+ *   reserved            jobs a worker is processing
+ *   oldest_age_seconds  how many seconds the oldest ready job has been waiting (0 if empty)
  */
 interface reports_queue_stats
 {

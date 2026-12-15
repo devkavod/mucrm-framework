@@ -3,7 +3,7 @@
 namespace MUCRM\engine\support;
 
 /**
- * URL de uma rota nomeada, devolvida pelo helper to(); pode ser usada como string.
+ * URL of a named route, returned by the to() helper; usable as a string.
  *
  *   <a href="<?= to('shop') ?>" class="<?= to('shop')->is_route('*') ? 'active' : '' ?>">
  */
@@ -12,8 +12,8 @@ final class to_url implements \Stringable, \JsonSerializable
     private readonly string $url;
 
     /**
-     * @param string               $name   Nome da rota (ou caminho iniciado por '/').
-     * @param array<string, mixed> $params Parâmetros da rota; os que sobram vão para a query string.
+     * @param string               $name   Route name (or a path that starts with '/').
+     * @param array<string, mixed> $params Route parameters; leftovers go on the query string.
      */
     public function __construct(
         private readonly string $name,
@@ -23,9 +23,9 @@ final class to_url implements \Stringable, \JsonSerializable
     }
 
     /**
-     * True se a request atual bate nesta URL, ou em qualquer rota extra.
-     * `*` — esta URL e filhos (/shop marca /shop/items, não /shopping).
-     * `admin.posts.*` — prefixo da URL da rota admin.posts.
+     * True when the current request matches this URL, or any extra route.
+     * `*` — this URL and its children (/shop matches /shop/items, not /shopping).
+     * `admin.posts.*` — prefix of the admin.posts route URL.
      */
     public function is_route(string ...$routes): bool
     {
@@ -54,26 +54,26 @@ final class to_url implements \Stringable, \JsonSerializable
         return false;
     }
 
-    /** A URL completa. */
+    /** The full URL. */
     public function __toString(): string
     {
         return $this->url;
     }
 
     /**
-     * A URL assinada (ver url_signer): funciona sem login, só como foi gerada.
+     * The signed URL (see url_signer): works without login, only as it was generated.
      *
-     *   to('orders.approve', ['order' => 42])->signed(60);   // vale 60 minutos
-     *   to('newsletter.leave', ['customer' => 7])->signed(); // sem prazo
+     *   to('orders.approve', ['order' => 42])->signed(60);   // valid for 60 minutes
+     *   to('newsletter.leave', ['customer' => 7])->signed(); // no expiry
      *
-     * @param int|\DateTimeInterface|null $expires Minutos, uma data, ou null (sem prazo).
+     * @param int|\DateTimeInterface|null $expires Minutes, a date, or null (no expiry).
      */
     public function signed(int|\DateTimeInterface|null $expires = null): string
     {
         return url_signer::sign($this->url, $expires);
     }
 
-    /** Em JSON (props do Inertia, respostas de API) vira a URL, não um objeto. */
+    /** In JSON (Inertia props, API responses) this becomes the URL, not an object. */
     public function jsonSerialize(): string
     {
         return $this->url;

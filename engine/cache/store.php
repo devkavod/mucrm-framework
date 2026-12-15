@@ -5,8 +5,8 @@ namespace MUCRM\engine\cache;
 use Closure;
 
 /**
- * Contrato de um store de cache (arquivo, Redis, …).
- * O rate_limiter e o cache_manager falam só com esta interface.
+ * Contract for a cache store (file, Redis, …).
+ * The rate limiter and cache_manager only talk to this interface.
  */
 interface store
 {
@@ -35,8 +35,8 @@ interface store
     public function forget($key);
 
     /**
-     * Grava só se a chave ainda não existir (ou estiver expirada).
-     * Usado pela trava do scheduler e por mutexes semelhantes.
+     * Writes only if the key is missing (or already expired).
+     * Used by the scheduler lock and similar mutexes.
      *
      * @param mixed $value
      */

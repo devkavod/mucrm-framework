@@ -1,7 +1,12 @@
 <script setup>
 import { Link, usePage } from '@inertiajs/vue3'
+import { bootFromPage, hydrateFromWindow } from '@mucrm/lang.js'
 
+// MUCRM Translator Initialization: bootFromPage + hydrateFromWindow.
+// Pages only import { t }. Flash: Toaster + router.on('flash') in app.js.
 const page = usePage()
+bootFromPage(page.props)
+hydrateFromWindow()
 </script>
 
 <template>
@@ -17,15 +22,6 @@ const page = usePage()
                 </span>
             </nav>
         </header>
-
-        <div
-            v-for="(message, type) in page.flash"
-            :key="type"
-            class="mx-auto mt-6 max-w-3xl rounded-md border px-4 py-3 text-sm"
-            :class="type === 'error' ? 'border-red-900 bg-red-950 text-red-200' : 'border-emerald-900 bg-emerald-950 text-emerald-200'"
-        >
-            {{ message }}
-        </div>
 
         <main class="mx-auto max-w-3xl px-4 py-12">
             <slot />

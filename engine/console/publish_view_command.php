@@ -7,28 +7,28 @@ use MUCRM\engine\support\stack;
 use MUCRM\engine\template\view;
 
 /**
- * publish:view — copia uma view para o tema ativo, para personalizar sem mexer na origem.
+ * publish:view — copies a view into the active theme, so you can customize it without touching the source.
  *
- *   php mucrm publish:view blog.home         view do módulo blog  → themes/{tema}/modules/blog/home.mucrm.php
- *   php mucrm publish:view blog::posts/Show  página Inertia do módulo (stack vue/react)
- *                                            → themes/{tema}/vue/modules/blog/posts/Show.vue
- *   php mucrm publish:view errors.404        view do framework (errors.*, pagination.default, app...)
- *                                            → themes/{tema}/errors/404.mucrm.php
- *   php mucrm publish:view errors.minimal    só o layout das páginas de erro: muda o visual de todas
- *   php mucrm publish:view errors            todas as páginas de erro (as que o tema já tem ficam)
- *   php mucrm publish:view home             view do tema default → tema ativo (quando são diferentes)
+ *   php mucrm publish:view blog.home         a blog module view  → themes/{theme}/modules/blog/home.mucrm.php
+ *   php mucrm publish:view blog::posts/Show  an Inertia page of the module (vue/react stack)
+ *                                            → themes/{theme}/vue/modules/blog/posts/Show.vue
+ *   php mucrm publish:view errors.404        a framework view (errors.*, pagination.default, app...)
+ *                                            → themes/{theme}/errors/404.mucrm.php
+ *   php mucrm publish:view errors.minimal    only the error-page layout: changes the look of all of them
+ *   php mucrm publish:view errors            every error page (the ones the theme already has stay)
+ *   php mucrm publish:view home             a default-theme view → the active theme (when they differ)
  *
- * O nome é o mesmo usado no handler: $this->view('blog.home') ou inertia('blog::posts/Show').
- * A cópia no tema prevalece sobre a origem. As views .mucrm.php vão para a raiz do tema; só as
- * páginas Vue e React vão para a pasta da stack. Nunca sobrescreve, nem quando a cópia já existe
- * na pasta php/ do tema (projetos 2.3 a 2.5).
+ * The name is the same one used in the handler: $this->view('blog.home') or inertia('blog::posts/Show').
+ * The copy in the theme wins over the source. .mucrm.php views go to the theme root; only
+ * Vue and React pages go into the stack folder. It never overwrites, even when the copy already exists
+ * in the theme's php/ folder (projects 2.3 through 2.5).
  */
 final class publish_view_command
 {
     private const PAGE_EXTENSIONS = ['.vue', '.jsx', '.tsx', '.js', '.ts'];
 
     /**
-     * @param list<string> $argv Argumentos no formato do CLI: [0 => 'mucrm', 1 => comando, 2.. => argumentos].
+     * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
      */
     public function handle(array $argv, output $out): int
     {
@@ -43,7 +43,7 @@ final class publish_view_command
 
             $name = trim($positionals[0]);
 
-            // Pasta de views do framework: php mucrm publish:view errors (todas as páginas de erro).
+            // A framework view folder: php mucrm publish:view errors (every error page).
             if (preg_match('/^[A-Za-z0-9_\-]+$/', $name) === 1 && is_dir($this->engine_views($name))) {
                 return $this->publish_folder($name, $out);
             }
@@ -52,12 +52,12 @@ final class publish_view_command
                 ? [...$this->inertia_page($name), []]
                 : $this->php_view($name);
 
-            // Cópia fiel do original, sem mexer nas quebras de linha.
+            // A faithful copy of the original, without touching line breaks.
             scaffolding::write_files([$target => (string) file_get_contents($source)], $also, false);
 
-            $out->line('Copiada: ' . scaffolding::relative($source));
-            $out->line('Para:    ' . scaffolding::relative($target));
-            $out->line('Edite a cópia: ela prevalece sobre a original.');
+            $out->line('Copied:  ' . scaffolding::relative($source));
+            $out->line('To:      ' . scaffolding::relative($target));
+            $out->line('Edit the copy: it wins over the original.');
 
             return 0;
         } catch (\Throwable $e) {
@@ -66,15 +66,15 @@ final class publish_view_command
     }
 
     /**
-     * @return array{0: string, 1: string, 2: list<string>} [origem, destino, a mesma cópia na
-     *         pasta php/ do tema (2.3 a 2.5), que também impede a cópia]
+     * @return array{0: string, 1: string, 2: list<string>} [source, destination, the same copy in
+     *         the theme's php/ folder (2.3 through 2.5), which also blocks the copy]
      */
     private function php_view(string $name): array
     {
         $name = str_replace('/', '.', preg_replace('/\.mucrm\.php$/', '', $name) ?? $name);
 
         if (!preg_match('/^[A-Za-z0-9_\-]+(\.[A-Za-z0-9_\-]+)*$/', $name)) {
-            throw new \InvalidArgumentException("Nome de view inválido: {$name}. Ex.: blog.home ou errors.404.");
+            throw new \InvalidArgumentException("Invalid view name: {$name}. E.g. blog.home or errors.404.");
         }
 
         $theme = generator::theme();
@@ -87,7 +87,7 @@ final class publish_view_command
             [kernel::base_path("{$base}/" . view::PHP_FOLDER . "/{$relative}.mucrm.php")],
         ];
 
-        // 1. View de módulo: blog.home → app/modules/blog/views/home.mucrm.php (ou views/php/)
+        // 1. Module view: blog.home → app/modules/blog/views/home.mucrm.php (or views/php/)
         $module = strtolower($parts[0]);
 
         if (count($parts) > 1 && is_dir(kernel::base_path("app/modules/{$module}/views"))) {
@@ -98,20 +98,20 @@ final class publish_view_command
             ]);
 
             if ($source === null) {
-                throw new \InvalidArgumentException("O módulo {$module} não tem a view [{$relative}].");
+                throw new \InvalidArgumentException("The {$module} module does not have the view [{$relative}].");
             }
 
             return [$source, ...$target("modules/{$module}/{$relative}")];
         }
 
-        // 2. View do framework: errors.404, pagination.default, app, layout-default
+        // 2. Framework view: errors.404, pagination.default, app, layout-default
         $engine = dirname(__DIR__) . "/interval/views/{$path}.mucrm.php";
 
         if (is_file($engine)) {
             return [$engine, ...$target($path)];
         }
 
-        // 3. View do tema default, para o tema ativo
+        // 3. Default-theme view, copied into the active theme
         if ($theme !== 'default') {
             $source = $this->first_file([
                 "themes/default/{$path}.mucrm.php",
@@ -124,16 +124,16 @@ final class publish_view_command
         }
 
         throw new \InvalidArgumentException(
-            "View [{$name}] não encontrada em um módulo, no framework"
-            . ($theme !== 'default' ? ' nem no tema default.' : '.')
+            "View [{$name}] not found in a module, in the framework"
+            . ($theme !== 'default' ? ' or in the default theme.' : '.')
         );
     }
 
-    /** @return array{0: string, 1: string} [origem, destino] */
+    /** @return array{0: string, 1: string} [source, destination] */
     private function inertia_page(string $name): array
     {
         if (!preg_match('/^([a-z][a-z0-9_]*)::([A-Za-z0-9_\-]+(?:\/[A-Za-z0-9_\-]+)*)$/', $name, $m)) {
-            throw new \InvalidArgumentException("Nome de página inválido: {$name}. Ex.: blog::Home ou blog::posts/Show.");
+            throw new \InvalidArgumentException("Invalid page name: {$name}. E.g. blog::Home or blog::posts/Show.");
         }
 
         [, $module, $page] = $m;
@@ -141,7 +141,7 @@ final class publish_view_command
 
         if ($stack === stack::PHP) {
             throw new \InvalidArgumentException(
-                "A stack do projeto é php: use o nome da view (ex.: php mucrm publish:view {$module}.home)."
+                "The project stack is php: use the view name (e.g. php mucrm publish:view {$module}.home)."
             );
         }
 
@@ -149,7 +149,7 @@ final class publish_view_command
             $relative = "app/modules/{$module}/views/{$stack}/{$page}{$extension}";
 
             if (is_file(kernel::base_path($relative))) {
-                // A sobrescrita fica no tema da entrada JavaScript, onde o resolvePage procura (./modules/).
+                // The override lives in the JavaScript entry's theme, where resolvePage looks (./modules/).
                 $entry = stack::entry_in(view::theme_stack(), $stack);
                 $theme = $entry !== null ? explode('/', $entry[1])[1] : generator::theme();
 
@@ -160,12 +160,12 @@ final class publish_view_command
             }
         }
 
-        throw new \InvalidArgumentException("O módulo {$module} não tem a página [{$page}] em views/{$stack}/.");
+        throw new \InvalidArgumentException("The {$module} module does not have the page [{$page}] in views/{$stack}/.");
     }
 
     /**
-     * Copia todas as views de uma pasta do framework (errors, pagination) para o tema.
-     * As que o tema já tem ficam como estão.
+     * Copies every view from a framework folder (errors, pagination) into the theme.
+     * The ones the theme already has stay as they are.
      */
     private function publish_folder(string $folder, output $out): int
     {
@@ -175,35 +175,35 @@ final class publish_view_command
             [, $target, $also] = $this->php_view($folder . '.' . basename($source, '.mucrm.php'));
 
             if (file_exists($target) || array_filter($also, 'file_exists') !== []) {
-                $out->line('Já existe: ' . scaffolding::relative($target) . ' (mantida)');
+                $out->line('Already exists: ' . scaffolding::relative($target) . ' (kept)');
 
                 continue;
             }
 
-            // Cópia fiel do original, sem mexer nas quebras de linha.
+            // A faithful copy of the original, without touching line breaks.
             scaffolding::write_files([$target => (string) file_get_contents($source)], [], false);
-            $out->line('Copiada:   ' . scaffolding::relative($target));
+            $out->line('Copied:    ' . scaffolding::relative($target));
             $copied++;
         }
 
         if ($copied === 0) {
-            $out->error("O tema já tem todas as views de {$folder}/.");
+            $out->error("The theme already has every view in {$folder}/.");
 
             return 1;
         }
 
-        $out->line('Edite as cópias: elas prevalecem sobre as originais.');
+        $out->line('Edit the copies: they win over the originals.');
 
         return 0;
     }
 
-    /** Pasta das views internas do framework (errors, pagination...). */
+    /** Folder of the framework's internal views (errors, pagination...). */
     private function engine_views(string $folder): string
     {
         return dirname(__DIR__) . "/interval/views/{$folder}";
     }
 
-    /** @param list<string> $candidates Caminhos relativos à raiz. */
+    /** @param list<string> $candidates Paths relative to the root. */
     private function first_file(array $candidates): ?string
     {
         foreach ($candidates as $relative) {
@@ -217,10 +217,10 @@ final class publish_view_command
 
     private function usage(output $out): void
     {
-        $out->error('Uso:');
-        $out->error('  php mucrm publish:view blog.home          view do módulo blog');
-        $out->error('  php mucrm publish:view blog::posts/Show   página Vue/React do módulo');
-        $out->error('  php mucrm publish:view errors.404         view do framework');
-        $out->error('  php mucrm publish:view errors             todas as páginas de erro');
+        $out->error('Usage:');
+        $out->error('  php mucrm publish:view blog.home          a blog module view');
+        $out->error('  php mucrm publish:view blog::posts/Show   a Vue/React page of the module');
+        $out->error('  php mucrm publish:view errors.404         a framework view');
+        $out->error('  php mucrm publish:view errors             every error page');
     }
 }

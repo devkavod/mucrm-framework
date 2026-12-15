@@ -3,34 +3,34 @@
 namespace MUCRM\engine\support;
 
 /**
- * As chaves da aplicação: a atual (system.app_key) e as anteriores
- * (system.previous_keys), para trocar a chave sem perder o que já foi cifrado ou assinado.
+ * Application keys: the current one (system.app_key) and the previous ones
+ * (system.previous_keys), so you can rotate the key without losing what was already encrypted or signed.
  *
- *   APP_KEY=9c1f...                      cifra e assina tudo o que é novo
- *   APP_PREVIOUS_KEYS=4be2...,77aa...    só para ler: decifrar e conferir assinatura
+ *   APP_KEY=9c1f...                      encrypts and signs everything new
+ *   APP_PREVIOUS_KEYS=4be2...,77aa...    read only: decrypt and check signatures
  *
- * Quem usa: crypt (e o cast encrypted), a assinatura dos jobs da fila e a URL assinada.
- * Gravar sempre com a atual; ler tentando a atual e depois cada anterior, na ordem.
+ * Used by crypt (and the encrypted cast), queue job signatures, and signed URLs.
+ * Always write with the current key; when reading, try the current key, then each previous one, in order.
  *
- * php mucrm key:rotate gera a chave nova e passa a atual para as anteriores.
+ * php mucrm key:rotate generates the new key and moves the current one into the previous list.
  *
- * 'legacy' na lista de anteriores aceita a chave fixa que o crypt usava até a 3.34
- * (a mesma em todo projeto): só para ler dados antigos até regravá-los.
+ * 'legacy' in the previous list accepts the fixed key crypt used until 3.34
+ * (the same one in every project): only to read old data until it is rewritten.
  */
 final class app_key
 {
-    /** Nome, na lista de anteriores, da chave fixa do crypt até a 3.34. */
+    /** Name, in the previous-keys list, of the fixed crypt key used until 3.34. */
     public const LEGACY = 'legacy';
 
     /**
-     * Chave que o crypt usava até a 3.34, igual em todo projeto (estava no código).
-     * Só é aceita para ler, e só quando 'legacy' está em APP_PREVIOUS_KEYS, ou quando o
-     * projeto não tem app_key (o comportamento antigo).
+     * Key crypt used until 3.34, the same in every project (it lived in the code).
+     * Accepted only for reading, and only when 'legacy' is in APP_PREVIOUS_KEYS, or when
+     * the project has no app_key (the old behavior).
      */
     private const LEGACY_KEY = 'base64:ldEX/MiUand9MLOcISMn2PI/z5XXBCHRGBQCRVZl5fA=';
 
     /**
-     * A chave atual, ou null quando não há.
+     * The current key, or null when there is none.
      */
     public static function current(): ?string
     {
@@ -40,9 +40,9 @@ final class app_key
     }
 
     /**
-     * A chave atual; sem ela, lança erro dizendo para que ela faltou.
+     * The current key; without it, throws and says what needed it.
      *
-     * @param string $purpose O que precisava da chave ('A fila', 'URL assinada').
+     * @param string $purpose What needed the key ('The queue', 'Signed URL').
      */
     public static function require_current(string $purpose): string
     {
@@ -56,8 +56,8 @@ final class app_key
     }
 
     /**
-     * As chaves anteriores, na ordem configurada (array ou texto separado por vírgula),
-     * sem vazias, sem repetidas e sem a atual. 'legacy' vira a chave fixa antiga.
+     * Previous keys, in the configured order (array or comma-separated text),
+     * with empties, duplicates, and the current key removed. 'legacy' becomes the old fixed key.
      *
      * @return list<string>
      */
@@ -94,7 +94,7 @@ final class app_key
     }
 
     /**
-     * Atual primeiro, depois as anteriores: a ordem para conferir uma assinatura.
+     * Current key first, then the previous ones: the order used to check a signature.
      *
      * @return list<string>
      */
@@ -106,7 +106,7 @@ final class app_key
     }
 
     /**
-     * A chave fixa antiga do crypt (ver LEGACY_KEY).
+     * The old fixed crypt key (see LEGACY_KEY).
      */
     public static function legacy(): string
     {
@@ -114,8 +114,8 @@ final class app_key
     }
 
     /**
-     * 32 bytes para o AES-256 a partir do texto da chave: 'base64:...' é decodificado;
-     * qualquer outro texto (o hex de 64 caracteres do key:generate) passa por SHA-256.
+     * 32 bytes for AES-256 from the key text: 'base64:...' is decoded;
+     * any other text (the 64-character hex from key:generate) goes through SHA-256.
      */
     public static function material(string $key): string
     {
@@ -133,7 +133,7 @@ final class app_key
     }
 
     /**
-     * Uma chave nova: 64 caracteres hexadecimais (32 bytes aleatórios).
+     * A new key: 64 hex characters (32 random bytes).
      */
     public static function generate(): string
     {

@@ -7,8 +7,8 @@ use LogicException;
 use MUCRM\engine\eloquent\{builder, model};
 
 /**
- * Lado inverso da polimórfica: o registro (anexo, comentário) aponta para um
- * dono de qualquer tipo.
+ * Inverse side of a polymorphic relation: the record (attachment, comment)
+ * points at an owner of any type.
  *
  *   class attachment extends model
  *   {
@@ -19,29 +19,29 @@ use MUCRM\engine\eloquent\{builder, model};
  *   }
  *
  *   $attachment->attachable;                        // customer, supplier, invoice...
- *   attachment::with('attachable')->get();          // uma consulta por tipo de dono
- *   $attachment->attachable()->associate($invoice); // preenche tipo e chave (salve depois)
+ *   attachment::with('attachable')->get();          // one query per owner type
+ *   $attachment->attachable()->associate($invoice); // fills type and key (save afterwards)
  *
- * where_has e with_count não funcionam em morph_to: o dono pode estar em
- * qualquer tabela. Filtre pelo tipo (where('attachable_type', 'invoice')).
+ * where_has and with_count do not work on morph_to: the owner can live in
+ * any table. Filter by type (where('attachable_type', 'invoice')).
  */
 class morph_to extends relation
 {
-    /** Nome da relação no model (attachable). */
+    /** Relation name on the model (attachable). */
     protected string $name;
 
-    /** Coluna do tipo no registro (attachable_type). */
+    /** Type column on the record (attachable_type). */
     protected string $morphType;
 
-    /** Chave do dono configurada; null usa a chave primária de cada tipo. */
+    /** Configured owner key; null uses each type's primary key. */
     protected ?string $ownerKey;
 
     /**
-     * @param model       $parent   Registro que aponta (attachment).
-     * @param string      $name     Nome da relação (attachable).
-     * @param string      $type     Coluna do tipo (attachable_type).
-     * @param string      $id       Coluna da chave do dono (attachable_id).
-     * @param string|null $ownerKey Chave do dono (padrão: a PK do model do tipo).
+     * @param model       $parent   Record that points at the owner (attachment).
+     * @param string      $name     Relation name (attachable).
+     * @param string      $type     Type column (attachable_type).
+     * @param string      $id       Owner key column (attachable_id).
+     * @param string|null $ownerKey Owner key (default: the type model's primary key).
      */
     public function __construct(model $parent, string $name, string $type, string $id, ?string $ownerKey = null)
     {
@@ -57,7 +57,7 @@ class morph_to extends relation
             $query = $owner->new_query();
             $key   = $ownerKey ?? $owner->get_key_name();
         } else {
-            // Sem tipo: a consulta não é usada (constrain_to_nothing abaixo).
+            // No type: the query is unused (constrain_to_nothing below).
             $query = $parent->new_query();
             $key   = $ownerKey ?? 'id';
         }
@@ -77,7 +77,7 @@ class morph_to extends relation
     }
 
     /**
-     * O dono (ou null).
+     * The owner, or null.
      */
     public function get()
     {
@@ -85,7 +85,7 @@ class morph_to extends relation
     }
 
     /**
-     * Aponta o registro para este dono: preenche tipo e chave. Não salva.
+     * Points the record at this owner: fills type and key. Does not save.
      */
     public function associate(model $owner): model
     {
@@ -102,7 +102,7 @@ class morph_to extends relation
     }
 
     /**
-     * Desfaz o vínculo: tipo e chave voltam a null. Não salva.
+     * Clears the link: type and key go back to null. Does not save.
      */
     public function dissociate(): model
     {
@@ -113,13 +113,13 @@ class morph_to extends relation
     }
 
     /**
-     * Eager load: agrupa os registros pelo tipo e faz uma consulta por tipo
-     * (blocos de 1000 chaves, abaixo do limite de parâmetros do SQL Server).
+     * Eager load: groups records by type and runs one query per type
+     * (chunks of 1000 keys, under the SQL Server parameter limit).
      *
-     * @param array<int, model>     $models     Registros que apontam (attachments).
-     * @param string                $name       Nome da relação.
-     * @param Closure|null          $constraint Filtro aplicado à consulta de cada tipo.
-     * @param array<int|string,mixed> $nested   Relações aninhadas (with) dos donos.
+     * @param array<int, model>     $models     Records that point at an owner (attachments).
+     * @param string                $name       Relation name.
+     * @param Closure|null          $constraint Filter applied to each type's query.
+     * @param array<int|string,mixed> $nested   Nested relations (with) of the owners.
      */
     public function eager_load(array $models, string $name, ?Closure $constraint, array $nested): void
     {
@@ -169,9 +169,9 @@ class morph_to extends relation
     }
 
     /**
-     * Chave para casar o id gravado com o dono lido do banco. UUID não diferencia
-     * maiúsculas: o SQL Server devolve UNIQUEIDENTIFIER em maiúsculas, e o id gravado
-     * na coluna de texto costuma estar em minúsculas.
+     * Key used to match the stored id with the owner read from the database. UUIDs
+     * are case-insensitive: SQL Server returns UNIQUEIDENTIFIER in uppercase, and the
+     * id stored in the text column is usually lowercase.
      */
     private static function match_key(mixed $id): string
     {
@@ -180,7 +180,7 @@ class morph_to extends relation
         return \MUCRM\engine\support\str::is_uuid($id) ? strtolower($id) : $id;
     }
 
-    // ─── Não suportado em morph_to ──────────────────────────────────────────
+    // Not supported on morph_to
 
     public function get_qualified_foreign_key_name(): string
     {

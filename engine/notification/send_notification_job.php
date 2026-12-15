@@ -6,10 +6,11 @@ use MUCRM\engine\queue\job;
 use MUCRM\engine\queue\queue;
 
 /**
- * Entrega pela fila um canal de notificação com $queue = true. Um job por canal:
- * se o webhook falhar e voltar à fila, o registro no banco não é gravado de novo.
+ * Delivers one notification channel through the queue when $queue = true. One job
+ * per channel: if the webhook fails and goes back on the queue, the database row
+ * is not written again.
  *
- * Payload: ['channel' => 'webhook', 'prepared' => [...]] — só dados.
+ * Payload: ['channel' => 'webhook', 'prepared' => [...]] — data only.
  */
 final class send_notification_job extends job
 {
@@ -19,9 +20,9 @@ final class send_notification_job extends job
     public array $backoff = [30, 120, 600];
 
     /**
-     * O canal pode pedir outras tentativas e esperas (o webhook: 'tries' e 'backoff'
-     * no envio preparado). O worker monta o job de novo a cada tentativa, então vale
-     * em todas.
+     * The channel can ask for different tries and delays (webhook: 'tries' and
+     * 'backoff' on the prepared delivery). The worker builds the job again on every
+     * attempt, so this applies to all of them.
      *
      * @param array<string, mixed> $data
      */
@@ -41,7 +42,7 @@ final class send_notification_job extends job
     }
 
     /**
-     * Enfileira o envio preparado de um canal.
+     * Queues a channel's prepared delivery.
      *
      * @param array<string, mixed> $prepared
      */

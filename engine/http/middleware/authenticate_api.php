@@ -7,13 +7,13 @@ use MUCRM\engine\cache\cache_manager;
 use MUCRM\engine\eloquent\container;
 
 /**
- * Autentica requisições da API pelo token Bearer.
+ * Authenticates API requests with a Bearer token.
  *
- * Responde 401 quando o token falta, é inválido ou expirou; caso contrário,
- * injeta o usuário dono do token em request()->user().
+ * Answers 401 when the token is missing, invalid, or expired; otherwise
+ * injects the token's user into request()->user().
  *
- * A aplicação estende esta classe apenas para definir o alias, por exemplo
- * em app/http/middlewares/authenticate_api.php:
+ * The application extends this class only to set the alias, for example
+ * in app/http/middlewares/authenticate_api.php:
  *
  *   class authenticate_api extends \MUCRM\engine\http\middleware\authenticate_api
  *   {
@@ -23,7 +23,7 @@ use MUCRM\engine\eloquent\container;
 class authenticate_api extends middleware
 {
     /**
-     * Valida o Bearer token e injeta o usuário autenticado em request()->user().
+     * Validates the Bearer token and injects the authenticated user into request()->user().
      */
     public function handle(): bool
     {

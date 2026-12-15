@@ -3,15 +3,15 @@
 namespace MUCRM\engine\database\factories;
 
 /**
- * Dados falsos para factories e seeders, com cara de empresa brasileira: nomes,
- * empresas, CNPJ e CPF com dígitos certos, telefone, CEP, valores e datas.
- * Sem biblioteca de fora.
+ * Fake data for factories and seeders, with the look of a Brazilian company: names,
+ * companies, CNPJ and CPF with valid check digits, phone, postal code, amounts, and dates.
+ * No third-party library.
  *
  *   $this->fake->company();        // "Mercado Bom Preço Ltda"
- *   $this->fake->cnpj();           // "11.222.333/0001-81" (passa na regra cnpj)
+ *   $this->fake->cnpj();           // "11.222.333/0001-81" (passes the cnpj rule)
  *   $this->fake->decimal(10, 500); // "237.40"
  *
- * Com semente, os mesmos valores em toda execução (um teste que falha falha igual):
+ * With a seed, the same values on every run (a failing test fails the same way):
  *
  *   new fake(2026)
  */
@@ -59,31 +59,31 @@ final class fake
     ];
 
     /**
-     * Estado do gerador com semente (xorshift de 32 bits, só deste objeto: não mexe no
-     * mt_rand() do resto do app). null: sem semente, usa random_int().
+     * Seeded generator state (32-bit xorshift, local to this object: it does not touch
+     * the rest of the app's mt_rand()). null: no seed, uses random_int().
      */
     private ?int $state = null;
 
-    /** Contador para valores únicos (e-mails) no processo todo: duas factories não repetem. */
+    /** Counter for unique values (emails) across the whole process: two factories do not collide. */
     private static int $unique = 0;
 
     public function __construct(?int $seed = null)
     {
         if ($seed !== null) {
-            // Mistura a semente para que 0, 1, 2... não comecem parecidos (e nunca 0).
+            // Mixes the seed so 0, 1, 2... do not start out looking alike (and never 0).
             $this->state = (($seed * 2654435761) ^ 0x9E3779B9) & 0xFFFFFFFF ?: 1;
         }
     }
 
-    // ─── Números e escolhas ──────────────────────────────────────────────────
+    // Numbers and choices
 
-    /** Número inteiro entre $min e $max (inclusive). */
+    /** Integer between $min and $max (inclusive). */
     public function number(int $min = 0, int $max = 1000): int
     {
         return $this->int($min, $max);
     }
 
-    /** Valor com casas decimais, em texto (como o cast decimal: sem perder centavo). */
+    /** Value with decimal places, as text (like the decimal cast: no lost cents). */
     public function decimal(float|int $min = 0, float|int $max = 1000, int $places = 2): string
     {
         $scale = 10 ** $places;
@@ -92,14 +92,14 @@ final class fake
         return number_format($cents / $scale, $places, '.', '');
     }
 
-    /** true com a chance informada (0 a 100). */
+    /** true with the given chance (0 to 100). */
     public function boolean(int $chanceOfTrue = 50): bool
     {
         return $this->int(1, 100) <= $chanceOfTrue;
     }
 
     /**
-     * Um item da lista.
+     * One item from the list.
      *
      * @template T
      * @param list<T> $items
@@ -116,7 +116,7 @@ final class fake
         return $items[$this->int(0, count($items) - 1)];
     }
 
-    /** Sequência de dígitos (com zeros à esquerda). */
+    /** Digit sequence (zero-padded). */
     public function digits(int $length): string
     {
         $digits = '';
@@ -128,7 +128,7 @@ final class fake
         return $digits;
     }
 
-    // ─── Pessoas e empresas ──────────────────────────────────────────────────
+    // People and companies
 
     public function first_name(): string
     {
@@ -152,8 +152,8 @@ final class fake
     }
 
     /**
-     * E-mail que não se repete no processo, no domínio reservado example.com
-     * (nunca de alguém de verdade).
+     * An email that does not repeat in this process, on the reserved example.com
+     * domain (never a real person's address).
      */
     public function email(?string $name = null): string
     {
@@ -164,7 +164,7 @@ final class fake
         return ($local === '' ? 'contato' : $local) . '.' . self::$unique . '@example.com';
     }
 
-    /** CPF com os dígitos verificadores certos: 123.456.789-09 (sem máscara com $masked = false). */
+    /** CPF with valid check digits: 123.456.789-09 (unmasked when $masked = false). */
     public function cpf(bool $masked = true): string
     {
         do {
@@ -186,7 +186,7 @@ final class fake
             : $base;
     }
 
-    /** CNPJ numérico (matriz, 0001) com os dígitos verificadores certos: 11.222.333/0001-81. */
+    /** Numeric CNPJ (head office, 0001) with valid check digits: 11.222.333/0001-81. */
     public function cnpj(bool $masked = true): string
     {
         do {
@@ -214,7 +214,7 @@ final class fake
             : $base;
     }
 
-    /** Celular com DDD de uma capital: (11) 98765-4321. */
+    /** Mobile number with a capital-city area code: (11) 98765-4321. */
     public function phone(): string
     {
         $ddd = $this->element(self::CITIES)[2];
@@ -222,7 +222,7 @@ final class fake
         return '(' . $ddd . ') 9' . $this->digits(4) . '-' . $this->digits(4);
     }
 
-    // ─── Endereço ────────────────────────────────────────────────────────────
+    // Address
 
     public function cep(): string
     {
@@ -239,13 +239,13 @@ final class fake
         return $this->element(self::CITIES)[0];
     }
 
-    /** Sigla do estado (UF). */
+    /** State code (UF). */
     public function state(): string
     {
         return $this->element(self::CITIES)[1];
     }
 
-    // ─── Texto ───────────────────────────────────────────────────────────────
+    // Text
 
     public function word(): string
     {
@@ -263,10 +263,10 @@ final class fake
         return ucfirst(implode(' ', $list)) . '.';
     }
 
-    // ─── Datas e identificadores ─────────────────────────────────────────────
+    // Dates and identifiers
 
     /**
-     * Data e hora entre as duas datas (texto que o strtotime entende), em 'Y-m-d H:i:s'.
+     * Date and time between the two dates (text strtotime understands), as 'Y-m-d H:i:s'.
      */
     public function date_time(string $from = '-1 year', string $to = 'now'): string
     {
@@ -280,13 +280,13 @@ final class fake
         return date('Y-m-d H:i:s', $this->int($start, $end));
     }
 
-    /** Data entre as duas datas, em 'Y-m-d'. */
+    /** Date between the two dates, as 'Y-m-d'. */
     public function date(string $from = '-1 year', string $to = 'now'): string
     {
         return substr($this->date_time($from, $to), 0, 10);
     }
 
-    /** UUID versão 4. */
+    /** UUID version 4. */
     public function uuid(): string
     {
         $bytes = '';
@@ -301,7 +301,7 @@ final class fake
         return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($bytes), 4));
     }
 
-    /** Inteiro entre $min e $max: random_int() sem semente; o xorshift com semente. */
+    /** Integer between $min and $max: random_int() without a seed; xorshift with one. */
     private function int(int $min, int $max): int
     {
         if ($min > $max) {
@@ -314,13 +314,13 @@ final class fake
 
         $range = $max - $min + 1;
 
-        // Faixa maior que 31 bits (datas em segundos, por exemplo): junta dois sorteios.
+        // A range wider than 31 bits (dates in seconds, for example): combine two draws.
         $value = $range > 0x7FFFFFFF ? (($this->next() << 30) ^ $this->next()) : $this->next();
 
         return $min + ($value % $range);
     }
 
-    /** Próximo número do xorshift (32 bits). */
+    /** Next xorshift number (32 bits). */
     private function next(): int
     {
         $x = (int) $this->state;
@@ -331,7 +331,7 @@ final class fake
         return $this->state = $x & 0xFFFFFFFF;
     }
 
-    /** Texto sem acento, minúsculo, com o separador no lugar dos espaços. */
+    /** Lowercase text without accents, with the separator in place of spaces. */
     private static function slug(string $text, string $separator): string
     {
         $ascii = strtr($text, [

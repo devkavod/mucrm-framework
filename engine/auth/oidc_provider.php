@@ -6,14 +6,14 @@ use MUCRM\engine\http\http;
 use RuntimeException;
 
 /**
- * Provedor OpenID Connect: URL de autorização, troca de código e validação do id_token.
+ * OpenID Connect provider: authorization URL, code exchange, and id_token validation.
  *
  *   $oidc = oidc_provider::from_config('google');
  *   redirect($oidc->authorization_url($state, $nonce));
  *   $identity = $oidc->identity_from_code($code);
  *   auth::login_from_oidc($identity);
  *
- * Em testes, use `with_static_key()` (HS256) em vez de JWKS.
+ * In tests, use `with_static_key()` (HS256) instead of JWKS.
  */
 final class oidc_provider
 {
@@ -33,8 +33,8 @@ final class oidc_provider
     }
 
     /**
-     * Lê config auth.oidc.{name} (issuer, client_id, client_secret, redirect,
-     * authorization_endpoint, token_endpoint, jwks_uri opcional).
+     * Reads config auth.oidc.{name} (issuer, client_id, client_secret, redirect,
+     * authorization_endpoint, token_endpoint, optional jwks_uri).
      */
     public static function from_config(string $name = 'default'): self
     {
@@ -58,7 +58,7 @@ final class oidc_provider
     }
 
     /**
-     * Chave simétrica/PEM para validar id_token sem JWKS (testes).
+     * Symmetric or PEM key to validate the id_token without JWKS (tests).
      */
     public function with_static_key(string $key, string $alg = 'HS256'): self
     {
@@ -89,7 +89,7 @@ final class oidc_provider
     }
 
     /**
-     * Troca o code por tokens e devolve a identidade do id_token.
+     * Exchanges the code for tokens and returns the identity from the id_token.
      */
     public function identity_from_code(string $code, ?string $expectedNonce = null): oidc_identity
     {

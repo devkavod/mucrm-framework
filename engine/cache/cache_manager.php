@@ -3,8 +3,8 @@
 namespace MUCRM\engine\cache;
 
 /**
- * Gerenciador de stores de cache isolados por contexto/namespace.
- * O driver vem de system.cache.default (file|redis). Sem chave, file.
+ * Manager for cache stores isolated by context or namespace.
+ * The driver comes from system.cache.default (file|redis). With no key, file.
  *
  * Uso:
  *   cache_manager::store('admin')->set('key', $value);
@@ -15,11 +15,11 @@ class cache_manager
     /** @var array<string, store> */
     protected static array $stores = [];
 
-    /** Quando true, make() devolve array_cache (cache_fake). */
+    /** When true, make() returns array_cache (cache_fake). */
     private static bool $array_stores = false;
 
     /**
-     * Retorna (ou cria) um store isolado pelo nome.
+     * Returns (or creates) a store isolated by name.
      *
      * @return store
      */
@@ -35,7 +35,7 @@ class cache_manager
     }
 
     /**
-     * Força stores em memória (testes). true liga; false volta ao driver real.
+     * Forces in-memory stores (tests). true turns them on; false goes back to the real driver.
      */
     public static function use_array_stores(bool $enabled = true): void
     {
@@ -44,7 +44,7 @@ class cache_manager
     }
 
     /**
-     * Alias semântico de store() para namespaces de contexto.
+     * Semantic alias of store() for context namespaces.
      *
      * @return store
      */
@@ -54,7 +54,7 @@ class cache_manager
     }
 
     /**
-     * Troca o driver em runtime (testes). Limpa os stores em memória.
+     * Swaps the driver at runtime (tests). Clears the in-memory stores.
      */
     public static function flush_for_test(): void
     {
@@ -62,7 +62,7 @@ class cache_manager
     }
 
     /**
-     * Proxy para o store default — cache_manager::get('key').
+     * Proxy to the default store — cache_manager::get('key').
      */
     public static function __callStatic(string $method, array $arguments)
     {

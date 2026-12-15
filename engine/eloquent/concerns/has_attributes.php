@@ -5,8 +5,8 @@ namespace MUCRM\engine\eloquent\concerns;
 /**
  * Trait has_attributes
  *
- * Gerencia os atributos da entidade, manipulação de casts, verificação de
- * mass-assignment (fillable/guarded) e controle de alterações (dirty/original).
+ * Manages the entity's attributes: casts, mass-assignment checks
+ * (fillable/guarded), and change tracking (dirty/original).
  *
  * @property array $attributes
  * @property array $original
@@ -22,20 +22,20 @@ namespace MUCRM\engine\eloquent\concerns;
 trait has_attributes
 {
     /**
-     * Converte um atributo para o tipo definido no array $casts.
-     * Suporta: int, bool, float, decimal (ou decimal:2), array/json, string, date/datetime,
-     * encrypted (ou encrypted:array) e backed enum (a classe do enum como cast).
+     * Casts an attribute to the type declared in $casts.
+     * Supports: int, bool, float, decimal (or decimal:2), array/json, string, date/datetime,
+     * encrypted (or encrypted:array), and a backed enum (the enum class as the cast).
      *
-     * decimal devolve texto ('1234.50'), nunca float: dinheiro não pode perder centavo
-     * na conta do PHP. Com casas (decimal:2), arredonda no texto, metade para cima.
+     * decimal returns text ('1234.50'), never float: money must not lose a cent
+     * in PHP arithmetic. With a scale (decimal:2), it rounds the text, half away from zero.
      *
-     * encrypted fica em texto puro na memória e cifrado no banco: só o valor que
-     * vem do banco ($fromDatabase) é decifrado; attributes_for_database() cifra.
+     * encrypted stays as plain text in memory and ciphertext in the database: only a value
+     * coming from the database ($fromDatabase) is decrypted; attributes_for_database() encrypts.
      *
-     * @param string $key          Nome do atributo.
-     * @param mixed  $value        Valor bruto.
-     * @param bool   $fromDatabase true quando o valor veio de uma linha do banco.
-     * @return mixed Valor convertido.
+     * @param string $key          Attribute name.
+     * @param mixed  $value        Raw value.
+     * @param bool   $fromDatabase true when the value came from a database row.
+     * @return mixed The converted value.
      */
     protected function cast_attribute(string $key, $value, bool $fromDatabase = false)
     {
@@ -80,7 +80,7 @@ trait has_attributes
 
             case 'bool':
             case 'boolean':
-                // filter_var é mais rigoroso com strings "0" e "false"
+                // filter_var is stricter with the strings "0" and "false"
                 return filter_var($value, FILTER_VALIDATE_BOOLEAN);
 
             case 'float':
@@ -121,8 +121,8 @@ trait has_attributes
     }
 
     /**
-     * Valor para o backed enum do cast. Aceita o próprio enum ou o valor que o banco
-     * guarda ('paid', 1). Valor que não existe no enum é recusado.
+     * Value for the cast's backed enum. Accepts the enum itself or the value the database
+     * stores ('paid', 1). A value that is not in the enum is rejected.
      */
     protected function cast_to_enum(string $key, string $enum, mixed $value): \BackedEnum
     {
@@ -138,7 +138,7 @@ trait has_attributes
             throw new \InvalidArgumentException('[' . $key . '] espera ' . $enum . ', veio ' . get_class($value) . '.');
         }
 
-        // Enum de inteiro: o banco pode devolver '1' em texto.
+        // Integer enum: the database may return '1' as text.
         $cases = $enum::cases();
 
         if ($cases !== [] && is_int($cases[0]->value) && is_numeric($value)) {
@@ -153,8 +153,8 @@ trait has_attributes
     }
 
     /**
-     * Decifra um atributo encrypted vindo do banco. Falha com o nome do atributo
-     * (dado gravado sem cifra ou com outra chave), nunca devolve lixo.
+     * Decrypts an encrypted attribute coming from the database. It fails with the attribute name
+     * (data stored without encryption, or with another key) instead of returning garbage.
      */
     protected function decrypt_attribute(string $key, string $payload): string
     {
@@ -166,10 +166,10 @@ trait has_attributes
     }
 
     /**
-     * Verifica se um atributo é permito para mass-assignment (fillable).
+     * Whether an attribute is allowed for mass assignment (fillable).
      *
-     * @param string $key Nome do atributo.
-     * @return bool Retorna true se o atributo for preenchível.
+     * @param string $key Attribute name.
+     * @return bool True when the attribute is fillable.
      */
     public function is_fillable(string $key): bool
     {
@@ -177,10 +177,10 @@ trait has_attributes
     }
 
     /**
-     * Preenche o modelo com um array de atributos respeitando o mass-assignment.
+     * Fills the model from an array of attributes, honoring mass assignment.
      *
-     * @param array $attributes Array de atributos.
-     * @return static O modelo atual para encadeamento.
+     * @param array $attributes Attribute array.
+     * @return static The current model, for chaining.
      */
     public function fill(array $attributes)
     {
@@ -190,10 +190,10 @@ trait has_attributes
     }
 
     /**
-     * Preenche o modelo com um array de atributos ignorando o mass-assignment.
+     * Fills the model from an array of attributes, ignoring mass assignment.
      *
-     * @param array $attributes Array de atributos.
-     * @return static O modelo atual para encadeamento.
+     * @param array $attributes Attribute array.
+     * @return static The current model, for chaining.
      */
     public function force_fill(array $attributes)
     {
@@ -205,10 +205,10 @@ trait has_attributes
     }
 
     /**
-     * Preenche apenas os atributos permitidos pelo $fillable.
-     * Protege contra mass-assignment de campos não autorizados.
+     * Fills only the attributes allowed by $fillable.
+     * Guards against mass-assigning fields that are not allowed.
      *
-     * @param array $attributes Atributos recebidos (ex: dados do POST).
+     * @param array $attributes Incoming attributes (POST data, for example).
      */
     protected function fill_attributes(array $attributes)
     {
@@ -233,9 +233,9 @@ trait has_attributes
     }
 
     /**
-     * Libera a relação com contagem ou com join
-     * @param string $key Nome do atributo.
-     * @return bool Retorna true se for um atributo de runtime.
+     * Allows a relation that carries a count or a join.
+     * @param string $key Attribute name.
+     * @return bool True when it is a runtime attribute.
      */
     protected function is_runtime_attribute(string $key): bool
     {
@@ -245,16 +245,16 @@ trait has_attributes
     }
 
     /**
-     * Retorna apenas os atributos que foram alterados desde o carregamento.
+     * Returns only the attributes that changed since the model was loaded.
      *
-     * @return array Array de atributos modificados.
+     * @return array The attributes that changed.
      */
     public function get_dirty(): array
     {
         $dirty = [];
 
         foreach ($this->attributes as $key => $value) {
-            // Se a chave não existe no original ou o valor mudou
+            // When the key is missing from the original, or the value changed
             if (!array_key_exists($key, $this->original) || $value !== $this->original[$key]) {
                 $dirty[$key] = $value;
             }
@@ -264,9 +264,9 @@ trait has_attributes
     }
 
     /**
-     * Verifica se o model foi modificado.
+     * Whether the model has been modified.
      *
-     * @return bool Retorna true se houver modificações não salvas.
+     * @return bool True when there are unsaved changes.
      */
     public function is_dirty(): bool
     {
@@ -274,10 +274,10 @@ trait has_attributes
     }
 
     /**
-     * Define um atributo diretamente com retorno fluente.
-     * @param string $key O nome do atributo.
-     * @param mixed $value O valor a ser definido.
-     * @return static O modelo atual.
+     * Sets an attribute directly and returns the model.
+     * @param string $key The attribute name.
+     * @param mixed $value The value to set.
+     * @return static The current model.
      */
     public function set_attribute(string $key, $value)
     {
@@ -287,7 +287,7 @@ trait has_attributes
     }
 
     /**
-     * Retorna o dicionário bruto de atributos do model.
+     * Returns the model's raw attribute dictionary.
      */
     public function get_attributes(): array
     {
@@ -295,23 +295,23 @@ trait has_attributes
     }
 
     /**
-     * Número em texto, sem passar por float: '1234.5' com 2 casas vira '1234.50',
-     * '0.125' vira '0.13'. Valor que não é número volta como texto, sem mudar.
+     * A number as text, without going through float: '1234.5' with 2 places becomes '1234.50',
+     * '0.125' becomes '0.13'. A value that is not a number comes back as text, unchanged.
      *
-     * @param mixed    $value  Texto, inteiro ou float.
-     * @param int|null $places Casas decimais; null mantém as que vieram.
+     * @param mixed    $value  Text, integer, or float.
+     * @param int|null $places Decimal places; null keeps however many arrived.
      */
     public static function decimal_string(mixed $value, ?int $places = null): string
     {
         if (is_float($value)) {
-            // Menor representação exata do float (10.1 → '10.1', não 10.0999...).
+            // Shortest exact representation of the float (10.1 → '10.1', not 10.0999...).
             $value = var_export($value, true);
         }
 
         $text = trim((string) $value);
 
         if (preg_match('/^([+-])?(\d*)(?:\.(\d*))?$/', $text, $m) !== 1 || ($m[2] === '' && ($m[3] ?? '') === '')) {
-            // Notação científica (1.0E+25) ou texto qualquer.
+            // Scientific notation (1.0E+25) or any other text.
             if ($places !== null && is_numeric($text)) {
                 return sprintf('%.' . max(0, $places) . 'F', (float) $text);
             }
@@ -331,7 +331,7 @@ trait has_attributes
                 $fraction = substr($fraction, 0, $places);
 
                 if ($roundUp) {
-                    // Soma 1 na última casa mantida, levando o "vai um" para a esquerda.
+                    // Add 1 to the last kept digit, carrying the overflow to the left.
                     $digits = $integer . $fraction;
                     $i      = strlen($digits) - 1;
 
@@ -360,9 +360,9 @@ trait has_attributes
     }
 
     /**
-     * Atributos no formato que o banco recebe: array/json vira JSON, bool vira 0/1 e
-     * data vira ISO 8601 (Y-m-d\TH:i:s, lida igual em qualquer idioma do SQL Server).
-     * Antes, o PDO gravava o texto "Array" e o false como ''.
+     * Attributes in the shape the database receives: array/json becomes JSON, bool becomes 0/1, and
+     * a date becomes ISO 8601 (Y-m-d\TH:i:s, read the same way in any SQL Server language).
+     * Before this, PDO stored the text "Array" and false as ''.
      *
      * @param array<string, mixed> $attributes
      * @return array<string, mixed>
@@ -398,8 +398,8 @@ trait has_attributes
     }
 
     /**
-     * Sincroniza os atributos atuais com os originais.
-     * Chamado automaticamente após save() e update().
+     * Syncs the current attributes with the originals.
+     * Called automatically after save() and update().
      */
     public function sync_original()
     {
@@ -407,12 +407,12 @@ trait has_attributes
     }
 
     /**
-     * Converte o modelo e suas relações para um array.
-     * Previne recursão infinita usando a profundidade (depth) e array de visitados.
+     * Converts the model and its relations to an array.
+     * Stops infinite recursion with a depth limit and a set of visited hashes.
      *
-     * @param int $depth Profundidade atual da conversão.
-     * @param array $visited Histórico de hashes já visitados.
-     * @return array Representação do modelo em array.
+     * @param int $depth Current conversion depth.
+     * @param array $visited Hashes already visited.
+     * @return array The model as an array.
      */
     public function to_array(int $depth = 0, array &$visited = []): array
     {
@@ -426,14 +426,14 @@ trait has_attributes
 
         $data = [];
 
-        // atributos
+        // attributes
         foreach ($this->attributes as $key => $value) {
             if (!in_array($key, $this->hidden, true)) {
                 $data[$key] = $value;
             }
         }
 
-        // relações
+        // relations
         foreach ($this->relations as $key => $value) {
             if (in_array($key, $this->hidden, true)) {
                 continue;
@@ -442,16 +442,16 @@ trait has_attributes
             $data[$key] = $this->serialize_relation_value($value, $depth, $visited);
         }
 
-        // $visited guarda só o caminho atual (ancestrais): interrompe ciclos A → B → A,
-        // mas um mesmo model compartilhado por vários pais continua sendo serializado.
+        // $visited holds only the current path (ancestors): it breaks cycles A → B → A,
+        // but the same model shared by several parents is still serialized.
         unset($visited[$hash]);
 
         return $data;
     }
 
     /**
-     * Serializa o valor de uma relação: models viram array (com controle de
-     * profundidade e ciclos), Collections/arrays viram lista.
+     * Serializes a relation value: models become arrays (with depth and cycle
+     * control), collections and arrays become lists.
      */
     protected function serialize_relation_value(mixed $value, int $depth, array &$visited): mixed
     {
@@ -475,9 +475,9 @@ trait has_attributes
     }
 
     /**
-     * Serializa o model para ser utilizado nativamente pelo json_encode.
+     * Serializes the model for native json_encode.
      *
-     * @return mixed Array serializável.
+     * @return mixed A serializable array.
      */
     public function jsonSerialize(): mixed
     {
@@ -485,10 +485,10 @@ trait has_attributes
     }
 
     /**
-     * Converte o model ou suas coleções em uma string JSON.
+     * Converts the model or its collections to a JSON string.
      *
-     * @param int $options Opções da função nativa json_encode.
-     * @return string String JSON formatada.
+     * @param int $options Flags for the native json_encode.
+     * @return string The formatted JSON string.
      */
     public function to_json(int $options = 0): string
     {

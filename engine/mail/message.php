@@ -5,9 +5,9 @@ namespace MUCRM\engine\mail;
 use MUCRM\engine\support\storage;
 
 /**
- * E-mail pronto para envio: remetente, destinatários, assunto, HTML, texto e anexos.
- * É só dado: vira array para a fila (to_array) e volta no worker (from_array).
- * Os drivers recebem esta classe, não o objeto mail.
+ * An email ready to send: sender, recipients, subject, HTML, text and attachments.
+ * It is only data: it becomes an array for the queue (to_array) and comes back
+ * in the worker (from_array). Drivers receive this class, not the mail object.
  */
 final class message
 {
@@ -33,15 +33,15 @@ final class message
     public string $text = '';
 
     /**
-     * Anexos: name e mime, mais uma origem — path (arquivo do servidor), content
-     * (bytes) ou storage_path + disk (arquivo do storage, lido no envio).
+     * Attachments: name and mime, plus one source — path (a server file), content
+     * (bytes) or storage_path + disk (a storage file, read at send time).
      *
      * @var list<array{name: string, mime: ?string, path?: string, content?: string, storage_path?: string, disk?: ?string}>
      */
     public array $attachments = [];
 
     /**
-     * Endereço validado. Nome sem quebra de linha (evita cabeçalho injetado).
+     * A validated address. Name with no line break (avoids an injected header).
      *
      * @return array{address: string, name: string}
      */
@@ -59,8 +59,8 @@ final class message
     }
 
     /**
-     * Destinatários em formatos aceitos: 'a@b.com', ['a@b.com', 'c@d.com'] ou
-     * ['a@b.com' => 'Nome', 'c@d.com' => 'Outro'].
+     * Recipients in accepted shapes: 'a@b.com', ['a@b.com', 'c@d.com'] or
+     * ['a@b.com' => 'Name', 'c@d.com' => 'Other'].
      *
      * @param string|array<int|string, string> $recipients
      * @return list<array{address: string, name: string}>
@@ -81,7 +81,7 @@ final class message
     }
 
     /**
-     * Todos os endereços que recebem (to, cc e bcc), sem repetir.
+     * Every address that receives (to, cc and bcc), without duplicates.
      *
      * @return list<string>
      */
@@ -93,7 +93,7 @@ final class message
     }
 
     /**
-     * Bytes do anexo, lidos da origem.
+     * Attachment bytes, read from the source.
      *
      * @param array{name: string, mime: ?string, path?: string, content?: string, storage_path?: string, disk?: ?string} $attachment
      */
@@ -127,7 +127,7 @@ final class message
     }
 
     /**
-     * MIME do anexo: o informado ou o lido do conteúdo.
+     * Attachment MIME: the one given, or the one read from the content.
      *
      * @param array{name: string, mime: ?string} $attachment
      */
@@ -143,9 +143,9 @@ final class message
     }
 
     /**
-     * Cópia com os anexos de arquivo (path) trocados pelo conteúdo: o worker pode
-     * rodar em outra máquina ou depois de o arquivo temporário sumir.
-     * Anexos do storage continuam como referência (o storage é compartilhado).
+     * A copy with file attachments (path) replaced by their content: the worker may
+     * run on another machine, or after the temp file is gone.
+     * Storage attachments stay as a reference (storage is shared).
      */
     public function with_embedded_files(): self
     {
@@ -167,7 +167,7 @@ final class message
     }
 
     /**
-     * Array para a fila (JSON): o conteúdo dos anexos vai em base64.
+     * Array for the queue (JSON): attachment content goes in as base64.
      *
      * @return array<string, mixed>
      */
@@ -198,7 +198,7 @@ final class message
     }
 
     /**
-     * Refaz a mensagem a partir de to_array(), validando os endereços de novo.
+     * Rebuilds the message from to_array(), validating the addresses again.
      *
      * @param array<string, mixed> $data
      */

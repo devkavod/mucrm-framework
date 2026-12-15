@@ -5,23 +5,23 @@ namespace MUCRM\engine\http;
 use Closure;
 
 /**
- * Um limite de requisições: quantas por janela, e de quem é a conta.
+ * A request limit: how many per window, and whose counter it is.
  *
- *   rate_limit::per_minute(60);              // 60 por minuto, por usuário logado (ou IP)
- *   rate_limit::per_minute(5)->by_ip();      // login: sempre por IP
- *   rate_limit::per_hour(20)->by_user();     // só conta usuário logado; anônimo, por IP
+ *   rate_limit::per_minute(60);              // 60 per minute, per signed-in user (or IP)
+ *   rate_limit::per_minute(5)->by_ip();      // login: always by IP
+ *   rate_limit::per_hour(20)->by_user();     // counts the signed-in user; anonymous, by IP
  *   rate_limit::per_day(1000)->by(fn () => request()->header('X-Partner-Id'));
- *   rate_limit::none();                       // sem limite
+ *   rate_limit::none();                       // no limit
  *
- * A janela é fixa: 60 por minuto são 60 do minuto 10:41 e mais 60 do 10:42.
+ * The window is fixed: 60 per minute means 60 in minute 10:41 and another 60 in 10:42.
  */
 final class rate_limit
 {
     /**
-     * @param int          $max          Requisições por janela (0 com $unlimited).
-     * @param int          $decaySeconds Tamanho da janela, em segundos.
-     * @param string       $by           'auto' (usuário, senão IP), 'ip', 'user' ou 'custom'.
-     * @param Closure|null $key          Com 'custom': devolve a chave da conta.
+     * @param int          $max          Requests per window (0 with $unlimited).
+     * @param int          $decaySeconds Window size, in seconds.
+     * @param string       $by           'auto' (user, otherwise IP), 'ip', 'user', or 'custom'.
+     * @param Closure|null $key          With 'custom': returns the counter key.
      * @param bool         $unlimited    rate_limit::none().
      */
     private function __construct(
@@ -53,27 +53,27 @@ final class rate_limit
         return new self(max(1, $max), max(1, $days) * 86400);
     }
 
-    /** Sem limite (útil num limitador com nome que libera alguns usuários). */
+    /** No limit (useful on a named limiter that lets some users through). */
     public static function none(): self
     {
         return new self(0, 1, 'auto', null, true);
     }
 
-    /** Conta sempre por IP (o real, com os proxies confiáveis). */
+    /** Always counts by IP (the real one, using trusted proxies). */
     public function by_ip(): self
     {
         return new self($this->max, $this->decaySeconds, 'ip', null, $this->unlimited);
     }
 
-    /** Conta por usuário logado; sem login, por IP. É o padrão. */
+    /** Counts by signed-in user; without a login, by IP. This is the default. */
     public function by_user(): self
     {
         return new self($this->max, $this->decaySeconds, 'user', null, $this->unlimited);
     }
 
     /**
-     * Chave própria: a função devolve o identificador (id do parceiro, da empresa...).
-     * Vazia ou null cai no IP.
+     * Custom key: the function returns the identifier (partner id, company id...).
+     * Empty or null falls back to the IP.
      */
     public function by(Closure $key): self
     {

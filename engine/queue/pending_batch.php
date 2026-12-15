@@ -5,7 +5,7 @@ namespace MUCRM\engine\queue;
 use InvalidArgumentException;
 
 /**
- * Lote: todos os jobs entram na fila de uma vez; o progresso fica no store.
+ * Batch: every job goes on the queue at once; progress lives in the store.
  *
  *   $lote = queue::batch([new JobA(), new JobB()])->name('import')->dispatch();
  */
@@ -37,7 +37,7 @@ final class pending_batch
     }
 
     /**
-     * Cria o registro do lote e enfileira todos os jobs com o mesmo batch_id.
+     * Creates the batch record and queues every job with the same batch_id.
      */
     public function dispatch(): batch
     {

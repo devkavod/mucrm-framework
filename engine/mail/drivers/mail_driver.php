@@ -5,8 +5,8 @@ namespace MUCRM\engine\mail\drivers;
 use MUCRM\engine\mail\message;
 
 /**
- * Transporte de e-mail, escolhido em system.mail.driver: smtp, log, array ou http.
- * Em falha, lança exceção (na fila, o worker tenta de novo).
+ * Mail transport, chosen in system.mail.driver: smtp, log, array or http.
+ * On failure it throws (on the queue, the worker tries again).
  */
 interface mail_driver
 {

@@ -3,20 +3,20 @@
 namespace MUCRM\engine\support;
 
 /**
- * Avalia expressões cron de 5 campos (minuto, hora, dia, mês, dia da semana) no
- * horário atual. Usado pelo scheduler.
+ * Evaluates 5-field cron expressions (minute, hour, day, month, weekday) against
+ * the current time. Used by the scheduler.
  *
- * Cada campo aceita '*' (qualquer valor), um número fixo ou um intervalo no formato
- * asterisco-barra-número (ex.: o atalho '@everyFiveMinutes'). Listas (1,15) e faixas
- * (1-5) não são suportadas.
+ * Each field accepts '*' (any value), a fixed number, or a step in the form
+ * asterisk-slash-number (for example the '@everyFiveMinutes' alias). Lists (1,15)
+ * and ranges (1-5) are not supported.
  *
- * Atalhos: '@everyMinute', '@everyFiveMinutes', '@everyTenMinutes', '@hourly',
+ * Aliases: '@everyMinute', '@everyFiveMinutes', '@everyTenMinutes', '@hourly',
  * '@daily', '@weekly', '@monthly' e '@yearly'.
  */
 class cron
 {
     /**
-     * Indica se a expressão corresponde ao minuto atual.
+     * Whether the expression matches the current minute.
      */
     public static function matches(
         string $expression
@@ -24,7 +24,7 @@ class cron
 
         $expression = trim($expression);
 
-        // Atalhos
+        // Aliases
         $aliases = [
 
             '@everyMinute' => '* * * * *',
@@ -75,12 +75,12 @@ class cron
         string|int $value
     ): bool {
 
-        // Qualquer valor
+        // Any value
         if ($expression === '*') {
             return true;
         }
 
-        // Intervalo (ex.: a cada 5, 10 ou 30)
+        // Step (for example every 5, 10, or 30)
         if (str_starts_with($expression, '*/')) {
 
             $interval = (int) str_replace(
@@ -92,7 +92,7 @@ class cron
             return $value % $interval === 0;
         }
 
-        // Valor fixo
+        // Fixed value
         return (int) $expression === (int) $value;
     }
 }

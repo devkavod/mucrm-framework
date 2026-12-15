@@ -5,38 +5,39 @@ namespace MUCRM\engine\audit;
 use MUCRM\engine\eloquent\relations\morph_many;
 
 /**
- * Trilha de auditoria do model: cada criação, alteração, exclusão e restauração
- * vira uma linha em audits, com os campos que mudaram (antes e depois), o autor,
- * o IP real, o request_id e a data.
+ * Audit trail for a model: every create, update, delete and restore becomes a
+ * row in audits, with the fields that changed (before and after), the author,
+ * the real IP, the request_id and the date.
  *
  *   class customer extends model
  *   {
  *       use auditable;
  *
- *       // Opcional: campos que não entram na trilha (além dos $hidden).
+ *       // Optional: fields that stay out of the trail (on top of $hidden).
  *       protected array $auditExclude = ['ultimo_acesso'];
  *   }
  *
  *   $cliente->limite_credito = '7500.00';
  *   $cliente->save();       // audits: updated, {"limite_credito":"5000.00"} → {"limite_credito":"7500.00"}
  *
- *   $cliente->audits;       // as linhas, da mais antiga para a mais nova
+ *   $cliente->audits;       // the rows, oldest first
  *
- * Nunca entram: os campos de $hidden (senha, tokens), a chave primária e os
- * timestamps. Campo com cast encrypted aparece como '[cifrado]': a trilha mostra que
- * mudou sem guardar o valor. Um save() que só muda o updated_at não gera linha.
+ * Never stored: $hidden fields (password, tokens), the primary key and the
+ * timestamps. A field with an encrypted cast shows up as '[cifrado]': the trail
+ * shows that it changed without keeping the value. A save() that only touches
+ * updated_at writes no row.
  *
- * save_quietly() e audit::without_auditing() não gravam.
+ * save_quietly() and audit::without_auditing() do not write.
  */
 trait auditable
 {
-    /** Valores do banco antes do update em curso (guardados no updating). */
+    /** Database values before the update in progress (kept on updating). */
     private ?array $auditBefore = null;
 
-    /** Valores do registro quando o delete começou. */
+    /** Record values when the delete started. */
     private ?array $auditDeleting = null;
 
-    /** true entre o restoring e o restored: o update vira o evento restored. */
+    /** true between restoring and restored: the update becomes a restored event. */
     private bool $auditRestoring = false;
 
     public static function bootauditable(): void
@@ -61,13 +62,13 @@ trait auditable
             $model->audit_deleted();
         });
 
-        // soft_deletes: restore() faz um save(); a linha sai como restored.
+        // soft_deletes: restore() does a save(); the row is written as restored.
         static::register_event('restoring', static function ($model): void {
             $model->audit_mark_restoring();
         });
     }
 
-    /** As linhas de auditoria deste registro, na ordem em que aconteceram. */
+    /** This record's audit rows, in the order they happened. */
     public function audits(): morph_many
     {
         return $this->morph_many(audit::class, 'auditable')->order_by('id');
@@ -108,7 +109,7 @@ trait auditable
         $old = $this->audit_values($old);
         $new = $this->audit_values($new);
 
-        // Só o updated_at mudou (ou nada que a trilha mostra): sem linha.
+        // Only updated_at changed (or nothing the trail shows): no row.
         if ($old === [] && $new === []) {
             return;
         }
@@ -136,8 +137,8 @@ trait auditable
     }
 
     /**
-     * Valores que a trilha pode guardar: sem ocultos, sem os excluídos, sem chave e
-     * timestamps; enum vira o valor, data vira texto, cifrado vira '[cifrado]'.
+     * Values the trail may store: no hidden fields, no excluded ones, no key and
+     * no timestamps; an enum becomes its value, a date becomes text, encrypted becomes '[cifrado]'.
      *
      * @param array<string, mixed> $attributes
      * @return array<string, mixed>
@@ -172,15 +173,15 @@ trait auditable
         return $values;
     }
 
-    /** @return list<string> Campos de $auditExclude, quando o model declara. */
+    /** @return list<string> Fields from $auditExclude, when the model declares it. */
     private function audit_excluded(): array
     {
         return property_exists($this, 'auditExclude') ? array_values((array) $this->auditExclude) : [];
     }
 
     /**
-     * O mesmo valor em tipos diferentes ('5000.00' do banco e 5000.0 do formulário,
-     * '1' e 1) não é alteração.
+     * The same value in different types ('5000.00' from the database and 5000.0 from
+     * the form, '1' and 1) is not a change.
      */
     private static function audit_same(mixed $a, mixed $b): bool
     {
@@ -191,13 +192,13 @@ trait auditable
             return true;
         }
 
-        // Número: compara o texto normalizado ('5000.00' = '5000'), sem passar por
-        // float, que perderia dígitos de um valor grande.
+        // Number: compare the normalized text ('5000.00' = '5000'), without going
+        // through float, which would drop digits of a large value.
         if (is_numeric($a) && is_numeric($b) && !is_bool($a) && !is_bool($b)) {
             return self::audit_number($a) === self::audit_number($b);
         }
 
-        // Booleano do model contra 0/1 do banco.
+        // A model boolean against 0/1 from the database.
         $flags = [0, 1, '0', '1'];
 
         if (is_bool($a) && in_array($b, $flags, true)) {
@@ -211,12 +212,12 @@ trait auditable
         return false;
     }
 
-    /** Número em texto sem zeros que não mudam o valor: '007.50' vira '7.5'. */
+    /** A number as text without zeros that don't change the value: '007.50' becomes '7.5'. */
     private static function audit_number(int|float|string $value): string
     {
         $text = is_float($value) ? (string) $value : trim((string) $value);
 
-        // Notação científica (1.5E3): aí o float é o caminho.
+        // Scientific notation (1.5E3): float is the way through that.
         if (stripos($text, 'e') !== false) {
             $text = (string) (float) $text;
         }
@@ -235,7 +236,7 @@ trait auditable
         return $negative && $number !== '0' ? '-' . $number : $number;
     }
 
-    /** Valor que vai para o JSON da trilha. */
+    /** Value that goes into the trail's JSON. */
     private static function audit_plain(mixed $value): mixed
     {
         if ($value instanceof \BackedEnum) {

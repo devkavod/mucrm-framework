@@ -9,14 +9,14 @@ use MUCRM\engine\eloquent\relations\collection;
 use MUCRM\engine\template\view;
 
 /**
- * Resultado paginado, devolvido por paginate().
+ * Paginated result, returned by paginate().
  *
  *   $news = news::query()->order_by('id', 'desc')->paginate(10);
  *
  *   foreach ($news as $item) { ... }
- *   echo $news->links();            // HTML da navegação entre páginas
+ *   echo $news->links();            // HTML for the page navigation
  *
- * A página atual vem de ?page= quando não é informada.
+ * The current page comes from ?page= when it is not passed in.
  */
 class pagination implements IteratorAggregate, Countable
 {
@@ -31,10 +31,10 @@ class pagination implements IteratorAggregate, Countable
     public int $lastPage;
 
     /**
-     * @param mixed $items       Itens da página (collection ou array).
-     * @param int   $total       Total de registros em todas as páginas.
-     * @param int   $perPage     Itens por página.
-     * @param int   $currentPage Página atual (a partir de 1).
+     * @param mixed $items       Items on this page (collection or array).
+     * @param int   $total       Total records across all pages.
+     * @param int   $perPage     Items per page.
+     * @param int   $currentPage Current page (starting at 1).
      */
     public function __construct(mixed $items, int $total, int $perPage, int $currentPage)
     {
@@ -51,8 +51,8 @@ class pagination implements IteratorAggregate, Countable
     }
 
     /**
-     * Permite usar o objeto direto no foreach.
-     * Ex: foreach ($amors as $amor)
+     * Lets you use the object directly in foreach.
+     * Example: foreach ($amors as $amor)
      */
     public function getIterator(): ArrayIterator
     {
@@ -60,7 +60,7 @@ class pagination implements IteratorAggregate, Countable
     }
 
     /**
-     * Permite usar o count($pagination)
+     * Lets you use count($pagination).
      */
     public function count(): int
     {
@@ -68,7 +68,7 @@ class pagination implements IteratorAggregate, Countable
     }
 
     /**
-     * Retorna se tem mais páginas.
+     * Whether there are more pages.
      */
     public function has_more_pages(): bool
     {
@@ -76,7 +76,7 @@ class pagination implements IteratorAggregate, Countable
     }
 
     /**
-     * Retorna a paginação como array.
+     * Returns the pagination as an array.
      * @return array{current_page: int, data: array, has_more: bool, last_page: int, per_page: int, total: int}
      */
     public function to_array(): array
@@ -92,7 +92,7 @@ class pagination implements IteratorAggregate, Countable
     }
 
     /**
-     * Retorna a paginação como JSON.
+     * Returns the pagination as JSON.
      * @return string
      */
     public function to_json(): string
@@ -101,7 +101,7 @@ class pagination implements IteratorAggregate, Countable
     }
 
     /**
-     * Retorna os números das páginas.
+     * Returns the page numbers.
      * @return array<int|string>
      */
     public function get_page_numbers(): array
@@ -141,10 +141,10 @@ class pagination implements IteratorAggregate, Countable
     }
 
     /**
-     * Retorna os links de paginação.
+     * Returns the pagination links.
      *
-     * Sem argumento → {engine}/interval/views/pagination/default.mucrm.php
-     * Com nome → themes/{tema}/pagination/{nome}.mucrm.php (ou interval)
+     * No argument → {engine}/interval/views/pagination/default.mucrm.php
+     * With a name → themes/{theme}/pagination/{name}.mucrm.php (or interval)
      */
     public function links(?string $view = null): string
     {
@@ -166,7 +166,7 @@ class pagination implements IteratorAggregate, Countable
     }
 
     /**
-     * Método interno usado pela view para construir a URL correta com os parâmetros
+     * Used by the view to build the URL with the current query parameters.
      * @param int $page
      * @return string
      */
@@ -181,13 +181,13 @@ class pagination implements IteratorAggregate, Countable
             unset($queryParams[$param]);
         }
 
-        // Adiciona a nova página
+        // Set the new page
         $queryParams['page'] = $page;
 
-        // Monta a URL com os parâmetros
+        // Build the URL with the parameters
         $queryStr = http_build_query($queryParams);
 
-        // Remove possíveis caracteres especiais na URL
+        // Escape special characters in the URL
         $finalUrl = "{$baseUrl}?{$queryStr}";
 
         return htmlspecialchars($finalUrl, ENT_QUOTES, 'UTF-8');

@@ -5,59 +5,58 @@ namespace MUCRM\engine\eloquent\concerns;
 /**
  * Trait interacts_with_database
  *
- * Responsável pelas operações de persistência do padrão Active Record diretamente
- * na instância do model: INSERT, UPDATE, DELETE, refresh de atributos e gerenciamento
- * de cache em memória por requisição.
+ * Active Record persistence on the model instance: INSERT, UPDATE, DELETE,
+ * attribute refresh, and a per-request in-memory cache.
  *
- * Este trait é utilizado exclusivamente por {@see \MUCRM\engine\eloquent\model} e
- * depende de propriedades e métodos fornecidos pela classe base e outros traits.
+ * Used only by {@see \MUCRM\engine\eloquent\model}. It depends on
+ * properties and methods supplied by the base class and the other traits.
  *
- * ── Propriedades herdadas de model ───────────────────────────────────────────
- * @property mixed        $db            Instância PDO da conexão com o banco de dados.
- * @property string       $table         Nome da tabela mapeada para este model.
- * @property string       $primaryKey    Nome da coluna da chave primária (padrão: 'id').
- * @property bool         $exists        Indica se o registro já existe no banco de dados.
- * @property array        $attributes    Atributos atuais do model (valores das colunas).
- * @property array        $original      Snapshot dos atributos originais (para dirty tracking).
- * @property array        $relations     Relações já carregadas em memória (cache local).
- * @property array        $fillable      Lista de campos permitidos para mass-assignment.
- * @property bool         $timestamps    Se true, gerencia created_at e updated_at automaticamente.
- * @property string       $createdAt     Nome da coluna de criação (padrão: 'created_at').
- * @property string       $updatedAt     Nome da coluna de atualização (padrão: 'updated_at').
- * @property bool         $suppressEvents Se true, suprime o disparo de eventos durante save().
+ * Inherited from model:
+ * @property mixed        $db            PDO instance of the database connection.
+ * @property string       $table         Table mapped to this model.
+ * @property string       $primaryKey    Primary key column name (default: 'id').
+ * @property bool         $exists        Whether the row already exists in the database.
+ * @property array        $attributes    Current model attributes (column values).
+ * @property array        $original      Snapshot of the original attributes (for dirty tracking).
+ * @property array        $relations     Relations already loaded in memory (local cache).
+ * @property array        $fillable      Fields allowed for mass assignment.
+ * @property bool         $timestamps    When true, manages created_at and updated_at automatically.
+ * @property string       $createdAt     Creation column name (default: 'created_at').
+ * @property string       $updatedAt     Update column name (default: 'updated_at').
+ * @property bool         $suppressEvents When true, suppresses events during save().
  *
- * ── Propriedades estáticas herdadas de model ─────────────────────────────────
- * @property-static array $modelCache    Cache estático de models por ID, indexado por classe.
- * @property-static int   $cacheTTL      Tempo de vida do cache em segundos (padrão: 60).
+ * Static properties inherited from model:
+ * @property-static array $modelCache    Static model cache by ID, indexed by class.
+ * @property-static int   $cacheTTL      Cache lifetime in seconds (default: 60).
  *
- * ── Métodos herdados de model ─────────────────────────────────────────────────
- * @method \MUCRM\engine\eloquent\builder new_base_query()      Retorna nova instância do Query builder para este model.
- * @method bool   get_incrementing()                           Retorna se a PK é auto-incremento.
- * @method string get_table()                                  Retorna o nome da tabela do model.
- * @method static \MUCRM\engine\eloquent\builder query()      Inicia uma nova query estática.
- * @method static bool is_debug()                              Retorna se o modo debug/estrito está ativo.
- * @method static \MUCRM\engine\eloquent\model|null find(mixed $value) Busca pelo ID com cache.
+ * Inherited from model:
+ * @method \MUCRM\engine\eloquent\builder new_base_query()      Returns a new query builder for this model.
+ * @method bool   get_incrementing()                           Whether the primary key is auto-increment.
+ * @method string get_table()                                  Returns the model's table name.
+ * @method static \MUCRM\engine\eloquent\builder query()      Starts a new static query.
+ * @method static bool is_debug()                              Whether debug/strict mode is on.
+ * @method static \MUCRM\engine\eloquent\model|null find(mixed $value) Looks up by ID, with cache.
  *
- * ── Métodos herdados de has_attributes ────────────────────────────────────────
- * @method array  get_dirty()                                  Retorna atributos alterados desde o último sync.
- * @method void   sync_original()                              Sincroniza o snapshot de atributos originais.
- * @method void   fill_attributes(array $attributes)           Preenche atributos respeitando fillable/guarded.
- * @method mixed  cast_attribute(string $key, mixed $value)    Aplica cast de tipo ao valor do atributo.
- * @method static void boot_if_not_booted()                      Inicializa o model se ainda não foi inicializado.
- * @method mixed  fill(array $attributes)                     Preenche com mass-assignment e retorna $this.
+ * Inherited from has_attributes:
+ * @method array  get_dirty()                                  Returns attributes changed since the last sync.
+ * @method void   sync_original()                              Syncs the snapshot of original attributes.
+ * @method void   fill_attributes(array $attributes)           Fills attributes, honoring fillable/guarded.
+ * @method mixed  cast_attribute(string $key, mixed $value)    Casts the attribute value.
+ * @method static void boot_if_not_booted()                      Boots the model if it has not been booted yet.
+ * @method mixed  fill(array $attributes)                     Fills via mass assignment and returns $this.
  *
- * ── Métodos herdados de has_events ────────────────────────────────────────────
- * @method bool|null fire_event(string $event)                 Dispara um evento do model (criação, update, etc).
+ * Inherited from has_events:
+ * @method bool|null fire_event(string $event)                 Fires a model event (creating, updating, and so on).
  */
 trait interacts_with_database
 {
     /**
-     * Persiste o model no banco de dados.
-     * Se já existe, executa UPDATE (apenas campos alterados).
-     * Se é novo, executa INSERT.
+     * Persists the model to the database.
+     * If it already exists, runs UPDATE (changed fields only).
+     * If it is new, runs INSERT.
      *
      * @return bool
-     * @throws \Exception Se a primary key não for encontrada em update.
+     * @throws \Exception When the primary key is missing on update.
      */
     public function save()
     {
@@ -120,9 +119,9 @@ trait interacts_with_database
             $result = $builder->insert($this->attributes_for_database($this->attributes));
 
             if ($result) {
-                // Somente tenta obter o lastInsertId se o model usa auto-incremento.
-                // Quando has_uuids está ativo, get_incrementing() retorna false,
-                // e o UUID já foi atribuído pelo evento 'creating'.
+                // Only ask for lastInsertId when the model uses auto-increment.
+                // When has_uuids is on, get_incrementing() returns false,
+                // and the UUID was already set by the 'creating' event.
                 if ($this->get_incrementing()) {
                     $id = $this->db->lastInsertId();
 
@@ -147,12 +146,12 @@ trait interacts_with_database
     }
 
     /**
-     * Atualiza os atributos do model e salva no banco.
-     * Só funciona em models que já existem ($exists = true).
+     * Updates the model's attributes and saves them.
+     * Only works on models that already exist ($exists = true).
      *
-     * @param array $attributes Novos valores (filtrados pelo $fillable).
+     * @param array $attributes New values (filtered by $fillable).
      * @return bool
-     * @throws \Exception Se o model não existir no banco.
+     * @throws \Exception When the model does not exist in the database.
      */
     public function update(array $attributes)
     {
@@ -166,10 +165,10 @@ trait interacts_with_database
     }
 
     /**
-     * Deleta a instância atual do modelo no banco de dados.
+     * Deletes the current model instance from the database.
      *
      * @return bool
-     * @throws \Exception Se a primary key não for encontrada.
+     * @throws \Exception When the primary key is missing.
      */
     public function delete()
     {
@@ -203,7 +202,7 @@ trait interacts_with_database
     }
 
     /**
-     * Recarrega os atributos atuais do modelo diretamente do banco de dados.
+     * Reloads the model's current attributes straight from the database.
      *
      * @return static
      * @throws \Exception
@@ -230,7 +229,7 @@ trait interacts_with_database
     }
 
     /**
-     * Clona o modelo em uma nova instância não existente, removendo a chave primária.
+     * Clones the model into a new unsaved instance, dropping the primary key.
      *
      * @return static
      */
@@ -243,9 +242,9 @@ trait interacts_with_database
     }
 
     /**
-     * Chave do cache de memória para um ID. UUID em texto não diferencia maiúsculas
-     * (o SQL Server devolve UNIQUEIDENTIFIER em maiúsculas): find('abc...') e o
-     * mesmo registro lido do banco como 'ABC...' usam a mesma entrada do cache.
+     * In-memory cache key for an ID. A text UUID is case-insensitive
+     * (SQL Server returns UNIQUEIDENTIFIER in uppercase): find('abc...') and the
+     * same row read back as 'ABC...' share one cache entry.
      */
     protected static function cache_key($id): string|int
     {
@@ -257,10 +256,10 @@ trait interacts_with_database
     }
 
     /**
-     * Define o modelo no cache de memória.
+     * Stores the model in the in-memory cache.
      *
-     * @param mixed $id ID primário do modelo.
-     * @param static $model Instância do modelo.
+     * @param mixed $id The model's primary ID.
+     * @param static $model The model instance.
      */
     protected static function set_cache($id, $model): void
     {
@@ -275,9 +274,9 @@ trait interacts_with_database
     }
 
     /**
-     * Obtém um modelo do cache de memória, se válido.
+     * Reads a model from the in-memory cache, when the entry is still valid.
      *
-     * @param mixed $id ID primário do modelo.
+     * @param mixed $id The model's primary ID.
      * @return static|null
      */
     protected static function get_cache($id)
@@ -302,8 +301,8 @@ trait interacts_with_database
     }
 
     /**
-     * Esvazia o cache de memória do find() (de todos os models). Útil num worker
-     * de longa duração e entre testes.
+     * Empties the find() in-memory cache (every model). Useful in a long-running
+     * worker and between tests.
      */
     public static function flush_model_cache(): void
     {
@@ -311,9 +310,9 @@ trait interacts_with_database
     }
 
     /**
-     * Remove um modelo específico do cache de memória.
+     * Removes one model from the in-memory cache.
      *
-     * @param mixed $id ID primário do modelo.
+     * @param mixed $id The model's primary ID.
      */
     protected static function forget_cache($id): void
     {
@@ -321,7 +320,7 @@ trait interacts_with_database
     }
 
     /**
-     * Salva o modelo no banco de dados suprimindo os eventos (saving, saved, etc).
+     * Saves the model without firing events (saving, saved, and so on).
      *
      * @return bool
      * @throws \Exception

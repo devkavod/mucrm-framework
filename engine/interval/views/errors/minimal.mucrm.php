@@ -1,16 +1,16 @@
 <?php
 /**
- * Layout das páginas de erro do engine (errors/404, errors/500...), como o errors::minimal
- * do Laravel. Cada página chama:
+ * Layout for the engine error pages (errors/404, errors/500...), like Laravel's
+ * errors::minimal. Each page calls:
  *
  *   <?php layout('errors.minimal', [
- *       'title'   => 'Página não encontrada',
+ *       'title'   => 'Page not found',
  *       'code'    => 404,
- *       'message' => 'O endereço pode estar errado ou a página foi removida.',
+ *       'message' => 'The address may be wrong, or the page was removed.',
  *   ]); ?>
  *
- * Variáveis: $title (aba e título), $code, $message e $content (o HTML que a página
- * escrever, opcional). Para mudar o visual de todas: php mucrm publish:view errors.minimal
+ * Variables: $title (tab and heading), $code, $message and $content (HTML the page
+ * writes, optional). To restyle all of them: php mucrm publish:view errors.minimal
  */
 ?>
 <!DOCTYPE html>
@@ -58,7 +58,7 @@
             align-items: center;
             justify-content: center;
             padding: 3rem 1.5rem;
-            /* Brilho azul atrás do código. */
+            /* Soft blue glow behind the status code. */
             background: radial-gradient(circle at center, rgba(59, 130, 246, 0.08) 0%, transparent 45%);
         }
 

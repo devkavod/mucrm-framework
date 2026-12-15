@@ -3,32 +3,32 @@
 namespace MUCRM\engine\support\validation;
 
 /**
- * Comparação com outro campo ou com um valor fixo.
+ * Comparison with another field or a fixed value.
  *
- *   'password'   => 'required|min:8|confirmed',            // igual a password_confirmation
- *   'ends_at'    => 'required|date|after:starts_at',        // outro campo
+ *   'password'   => 'required|min:8|confirmed',            // equal to password_confirmation
+ *   'ends_at'    => 'required|date|after:starts_at',        // another field
  *   'due_date'   => 'required|date_format:d/m/Y|after_or_equal:today',
  *   'discount'   => 'numeric|gte:0|lt:total',
  *
- * Datas: o parâmetro é um campo, se ele existir nos dados, ou uma data ('today',
- * '2026-12-31'). Com date_format no mesmo campo, as duas datas são lidas nesse formato.
- * Números: comparados como texto decimal exato ('10.10' > '10.09', sem float).
+ * Dates: the parameter is a field, when that field exists in the data, or a date ('today',
+ * '2026-12-31'). With date_format on the same field, both dates are read in that format.
+ * Numbers: compared as exact decimal text ('10.10' > '10.09', no float).
  */
 trait comparison_rules
 {
-    /** Igual ao campo <campo>_confirmation. */
+    /** Equal to the <field>_confirmation field. */
     private function rule_confirmed(mixed $value, array $params, string $path): bool
     {
         return $value === $this->lookup($path . '_confirmation')[1];
     }
 
-    /** Mesmo valor do outro campo (comparado como texto). */
+    /** Same value as the other field (compared as text). */
     private function rule_same(mixed $value, array $params, string $path): bool
     {
         return self::same_value($value, $this->lookup($params[0] ?? '')[1]);
     }
 
-    /** Valor diferente do outro campo. */
+    /** A different value from the other field. */
     private function rule_different(mixed $value, array $params, string $path): bool
     {
         return !self::same_value($value, $this->lookup($params[0] ?? '')[1]);
@@ -74,8 +74,6 @@ trait comparison_rules
         return $this->compare_with($value, $params, fn (int $order) => $order <= 0);
     }
 
-    // ------------------------------------------------------------------
-
     private static function same_value(mixed $a, mixed $b): bool
     {
         if (is_scalar($a) && is_scalar($b)) {
@@ -86,7 +84,7 @@ trait comparison_rules
     }
 
     /**
-     * Compara o valor com a data do parâmetro (campo ou data fixa).
+     * Compares the value with the parameter's date (a field or a fixed date).
      *
      * @param list<string>             $params
      * @param callable(int, int): bool $test
@@ -107,8 +105,8 @@ trait comparison_rules
     }
 
     /**
-     * Timestamp de uma data: DateTimeInterface, o formato do date_format do campo
-     * ou o que o strtotime entende.
+     * Timestamp of a date: DateTimeInterface, the field's date_format,
+     * or whatever strtotime understands.
      */
     private function timestamp_of(mixed $value): ?int
     {
@@ -135,7 +133,7 @@ trait comparison_rules
         return $timestamp === false ? null : $timestamp;
     }
 
-    /** Formato do date_format das regras do campo em validação, se houver. */
+    /** date_format from the rules of the field being validated, when there is one. */
     private function current_date_format(): ?string
     {
         foreach ($this->currentRules as $rule) {
@@ -148,10 +146,10 @@ trait comparison_rules
     }
 
     /**
-     * Compara números: o parâmetro é um campo, se existir nos dados, ou um número.
+     * Compares numbers: the parameter is a field, when it exists in the data, or a number.
      *
      * @param list<string>        $params
-     * @param callable(int): bool $test Recebe -1, 0 ou 1 (valor em relação ao parâmetro).
+     * @param callable(int): bool $test Receives -1, 0, or 1 (value relative to the parameter).
      */
     private function compare_with(mixed $value, array $params, callable $test): bool
     {
@@ -173,8 +171,8 @@ trait comparison_rules
     }
 
     /**
-     * Compara dois números em texto sem passar por float: '0.30' == '0.3', '-1' < '0',
-     * '100.01' > '100.009'. Notação científica (1e3) cai no float.
+     * Compares two numbers as text without going through float: '0.30' == '0.3', '-1' < '0',
+     * '100.01' > '100.009'. Scientific notation (1e3) falls back to float.
      */
     private static function compare_numbers(string $a, string $b): int
     {
@@ -193,7 +191,7 @@ trait comparison_rules
             return 0;
         }
 
-        // Mesmo sinal: compara a magnitude (parte inteira pelo tamanho, depois dígito a dígito).
+        // Same sign: compare the magnitude (integer part by length, then digit by digit).
         $magnitude = strlen($intA) <=> strlen($intB);
 
         if ($magnitude === 0) {

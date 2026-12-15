@@ -7,23 +7,23 @@ use MUCRM\engine\eloquent\concerns\prunable;
 use MUCRM\engine\eloquent\model_finder;
 
 /**
- * model:prune — apaga o que passou do prazo de guarda (trait prunable).
+ * model:prune — deletes what is past its retention deadline (the prunable trait).
  *
- *   php mucrm model:prune                       todos os models com prunable
- *   php mucrm model:prune --model=access_log    só este (nome da classe ou o completo)
- *   php mucrm model:prune --pretend             só conta, não apaga
- *   php mucrm model:prune --chunk=500           registros por lote (padrão 1000)
+ *   php mucrm model:prune                       every model with prunable
+ *   php mucrm model:prune --model=access_log    only this one (class name or the full name)
+ *   php mucrm model:prune --pretend             only counts, does not delete
+ *   php mucrm model:prune --chunk=500           records per batch (default 1000)
  *
- * As auditorias entram quando config system.audit.retention_days tem um prazo.
- * O cron:run põe este comando na fila sozinho (system.prune.schedule, padrão 03:00)
- * quando há algo para podar.
+ * Audits are included when config system.audit.retention_days has a deadline.
+ * cron:run queues this command on its own (system.prune.schedule, default 03:00)
+ * when there is something to prune.
  */
 final class model_prune_command
 {
-    private const USAGE = 'Uso: php mucrm model:prune [--model=classe] [--pretend] [--chunk=1000]';
+    private const USAGE = 'Usage: php mucrm model:prune [--model=class] [--pretend] [--chunk=1000]';
 
     /**
-     * @param list<string> $argv Argumentos no formato do CLI: [0 => 'mucrm', 1 => comando, 2.. => argumentos].
+     * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
      */
     public function handle(array $argv, output $out): int
     {
@@ -47,7 +47,7 @@ final class model_prune_command
                 continue;
             }
 
-            $out->error("ERRO: opção desconhecida: {$arg}");
+            $out->error("ERROR: unknown option: {$arg}");
             $out->error(self::USAGE);
 
             return 1;
@@ -62,7 +62,7 @@ final class model_prune_command
                 $class = self::match($name, $models);
 
                 if ($class === null) {
-                    $out->error("ERRO: model sem prunable: {$name}");
+                    $out->error("ERROR: model without prunable: {$name}");
 
                     return 1;
                 }
@@ -74,7 +74,7 @@ final class model_prune_command
         }
 
         if ($models === []) {
-            $out->line('Nenhum model com prunable.');
+            $out->line('No model with prunable.');
 
             return 0;
         }
@@ -85,17 +85,17 @@ final class model_prune_command
             $count  = $pretend ? $class::prunable_count() : $class::prune_all($chunk);
             $total += $count;
 
-            $out->line('  ' . str_pad(self::short($class), 30) . ' ' . $count . ($pretend ? ' para apagar' : ' apagados'));
+            $out->line('  ' . str_pad(self::short($class), 30) . ' ' . $count . ($pretend ? ' to delete' : ' deleted'));
         }
 
         $out->line();
-        $out->line($pretend ? "Total: {$total} para apagar (nada foi apagado)." : "Total: {$total} apagados.");
+        $out->line($pretend ? "Total: {$total} to delete (nothing was deleted)." : "Total: {$total} deleted.");
 
         return 0;
     }
 
     /**
-     * Models com prunable no app e, com prazo configurado, as auditorias.
+     * App models with prunable and, when a deadline is configured, the audits.
      *
      * @return list<class-string>
      */

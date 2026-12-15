@@ -9,17 +9,17 @@ use MUCRM\engine\database\connection;
 use MUCRM\engine\support\env;
 
 /**
- * Banco limpo em todo teste (use dentro de um testing\test_case):
+ * A clean database on every test (use inside a testing\test_case):
  *
- *   - na primeira vez no processo, roda migrate:fresh no banco de teste (com os seeders
- *     se o teste tiver protected bool $seed = true);
- *   - cada teste roda numa transação desfeita no fim: o que ele gravou some, e o teste
- *     seguinte começa com o banco como estava.
+ *   - the first time in the process, it runs migrate:fresh on the test database (with
+ *     seeders if the test has protected bool $seed = true);
+ *   - each test runs in a transaction rolled back at the end: what it wrote disappears,
+ *     and the next test starts with the database as it was.
  *
- * O banco de teste vem do .env.testing (DB_DATABASE=loja_test) ou do ambiente do CI. Sem
- * ele, ou com o mesmo nome do banco do .env, o teste para antes de mexer em qualquer tabela.
+ * The test database comes from .env.testing (DB_DATABASE=loja_test) or the CI environment.
+ * Without it, or with the same name as the .env database, the test stops before touching any table.
  *
- * Conexões nomeadas também entram na transação se o teste listar:
+ * Named connections join the transaction too if the test lists them:
  *
  *   protected function connections_to_transact(): array
  *   {
@@ -28,7 +28,7 @@ use MUCRM\engine\support\env;
  */
 trait refresh_database
 {
-    /** Chamado pelo test_case::setUp(). */
+    /** Called by test_case::setUp(). */
     protected function set_up_refresh_database(): void
     {
         $this->ensure_test_database();
@@ -55,7 +55,7 @@ trait refresh_database
         }
     }
 
-    /** Chamado pelo test_case::tearDown(). */
+    /** Called by test_case::tearDown(). */
     protected function tear_down_refresh_database(): void
     {
         foreach (array_reverse($this->connections_to_transact()) as $name) {
@@ -63,15 +63,15 @@ trait refresh_database
         }
     }
 
-    /** @return list<string> Conexões com transação por teste. */
+    /** @return list<string> Connections with a transaction per test. */
     protected function connections_to_transact(): array
     {
         return ['default'];
     }
 
     /**
-     * Para o teste se o banco não for de teste: DB_DATABASE precisa vir do .env.testing
-     * (ou do ambiente) e ser outro que o do .env.
+     * Stops the test if the database is not a test one: DB_DATABASE has to come from
+     * .env.testing (or the environment) and be different from the one in .env.
      */
     private function ensure_test_database(): void
     {

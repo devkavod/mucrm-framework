@@ -3,33 +3,33 @@
 namespace MUCRM\engine\eloquent\concerns;
 
 /**
- * Soft delete: delete() marca a coluna deleted_at em vez de apagar a linha.
+ * Soft delete: delete() sets the deleted_at column instead of removing the row.
  *
  *   class product extends schema
  *   {
  *       use soft_deletes;
  *   }
  *
- *   $product->delete();                 // UPDATE products SET deleted_at = agora
- *   product::all();                     // só os não excluídos
- *   product::with_deleted()->get();     // todos
- *   product::only_deleted()->get();     // só a lixeira
- *   $product->restore();                // deleted_at volta a NULL
- *   $product->force_delete();           // DELETE de verdade
- *   $product->trashed();                // true se está na lixeira
+ *   $product->delete();                 // UPDATE products SET deleted_at = now
+ *   product::all();                     // only rows that are not deleted
+ *   product::with_deleted()->get();     // all of them
+ *   product::only_deleted()->get();     // trash only
+ *   $product->restore();                // deleted_at goes back to NULL
+ *   $product->force_delete();           // a real DELETE
+ *   $product->trashed();                // true when it is in the trash
  *
- * A tabela precisa da coluna: $table->soft_deletes() na migration.
- * Para outro nome de coluna, declare no model: const DELETED_AT = 'removido_em';
+ * The table needs the column: $table->soft_deletes() in the migration.
+ * For another column name, declare it on the model: const DELETED_AT = 'removido_em';
  */
 trait soft_deletes
 {
     /**
-     * true enquanto force_delete() roda: delete() passa a apagar de verdade.
+     * true while force_delete() is running: delete() then removes the row for real.
      */
     protected bool $forceDeleting = false;
 
     /**
-     * Nome da coluna que guarda a data da exclusão.
+     * Name of the column that stores the deletion date.
      */
     public function get_deleted_at_column(): string
     {
@@ -37,7 +37,7 @@ trait soft_deletes
     }
 
     /**
-     * Toda query do model já nasce filtrando os registros excluídos.
+     * Every query on the model starts out filtering deleted records.
      */
     public function new_query(): \MUCRM\engine\eloquent\builder
     {
@@ -45,8 +45,8 @@ trait soft_deletes
     }
 
     /**
-     * Marca o registro como excluído (UPDATE deleted_at). O model continua
-     * existindo: trashed() passa a ser true e restore() desfaz.
+     * Marks the record as deleted (UPDATE deleted_at). The model stays
+     * around: trashed() becomes true and restore() undoes it.
      */
     public function delete()
     {
@@ -73,7 +73,7 @@ trait soft_deletes
             $columns[$this->updatedAt] = $now;
         }
 
-        // new_base_query() não tem o filtro de soft delete: atualiza pela chave.
+        // new_base_query() has no soft-delete filter: it updates by key.
         $result = $this->new_base_query()->update($columns, $id);
 
         if ($result) {
@@ -91,7 +91,7 @@ trait soft_deletes
     }
 
     /**
-     * Apaga a linha de verdade (DELETE), ignorando o soft delete.
+     * Deletes the row for real (DELETE), ignoring soft delete.
      */
     public function force_delete(): bool
     {
@@ -105,8 +105,8 @@ trait soft_deletes
     }
 
     /**
-     * Tira o registro da lixeira (deleted_at = NULL).
-     * Dispara os eventos restoring/restored.
+     * Takes the record out of the trash (deleted_at = NULL).
+     * Fires the restoring and restored events.
      */
     public function restore(): bool
     {
@@ -129,7 +129,7 @@ trait soft_deletes
     }
 
     /**
-     * Indica se o registro está excluído (na lixeira).
+     * Whether the record is deleted (in the trash).
      */
     public function trashed(): bool
     {
@@ -137,7 +137,7 @@ trait soft_deletes
     }
 
     /**
-     * Registra um callback para o evento 'restoring' (antes de restaurar; false cancela).
+     * Registers a callback for the 'restoring' event (before restore; false cancels).
      */
     public static function restoring($callback)
     {
@@ -145,7 +145,7 @@ trait soft_deletes
     }
 
     /**
-     * Registra um callback para o evento 'restored' (depois de restaurar).
+     * Registers a callback for the 'restored' event (after restore).
      */
     public static function restored($callback)
     {

@@ -3,18 +3,18 @@
 namespace MUCRM\engine\support;
 
 /**
- * URL assinada: um link que funciona sem login, só do jeito que foi gerado e, se tiver
- * prazo, só até ele. Serve para aprovar pedido por e-mail, descadastrar da newsletter,
- * baixar nota fiscal.
+ * Signed URL: a link that works without login, only in the form it was generated,
+ * and only until its expiry if one was set. Use it to approve an order from email,
+ * unsubscribe from a newsletter, or download an invoice.
  *
- *   $link = to('orders.approve', ['order' => 42])->signed(60);   // vale 60 minutos
+ *   $link = to('orders.approve', ['order' => 42])->signed(60);   // valid for 60 minutes
  *   // https://empresa.com.br/pedidos/42/aprovar?expires=1765000000&signature=9f2c...
  *
  *   uri::get('/pedidos/{order}/aprovar', [...])->middleware('signed');
  *
- * A assinatura é um HMAC-SHA256 da app_key sobre o caminho e a query (sem o domínio, para
- * funcionar atrás de proxy e em mais de um domínio). Trocar qualquer parâmetro, o prazo
- * ou a própria assinatura invalida o link.
+ * The signature is an HMAC-SHA256 of the app key over the path and query (no host,
+ * so it still works behind a proxy and on more than one domain). Changing any
+ * parameter, the expiry, or the signature itself invalidates the link.
  */
 final class url_signer
 {
@@ -22,15 +22,15 @@ final class url_signer
     public const EXPIRES   = 'expires';
 
     /**
-     * Acrescenta expires (se houver prazo) e signature à URL.
+     * Appends expires (when there is a deadline) and signature to the URL.
      *
-     * @param int|\DateTimeInterface|null $expires Minutos a partir de agora, uma data, ou null (sem prazo).
+     * @param int|\DateTimeInterface|null $expires Minutes from now, a date, or null (no expiry).
      */
     public static function sign(string $url, int|\DateTimeInterface|null $expires = null, ?int $now = null): string
     {
         [$base, $query] = self::split($url);
 
-        // Uma assinatura ou prazo antigo na URL sai antes de assinar de novo.
+        // Drop an existing signature or expiry before signing again.
         $query = self::without($query, [self::SIGNATURE, self::EXPIRES]);
 
         $expiresAt = self::expires_at($expires, $now ?? time());
@@ -46,7 +46,7 @@ final class url_signer
     }
 
     /**
-     * A URL tem assinatura certa e está no prazo?
+     * Does the URL have a valid signature and is it still in time?
      */
     public static function valid(string $url, ?int $now = null): bool
     {
@@ -54,7 +54,7 @@ final class url_signer
     }
 
     /**
-     * true, ou o motivo da recusa: 'missing', 'invalid' ou 'expired'.
+     * true, or why it was refused: 'missing', 'invalid', or 'expired'.
      */
     public static function check(string $url, ?int $now = null): bool|string
     {
@@ -68,7 +68,7 @@ final class url_signer
             $name = rawurldecode(explode('=', $pair, 2)[0]);
 
             if ($name === self::SIGNATURE) {
-                // Duas assinaturas na URL: alguém montou a mão.
+                // Two signatures on the URL: someone assembled it by hand.
                 if ($signature !== null) {
                     return 'invalid';
                 }
@@ -89,7 +89,7 @@ final class url_signer
             return 'missing';
         }
 
-        // Confere com a app_key atual e com as anteriores (key:rotate).
+        // Check against the current app key and the previous ones (key:rotate).
         $relative = self::relative(self::join($base, $rest));
         $matches  = false;
 
@@ -115,9 +115,9 @@ final class url_signer
     }
 
     /**
-     * A requisição atual veio por uma URL assinada válida?
+     * Did the current request arrive through a valid signed URL?
      *
-     * @param array<string, mixed>|null $server $_SERVER (padrão) ou outro, nos testes.
+     * @param array<string, mixed>|null $server $_SERVER (default) or another array, in tests.
      */
     public static function valid_request(?array $server = null, ?int $now = null): bool
     {
@@ -125,7 +125,7 @@ final class url_signer
     }
 
     /**
-     * Como check(), para a requisição atual (REQUEST_URI).
+     * Same as check(), for the current request (REQUEST_URI).
      *
      * @param array<string, mixed>|null $server
      */
@@ -137,7 +137,7 @@ final class url_signer
     }
 
     /**
-     * Chave do HMAC para assinar: a system.app_key atual.
+     * HMAC key used to sign: the current system.app_key.
      */
     private static function key(): string
     {
@@ -145,7 +145,7 @@ final class url_signer
     }
 
     /**
-     * Chaves para conferir: a atual e as anteriores.
+     * Keys used to verify: the current one and the previous ones.
      *
      * @return list<string>
      */
@@ -162,7 +162,7 @@ final class url_signer
     }
 
     /**
-     * Timestamp do prazo, ou null (sem prazo).
+     * Expiry timestamp, or null when there is no deadline.
      */
     private static function expires_at(int|\DateTimeInterface|null $expires, int $now): ?int
     {
@@ -182,7 +182,7 @@ final class url_signer
     }
 
     /**
-     * Separa a URL em base (sem query nem #fragmento) e os pares da query, como vieram.
+     * Splits the URL into a base (no query, no #fragment) and the query pairs as they arrived.
      *
      * @return array{0: string, 1: list<string>}
      */
@@ -219,7 +219,7 @@ final class url_signer
     }
 
     /**
-     * Só caminho e query: 'https://empresa.com.br/a/b?x=1' → '/a/b?x=1'.
+     * Path and query only: 'https://empresa.com.br/a/b?x=1' → '/a/b?x=1'.
      */
     private static function relative(string $url): string
     {

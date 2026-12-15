@@ -5,19 +5,19 @@ namespace MUCRM\engine\console;
 use MUCRM\engine\core\kernel;
 
 /**
- * serve — servidor de desenvolvimento (o servidor embutido do PHP).
+ * serve — development server (PHP's built-in server).
  *
  *   php mucrm serve                         http://127.0.0.1:8000
  *   php mucrm serve --port=8080
- *   php mucrm serve --host=0.0.0.0          acessível pela rede
+ *   php mucrm serve --host=0.0.0.0          reachable on the network
  *
- * Serve a pasta public/ e manda para o index.php tudo que não é um arquivo de lá
- * (o roteador fica em resources/server.php do framework). Só para desenvolvimento.
+ * Serves the public/ folder and sends to index.php anything that is not a file there
+ * (the router lives in the framework's resources/server.php). Development only.
  */
 final class serve_command
 {
     /**
-     * @param list<string> $argv Argumentos no formato do CLI: [0 => 'mucrm', 1 => comando, 2.. => argumentos].
+     * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
      */
     public function handle(array $argv, output $out): int
     {
@@ -30,7 +30,7 @@ final class serve_command
             } elseif (preg_match('/^--port=(\d{1,5})$/', $argument, $match)) {
                 $port = $match[1];
             } else {
-                $out->error('Uso: php mucrm serve [--host=127.0.0.1] [--port=8000]');
+                $out->error('Usage: php mucrm serve [--host=127.0.0.1] [--port=8000]');
 
                 return 1;
             }
@@ -39,14 +39,14 @@ final class serve_command
         $public = kernel::base_path('public');
 
         if (!is_file($public . '/index.php')) {
-            $out->error('ERRO: public/index.php não encontrado.');
+            $out->error('ERROR: public/index.php not found.');
 
             return 1;
         }
 
         $router = dirname(__DIR__, 2) . '/resources/server.php';
 
-        $out->line("Servidor de desenvolvimento em http://{$host}:{$port} (Ctrl+C para parar)");
+        $out->line("Development server at http://{$host}:{$port} (Ctrl+C to stop)");
 
         passthru(
             escapeshellarg(PHP_BINARY) . ' -S ' . escapeshellarg("{$host}:{$port}")

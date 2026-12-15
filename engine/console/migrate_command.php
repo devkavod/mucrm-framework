@@ -6,21 +6,21 @@ use MUCRM\engine\database\migrations\migrator;
 use MUCRM\engine\database\migrations\migrator_exception;
 
 /**
- * migrate, migrate:rollback, migrate:reset, migrate:refresh, migrate:fresh e migrate:status.
+ * migrate, migrate:rollback, migrate:reset, migrate:refresh, migrate:fresh and migrate:status.
  *
- * Opções: --path= (pasta das migrations), --step= (rollback), --pretend (mostra o SQL
- * sem executar), --force (obrigatório quando system.environment é production) e --seed
- * (migrate, migrate:refresh e migrate:fresh: roda o database_seeder no fim, como o db:seed).
+ * Options: --path= (migrations folder), --step= (rollback), --pretend (prints the SQL
+ * without running it), --force (required when system.environment is production) and --seed
+ * (migrate, migrate:refresh and migrate:fresh: runs database_seeder at the end, like db:seed).
  *
- * Uma trava em storage/framework/migrate.lock impede duas execuções ao mesmo tempo
- * (CLI e MUCRM Studio usam o mesmo comando); migrate:status não usa a trava.
+ * A lock in storage/framework/migrate.lock stops two runs at the same time
+ * (the CLI and MUCRM Studio use the same command); migrate:status does not use the lock.
  */
 final class migrate_command
 {
     /**
-     * @param list<string> $argv Argumentos no formato do CLI: [0 => 'mucrm', 1 => comando, 2.. => argumentos].
-     * @param output       $out  Saída do comando (terminal ou buffer).
-     * @return int Código de saída: 0 em caso de sucesso.
+     * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
+     * @param output       $out  Command output (terminal or buffer).
+     * @return int Exit code: 0 on success.
      */
     public function handle(array $argv, output $out): int
     {
@@ -29,20 +29,20 @@ final class migrate_command
         $path    = $options['path'] ?? null;
 
         if (($options['force'] ?? false) !== true && $this->is_production()) {
-            $out->error("Ambiente de produção: use --force para continuar.");
+            $out->error("Production environment: use --force to continue.");
 
             return 1;
         }
 
-        // Uma execução de migrations por vez: o CLI e o MUCRM Studio usam este mesmo
-        // comando e, portanto, a mesma trava. migrate:status só lê e não precisa dela.
+        // One migration run at a time: the CLI and MUCRM Studio use this same
+        // command and therefore the same lock. migrate:status only reads and does not need it.
         $lock = null;
 
         if ($action !== 'migrate:status') {
             $lock = $this->acquire_lock();
 
             if ($lock === null) {
-                $out->error('Outra execução de migrations está em andamento. Aguarde ela terminar e tente novamente.');
+                $out->error('Another migration run is in progress. Wait for it to finish and try again.');
 
                 return 1;
             }
@@ -63,15 +63,15 @@ final class migrate_command
                     'migrate:refresh' => $migrator->refresh(),
                     'migrate:fresh' => $migrator->fresh(),
                     'migrate:status' => $this->print_status($migrator, $out),
-                    default => throw new migrator_exception("Ação desconhecida: {$action}"),
+                    default => throw new migrator_exception("Unknown action: {$action}"),
                 };
             } catch (migrator_exception $e) {
-                // Mostra o que já foi feito antes da falha (ex.: migrations já revertidas).
+                // Shows what already ran before the failure (e.g. migrations already rolled back).
                 foreach ($migrator->notes() as $note) {
                     $out->line($note);
                 }
 
-                $out->error('ERRO: ' . $e->getMessage());
+                $out->error('ERROR: ' . $e->getMessage());
 
                 return 1;
             }
@@ -80,10 +80,10 @@ final class migrate_command
                 $out->line($note);
             }
 
-            // --seed: depois das migrations, roda o database_seeder (como o db:seed).
+            // --seed: after the migrations, runs database_seeder (like db:seed).
             if (($options['seed'] ?? false) === true && in_array($action, ['migrate', 'migrate:refresh', 'migrate:fresh'], true)) {
                 if (($options['pretend'] ?? false) === true) {
-                    $out->line('--seed ignorado com --pretend.');
+                    $out->line('--seed ignored with --pretend.');
 
                     return 0;
                 }
@@ -101,17 +101,17 @@ final class migrate_command
     }
 
     /**
-     * Trava exclusiva (flock) em storage/framework/migrate.lock.
-     * O sistema operacional libera a trava se o processo terminar de forma inesperada.
+     * Exclusive lock (flock) on storage/framework/migrate.lock.
+     * The operating system releases the lock if the process ends unexpectedly.
      *
-     * @return resource|null null quando outra execução já detém a trava
+     * @return resource|null null when another run already holds the lock
      */
     private function acquire_lock()
     {
         $handle = @fopen(storage_path('framework/migrate.lock'), 'c');
 
         if ($handle === false) {
-            throw new migrator_exception('Não foi possível criar a trava de migrations em storage/framework/migrate.lock (verifique a permissão de escrita).');
+            throw new migrator_exception('Could not create the migration lock at storage/framework/migrate.lock (check the write permission).');
         }
 
         if (!flock($handle, LOCK_EX | LOCK_NB)) {
@@ -128,7 +128,7 @@ final class migrate_command
         $rows = $migrator->status();
 
         if ($rows === []) {
-            $out->line("Nenhuma migration encontrada.");
+            $out->line("No migration found.");
 
             return;
         }

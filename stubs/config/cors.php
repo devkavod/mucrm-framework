@@ -1,35 +1,35 @@
 <?php
 
 /**
- * CORS: quem pode chamar a API a partir de outro domínio (app Vue ou React em outro
- * endereço, aplicativo, portal de parceiro). Criado pelo "php mucrm publish:cors".
- * Sem este arquivo, nenhum cabeçalho CORS é enviado.
+ * CORS: who may call the API from another origin (a Vue or React app on another
+ * host, a mobile app, a partner portal). Published by "php mucrm publish:cors".
+ * Without this file, no CORS headers are sent.
  *
- * Documentação: https://mucrm.com.br/docs/api/cors
+ * Docs: https://mucrm.com.br/docs/api/cors
  */
 
 return [
-    // Caminhos atendidos. O preflight (OPTIONS) desses caminhos volta 204 sem chegar
-    // na rota. 'api/*' pega /api e tudo abaixo.
+    // Paths this covers. Preflight (OPTIONS) on these paths returns 204 and never
+    // reaches the route. 'api/*' matches /api and everything under it.
     'paths' => ['api/*'],
 
-    // Origens permitidas, com esquema e porta: 'https://app.empresa.com.br',
-    // 'http://localhost:5173'. Curinga de subdomínio: 'https://*.empresa.com.br'.
-    // '*' libera qualquer origem (só sem credenciais).
+    // Allowed origins, with scheme and port: 'https://app.empresa.com.br',
+    // 'http://localhost:5173'. Subdomain wildcard: 'https://*.empresa.com.br'.
+    // '*' allows any origin (only when credentials are off).
     'allowed_origins' => array_filter(explode(',', (string) env('CORS_ALLOWED_ORIGINS', ''))),
 
     'allowed_methods' => ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
 
-    // Cabeçalhos que o front pode mandar. ['*'] aceita os que o navegador pedir.
+    // Headers the frontend may send. ['*'] accepts whatever the browser asks for.
     'allowed_headers' => ['Content-Type', 'Authorization', 'X-Requested-With', 'X-Request-ID', 'Idempotency-Key'],
 
-    // Cabeçalhos da resposta que o JavaScript do front consegue ler.
+    // Response headers the frontend JavaScript can read.
     'exposed_headers' => ['X-Request-ID', 'Retry-After', 'X-RateLimit-Limit', 'X-RateLimit-Remaining'],
 
-    // Segundos que o navegador guarda o preflight.
+    // Seconds the browser caches the preflight.
     'max_age' => 600,
 
-    // true para enviar cookies (sessão) entre domínios. Com true, a origem é ecoada:
-    // '*' nunca é usado.
+    // true sends cookies (the session) across origins. When true, the origin is echoed
+    // back: '*' is never used.
     'supports_credentials' => false,
 ];

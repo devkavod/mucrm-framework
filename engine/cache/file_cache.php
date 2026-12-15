@@ -5,30 +5,30 @@ namespace MUCRM\engine\cache;
 use Closure;
 
 /**
- * Sistema de cache baseado em arquivos para o Framework MUCRM.
- * Permite o armazenamento temporário de dados serializados para reduzir a carga
- * no banco de dados e acelerar o tempo de resposta da aplicação.
+ * File cache for the MUCRM framework.
+ * Holds serialized data for a while so the database does less work
+ * and responses come back faster.
  *
- * Namespaces isolam stores em subpastas:
+ * Namespaces isolate stores in subfolders:
  *   storage/framework/cache/{namespace}/
  */
 class file_cache implements store
 {
-    /** @var string Caminho absoluto para o diretório de armazenamento do cache. */
+    /** @var string Absolute path to the cache directory. */
     protected $path;
 
-    /** Namespace/contexto deste store. */
+    /** Namespace / context of this store. */
     protected string $namespace;
 
     /**
-     * Inicializa o diretório de cache garantindo as permissões necessárias.
+     * Sets up the cache directory and the permissions it needs.
      *
-     * @param string $namespace Contexto isolado (ex: default, admin, api_tokens).
+     * @param string $namespace Isolated context (e.g. default, admin, api_tokens).
      */
     public function __construct(string $namespace = 'default')
     {
         $this->namespace = $this->sanitize_namespace($namespace);
-        // Raiz do projeto consumidor (não a pasta do engine, que pode estar em vendor/).
+        // Root of the consuming project (not the engine folder, which may live in vendor/).
         $root            = \MUCRM\engine\core\kernel::base_path();
         $base            = $root !== ''
             ? $root . '/storage/framework/cache/'
@@ -44,7 +44,7 @@ class file_cache implements store
     }
 
     /**
-     * Retorna o namespace deste store.
+     * This store's namespace.
      */
     public function get_namespace(): string
     {
@@ -52,7 +52,7 @@ class file_cache implements store
     }
 
     /**
-     * Sanitiza o nome do namespace para uso seguro em filesystem.
+     * Makes the namespace name safe for the filesystem.
      */
     protected function sanitize_namespace(string $namespace): string
     {
@@ -63,7 +63,7 @@ class file_cache implements store
     }
 
     /**
-     * Caminho do arquivo de cache para a chave.
+     * Cache file path for this key.
      */
     protected function file_path(string $key): string
     {
@@ -71,11 +71,11 @@ class file_cache implements store
     }
 
     /**
-     * Armazena um valor no cache por um tempo determinado.
+     * Stores a value in the cache for a given time.
      *
-     * @param string $key Chave identificadora única.
-     * @param mixed $value Dado a ser armazenado (deve ser serializável).
-     * @param int $minutes Tempo de vida do cache em minutos.
+     * @param string $key Unique key.
+     * @param mixed $value Value to store (must be serializable).
+     * @param int $minutes How long the cache lives, in minutes.
      */
     public function set(string $key, $value, int $minutes = 1)
     {
@@ -83,7 +83,7 @@ class file_cache implements store
     }
 
     /**
-     * Armazena um valor no cache com TTL em segundos (mínimo: 1).
+     * Stores a value with a TTL in seconds (minimum: 1).
      *
      * @param string $key
      * @param mixed  $value
@@ -95,7 +95,7 @@ class file_cache implements store
     }
 
     /**
-     * Alias de set(): armazena um valor com TTL em minutos.
+     * Alias of set(): stores a value with a TTL in minutes.
      *
      * @param string $key
      * @param mixed  $value
@@ -107,13 +107,13 @@ class file_cache implements store
     }
 
     /**
-     * Recupera um valor do cache (null se não existe ou expirou).
+     * Reads a value from the cache (null if it is missing or expired).
      *
-     * Lê com trava compartilhada: nunca vê um arquivo pela metade enquanto outro
-     * processo grava. O arquivo vencido não é apagado aqui (veja forget()).
+     * Reads under a shared lock: never sees a half-written file while another
+     * process is writing. An expired file is not deleted here (see forget()).
      *
-     * @param string $key Chave identificadora.
-     * @return mixed|null Retorna o conteúdo original ou null se expirado/inexistente.
+     * @param string $key Cache key.
+     * @return mixed|null The original content, or null if expired or missing.
      */
     public function get($key)
     {
@@ -135,10 +135,10 @@ class file_cache implements store
     }
 
     /**
-     * Incrementa atomicamente um contador em arquivo (com flock).
-     * TTL em minutos (mínimo efetivo: 60 segundos).
+     * Atomically increments a file counter (with flock).
+     * TTL in minutes (effective minimum: 60 seconds).
      *
-     * @return int Novo valor do contador.
+     * @return int The counter's new value.
      */
     public function increment(string $key, int $minutes = 1): int
     {
@@ -146,10 +146,10 @@ class file_cache implements store
     }
 
     /**
-     * Incrementa atomicamente um contador em arquivo (com flock).
-     * TTL em segundos (mínimo: 1).
+     * Atomically increments a file counter (with flock).
+     * TTL in seconds (minimum: 1).
      *
-     * @return int Novo valor do contador.
+     * @return int The counter's new value.
      */
     public function increment_seconds(string $key, int $seconds = 1): int
     {
@@ -166,14 +166,14 @@ class file_cache implements store
     }
 
     /**
-     * Tenta recuperar um dado do cache; caso não exista, executa a função de retorno (callback),
-     * armazena o resultado e o retorna.
+     * Tries the cache; if the value is missing, runs the callback,
+     * stores the result and returns it.
      *
-     * Ideal para queries pesadas de banco de dados.
+     * Handy for heavy database queries.
      *
-     * @param string $key Chave identificadora.
-     * @param int $minutes Tempo de expiração.
-     * @param Closure $callback Função que gera o dado caso o cache falhe.
+     * @param string $key Cache key.
+     * @param int $minutes How long until it expires.
+     * @param Closure $callback Builds the value when the cache misses.
      * @return mixed
      */
     public function remember(string $key, int $minutes, Closure $callback)
@@ -184,19 +184,19 @@ class file_cache implements store
             return $value;
         }
 
-        // Executa a lógica que vai no banco
+        // Run the work that hits the database
         $value = $callback();
 
-        // Salva o resultado no arquivo
+        // Store the result in the file
         $this->set($key, $value, $minutes);
 
         return $value;
     }
 
     /**
-     * Remove um item específico do cache.
+     * Removes one item from the cache.
      *
-     * @param string $key Chave identificadora.
+     * @param string $key Cache key.
      */
     public function forget($key)
     {
@@ -204,16 +204,16 @@ class file_cache implements store
             return;
         }
 
-        // Marca como vencido, sob a trava, em vez de apagar: apagar um arquivo que outro
-        // processo já abriu (e espera a trava) faria a gravação dele cair num arquivo
-        // sem nome, e a trava do add_seconds() seria "ganha" duas vezes.
+        // Mark it expired under the lock instead of deleting: deleting a file another
+        // process already opened (and is waiting to lock) would make that write land
+        // on an unnamed file, and the add_seconds() lock could be "won" twice.
         $this->write_locked((string) $key, static fn (): ?array => null);
     }
 
     /**
-     * Grava só se a chave não existe (ou venceu): a trava do idempotency, do agendador
-     * e das métricas. Ler e gravar acontecem sob a mesma trava do arquivo, então só um
-     * processo ganha.
+     * Writes only if the key is missing (or expired): the lock for idempotency, the
+     * scheduler and metrics. Read and write happen under the same file lock, so only
+     * one process wins.
      *
      * @param mixed $value
      */
@@ -235,11 +235,11 @@ class file_cache implements store
     }
 
     /**
-     * Lê, decide e grava o arquivo da chave sob trava exclusiva.
+     * Reads, decides and writes the key's file under an exclusive lock.
      *
-     * O arquivo abre sem truncar ('c+') e só é reescrito com a trava: nenhum leitor vê
-     * o arquivo vazio. $decide recebe o valor atual (null se não existe ou venceu) e
-     * devolve [conteúdo, segundos] ou null para deixar a chave vencida.
+     * The file opens without truncating ('c+') and is rewritten only while locked:
+     * no reader sees an empty file. $decide gets the current value (null if missing
+     * or expired) and returns [content, seconds], or null to leave the key expired.
      *
      * @param callable(array{expires: int, content: mixed}|null): (array{0: mixed, 1: int}|null) $decide
      */
@@ -270,7 +270,7 @@ class file_cache implements store
     }
 
     /**
-     * Conteúdo do arquivo como ['expires', 'content'], ou null se vazio, inválido ou vencido.
+     * File contents as ['expires', 'content'], or null if empty, invalid or expired.
      *
      * @return array{expires: int, content: mixed}|null
      */

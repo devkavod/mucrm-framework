@@ -1,6 +1,6 @@
 <?php
 
-// Erro no servidor. Com debug ligado, o engine mostra a tela de depuração (exception.mucrm.php) no lugar desta.
+// Server error. With debug on, the engine shows the debug screen (exception.mucrm.php) instead of this page.
 layout('errors.minimal', [
     'title'   => __('errors.500.title'),
     'code'    => 500,

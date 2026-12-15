@@ -5,7 +5,7 @@ namespace MUCRM\engine\telemetry;
 use MUCRM\engine\support\request_context;
 
 /**
- * Ganchos de span do motor. Sem exportador, start/end são no-op baratos.
+ * Span hooks for the engine. With no exporter, start/end are cheap no-ops.
  *
  *   tracer::set_exporter(new array_exporter());
  *   $root = tracer::start('http.request');
@@ -21,7 +21,7 @@ final class tracer
     /** @var list<span> */
     private static array $stack = [];
 
-    /** Trace de quem chamou (cabeçalho traceparent recebido): [trace_id, span_id]. */
+    /** Trace of the caller (the traceparent header we received): [trace_id, span_id]. */
     private static ?array $remote = null;
 
     public static function set_exporter(?span_exporter $exporter): void
@@ -52,10 +52,10 @@ final class tracer
     }
 
     /**
-     * Continua o trace de quem chamou: o kernel passa o cabeçalho traceparent recebido
-     * (W3C, 00-{trace_id}-{span_id}-{flags}). O span raiz da requisição usa o mesmo
-     * trace_id e fica como filho do span de quem chamou. Cabeçalho ausente ou inválido:
-     * começa um trace novo e devolve false.
+     * Continues the caller's trace: the kernel passes the traceparent header it
+     * received (W3C, 00-{trace_id}-{span_id}-{flags}). The request's root span uses
+     * the same trace_id and sits as a child of the caller's span. A missing or
+     * invalid header starts a new trace and returns false.
      */
     public static function continue_from(?string $traceparent): bool
     {
@@ -64,15 +64,15 @@ final class tracer
         return self::$remote !== null;
     }
 
-    /** Esquece o trace recebido (fim da requisição). */
+    /** Forgets the received trace (end of the request). */
     public static function forget_remote(): void
     {
         self::$remote = null;
     }
 
     /**
-     * [trace_id, span_id] de um traceparent válido, ou null. Recusa versão ff, ids
-     * zerados e tamanhos errados, como manda a especificação.
+     * [trace_id, span_id] of a valid traceparent, or null. Rejects version ff, zero
+     * ids and wrong lengths, as the spec requires.
      *
      * @return array{0: string, 1: string}|null
      */
@@ -84,7 +84,7 @@ final class tracer
             return null;
         }
 
-        // Versão 00 não admite nada depois das flags; ff é inválida.
+        // Version 00 allows nothing after the flags; ff is invalid.
         if ($m[1] === 'ff' || ($m[1] === '00' && isset($m[5]) && $m[5] !== '')) {
             return null;
         }
@@ -107,7 +107,7 @@ final class tracer
 
         $parent = self::$stack === [] ? null : self::$stack[array_key_last(self::$stack)];
 
-        // O primeiro span da requisição é filho do span de quem chamou (traceparent).
+        // The request's first span is a child of the caller's span (traceparent).
         $parentId = $parent?->spanId ?? self::$remote[1] ?? null;
 
         $span = new span(
@@ -139,7 +139,7 @@ final class tracer
             $span->attributes[$key] = $value;
         }
 
-        // Remove do stack (o mais recente com este span_id).
+        // Drop it from the stack (the latest one with this span_id).
         for ($i = count(self::$stack) - 1; $i >= 0; $i--) {
             if (self::$stack[$i]->spanId === $span->spanId) {
                 array_splice(self::$stack, $i, 1);
@@ -151,7 +151,7 @@ final class tracer
     }
 
     /**
-     * Executa o callback dentro de um span (ou direto, se desligado).
+     * Runs the callback inside a span (or directly, if tracing is off).
      *
      * @template T
      * @param array<string, scalar|null> $attributes
@@ -183,7 +183,7 @@ final class tracer
     }
 
     /**
-     * Cabeçalho W3C traceparent para propagar no cURL.
+     * W3C traceparent header to propagate on cURL.
      */
     public static function traceparent(): ?string
     {
@@ -205,7 +205,7 @@ final class tracer
         $requestId = request_context::id();
 
         if (is_string($requestId) && $requestId !== '') {
-            // 32 hex a partir do request_id (estável no ciclo).
+            // 32 hex from the request_id (stable for the cycle).
             return substr(hash('sha256', $requestId), 0, 32);
         }
 

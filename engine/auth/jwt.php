@@ -5,8 +5,8 @@ namespace MUCRM\engine\auth;
 use RuntimeException;
 
 /**
- * JWT compacto (header.payload.signature) sem pacote externo.
- * HS256 para testes/segredo compartilhado; RS256 com chave PEM (JWKS).
+ * Compact JWT (header.payload.signature) with no external package.
+ * HS256 for tests and a shared secret; RS256 with a PEM key (JWKS).
  */
 final class jwt
 {

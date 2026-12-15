@@ -6,9 +6,9 @@ use Closure;
 use InvalidArgumentException;
 
 /**
- * Limitadores com nome, usados como throttle:{nome} nas rotas.
+ * Named limiters, used as throttle:{name} on routes.
  *
- * Declarados em app/http/rate_limits.php (php mucrm publish:rate-limits):
+ * Declared in app/http/rate_limits.php (php mucrm publish:rate-limits):
  *
  *   return [
  *       'api'     => rate_limit::per_minute(60),
@@ -17,7 +17,7 @@ use InvalidArgumentException;
  *       'uploads' => [rate_limit::per_minute(10), rate_limit::per_day(200)],
  *   ];
  *
- * Também dá para declarar em código: rate_limits::define('api', rate_limit::per_minute(60)).
+ * They can also be declared in code: rate_limits::define('api', rate_limit::per_minute(60)).
  */
 final class rate_limits
 {
@@ -27,10 +27,10 @@ final class rate_limits
     private static bool $loaded = false;
 
     /**
-     * Declara (ou troca) um limitador.
+     * Declares (or replaces) a limiter.
      *
-     * @param rate_limit|list<rate_limit>|Closure $limit Um limite, vários (todos valem) ou uma
-     *                                                   função que devolve isso por requisição.
+     * @param rate_limit|list<rate_limit>|Closure $limit One limit, several (all apply), or a
+     *                                                   function that returns that per request.
      */
     public static function define(string $name, rate_limit|array|Closure $limit): void
     {
@@ -39,7 +39,7 @@ final class rate_limits
         self::$limiters[$name] = $limit;
     }
 
-    /** Se o nome foi declarado. */
+    /** Whether the name was declared. */
     public static function has(string $name): bool
     {
         self::load();
@@ -48,11 +48,11 @@ final class rate_limits
     }
 
     /**
-     * Limites do nome para esta requisição.
+     * Limits for this name on the current request.
      *
      * @return list<rate_limit>
      *
-     * @throws InvalidArgumentException Nome não declarado ou definição inválida.
+     * @throws InvalidArgumentException Name not declared, or an invalid definition.
      */
     public static function resolve(string $name): array
     {
@@ -82,7 +82,7 @@ final class rate_limits
     }
 
     /**
-     * Lê app/http/rate_limits.php uma vez por processo.
+     * Reads app/http/rate_limits.php once per process.
      */
     private static function load(): void
     {
@@ -101,12 +101,12 @@ final class rate_limits
         $declared = require $file;
 
         if (is_array($declared)) {
-            // O que foi declarado em código antes da leitura vence o arquivo.
+            // What was declared in code before the read wins over the file.
             self::$limiters = self::$limiters + $declared;
         }
     }
 
-    /** Testes: esquece os limitadores e lê o arquivo de novo na próxima vez. */
+    /** Tests: forgets the limiters and reads the file again next time. */
     public static function flush_for_test(): void
     {
         self::$limiters = [];

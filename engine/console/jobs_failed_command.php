@@ -5,23 +5,23 @@ namespace MUCRM\engine\console;
 use MUCRM\engine\queue\failed_jobs;
 
 /**
- * Jobs que falharam de vez (esgotaram $tries):
+ * Jobs that failed for good (they used up $tries):
  *
- *   php mucrm jobs:failed [--limit=50]     lista: id, data, fila, classe e erro
- *   php mucrm jobs:retry 12                devolve o 12 para a fila (aceita vários: 12 15 20)
- *   php mucrm jobs:retry all               devolve todos
- *   php mucrm jobs:forget 12               apaga o 12
- *   php mucrm jobs:flush                   apaga todos
- *   php mucrm jobs:flush --older=7d        apaga os que falharam há mais de 7 dias (s, m, h, d)
+ *   php mucrm jobs:failed [--limit=50]     lists: id, date, queue, class and error
+ *   php mucrm jobs:retry 12                puts 12 back on the queue (several are fine: 12 15 20)
+ *   php mucrm jobs:retry all               puts every one back
+ *   php mucrm jobs:forget 12               deletes 12
+ *   php mucrm jobs:flush                   deletes every one
+ *   php mucrm jobs:flush --older=7d        deletes those that failed more than 7 days ago (s, m, h, d)
  *
- * Usa failed_jobs, a mesma classe que um painel administrativo deve chamar.
+ * Uses failed_jobs, the same class an admin panel should call.
  */
 final class jobs_failed_command
 {
     /**
-     * @param list<string> $argv Argumentos no formato do CLI: [0 => 'mucrm', 1 => comando, 2.. => argumentos].
-     * @param output       $out  Saída do comando (terminal ou buffer).
-     * @return int Código de saída: 0 em caso de sucesso.
+     * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
+     * @param output       $out  Command output (terminal or buffer).
+     * @return int Exit code: 0 on success.
      */
     public function handle(array $argv, output $out): int
     {
@@ -44,16 +44,16 @@ final class jobs_failed_command
         $jobs  = failed_jobs::all($limit);
 
         if ($jobs === []) {
-            $out->line('Nenhum job falho.');
+            $out->line('No failed jobs.');
 
             return 0;
         }
 
-        // Largura das colunas de id e fila para alinhar a tabela.
+        // Width of the id and queue columns so the table lines up.
         $idWidth    = max(2, ...array_map(static fn (array $job): int => strlen($job['id']), $jobs));
         $queueWidth = max(4, ...array_map(static fn (array $job): int => strlen($job['queue']), $jobs));
 
-        $out->line(str_pad('ID', $idWidth) . '  ' . str_pad('FALHOU EM', 19) . '  ' . str_pad('FILA', $queueWidth) . '  JOB');
+        $out->line(str_pad('ID', $idWidth) . '  ' . str_pad('FAILED AT', 19) . '  ' . str_pad('QUEUE', $queueWidth) . '  JOB');
 
         foreach ($jobs as $job) {
             $out->line(
@@ -69,7 +69,7 @@ final class jobs_failed_command
 
         if ($total > count($jobs)) {
             $out->line();
-            $out->line('Mostrando ' . count($jobs) . " de {$total} (use --limit=0 para ver todos).");
+            $out->line('Showing ' . count($jobs) . " of {$total} (use --limit=0 to see every one).");
         }
 
         return 0;
@@ -83,13 +83,13 @@ final class jobs_failed_command
         $ids = self::ids($args);
 
         if ($ids === []) {
-            $out->error('Uso: php mucrm jobs:retry {id|all} [outros ids]');
+            $out->error('Usage: php mucrm jobs:retry {id|all} [more ids]');
 
             return 1;
         }
 
         if ($ids === ['all']) {
-            $out->line(failed_jobs::retry_all() . ' job(s) devolvido(s) à fila.');
+            $out->line(failed_jobs::retry_all() . ' job(s) put back on the queue.');
 
             return 0;
         }
@@ -98,9 +98,9 @@ final class jobs_failed_command
 
         foreach ($ids as $id) {
             if (failed_jobs::retry($id)) {
-                $out->line("Job {$id} devolvido à fila.");
+                $out->line("Job {$id} put back on the queue.");
             } else {
-                $out->error("Job falho {$id} não encontrado.");
+                $out->error("Failed job {$id} not found.");
                 $missing++;
             }
         }
@@ -116,7 +116,7 @@ final class jobs_failed_command
         $ids = self::ids($args);
 
         if ($ids === [] || in_array('all', $ids, true)) {
-            $out->error('Uso: php mucrm jobs:forget {id} [outros ids]   (para apagar todos: jobs:flush)');
+            $out->error('Usage: php mucrm jobs:forget {id} [more ids]   (to delete every one: jobs:flush)');
 
             return 1;
         }
@@ -125,9 +125,9 @@ final class jobs_failed_command
 
         foreach ($ids as $id) {
             if (failed_jobs::forget($id)) {
-                $out->line("Job falho {$id} apagado.");
+                $out->line("Failed job {$id} deleted.");
             } else {
-                $out->error("Job falho {$id} não encontrado.");
+                $out->error("Failed job {$id} not found.");
                 $missing++;
             }
         }
@@ -144,15 +144,15 @@ final class jobs_failed_command
         $count = failed_jobs::flush($older);
 
         $out->line(
-            "{$count} job(s) falho(s) apagado(s)"
-            . ($older !== null ? " (falharam há mais de {$older})." : '.')
+            "{$count} failed job(s) deleted"
+            . ($older !== null ? " (failed more than {$older} ago)." : '.')
         );
 
         return 0;
     }
 
     /**
-     * Valor de --nome=valor, ou null.
+     * Value of --name=value, or null.
      *
      * @param list<string> $args
      */
@@ -168,7 +168,7 @@ final class jobs_failed_command
     }
 
     /**
-     * Argumentos que não são opção (ids ou 'all').
+     * Arguments that are not options (ids or 'all').
      *
      * @param list<string> $args
      * @return list<string>

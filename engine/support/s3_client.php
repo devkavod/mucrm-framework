@@ -3,11 +3,11 @@
 namespace MUCRM\engine\support;
 
 /**
- * Cliente S3 mínimo (PUT, GET, HEAD, DELETE de objetos), sem SDK: só curl e a
- * assinatura AWS Signature V4. Funciona com AWS S3 e serviços compatíveis
+ * Minimal S3 client (PUT, GET, HEAD, DELETE of objects), with no SDK: only curl and
+ * AWS Signature V4. Works with AWS S3 and compatible services
  * (Cloudflare R2, DigitalOcean Spaces, Backblaze B2, MinIO).
  *
- * Usado pelo storage quando o disco tem 'driver' => 's3'; não precisa instanciar.
+ * Used by storage when the disk has 'driver' => 's3'; you do not need to instantiate it.
  */
 final class s3_client
 {
@@ -20,8 +20,8 @@ final class s3_client
     private ?string $acl;
 
     /**
-     * @param array<string, mixed> $config key, secret, region, bucket e, opcionais,
-     *                                     endpoint, path_style e acl ('public-read').
+     * @param array<string, mixed> $config key, secret, region, bucket, and optionally
+     *                                     endpoint, path_style, and acl ('public-read').
      */
     public function __construct(array $config)
     {
@@ -38,12 +38,12 @@ final class s3_client
         $this->endpoint = !empty($config['endpoint']) ? rtrim((string) $config['endpoint'], '/') : null;
         $this->acl      = !empty($config['acl']) ? (string) $config['acl'] : null;
 
-        // Endpoint próprio (MinIO, R2...) usa /bucket/arquivo; a AWS usa bucket.s3...amazonaws.com.
+        // A custom endpoint (MinIO, R2, ...) uses /bucket/file; AWS uses bucket.s3...amazonaws.com.
         $this->pathStyle = (bool) ($config['path_style'] ?? $this->endpoint !== null);
     }
 
     /**
-     * Envia o arquivo.
+     * Uploads the file.
      */
     public function put(string $path, string $body, string $contentType = 'application/octet-stream'): void
     {
@@ -61,7 +61,7 @@ final class s3_client
     }
 
     /**
-     * Conteúdo do arquivo, ou null se não existir.
+     * File contents, or null when it does not exist.
      */
     public function get(string $path): ?string
     {
@@ -79,7 +79,7 @@ final class s3_client
     }
 
     /**
-     * O arquivo existe?
+     * Does the file exist?
      */
     public function exists(string $path): bool
     {
@@ -93,7 +93,7 @@ final class s3_client
     }
 
     /**
-     * Apaga o arquivo (S3 responde 204 mesmo se ele não existia).
+     * Deletes the file (S3 answers 204 even when it did not exist).
      */
     public function delete(string $path): bool
     {
@@ -107,7 +107,7 @@ final class s3_client
     }
 
     /**
-     * Endereço do objeto no bucket (público só se o bucket ou o ACL permitirem).
+     * Address of the object in the bucket (public only if the bucket or the ACL allows it).
      */
     public function url(string $path): string
     {
@@ -117,10 +117,10 @@ final class s3_client
     }
 
     /**
-     * Link pré-assinado: abre o arquivo privado até o prazo; depois o S3 responde 403.
+     * Presigned link: opens the private file until it expires; after that S3 answers 403.
      *
-     * @param int                   $seconds Validade (até 7 dias).
-     * @param array<string, string> $params  Parâmetros de resposta assinados junto, ex.:
+     * @param int                   $seconds Lifetime (up to 7 days).
+     * @param array<string, string> $params  Response parameters signed along with it, for example
      *                                       ['response-content-disposition' => 'attachment; ...'].
      */
     public function temporary_url(string $path, int $seconds, array $params = [], ?int $time = null): string
@@ -144,9 +144,9 @@ final class s3_client
     }
 
     /**
-     * O arquivo como stream, sem carregar na memória: o download vai para um arquivo
-     * temporário (php://temp guarda até 2 MB na memória e o resto em disco).
-     * null se não existir.
+     * The file as a stream, without loading it into memory: the download goes to a
+     * temporary file (php://temp keeps up to 2 MB in memory and the rest on disk).
+     * null when it does not exist.
      *
      * @return resource|null
      */
@@ -176,11 +176,11 @@ final class s3_client
     }
 
     /**
-     * Cabeçalho Authorization da AWS Signature V4.
+     * Authorization header of AWS Signature V4.
      *
-     * @param array<string, string> $headers Cabeçalhos assinados (host, x-amz-date e x-amz-content-sha256 incluídos).
-     * @param string                $uri     Caminho já codificado (/bucket/pasta/arquivo.webp).
-     * @param string                $query   Query string canônica ('' quando não há).
+     * @param array<string, string> $headers Signed headers (host, x-amz-date, and x-amz-content-sha256 included).
+     * @param string                $uri     Already-encoded path (/bucket/folder/file.webp).
+     * @param string                $query   Canonical query string ('' when there is none).
      */
     public function authorization(string $method, string $uri, string $query, array $headers, string $payloadHash, int $time): string
     {
@@ -188,10 +188,10 @@ final class s3_client
     }
 
     /**
-     * Monta, assina e envia a requisição.
+     * Builds, signs, and sends the request.
      *
      * @param array<string, string> $headers
-     * @param resource|null         $sink    Grava o corpo da resposta aqui em vez de devolver.
+     * @param resource|null         $sink    Writes the response body here instead of returning it.
      * @return array{0: int, 1: string} Status HTTP e corpo da resposta ('' com $sink).
      */
     private function send(string $method, string $path, string $body = '', array $headers = [], $sink = null): array
@@ -244,7 +244,7 @@ final class s3_client
     }
 
     /**
-     * Base da URL, host assinado e caminho codificado do objeto.
+     * URL base, signed host, and encoded path of the object.
      *
      * @return array{0: string, 1: string, 2: string}
      */
@@ -272,7 +272,7 @@ final class s3_client
     }
 
     /**
-     * Mensagem de erro do XML do S3 (<Message>...</Message>).
+     * Error message from the S3 XML (<Message>...</Message>).
      */
     private static function error_message(string $response): string
     {

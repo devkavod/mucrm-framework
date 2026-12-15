@@ -5,12 +5,12 @@ namespace MUCRM\engine\inertia;
 use MUCRM\engine\http\middleware\middleware as base_middleware;
 
 /**
- * Mantido para compatibilidade com apps da 2.1.0; projetos novos não precisam dele.
- * O Inertia funciona sem middleware nenhum: errors, auth, app.name, a versão dos
- * assets e a root view já vêm do framework, e props extras podem ser compartilhadas
- * de qualquer lugar com inertia()->share().
+ * Kept for apps from 2.1.0; new projects do not need it.
+ * Inertia works with no middleware: errors, auth, app.name, the asset version,
+ * and the root view already come from the framework, and extra props can be
+ * shared from anywhere with inertia()->share().
  *
- * Quem já usa continua funcionando. Use em todas as rotas ou só em um grupo:
+ * Existing apps keep working. Use it on every route or only in a group:
  *
  *   class painel_inertia extends \MUCRM\engine\inertia\middleware
  *   {
@@ -24,19 +24,19 @@ use MUCRM\engine\http\middleware\middleware as base_middleware;
  *   }
  *
  *   uri::group(['middleware' => ['admin', 'painel.inertia']], function () { ... });
- *   // ou, em todas as rotas: kernel::middleware([painel_inertia::class]);
+ *   // or, on every route: kernel::middleware([painel_inertia::class]);
  */
 abstract class middleware extends base_middleware
 {
     protected string $alias = 'inertia';
 
-    /** View .mucrm.php da primeira visita; vazio mantém config('inertia.root_view'). */
+    /** .mucrm.php view for the first visit; empty keeps config('inertia.root_view'). */
     protected string $root_view = '';
 
     /**
-     * Props compartilhadas por este middleware (somam com as do framework e com
-     * as de inertia()->share() de outros lugares). Use closures para calcular só
-     * quando a prop é enviada.
+     * Props shared by this middleware (added to the framework's and to
+     * inertia()->share() from elsewhere). Use closures so they run only when
+     * the prop is sent.
      *
      * @return array<string, mixed>
      */

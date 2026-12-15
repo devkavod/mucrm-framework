@@ -3,7 +3,7 @@
 namespace MUCRM\engine\schema;
 
 /**
- * Chave estrangeira de um blueprint.
+ * Foreign key on a blueprint.
  *
  *   $table->foreign('account_id')->references('id')->on('accounts')->cascade_on_delete();
  */
@@ -24,8 +24,8 @@ final class foreign_key_definition
     public ?string $onUpdate = null;
 
     /**
-     * @param list<string>|string $columns Coluna ou colunas locais.
-     * @param string|null         $name    Nome da restrição; null usa o nome padrão.
+     * @param list<string>|string $columns Local column or columns.
+     * @param string|null         $name    Constraint name; null uses the default name.
      */
     public function __construct(array|string $columns, ?string $name = null)
     {
@@ -53,7 +53,7 @@ final class foreign_key_definition
         return $this;
     }
 
-    /** Tabela referenciada. */
+    /** Referenced table. */
     public function on(string $table): self
     {
         $this->on = identifier::assert($table, 'tabela referenciada');
@@ -61,7 +61,7 @@ final class foreign_key_definition
         return $this;
     }
 
-    /** Ação ON DELETE (cascade, set null, restrict, no action). */
+    /** ON DELETE action (cascade, set null, restrict, no action). */
     public function on_delete(string $action): self
     {
         $this->onDelete = strtoupper($action);
@@ -69,13 +69,13 @@ final class foreign_key_definition
         return $this;
     }
 
-    /** Alias de on_delete(). */
+    /** Alias of on_delete(). */
     public function onDelete(string $action): self
     {
         return $this->on_delete($action);
     }
 
-    /** Ação ON UPDATE (cascade, set null, restrict, no action). */
+    /** ON UPDATE action (cascade, set null, restrict, no action). */
     public function on_update(string $action): self
     {
         $this->onUpdate = strtoupper($action);
@@ -83,18 +83,18 @@ final class foreign_key_definition
         return $this;
     }
 
-    /** Alias de on_update(). */
+    /** Alias of on_update(). */
     public function onUpdate(string $action): self
     {
         return $this->on_update($action);
     }
 
     /**
-     * Define tabela e coluna referenciadas. Sem tabela, deduz do nome da coluna
-     * (user_id → users, user_uuid → users).
+     * Sets the referenced table and column. With no table, guesses it from the
+     * column name (user_id → users, user_uuid → users).
      *
-     * @param string|null $table  Tabela referenciada.
-     * @param string      $column Coluna referenciada.
+     * @param string|null $table  Referenced table.
+     * @param string      $column Referenced column.
      */
     public function constrained(?string $table = null, string $column = 'id'): self
     {
@@ -119,7 +119,7 @@ final class foreign_key_definition
         return $this->on_delete('cascade');
     }
 
-    /** Alias de cascade_on_delete(). */
+    /** Alias of cascade_on_delete(). */
     public function cascadeOnDelete(): self
     {
         return $this->cascade_on_delete();
@@ -131,7 +131,7 @@ final class foreign_key_definition
         return $this->on_update('cascade');
     }
 
-    /** Alias de cascade_on_update(). */
+    /** Alias of cascade_on_update(). */
     public function cascadeOnUpdate(): self
     {
         return $this->cascade_on_update();
@@ -143,7 +143,7 @@ final class foreign_key_definition
         return $this->on_delete('restrict');
     }
 
-    /** Alias de restrict_on_delete(). */
+    /** Alias of restrict_on_delete(). */
     public function restrictOnDelete(): self
     {
         return $this->restrict_on_delete();
@@ -155,7 +155,7 @@ final class foreign_key_definition
         return $this->on_update('restrict');
     }
 
-    /** Alias de restrict_on_update(). */
+    /** Alias of restrict_on_update(). */
     public function restrictOnUpdate(): self
     {
         return $this->restrict_on_update();
@@ -167,7 +167,7 @@ final class foreign_key_definition
         return $this->on_delete('set null');
     }
 
-    /** Alias de null_on_delete(). */
+    /** Alias of null_on_delete(). */
     public function nullOnDelete(): self
     {
         return $this->null_on_delete();
@@ -179,7 +179,7 @@ final class foreign_key_definition
         return $this->on_delete('no action');
     }
 
-    /** Alias de no_action_on_delete(). */
+    /** Alias of no_action_on_delete(). */
     public function noActionOnDelete(): self
     {
         return $this->no_action_on_delete();

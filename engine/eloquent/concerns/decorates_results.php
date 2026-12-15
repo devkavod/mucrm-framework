@@ -7,55 +7,54 @@ use MUCRM\engine\eloquent\model;
 /**
  * Trait decorates_results
  *
- * Adiciona os métodos de execução final das consultas ao Query builder:
- * get(), first(), first_or_fail(), paginate() e exists().
+ * Final execution methods for the query builder:
+ * get(), first(), first_or_fail(), paginate(), and exists().
  *
- * Hidrata os resultados do PDO em instâncias do model configurado,
- * dispara Eager Loading e Relationship Counts quando solicitados.
+ * Hydrates PDO rows into instances of the configured model,
+ * and runs eager loading and relationship counts when asked.
  *
- * Utilizado exclusivamente por {@see \MUCRM\engine\eloquent\builder}.
+ * Used only by {@see \MUCRM\engine\eloquent\builder}.
  *
- * ── Propriedades herdadas de builder ──────────────────────────────────────────
- * @property mixed        $db            Conexão PDO com o banco de dados.
- * @property string       $table         Nome da tabela principal da query.
- * @property string       $modelClass    FQCN da classe de model para hidratação.
- * @property string       $primaryKey    Nome da coluna da chave primária.
- * @property array        $columns       Colunas selecionadas para o SELECT.
- * @property array        $wheres        Condições WHERE registradas.
- * @property array        $bindings      Parâmetros vinculados às condições WHERE.
- * @property array        $joins         Cláusulas JOIN registradas.
- * @property string       $order         Cláusula ORDER BY compilada.
- * @property string       $group         Cláusula GROUP BY compilada.
- * @property int|null     $limit         Limite de registros (LIMIT / TOP N).
- * @property int|null     $offset        Deslocamento de registros (OFFSET).
- * @property array        $with          Relações para Eager Loading.
- * @property array        $withCounts    Relações para contagem via with_count().
- * @property bool         $useLock       Se true, emite cláusula de lock pessímista.
- * @property \MUCRM\engine\eloquent\query\grammar $grammar Gramática SQL ativa.
+ * Inherited from builder:
+ * @property mixed        $db            PDO connection to the database.
+ * @property string       $table         Main table of the query.
+ * @property string       $modelClass    FQCN of the model class used for hydration.
+ * @property string       $primaryKey    Primary key column name.
+ * @property array        $columns       Columns selected for the SELECT.
+ * @property array        $wheres        Registered WHERE conditions.
+ * @property array        $bindings      Parameters bound to the WHERE conditions.
+ * @property array        $joins         Registered JOIN clauses.
+ * @property string       $order         Compiled ORDER BY clause.
+ * @property string       $group         Compiled GROUP BY clause.
+ * @property int|null     $limit         Row limit (LIMIT / TOP N).
+ * @property int|null     $offset        Row offset (OFFSET).
+ * @property array        $with          Relations for eager loading.
+ * @property array        $withCounts    Relations to count via with_count().
+ * @property bool         $useLock       When true, emits a pessimistic lock clause.
+ * @property \MUCRM\engine\eloquent\query\grammar $grammar Active SQL grammar.
  *
- * ── Métodos herdados de builder / builds_queries ─────────────────────────────
- * @method \MUCRM\engine\eloquent\builder clone_query()         Clona o builder preservando o estado atual.
- * @method \MUCRM\engine\eloquent\builder limit(int $value)    Define o limite de registros.
- * @method array get_final_bindings()                            Retorna todos os bindings (incluindo subqueries).
- * @method \MUCRM\engine\eloquent\builder select(mixed ...$c) Define as colunas do SELECT.
+ * Inherited from builder / builds_queries:
+ * @method \MUCRM\engine\eloquent\builder clone_query()         Clones the builder, keeping the current state.
+ * @method \MUCRM\engine\eloquent\builder limit(int $value)    Sets the row limit.
+ * @method array get_final_bindings()                            Returns every binding (including subqueries).
+ * @method \MUCRM\engine\eloquent\builder select(mixed ...$c) Sets the SELECT columns.
  *
- * ── Métodos herdados de queries_relationships ───────────────────────────────
- * @method array eager_load_relations(array $models)            Carrega relações via Eager Loading.
- * @method array apply_counts(array $models)                   Injeta contagens de relações nos models.
+ * Inherited from queries_relationships:
+ * @method array eager_load_relations(array $models)            Loads relations via eager loading.
+ * @method array apply_counts(array $models)                   Injects relation counts into the models.
  */
 trait decorates_results
 {
     /**
-     * Verifica se existe algum registro que corresponda às condições da query.
+     * Whether any row matches the query conditions.
      *
-     * Executa a consulta limitando a 1 resultado para otimizar o desempenho
-     * de verificações de existência no banco de dados.
+     * Runs the query limited to 1 row, so an existence check stays cheap.
      *
-     * @return bool Retorna true se houver ao menos um registro, false caso contrário.
+     * @return bool True when at least one row matches, false otherwise.
      */
     public function exists(): bool
     {
-        // Com GROUP BY ou HAVING não dá para trocar as colunas pela PK: conta os grupos.
+        // With GROUP BY or HAVING the columns cannot be swapped for the primary key: count the groups.
         if ($this->group !== '' || $this->havings !== []) {
             return $this->clone_query()->count() > 0;
         }
@@ -67,8 +66,8 @@ trait decorates_results
         $q->group      = '';
         $q->with       = [];
         $q->withCounts = [];
-        // Sanitiza aqui: compile_columns assume identificadores já envelopados ([col] / `col`).
-        // Com JOIN a PK vai qualificada, senão a coluna fica ambígua (como em count()).
+        // Sanitize here: compile_columns expects identifiers already wrapped ([col] / `col`).
+        // With a JOIN the primary key is qualified, otherwise the column is ambiguous (as in count()).
         $pk         = empty($this->joins) ? $this->primaryKey : $this->table . '.' . $this->primaryKey;
         $q->columns = [$this->sanitize_identifier($pk)];
 
@@ -91,12 +90,12 @@ trait decorates_results
     }
 
     /**
-     * Executa a declaração final do comando SQL e recupera todos os resultados.
+     * Runs the final SQL statement and returns every result.
      *
-     * Compila o SELECT via gramática (inclui TOP/ROW_NUMBER para SQL Server 2008
-     * ou LIMIT/OFFSET para MySQL), acrescenta o lock pessímista se ativado via
-     * lock_for_update(), converte os arrays do PDO em instâncias do model e dispara
-     * Eager Loading e Relationship Counts.
+     * Compiles the SELECT through the grammar (TOP/ROW_NUMBER for SQL Server 2008,
+     * or LIMIT/OFFSET for MySQL), appends the pessimistic lock when lock_for_update()
+     * is on, turns the PDO arrays into model instances, and runs
+     * eager loading and relationship counts.
      *
      * @return \MUCRM\engine\eloquent\relations\collection<int, \stdClass|model>
      * @throws \Exception|\Throwable
@@ -128,9 +127,9 @@ trait decorates_results
 
             $results = $stmt->fetchAll(\PDO::FETCH_ASSOC);
 
-            // Remove a coluna de controle injetada pelo ROW_NUMBER() do sql_server_grammar
-            // quando a paginação é feita via subquery (SQL Server 2008+).
-            // Não tem efeito em MySQL nem em queries sem paginação (a chave simplesmente não existe).
+            // Drops the control column injected by ROW_NUMBER() in sql_server_grammar
+            // when pagination goes through a subquery (SQL Server 2008+).
+            // No effect on MySQL or on queries without pagination (the key simply is not there).
             $results = array_map(static function (array $row): array {
                 unset($row['__row_num__']);
 
@@ -142,7 +141,7 @@ trait decorates_results
                 return ($modelClass === \stdClass::class) ? (object) $attributes : new $modelClass($attributes, true);
             }, $results);
 
-            // Models vindos de uma lista: em modo debug o lazy loading neles é bloqueado (N+1).
+            // Models from a list: in debug mode lazy loading on them is blocked (N+1).
             if (count($models) > 1) {
                 foreach ($models as $model) {
                     if ($model instanceof \MUCRM\engine\eloquent\model) {
@@ -177,9 +176,9 @@ trait decorates_results
     }
 
     /**
-     * Executa a consulta com LIMIT 1 e retorna o primeiro registro via fetch() único.
+     * Runs the query with LIMIT 1 and returns the first row from a single fetch().
      *
-     * Evita carregar uma Collection completa em memória — usa PDO::fetch() direto.
+     * Avoids loading a full collection into memory — uses PDO::fetch() directly.
      *
      * @return model|\stdClass|null
      */
@@ -253,12 +252,12 @@ trait decorates_results
     }
 
     /**
-     * Executa a query, serializa o resultado em JSON e emite a Response HTTP.
+     * Runs the query, serializes the result as JSON, and sends the HTTP response.
      *
      * Uso: return post::where('active', true)->limit(5)->json();
      *
-     * @param int   $code    Código HTTP (padrão 200).
-     * @param array $headers Cabeçalhos adicionais.
+     * @param int   $code    HTTP status code (default 200).
+     * @param array $headers Extra headers.
      * @return never
      */
     public function json(int $code = 200, array $headers = []): never
@@ -269,12 +268,12 @@ trait decorates_results
     }
 
     /**
-     * Tenta buscar o primeiro registro, mas lança uma exceção caso a query não encontre nada.
+     * Fetches the first row, and throws when the query finds nothing.
      *
-     * Útil para exibir páginas "404 Not Found" instantaneamente em Controllers.
+     * Handy for sending a "404 Not Found" page straight from a controller.
      *
-     * @return model|\stdClass A instância encontrada.
-     * @throws \Exception Se nenhum registro corresponder à busca.
+     * @return model|\stdClass The instance that was found.
+     * @throws \Exception When no row matches the search.
      */
     public function first_or_fail()
     {
@@ -288,23 +287,23 @@ trait decorates_results
     }
 
     /**
-     * Pagina os resultados da query.
-     * Calcula o total de registros e aplica LIMIT e OFFSET automaticamente.
+     * Paginates the query results.
+     * Counts the rows and applies LIMIT and OFFSET.
      *
-     * @param int $perPage Quantidade de registros por página (padrão: 10).
-     * @param int|null $page Página atual. Se nulo, tentará pegar de $_GET['page'].
-     * @return \MUCRM\engine\eloquent\pagination Objeto de paginação com os itens e meta-dados.
+     * @param int $perPage Rows per page (default: 10).
+     * @param int|null $page Current page. When null, taken from $_GET['page'].
+     * @return \MUCRM\engine\eloquent\pagination Pagination object with the items and metadata.
      */
     public function paginate(int $perPage = 10, ?int $page = null): \MUCRM\engine\eloquent\pagination
     {
-        // Pega a página atual
+        // Current page
         $page = $page ?? (int) ($_GET['page'] ?? 1);
         $page = max(1, $page);
 
-        // Teto de segurança contra DoS por memória (perPage vindo da query string)
+        // Cap against a memory DoS (perPage coming from the query string)
         $perPage = max(1, min($perPage, 100));
 
-        // Clona o builder para contar os totais sem perder os Wheres atuais
+        // Clone the builder to count totals without losing the current WHEREs
         $countBuilder             = $this->clone_query();
         $countBuilder->limit      = null;
         $countBuilder->offset     = null;
@@ -313,43 +312,43 @@ trait decorates_results
 
         $total = $countBuilder->count();
 
-        // Matemática de segurança (não deixa acessar página que não existe)
+        // Clamp the page so a page that does not exist is not requested
         $pages = (int) ceil($total / $perPage);
 
         if ($page > $pages && $pages > 0) {
             $page = $pages;
         }
 
-        // Desempate estável pela PK: evita o mesmo registro em páginas diferentes
-        // quando o ORDER BY tem valores repetidos (ex.: vários itens com o mesmo price).
+        // Stable tie-break on the primary key: the same row does not land on two pages
+        // when ORDER BY values repeat (several items with the same price, for example).
         $this->ensure_stable_pagination_order();
 
-        // Aplica os limites para buscar apenas os dados da página
+        // Apply the limits so only this page's rows are fetched
         $this->limit  = $perPage;
         $this->offset = ($page - 1) * $perPage;
 
-        // Executa a query
+        // Run the query
         $items = $this->get();
 
         return new \MUCRM\engine\eloquent\pagination($items, $total, $perPage, $page);
     }
 
     /**
-     * Garante ORDER BY determinístico na paginação.
+     * Makes the pagination ORDER BY deterministic.
      *
-     * Sem um critério único de desempate, o banco pode reordenar empates
-     * (vários itens com o mesmo price) e repetir/pular registros entre páginas.
+     * Without a unique tie-break, the database can reorder ties
+     * (several items with the same price) and repeat or skip rows between pages.
      */
     protected function ensure_stable_pagination_order(): void
     {
-        // Com GROUP BY ou DISTINCT a PK pode não ser válida na cláusula ORDER BY
+        // With GROUP BY or DISTINCT the primary key may not be valid in the ORDER BY clause
         if (!empty($this->group) || $this->distinct) {
             return;
         }
 
         $pk = $this->primaryKey ?: 'id';
 
-        // Com JOIN, qualifica a coluna para evitar ambiguidade
+        // With a JOIN, qualify the column so it is not ambiguous
         $column = !empty($this->joins)
             ? "{$this->table}.{$pk}"
             : $pk;
@@ -372,7 +371,7 @@ trait decorates_results
     }
 
     /**
-     * Limpa o estado do builder para a próxima consulta
+     * Clears the builder state for the next query
      */
     protected function reset_builder(): void
     {
@@ -393,7 +392,7 @@ trait decorates_results
         $this->withCounts     = [];
         $this->useLock        = false;
 
-        // A consulta limpa continua com os escopos globais do model.
+        // The cleared query still has the model's global scopes.
         $this->apply_global_scopes();
     }
 }

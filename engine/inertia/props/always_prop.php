@@ -3,7 +3,7 @@
 namespace MUCRM\engine\inertia\props;
 
 /**
- * Sempre enviada, inclusive em partial reloads que não a pediram (ex.: errors).
+ * Always sent, including on partial reloads that did not ask for it (e.g. errors).
  *
  *   'errors' => inertia()->always(fn () => $errors)
  */

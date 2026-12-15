@@ -12,24 +12,24 @@ use MUCRM\engine\support\{exception_reporter, session};
 use MUCRM\engine\template\view;
 
 /**
- * Inicialização do engine: configurações, sessão, conexão, router, providers,
- * facades e rotas; também gera e limpa o cache de produção.
+ * Engine startup: config, session, connection, router, providers, facades,
+ * and routes; also builds and clears the production cache.
  *
- * - boot_engine_only(): usada por kernel::boot(), que cuida de helpers, erros e rotas.
- * - boot():             inicialização completa, usada pelo CLI e pelo instalador.
+ * - boot_engine_only(): used by kernel::boot(), which handles helpers, errors, and routes.
+ * - boot():             full startup, used by the CLI and the installer.
  *
- * Em produção (system.environment = production), configurações e lista de arquivos
- * de rotas vêm de storage/framework/cache, gerado por compile_cache() (php mucrm cache:compile).
+ * In production (system.environment = production), config and the route file list
+ * come from storage/framework/cache, built by compile_cache() (php mucrm cache:compile).
  */
 class autoload_runtime
 {
     private static string $basePath;
 
     /**
-     * Inicializa o engine sem helpers, tratamento de erros nem rotas (o kernel cuida deles):
-     * facades, configurações, sessão (fora do CLI) e serviços principais.
+     * Starts the engine without helpers, error handling, or routes (the kernel does those):
+     * facades, config, session (outside the CLI), and core services.
      *
-     * @param string $basePath Raiz do projeto.
+     * @param string $basePath Project root.
      */
     public static function boot_engine_only(string $basePath): void
     {
@@ -54,10 +54,10 @@ class autoload_runtime
     }
 
     /**
-     * Inicialização completa: tratamento de erros, facades, helpers, configurações,
-     * sessão (fora do CLI), serviços principais e rotas.
+     * Full startup: error handling, facades, helpers, config, session (outside
+     * the CLI), core services, and routes.
      *
-     * @param string $basePath Raiz do projeto.
+     * @param string $basePath Project root.
      */
     public static function boot(string $basePath): void
     {
@@ -89,11 +89,11 @@ class autoload_runtime
     }
 
     /**
-     * Carrega as funções globais de auxílio (helpers).
+     * Loads the global helper functions.
      */
     private static function load_helpers(): void
     {
-        // Relativo ao próprio engine: funciona em app/engine (pasta) e em vendor/ (Composer).
+        // Relative to the engine itself: works in app/engine (folder) and in vendor/ (Composer).
         $helperFile = dirname(__DIR__) . '/core/helpers.php';
 
         if (file_exists($helperFile)) {
@@ -102,18 +102,18 @@ class autoload_runtime
     }
 
     /**
-     * Carrega as configurações do framework na memória ou recupera do cache.
+     * Loads framework config into memory, or reads it from the cache.
      *
-     * Suporta arquivos em subpastas (ex: config/api/auth.php → api.auth.*).
-     * Em produção, prioriza storage/framework/cache/config.php quando existir.
+     * Supports files in subfolders (e.g. config/api/auth.php → api.auth.*).
+     * In production, prefers storage/framework/cache/config.php when it exists.
      */
     private static function load_configurations(): void
     {
         $cacheFile  = self::$basePath . '/storage/framework/cache/config.php';
         $configPath = self::$basePath . '/config';
 
-        // Lê o cache compilado sem depender de config() (evita chicken-and-egg). Nos
-        // testes, nunca: o cache tem o banco do .env, e o teste usa o do .env.testing.
+        // Reads the compiled cache without calling config() (avoids a chicken-and-egg).
+        // Never in tests: the cache has the .env database, and the test uses .env.testing.
         if (file_exists($cacheFile) && !\MUCRM\engine\support\env::testing()) {
             $cachedConfigs = require $cacheFile;
 
@@ -123,7 +123,7 @@ class autoload_runtime
             ) {
                 foreach ($cachedConfigs as $name => $values) {
                     config::set($name, $values);
-                    // helper config() usa engine\core\config — precisa estar espelhado
+                    // the config() helper uses engine\core\config — it has to stay mirrored
                     \MUCRM\engine\core\config::set($name, $values);
                 }
 
@@ -132,24 +132,24 @@ class autoload_runtime
         }
 
         config::load($configPath);
-        // Mantém mucrm_config (helper config()) sincronizado com support\config
+        // Keeps mucrm_config (the config() helper) in sync with support\config
         \MUCRM\engine\core\config::load($configPath);
     }
 
     /**
-     * Registra os componentes principais, configurações padrão e singletons no container.
+     * Registers the core components, default settings, and container singletons.
      */
     private static function register_core(): void
     {
         model::boot_config();
 
-        // system.timezone (novo) ou system.timestamp (chave usada pelos projetos existentes).
+        // system.timezone (current) or system.timestamp (the key existing projects still use).
         date_default_timezone_set(config("system.timezone") ?: config("system.timestamp") ?: 'UTC');
 
         $baseUrl = \MUCRM\engine\support\url_manager::get_base_url();
 
-        // A conexão só abre no primeiro uso do banco: páginas que não consultam o banco
-        // (ou o Welcome de um projeto novo) funcionam mesmo com o banco fora do ar.
+        // The connection opens on first database use: pages that never query
+        // (or the Welcome page of a new project) still work when the database is down.
         container::factory('db', static fn () => connection::get_instance());
         container::set('router', new router($baseUrl));
         container::factory('flag', static fn () => new \MUCRM\engine\support\flag());
@@ -160,7 +160,7 @@ class autoload_runtime
     }
 
     /**
-     * Registra e inicializa os Service Providers da Engine.
+     * Registers and boots the engine service providers.
      *
      * @param array<class-string<service_provider>> $providers
      */
@@ -185,7 +185,7 @@ class autoload_runtime
     }
 
     /**
-     * Registra os aliases globais da aplicação (facades).
+     * Registers the application's global aliases (facades).
      */
     private static function register_facades(): void
     {
@@ -196,7 +196,7 @@ class autoload_runtime
     }
 
     /**
-     * Inclui as rotas da aplicação e as rotas dos plugins carregados.
+     * Includes the application routes and the routes of loaded plugins.
      */
     private static function load_routes_and_plugins(): void
     {
@@ -210,9 +210,9 @@ class autoload_runtime
     }
 
     /**
-     * Carrega as rotas listadas no cache compilado (somente em produção).
+     * Loads the routes listed in the compiled cache (production only).
      *
-     * @return bool false quando não há cache ou o ambiente não é produção.
+     * @return bool false when there is no cache or the environment is not production.
      */
     public static function load_cached_routes(string $basePath): bool
     {
@@ -238,7 +238,7 @@ class autoload_runtime
     }
 
     /**
-     * Arquivos de rotas: routes/*.php e app/modules/{módulo}/routes*.php.
+     * Route files: routes/*.php and app/modules/{module}/routes*.php.
      *
      * @return list<string>
      */
@@ -279,9 +279,9 @@ class autoload_runtime
     }
 
     /**
-     * Remove os caches compilados de produção (routes.php e config.php).
+     * Removes the compiled production caches (routes.php and config.php).
      *
-     * @param string|null $basePath Raiz do projeto; padrão: MUCRM_BASE_PATH.
+     * @param string|null $basePath Project root; default: MUCRM_BASE_PATH.
      */
     public static function clear_production_cache(?string $basePath = null): void
     {
@@ -297,7 +297,7 @@ class autoload_runtime
         }
     }
 
-    /** O valor (ou algo dentro dele) é uma closure. */
+    /** The value (or something inside it) is a closure. */
     private static function has_closure(mixed $value): bool
     {
         if ($value instanceof \Closure) {
@@ -340,7 +340,7 @@ class autoload_runtime
     }
 
     /**
-     * Registra os manipuladores globais de erros e exceções da aplicação.
+     * Registers the application's global error and exception handlers.
      */
     private static function register_error_handler(): void
     {
@@ -357,7 +357,7 @@ class autoload_runtime
                 ob_end_clean();
             }
 
-            // Log com stack trace e report_to (o kernel HTTP já relatou com o request_id; não repete).
+            // Log with stack trace and report_to (the HTTP kernel already reported it with the request_id; do not repeat).
             exception_reporter::report($exception);
 
             if (php_sapi_name() === 'cli' || defined('STDIN')) {
@@ -391,7 +391,7 @@ class autoload_runtime
                     ob_end_clean();
                 }
 
-                // Erro fatal não tem objeto de exceção: monta um para o relato.
+                // A fatal error has no exception object: build one for the report.
                 exception_reporter::report(new \ErrorException(
                     (string) $error['message'],
                     0,
@@ -425,10 +425,10 @@ class autoload_runtime
     }
 
     /**
-     * Gera storage/framework/cache/config.php (configurações) e routes.php (lista de
-     * arquivos de rotas), usados quando system.environment é production.
+     * Writes storage/framework/cache/config.php (settings) and routes.php (the
+     * route file list), used when system.environment is production.
      *
-     * @param string|null $basePath Raiz do projeto; padrão: MUCRM_BASE_PATH.
+     * @param string|null $basePath Project root; default: MUCRM_BASE_PATH.
      */
     public static function compile_cache(?string $basePath = null): void
     {
@@ -437,8 +437,8 @@ class autoload_runtime
 
         config::load($basePath . '/config');
 
-        // Um arquivo com fn () => ... (ex.: 'shared' do config/inertia.php) não cabe no
-        // cache: fica de fora e continua sendo lido de config/ a cada requisição.
+        // A file with fn () => ... (e.g. 'shared' in config/inertia.php) cannot go in
+        // the cache: it is left out and keeps being read from config/ on each request.
         $cacheable = array_filter(config::all(), static fn ($values): bool => !self::has_closure($values));
 
         file_put_contents(

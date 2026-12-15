@@ -5,32 +5,32 @@ namespace MUCRM\engine\eloquent\query;
 use MUCRM\engine\eloquent\builder;
 
 /**
- * Gramática SQL Server
+ * SQL Server grammar.
  *
- * Implementa a compilação de queries SQL compatível com SQL Server 2005/2008.
+ * Compiles SQL queries for SQL Server 2005/2008.
  *
- * Diferenças em relação à gramática genérica:
+ * How it differs from the generic grammar:
  *
- * 1) Identificadores escapados com colchetes:  [coluna], [tabela]
+ * 1) Identifiers escaped with brackets:  [column], [table]
  *
- * 2) Três cenários de compilação do SELECT:
- *    - Sem limit/offset  → SELECT simples
- *    - Com limit, sem offset → SELECT TOP N ...
- *    - Com limit E offset → Subquery com ROW_NUMBER() OVER (ORDER BY ...)
- *      (compatível com SQL Server 2008; evita OFFSET/FETCH NEXT do 2012+)
+ * 2) Three ways to compile a SELECT:
+ *    - No limit/offset  → plain SELECT
+ *    - Limit, no offset → SELECT TOP N ...
+ *    - Limit AND offset → subquery with ROW_NUMBER() OVER (ORDER BY ...)
+ *      (works on SQL Server 2008; avoids OFFSET/FETCH NEXT from 2012+)
  *
- * 3) Lock pessímista via hint de tabela:
- *    SELECT [col] FROM [tabela] WITH (UPDLOCK, ROWLOCK) WHERE ...
- *    O hint vai após o FROM, antes dos JOINs e WHERE.
- *    Não compatível com paginação via ROW_NUMBER() — lança \Exception.
+ * 3) Pessimistic lock through a table hint:
+ *    SELECT [col] FROM [table] WITH (UPDLOCK, ROWLOCK) WHERE ...
+ *    The hint goes after FROM, before the JOINs and WHERE.
+ *    Not compatible with ROW_NUMBER() pagination — throws \Exception.
  */
 class sql_server_grammar extends grammar
 {
-    // ─── Identificadores ────────────────────────────────────────────────────
+    // Identifiers
 
     /**
-     * Envolve um identificador com colchetes para SQL Server.
-     * O asterisco (*) é preservado sem escaping (usado em SELECT *).
+     * Wraps an identifier in brackets for SQL Server.
+     * The asterisk (*) is kept unescaped (used in SELECT *).
      */
     public function wrap(string $value): string
     {
@@ -42,32 +42,32 @@ class sql_server_grammar extends grammar
     }
 
     /**
-     * Monta o SELECT completo compatível com SQL Server 2008.
+     * Builds the full SELECT for SQL Server 2008.
      *
-     * Três cenários:
+     * Three cases:
      *
-     * 1) Sem limit e sem offset → SELECT simples (padrão da gramática base).
+     * 1) No limit and no offset → plain SELECT (the base grammar's default).
      *
-     * 2) Com limit, sem offset  → SELECT TOP N ...
-     *    Usado por first()/take() sem paginação.
+     * 2) Limit, no offset  → SELECT TOP N ...
+     *    Used by first()/take() without pagination.
      *
-     * 3) Com limit E offset (incluindo 0) → Subquery com ROW_NUMBER() OVER (ORDER BY ...)
-     *    compatível com SQL Server 2005/2008 (não usa OFFSET/FETCH NEXT que
-     *    só existe a partir do SQL Server 2012).
-     *    A página 1 também usa ROW_NUMBER() para a ordem coincidir com as demais.
+     * 3) Limit AND offset (including 0) → subquery with ROW_NUMBER() OVER (ORDER BY ...)
+     *    works on SQL Server 2005/2008 (it does not use OFFSET/FETCH NEXT, which
+     *    only exists from SQL Server 2012 on).
+     *    Page 1 also uses ROW_NUMBER() so its order matches the other pages.
      */
     public function compile_select(builder $query): string
     {
         $limit  = $query->get_limit();
         $offset = $query->get_offset();
 
-        // Cenário 3 — paginação real com ROW_NUMBER()
-        // Inclui offset = 0 (página 1). TOP e ROW_NUMBER() podem desempatar
-        // a mesma ORDER BY de formas diferentes e repetir/pular itens.
+        // Case 3 — real pagination with ROW_NUMBER()
+        // Includes offset = 0 (page 1). TOP and ROW_NUMBER() can break ties in
+        // the same ORDER BY differently and repeat or skip rows.
         if ($limit !== null && $limit > 0 && $offset !== null && $offset >= 0) {
 
-            // lock_for_update() é incompatível com subquery ROW_NUMBER() no SQL Server 2008.
-            // O hint WITH (UPDLOCK, ROWLOCK) não pode ser aplicado dentro de uma subquery.
+            // lock_for_update() is incompatible with a ROW_NUMBER() subquery on SQL Server 2008.
+            // The WITH (UPDLOCK, ROWLOCK) hint cannot be applied inside a subquery.
             if ($query->useLock) {
                 throw new \Exception(
                     'lockForUpdate() não é compatível com paginate() no SQL Server 2008. ' .
@@ -78,27 +78,27 @@ class sql_server_grammar extends grammar
             return $this->compile_row_number_select($query);
         }
 
-        // Cenários 1 e 2 — query normal (TOP N fica embutido em compile_columns)
+        // Cases 1 and 2 — a normal query (TOP N is embedded in compile_columns)
         return $this->compile_base_select($query) . $this->compile_limit_offset($query);
     }
 
     /**
-     * Sobrescreve o compile_base_select da grammar base para injetar o lock hint
-     * WITH (UPDLOCK, ROWLOCK) logo após o nome da tabela no FROM, que é a posição
-     * correta no SQL Server. Fazer append ao final do SQL seria SQL inválido.
+     * Overrides the base grammar's compile_base_select to inject the lock hint
+     * WITH (UPDLOCK, ROWLOCK) right after the table name in FROM, which is the
+     * right place on SQL Server. Appending it at the end of the SQL would be invalid.
      *
-     * SQL gerado com lock:
-     *   SELECT [col] FROM [tabela] WITH (UPDLOCK, ROWLOCK) WHERE ...
+     * SQL with the lock:
+     *   SELECT [col] FROM [table] WITH (UPDLOCK, ROWLOCK) WHERE ...
      *
-     * SQL gerado sem lock:
-     *   SELECT [col] FROM [tabela] WHERE ...
+     * SQL without the lock:
+     *   SELECT [col] FROM [table] WHERE ...
      */
     protected function compile_base_select(builder $query): string
     {
         $sql = $this->compile_columns($query);
         $sql .= ' FROM ' . $this->wrap($query->get_table());
 
-        // Lock hint do SQL Server: AFTER FROM table, BEFORE JOINs e WHERE
+        // SQL Server lock hint: AFTER FROM table, BEFORE JOINs and WHERE
         if ($query->useLock) {
             $sql .= ' WITH (UPDLOCK, ROWLOCK)';
         }
@@ -123,29 +123,29 @@ class sql_server_grammar extends grammar
     }
 
     /**
-     * Gera paginação via ROW_NUMBER() OVER (ORDER BY ...) para SQL Server 2008.
+     * Paginates with ROW_NUMBER() OVER (ORDER BY ...) for SQL Server 2008.
      *
-     * SQL gerado (exemplo: página 2, 10 por página → offset=10, limit=10):
+     * Generated SQL (example: page 2, 10 per page → offset=10, limit=10):
      *
      *   SELECT [col1], [col2]
      *   FROM (
      *       SELECT [col1], [col2],
      *              ROW_NUMBER() OVER (ORDER BY [id] ASC) AS [__row_num__]
-     *       FROM [tabela]
+     *       FROM [table]
      *       [LEFT JOIN ...]
      *       WHERE ...
      *       GROUP BY ...
      *   ) AS [__paged__]
      *   WHERE [__row_num__] BETWEEN 11 AND 20
      *
-     * Observações:
-     *  - O ORDER BY global é movido para dentro do OVER() e não aparece na
-     *    query externa, evitando erros do SQL Server com ORDER BY em subqueries.
-     *  - Se não houver ORDER BY definido, usa (SELECT NULL) como fallback
-     *    (ROW_NUMBER() exige ORDER BY obrigatoriamente).
+     * Notes:
+     *  - The outer ORDER BY moves inside OVER() and does not appear on the
+     *    outer query, which avoids SQL Server errors about ORDER BY in subqueries.
+     *  - With no ORDER BY, it falls back to (SELECT NULL)
+     *    (ROW_NUMBER() requires an ORDER BY).
      *  - rowStart = offset + 1, rowEnd = offset + limit.
-     *  - O alias [__row_num__] é genérico o bastante para não colidir com
-     *    colunas reais de negócio.
+     *  - The [__row_num__] alias is generic enough not to collide with
+     *    real business columns.
      */
     protected function compile_row_number_select(builder $query): string
     {
@@ -155,25 +155,25 @@ class sql_server_grammar extends grammar
         $rowStart = $offset + 1;
         $rowEnd   = $offset + $limit;
 
-        // Colunas já sanitizadas/wrapadas pelo sanitize_identifier() — não chamar wrap() de novo.
+        // Columns already sanitized/wrapped by sanitize_identifier() — do not call wrap() again.
         $outerColumns = implode(', ', $query->get_columns());
 
-        // DISTINCT com ROW_NUMBER() não funciona: o número de cada linha é único e
-        // o DISTINCT não descarta nada. Agrupar pelas mesmas colunas dá o mesmo
-        // resultado, e o ROW_NUMBER() é calculado depois do GROUP BY.
+        // DISTINCT with ROW_NUMBER() does not work: each row number is unique and
+        // DISTINCT discards nothing. Grouping by the same columns gives the same
+        // result, and ROW_NUMBER() is computed after the GROUP BY.
         $group = $query->get_group();
 
         if ($query->is_distinct()) {
             $group = $this->distinct_as_group_by($query);
         }
 
-        // Colunas da subquery interna: mesmas + ROW_NUMBER() como coluna extra
+        // Inner subquery columns: the same ones plus ROW_NUMBER() as an extra column
         $innerColumns = $outerColumns
             . ', ROW_NUMBER() OVER (ORDER BY '
             . $this->compile_order_raw($query)
             . ') AS [__row_num__]';
 
-        // Subquery interna: Não inclui ORDER BY global aqui (já está no OVER()) nem LIMIT/OFFSET.
+        // Inner subquery: no outer ORDER BY here (it is already in OVER()) and no LIMIT/OFFSET.
         $inner = "SELECT {$innerColumns}";
         $inner .= " FROM " . $this->wrap($query->get_table());
 
@@ -185,8 +185,8 @@ class sql_server_grammar extends grammar
         $inner .= $group;
         $inner .= $this->compile_having($query);
 
-        // Query externa — ORDER BY __row_num__ garante a mesma ordem do OVER()
-        // (SQL Server não preserva ordem da subquery sem ORDER BY na query externa).
+        // Outer query — ORDER BY __row_num__ keeps the same order as OVER()
+        // (SQL Server does not preserve subquery order without an ORDER BY on the outer query).
         $sql = "SELECT {$outerColumns}";
         $sql .= " FROM ({$inner}) AS [__paged__]";
         $sql .= " WHERE [__row_num__] BETWEEN {$rowStart} AND {$rowEnd}";
@@ -196,20 +196,19 @@ class sql_server_grammar extends grammar
     }
 
     /**
-     * Monta a lista de colunas do SELECT.
+     * Builds the SELECT column list.
      *
-     * As colunas em $query->get_columns() já foram processadas por sanitize_identifier()
-     * no momento da chamada ao select(), portanto já carregam o delimitador correto
-     * ([coluna] para SQL Server). NÃO chamar wrap() novamente — causaria duplo wrapping.
+     * The columns in $query->get_columns() were already processed by sanitize_identifier()
+     * when select() was called, so they already carry the right delimiter
+     * ([column] for SQL Server). Do not call wrap() again — that would double-wrap.
      *
-     * TOP N é emitido apenas no cenário 2 (limit sem offset).
-     * No cenário 3 (limit + offset), este método nunca é chamado diretamente
-     * pelo compile_select — a subquery em compile_row_number_select constrói
-     * suas próprias colunas manualmente.
+     * TOP N is emitted only in case 2 (limit without offset).
+     * In case 3 (limit + offset), compile_select never calls this method directly —
+     * the subquery in compile_row_number_select builds its own columns.
      */
     /**
-     * " GROUP BY col1, col2" com as colunas do SELECT, para paginar um distinct().
-     * Precisa de colunas simples: com * ou expressão não há como agrupar.
+     * " GROUP BY col1, col2" using the SELECT columns, so a distinct() can be paginated.
+     * Needs plain columns: with * or an expression there is nothing to group by.
      */
     protected function distinct_as_group_by(builder $query): string
     {
@@ -220,7 +219,7 @@ class sql_server_grammar extends grammar
         $columns = [];
 
         foreach ($query->get_columns() as $column) {
-            // Tira o apelido: "[name] AS [customer]" agrupa por [name].
+            // Drop the alias: "[name] AS [customer]" groups by [name].
             $column = trim(preg_replace('/\s+AS\s+\S+$/i', '', $column));
 
             if ($column === '*' || str_ends_with($column, '.*') || str_contains($column, '(')) {
@@ -234,8 +233,8 @@ class sql_server_grammar extends grammar
     }
 
     /**
-     * AVG de coluna inteira no SQL Server devolve inteiro (AVG de 1 e 2 dá 1).
-     * Multiplicar por 1.0 faz a média sair com casas decimais em qualquer coluna.
+     * AVG of an integer column on SQL Server returns an integer (AVG of 1 and 2 is 1).
+     * Multiplying by 1.0 makes the average come back with decimals on any column.
      */
     public function compile_aggregate(string $function, string $column): string
     {
@@ -247,10 +246,10 @@ class sql_server_grammar extends grammar
     }
 
     /**
-     * O VALUES de várias linhas escolhe um tipo por coluna olhando todas as
-     * linhas. Se uma linha manda texto ('10.50') e outra inteiro (10), o SQL
-     * Server tenta converter o texto para inteiro e falha. Mandando tudo como
-     * texto, a conversão acontece na hora de gravar, já com o tipo da coluna.
+     * A multi-row VALUES clause picks one type per column by looking at every
+     * row. If one row sends text ('10.50') and another an integer (10), SQL
+     * Server tries to convert the text to an integer and fails. Sending everything
+     * as text, the conversion happens at insert time, using the column's type.
      */
     public function binds_bulk_values_as_text(): bool
     {
@@ -258,7 +257,7 @@ class sql_server_grammar extends grammar
     }
 
     /**
-     * O SQL Server aceita no máximo 2100 parâmetros por comando; 2000 deixa folga.
+     * SQL Server accepts at most 2100 parameters per statement; 2000 leaves headroom.
      */
     public function max_insert_parameters(): int
     {
@@ -266,9 +265,9 @@ class sql_server_grammar extends grammar
     }
 
     /**
-     * MERGE ... WITH (HOLDLOCK): atualiza quem casa pela chave e insere o resto.
-     * O HOLDLOCK impede que duas gravações simultâneas insiram a mesma chave.
-     * O MERGE precisa terminar com ponto e vírgula.
+     * MERGE ... WITH (HOLDLOCK): updates rows that match the key and inserts the rest.
+     * HOLDLOCK stops two concurrent writes from inserting the same key.
+     * MERGE has to end with a semicolon.
      */
     public function compile_upsert(string $table, array $columns, int $rows, array $uniqueBy, array $update): string
     {
@@ -306,7 +305,7 @@ class sql_server_grammar extends grammar
     {
         $select = $query->is_distinct() ? 'SELECT DISTINCT ' : 'SELECT ';
 
-        // TOP N: apenas quando há limit mas não há offset (cenário 2)
+        // TOP N: only when there is a limit and no offset (case 2)
         if ($query->get_limit() > 0 && !($query->get_offset() > 0)) {
             $select .= "TOP {$query->get_limit()} ";
         }
@@ -315,12 +314,12 @@ class sql_server_grammar extends grammar
     }
 
     /**
-     * Retorna sempre string vazia no SQL Server 2008:
+     * Always returns an empty string on SQL Server 2008:
      *
-     * - Cenário 1 (sem limit): nada a acrescentar.
-     * - Cenário 2 (TOP N sem offset): o TOP já foi emitido em compile_columns().
-     * - Cenário 3 (paginação): toda a lógica está em compile_row_number_select()
-     *   e compile_select() nunca chama compile_limit_offset() nesse caso.
+     * - Case 1 (no limit): nothing to add.
+     * - Case 2 (TOP N, no offset): TOP was already emitted in compile_columns().
+     * - Case 3 (pagination): the logic lives in compile_row_number_select()
+     *   and compile_select() never calls compile_limit_offset() in that case.
      */
     protected function compile_limit_offset(builder $query): string
     {
@@ -328,7 +327,7 @@ class sql_server_grammar extends grammar
     }
 
     /**
-     * Usa TOP 1 com WITH (ROWLOCK, UPDLOCK, READPAST).
+     * Uses TOP 1 with WITH (ROWLOCK, UPDLOCK, READPAST).
      */
     public function compile_queue_next_job(bool $filterByQueue = false): string
     {
@@ -351,10 +350,10 @@ class sql_server_grammar extends grammar
     }
 
     /**
-     * O lock hint do SQL Server é injetado diretamente após o FROM em compile_base_select().
-     * Não fazer append ao final do SQL — isso seria SQL inválido no SQL Server.
-     * Para paginação com ROW_NUMBER (offset > 0), o lock é bloqueado via exceção
-     * em compile_select() antes de chegar aqui.
+     * The SQL Server lock hint is injected right after FROM in compile_base_select().
+     * Do not append it at the end of the SQL — that would be invalid on SQL Server.
+     * For ROW_NUMBER pagination (offset > 0), the lock is rejected with an exception
+     * in compile_select() before it gets here.
      */
     public function compile_lock(builder $query): string
     {
@@ -362,7 +361,7 @@ class sql_server_grammar extends grammar
     }
 
     /**
-     * SQL Server: CAST(coluna AS DATE) para comparar só o dia em colunas datetime.
+     * SQL Server: CAST(column AS DATE) to compare only the day of datetime columns.
      */
     protected function compile_date_column(string $column): string
     {
@@ -370,7 +369,7 @@ class sql_server_grammar extends grammar
     }
 
     /**
-     * SQL Server: DATEPART(day|month|year, coluna) — disponível desde o SQL Server 2005.
+     * SQL Server: DATEPART(day|month|year, column) — available since SQL Server 2005.
      */
     protected function compile_date_part(string $part, string $column): string
     {
@@ -378,8 +377,8 @@ class sql_server_grammar extends grammar
     }
 
     /**
-     * Sem o CAST, o SQL Server converteria a coluna de texto em número e falharia
-     * na primeira linha com UUID ("Conversion failed when converting").
+     * Without the CAST, SQL Server would convert the text column to a number and fail
+     * on the first row with a UUID ("Conversion failed when converting").
      */
     public function cast_as_text(string $column): string
     {
@@ -387,8 +386,8 @@ class sql_server_grammar extends grammar
     }
 
     /**
-     * SQL Server: LIKE segue a collation da coluna (normalmente CI_AS, sem diferenciar
-     * maiúsculas). Com $case_sensitive força uma collation CS na comparação.
+     * SQL Server: LIKE follows the column collation (usually CI_AS, case-insensitive).
+     * With $case_sensitive it forces a CS collation on the comparison.
      */
     protected function compile_like(string $column, bool $not, bool $case_sensitive): string
     {

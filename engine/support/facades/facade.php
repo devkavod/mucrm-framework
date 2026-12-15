@@ -6,8 +6,8 @@ use Exception;
 use MUCRM\engine\eloquent\container;
 
 /**
- * Base das facades: repassa chamadas estáticas ao serviço registrado no
- * eloquent\container com o nome devolvido por get_facade_accessor().
+ * Base for facades: forwards static calls to the service registered in
+ * eloquent\container under the name returned by get_facade_accessor().
  *
  *   class db extends facade
  *   {
@@ -27,7 +27,7 @@ abstract class facade
     }
 
     /**
-     * @throws Exception Se o serviço não estiver registrado.
+     * @throws Exception When the service is not registered.
      */
     public static function __callStatic($method, $arguments)
     {

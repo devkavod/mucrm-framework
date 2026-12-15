@@ -5,8 +5,8 @@ namespace MUCRM\engine\database\migrations;
 use MUCRM\engine\schema\schema;
 
 /**
- * Executa as migrations e registra o que já rodou na tabela migration_history,
- * agrupado em lotes (batch). Usado pelo comando migrate.
+ * Runs the migrations and records what already ran in the migration_history table,
+ * grouped into batches. Used by the migrate command.
  *
  *   $migrator = new migrator();
  *   $migrator->run();
@@ -15,7 +15,7 @@ use MUCRM\engine\schema\schema;
  *       echo $line, PHP_EOL;
  *   }
  *
- * Com pretend(true), o SQL é registrado nas notas em vez de executado.
+ * With pretend(true), the SQL is written to the notes instead of being executed.
  */
 final class migrator
 {
@@ -23,7 +23,7 @@ final class migrator
 
     private string $path;
 
-    /** Lê também app/modules/{modulo}/migrations (só com a pasta padrão). */
+    /** Also reads app/modules/{module}/migrations (only with the default folder). */
     private bool $modules;
 
     private bool $pretend = false;
@@ -32,9 +32,9 @@ final class migrator
     private array $notes = [];
 
     /**
-     * @param string|null $path Pasta das migrations; padrão: database/migrations mais as
-     *                          pastas migrations dos módulos (app/modules/{modulo}/migrations).
-     *                          Com uma pasta informada, só ela é lida.
+     * @param string|null $path Migrations folder; default: database/migrations plus the
+     *                          module migration folders (app/modules/{module}/migrations).
+     *                          When a folder is given, only that one is read.
      */
     public function __construct(?string $path = null)
     {
@@ -44,7 +44,7 @@ final class migrator
     }
 
     /**
-     * Altera a pasta das migrations (só ela passa a ser lida, sem as dos módulos).
+     * Changes the migrations folder (only that one is read, not the modules').
      */
     public function set_path(string $path): self
     {
@@ -55,7 +55,7 @@ final class migrator
     }
 
     /**
-     * Pastas lidas, na ordem: a principal e as dos módulos.
+     * Folders that are read, in order: the main one and the modules'.
      *
      * @return list<string>
      */
@@ -77,7 +77,7 @@ final class migrator
     }
 
     /**
-     * Ativa o modo de simulação: o SQL vai para as notas e nada é executado nem registrado.
+     * Turns on pretend mode: SQL goes to the notes and nothing is executed or recorded.
      */
     public function pretend(bool $value = true): self
     {
@@ -87,7 +87,7 @@ final class migrator
     }
 
     /**
-     * Mensagens da última execução (migrations executadas, revertidas, SQL simulado).
+     * Messages from the last run (migrations executed, rolled back, pretended SQL).
      *
      * @return list<string>
      */
@@ -97,11 +97,11 @@ final class migrator
     }
 
     /**
-     * Executa as migrations pendentes (ou os arquivos informados) em um novo lote.
+     * Runs the pending migrations (or the given files) in a new batch.
      *
-     * @param list<string>|null $files Caminhos dos arquivos; null usa pending().
-     * @return list<string> Nomes das migrations executadas.
-     * @throws migrator_exception Na primeira migration que falhar.
+     * @param list<string>|null $files File paths; null uses pending().
+     * @return list<string> Names of the migrations that ran.
+     * @throws migrator_exception On the first migration that fails.
      */
     public function run(?array $files = null): array
     {
@@ -129,7 +129,7 @@ final class migrator
             try {
                 $migration = $this->resolve($file);
 
-                // As tabelas de antes, para anotar no registro as que esta migration criar.
+                // Tables that already exist, so the log can record the ones this migration creates.
                 $before = $this->pretend ? [] : $this->table_map();
 
                 $migration->up();
@@ -159,11 +159,11 @@ final class migrator
     }
 
     /**
-     * Reverte os últimos lotes, executando down() da migration mais recente para a mais antiga.
+     * Rolls back the latest batches, running down() from the newest migration to the oldest.
      *
-     * @param int $steps Quantidade de lotes (mínimo 1).
-     * @return list<string> Nomes das migrations revertidas.
-     * @throws migrator_exception Se o arquivo de uma migration não existir ou down() falhar.
+     * @param int $steps Number of batches (minimum 1).
+     * @return list<string> Names of the migrations that were rolled back.
+     * @throws migrator_exception If a migration file is missing or down() fails.
      */
     public function rollback(int $steps = 1): array
     {
@@ -226,9 +226,9 @@ final class migrator
     }
 
     /**
-     * Reverte todos os lotes.
+     * Rolls back every batch.
      *
-     * @return list<string> Nomes das migrations revertidas.
+     * @return list<string> Names of the migrations that were rolled back.
      */
     public function reset(): array
     {
@@ -247,9 +247,9 @@ final class migrator
     }
 
     /**
-     * Reverte todos os lotes e executa todas as migrations novamente.
+     * Rolls back every batch and runs all migrations again.
      *
-     * @return list<string> Nomes das migrations executadas.
+     * @return list<string> Names of the migrations that ran.
      */
     public function refresh(): array
     {
@@ -259,14 +259,14 @@ final class migrator
     }
 
     /**
-     * Apaga as tabelas que as migrations criaram, apaga o registro de migrations e executa
-     * tudo de novo (sem rodar os down()).
+     * Drops the tables the migrations created, drops the migration log, and runs
+     * everything again (without calling down()).
      *
-     * Cada migration anota no registro as tabelas que criou, com qualquer nome (ver
-     * repository). Ficam no banco as tabelas que já existiam antes da migration (ex.: do
-     * servidor do jogo, num create_if_not_exists) e as de outros sistemas.
+     * Each migration records the tables it created, under any name (see
+     * repository). Tables that already existed before the migration stay (a game
+     * server table created with create_if_not_exists, for example), as do tables from other systems.
      *
-     * @return list<string> Nomes das migrations executadas.
+     * @return list<string> Names of the migrations that ran.
      */
     public function fresh(): array
     {
@@ -274,8 +274,8 @@ final class migrator
 
         $existing = $this->table_map();
 
-        // Da migration mais recente para a mais antiga e, em cada uma, na ordem inversa da
-        // criação: assim as chaves estrangeiras entre as tabelas não atrapalham.
+        // From the newest migration to the oldest and, within each one, in reverse
+        // creation order: foreign keys between the tables do not get in the way.
         foreach ($this->repository->get_created_tables() as $migration => $tables) {
             $tables ??= $this->unrecorded_tables($migration);
 
@@ -308,8 +308,8 @@ final class migrator
     }
 
     /**
-     * Situação de cada migration: Ran (executada), Pending (pendente) ou Missing
-     * (registrada no banco, mas sem arquivo).
+     * Status of each migration: Ran, Pending, or Missing
+     * (recorded in the database, but the file is gone).
      *
      * @return list<array{name: string, status: string, batch: int|null}>
      */
@@ -352,7 +352,7 @@ final class migrator
     }
 
     /**
-     * @return list<string> Caminhos absolutos das migrations ainda não executadas.
+     * @return list<string> Absolute paths of migrations that have not run yet.
      */
     public function pending(): array
     {
@@ -366,11 +366,11 @@ final class migrator
     }
 
     /**
-     * Arquivos .php de todas as pastas (ver paths()), em ordem do nome do arquivo, que começa
-     * pela data: as migrations do app e dos módulos rodam juntas, na ordem em que foram criadas.
+     * .php files from every folder (see paths()), ordered by file name, which starts
+     * with the date: app and module migrations run together, in the order they were created.
      *
      * @return list<string>
-     * @throws migrator_exception Se duas pastas tiverem uma migration com o mesmo nome.
+     * @throws migrator_exception If two folders have a migration with the same name.
      */
     public function migration_files(): array
     {
@@ -400,11 +400,11 @@ final class migrator
     }
 
     /**
-     * Tabelas de uma migration registrada antes da coluna created_tables, que não tem as
-     * tabelas anotadas. Sem a anotação, contam só as que com certeza são dela: as de
-     * schema::create() (que falha se a tabela já existir) e as com prefixo mucrm_. Uma de
-     * create_if_not_exists sem o prefixo pode ter vindo de antes (ex.: do jogo) e fica.
-     * Um migrate:refresh registra todas de novo, já com as tabelas anotadas.
+     * Tables of a migration recorded before the created_tables column, which has no
+     * tables written down. Without that note, only the ones that are certainly its own count: those from
+     * schema::create() (which fails if the table already exists) and those with the mucrm_ prefix. One from
+     * create_if_not_exists without the prefix may have come from before (the game, for example) and stays.
+     * A migrate:refresh records them all again, this time with the tables written down.
      *
      * @return list<string>
      */
@@ -427,10 +427,10 @@ final class migrator
     }
 
     /**
-     * Tabelas que surgiram no banco durante a migration, na ordem em que o arquivo as cria
-     * (o fresh apaga na ordem inversa).
+     * Tables that appeared in the database during the migration, in the order the file creates them
+     * (fresh drops them in reverse).
      *
-     * @param array<string, string> $before Tabelas antes da migration (minúsculas => nome).
+     * @param array<string, string> $before Tables before the migration (lowercase => name).
      * @return list<string>
      */
     private function new_tables(array $before, string $file): array
@@ -446,14 +446,14 @@ final class migrator
             }
         }
 
-        // As que o arquivo não cria com nome literal (ex.: nome numa variável) vão no fim.
+        // Ones the file does not create with a literal name (a name in a variable, for example) go at the end.
         return array_values($ordered + $created);
     }
 
     /**
-     * Tabelas do banco, sem a de registro das migrations.
+     * Database tables, without the migrations log table.
      *
-     * @return array<string, string> Nome em minúsculas => nome.
+     * @return array<string, string> Lowercase name => name.
      */
     private function table_map(): array
     {
@@ -469,9 +469,9 @@ final class migrator
     }
 
     /**
-     * Nomes literais passados a schema::create()/create_if_not_exists() em um arquivo PHP.
+     * Literal names passed to schema::create()/create_if_not_exists() in a PHP file.
      *
-     * @param bool $onlyCreate Só os de schema::create() (que falha se a tabela já existir).
+     * @param bool $onlyCreate Only those from schema::create() (which fails if the table already exists).
      * @return list<string>
      */
     private static function created_tables(string $source, bool $onlyCreate = false): array
@@ -562,7 +562,7 @@ final class migrator
 
     private function guard_production(): void
     {
-        // A confirmação para produção (--force) é feita pelo migrate_command.
+        // The production confirmation (--force) is done by migrate_command.
     }
 
     private function note(string $message): void

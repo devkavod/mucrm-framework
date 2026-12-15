@@ -6,20 +6,20 @@ use MUCRM\engine\database\connection;
 use MUCRM\engine\schema\schema;
 
 /**
- * Registro das migrations executadas (tabela migration_history).
+ * Record of migrations that have run (table migration_history).
  *
- * Colunas: migration (nome do arquivo), batch (lote) e created_tables (as tabelas que a
- * migration criou, separadas por vírgula). O migrate:fresh apaga exatamente essas tabelas:
- * uma tabela que já existia antes da migration (ex.: do servidor do jogo, num
- * create_if_not_exists) não é anotada e nunca é apagada.
+ * Columns: migration (file name), batch, and created_tables (the tables the
+ * migration created, comma-separated). migrate:fresh drops exactly those tables:
+ * a table that already existed before the migration (a game-server table in a
+ * create_if_not_exists, for example) is not recorded and is never dropped.
  */
 final class repository
 {
     public const TABLE = 'migration_history';
 
     /**
-     * Nomes que as tabelas do framework tinham antes (prefixo mucrm_) => nome atual.
-     * O primeiro migrate depois da atualização renomeia as que encontrar.
+     * Names the framework tables used to have (mucrm_ prefix) => current name.
+     * The first migrate after the upgrade renames the ones it finds.
      */
     private const OLD_NAMES = [
         'mucrm_migrations'  => self::TABLE,
@@ -28,11 +28,11 @@ final class repository
         'mucrm_api_tokens'  => 'api_tokens',
     ];
 
-    /** A tabela de registro já foi conferida nesta execução. */
+    /** The history table has already been checked in this run. */
     private bool $ready = false;
 
     /**
-     * Cria a tabela de registro, se ainda não existir (e a coluna created_tables, nas criadas antes dela).
+     * Creates the history table if it does not exist yet (and the created_tables column on tables created before it).
      */
     public function ensure_table(): void
     {
@@ -59,9 +59,9 @@ final class repository
     }
 
     /**
-     * Troca os nomes antigos das tabelas do framework (mucrm_jobs...) pelos atuais
-     * (queue_jobs...), também no que o registro anotou em created_tables. Só renomeia
-     * quando a tabela nova ainda não existe; num banco novo, não faz nada.
+     * Renames the framework's old table names (mucrm_jobs...) to the current ones
+     * (queue_jobs...), including names stored in created_tables. Renames only
+     * when the new table does not exist yet; on a fresh database it does nothing.
      */
     private function rename_old_tables(): void
     {
@@ -94,7 +94,7 @@ final class repository
     }
 
     /**
-     * @return list<string> Migrations executadas, da mais antiga para a mais recente.
+     * @return list<string> Migrations that have run, oldest first.
      */
     public function get_ran(): array
     {
@@ -108,7 +108,7 @@ final class repository
     }
 
     /**
-     * @return array<string, int> Migration => lote.
+     * @return array<string, int> Migration => batch.
      */
     public function get_migration_batches(): array
     {
@@ -128,7 +128,7 @@ final class repository
     }
 
     /**
-     * Número do último lote (0 se nenhuma migration foi executada).
+     * Number of the latest batch (0 if no migration has run).
      */
     public function get_last_batch_number(): int
     {
@@ -142,7 +142,7 @@ final class repository
     }
 
     /**
-     * @return list<string> Migrations do lote, da mais recente para a mais antiga.
+     * @return list<string> Migrations in the batch, newest first.
      */
     public function get_migrations_by_batch(int $batch): array
     {
@@ -157,9 +157,9 @@ final class repository
     }
 
     /**
-     * Registra a migration como executada no lote informado.
+     * Records the migration as run in the given batch.
      *
-     * @param list<string> $tables Tabelas que a migration criou (vazio: nenhuma, ex.: só alterou colunas).
+     * @param list<string> $tables Tables the migration created (empty: none, for example it only altered columns).
      */
     public function log(string $migration, int $batch, array $tables = []): void
     {
@@ -170,10 +170,10 @@ final class repository
     }
 
     /**
-     * Tabelas criadas por cada migration, da migration mais recente para a mais antiga.
-     * null: a migration foi registrada antes de existir a coluna created_tables (tabelas não anotadas).
+     * Tables created by each migration, newest migration first.
+     * null: the migration was recorded before the created_tables column existed (tables were not noted).
      *
-     * @return array<string, list<string>|null> Migration => tabelas, na ordem em que foram criadas.
+     * @return array<string, list<string>|null> Migration => tables, in the order they were created.
      */
     public function get_created_tables(): array
     {
@@ -195,7 +195,7 @@ final class repository
     }
 
     /**
-     * Remove o registro da migration (após o rollback).
+     * Removes the migration's record (after rollback).
      */
     public function delete(string $migration): void
     {
@@ -206,7 +206,7 @@ final class repository
     }
 
     /**
-     * Exclui a tabela de registro (usado por migrate:fresh).
+     * Drops the history table (used by migrate:fresh).
      */
     public function delete_repository(): void
     {

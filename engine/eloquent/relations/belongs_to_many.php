@@ -7,49 +7,48 @@ use MUCRM\engine\eloquent\{builder, model};
 /**
  * class belongs_to_many
  *
- * Representa uma relação de banco de dados "muitos para muitos" através de uma tabela pivô.
- * Exemplo prático: Uma Categoria pertence a muitos Posts e vice-versa (ManyToMany).
+ * A many-to-many database relation through a pivot table.
+ * A category belongs to many posts, and the other way around.
  */
 class belongs_to_many extends relation
 {
     /**
-     * O nome da tabela intermediária / pivô.
+     * Intermediate / pivot table name.
      */
     protected string $pivotTable;
 
     /**
-     * O nome da coluna na tabela pivô referente ao model de origem (pai).
+     * Pivot column that points at the parent model.
      */
     protected string $foreignPivotKey;
 
     /**
-     * O nome da coluna na tabela pivô referente ao model de destino (relacionado).
+     * Pivot column that points at the related model.
      */
     protected string $relatedPivotKey;
 
     /**
-     * O nome da chave primária no model relacionado.
+     * Primary key name on the related model.
      */
     protected string $relatedKey;
 
     /**
-     * Indica se o JOIN com a pivô já foi aplicado à query.
+     * Whether the JOIN to the pivot has already been applied to the query.
      */
     protected bool $pivotJoined = false;
 
     /**
-     * Construtor da relação muitos para muitos.
+     * Many-to-many relation constructor.
      *
-     * Inicializa as propriedades de configuração da tabela pivô e invoca o
-     * parent construct.
+     * Sets up the pivot table and calls the parent constructor.
      *
-     * @param builder $query Instância do builder da tabela alvo (relacionada).
-     * @param model $parent Instância do model de origem (pai) que define a relação.
-     * @param string $table Nome da tabela pivô (intermediária).
-     * @param string $foreignPivotKey Coluna de chave estrangeira do model pai na tabela pivô.
-     * @param string $relatedPivotKey Coluna de chave estrangeira do model relacionado na tabela pivô.
-     * @param string $localKey Coluna de chave primária do model pai.
-     * @param string $relatedKey Coluna de chave primária do model alvo.
+     * @param builder $query Builder for the related (target) table.
+     * @param model $parent Parent model that defines the relation.
+     * @param string $table Pivot (intermediate) table name.
+     * @param string $foreignPivotKey Parent model's foreign key column on the pivot.
+     * @param string $relatedPivotKey Related model's foreign key column on the pivot.
+     * @param string $localKey Parent model's primary key column.
+     * @param string $relatedKey Target model's primary key column.
      */
     public function __construct(builder $query, model $parent, string $table, string $foreignPivotKey, string $relatedPivotKey, string $localKey, string $relatedKey)
     {
@@ -58,12 +57,12 @@ class belongs_to_many extends relation
         $this->relatedPivotKey = $relatedPivotKey;
         $this->relatedKey      = $relatedKey;
 
-        // Repassamos para a relation base
+        // Hand off to the base relation
         parent::__construct($query, $parent, $relatedPivotKey, $localKey);
 
-        // JOIN com a pivô uma única vez (lazy, eager, where_has e with_count reutilizam).
-        // Seleciona só as colunas do model relacionado: com SELECT * o "id" da pivô
-        // sobrescreveria o "id" do registro relacionado.
+        // JOIN the pivot once (lazy, eager, where_has, and with_count reuse it).
+        // Select only the related model's columns: with SELECT * the pivot's "id"
+        // would overwrite the related row's "id".
         $this->ensure_pivot_join();
 
         // O SEGREDO: Verificamos se o pai tem a LOCAL KEY (ex: id ou employee_code)
@@ -76,7 +75,7 @@ class belongs_to_many extends relation
     }
 
     /**
-     * Garante o INNER JOIN com a tabela pivô (sem duplicar) e o SELECT da tabela relacionada.
+     * Ensures the INNER JOIN to the pivot (without duplicating it) and the SELECT of the related table.
      */
     protected function ensure_pivot_join(): void
     {
@@ -101,9 +100,9 @@ class belongs_to_many extends relation
     }
 
     /**
-     * Retorna a chave estrangeira de origem qualificada pela tabela pivô.
+     * Returns the parent foreign key, qualified by the pivot table.
      *
-     * @return string O nome da chave qualificada (ex: 'post_tag.post_id').
+     * @return string The qualified key name (e.g. 'post_tag.post_id').
      */
     public function get_qualified_foreign_key_name(): string
     {
@@ -111,13 +110,13 @@ class belongs_to_many extends relation
     }
 
     /**
-     * Retorna a chave local do model pai qualificada.
+     * Returns the parent model's local key, qualified.
      *
-     * Usada pelo where_has()/where_doesnt_have(): a subquery (relacionado JOIN pivô)
-     * é correlacionada por pivô.foreignPivotKey = pai.localKey.
-     * (Antes retornava relacionado.relatedKey, o que comparava a pivô com ela mesma.)
+     * Used by where_has()/where_doesnt_have(): the subquery (related JOIN pivot)
+     * is correlated by pivot.foreignPivotKey = parent.localKey.
+     * (It used to return related.relatedKey, which compared the pivot with itself.)
      *
-     * @return string O nome da chave qualificada (ex: 'posts.id').
+     * @return string The qualified key name (e.g. 'posts.id').
      */
     public function get_qualified_owner_key_name(): string
     {
@@ -125,14 +124,14 @@ class belongs_to_many extends relation
     }
 
     /**
-     * Define a restrição e vinculação SQL principal para navegação direta no relacionamento.
+     * Sets the main SQL constraint for walking the relation directly.
      *
-     * Executa o INNER JOIN dinâmico utilizando a tabela pivô declarada e limita as
-     * linhas onde a pivot key associada corresponde ao id primário do model pai atual.
+     * Runs the dynamic INNER JOIN on the declared pivot and keeps the
+     * rows whose pivot key matches the current parent model's primary id.
      */
     public function add_constraints(): void
     {
-        // JOIN entre a tabela de destino e a pivô (aplicado uma única vez)
+        // JOIN between the target table and the pivot (applied once)
         $this->ensure_pivot_join();
 
         $parentKey = $this->parent->{$this->localKey} ?? null;
@@ -145,13 +144,13 @@ class belongs_to_many extends relation
     }
 
     /**
-     * Efetiva restrições avançadas direcionadas unicamente para Eager Loading.
+     * Constraints used only for eager loading.
      *
-     * Reaproveita o JOIN já aplicado e, ao invés de atrelar a um único parent ID,
-     * efetua um WHERE IN contra a coluna da pivô. O pareamento com cada pai é feito
-     * pelo próprio banco (ver builder::select_eager_matches()).
+     * Reuses the JOIN already applied and, instead of binding a single parent ID,
+     * adds a WHERE IN on the pivot column. Matching each parent is done
+     * by the database itself (see builder::select_eager_matches()).
      *
-     * @param array<int, model> $models Instâncias carregadas do model originário.
+     * @param array<int, model> $models Loaded instances of the parent model.
      */
     public function add_eager_constraints(array $models): void
     {
@@ -169,7 +168,7 @@ class belongs_to_many extends relation
     }
 
     /**
-     * Coluna da tabela pivô que aponta para o model pai.
+     * Pivot column that points at the parent model.
      */
     public function get_eager_match_column(): string
     {
@@ -177,7 +176,7 @@ class belongs_to_many extends relation
     }
 
     /**
-     * Valor da chave local do model pai.
+     * The parent model's local key value.
      */
     public function get_eager_parent_key(model $model): mixed
     {
@@ -185,7 +184,7 @@ class belongs_to_many extends relation
     }
 
     /**
-     * Sempre true: a relação devolve uma collection.
+     * Always true: the relation returns a collection.
      */
     public function is_eager_many(): bool
     {
@@ -193,7 +192,7 @@ class belongs_to_many extends relation
     }
 
     /**
-     * with_count() conta os vínculos na tabela pivô.
+     * with_count() counts the links in the pivot table.
      */
     public function get_count_table(): string
     {
@@ -201,9 +200,9 @@ class belongs_to_many extends relation
     }
 
     /**
-     * Avalia e executa a query final deste builder atrelado, trazendo todos os modelos válidos.
+     * Runs this builder's final query and returns every matching model.
      *
-     * @return array<int, model> Coleção/Array de dados da tabela alvo materializados em Models.
+     * @return array<int, model> Target-table rows materialized as models.
      */
     public function get()
     {
@@ -211,9 +210,9 @@ class belongs_to_many extends relation
     }
 
     /**
-     * Gera e devolve um raw query builder direcionado exclusivamente à Tabela Pivô.
+     * Builds a query builder aimed only at the pivot table.
      *
-     * O model class da pivot baseia-se na classe root, alterando no voo sua tabela.
+     * The pivot's model class is the root class, with its table swapped at runtime.
      *
      * @return builder
      */
@@ -225,13 +224,13 @@ class belongs_to_many extends relation
     }
 
     /**
-     * Associa um ou múltiplos IDs vinculando a entidade parente à(s) entidade(s) alvo.
+     * Attaches one or more IDs, linking the parent to the target entities.
      *
-     * Efetiva `INSERT`s paralelos na tabela pivô intermediária sem destruir ou remover
-     * ligações preexistentes.
+     * Inserts rows into the pivot without destroying or removing
+     * links that already exist.
      *
-     * @param mixed $id Um inteiro representativo de um ID alvo, ou array de IDs.
-     * @param array $attributes Opcionalmente injeções nativas para features extra-colunas na pivot table.
+     * @param mixed $id A single target ID, or an array of IDs.
+     * @param array $attributes Optional extra column values for the pivot row.
      */
     public function attach($id, array $attributes = []): void
     {
@@ -249,13 +248,12 @@ class belongs_to_many extends relation
     }
 
     /**
-     * Desassocia um ou múltiplos IDs soltando ligações da tabela pivô.
+     * Detaches one or more IDs, dropping links from the pivot.
      *
-     * Caso nenhum array de IDs seja informado, funcionará como um clear global
-     * destruindo toda ligação da pivot table conectada apenas por esse $parentId.
+     * With no IDs, it clears every pivot link for this $parentId.
      *
-     * @param mixed|null $ids IDs de remoção explícita ou null para hard clear.
-     * @return bool Confirmará execução concluída ou falha do delete statement.
+     * @param mixed|null $ids IDs to remove, or null to clear them all.
+     * @return bool Whether the delete statement succeeded.
      */
     public function detach($ids = null): bool
     {
@@ -271,13 +269,13 @@ class belongs_to_many extends relation
     }
 
     /**
-     * Sincroniza um array definido de IDs à entidade pai.
+     * Syncs a given list of IDs onto the parent.
      *
-     * A natureza do Sync garante que a listagem passe a ser exata após a execução,
-     * apagando as chaves não informadas e adicionando chaves virgens.
+     * After it runs, the pivot matches that list exactly:
+     * keys that were not given are removed, and missing keys are added.
      *
-     * @param array $ids Listagem array definitiva dos elementos vinculados à entidade pai.
-     * @return array Mapa gerado devolvendo 'attached' (inseridas) e 'detached' (removidas).
+     * @param array $ids The IDs that should be linked to the parent.
+     * @return array Map with 'attached' (inserted) and 'detached' (removed).
      */
     public function sync(array $ids): array
     {
@@ -305,13 +303,13 @@ class belongs_to_many extends relation
     }
 
     /**
-     * Alterna (Toggle) a presença de ligações na pivô usando inteligência lógica de inversão.
+     * Toggles pivot links: detaches what is there, attaches what is missing.
      *
-     * Desassocia caso a respectiva linha de ponte exista, ou associa / anexa em
-     * caso de ausência completa na base.
+     * Detaches a link when the pivot row exists, or attaches it
+     * when the row is absent.
      *
-     * @param array $ids IDs para checagem e inversão paralela de status pivô.
-     * @return array Status array relatando o que foi desanexado e anexado após toggle.
+     * @param array $ids IDs to check and flip on the pivot.
+     * @return array What was detached and attached.
      */
     public function toggle(array $ids): array
     {
@@ -340,10 +338,10 @@ class belongs_to_many extends relation
     }
 
     /**
-     * IDs relacionados das linhas da pivô.
+     * Related IDs from the pivot rows.
      *
-     * get() devolve uma collection (ArrayObject) — array_map() nela lançava TypeError.
-     * Lê o atributo bruto para não confundir a coluna com um método do model pai.
+     * get() returns a collection (ArrayObject) — array_map() on it threw a TypeError.
+     * Reads the raw attribute so the column is not confused with a method on the parent model.
      *
      * @param iterable $records
      * @return array

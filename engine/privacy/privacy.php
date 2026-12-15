@@ -10,21 +10,21 @@ use MUCRM\engine\eloquent\model_finder;
 use MUCRM\engine\support\clock;
 
 /**
- * Pedidos do titular (LGPD): o arquivo com os dados dele e a anonimização.
- * Usado pelos comandos privacy:export e privacy:anonymize; o app pode chamar direto
- * (uma tela do DPO, por exemplo).
+ * Subject requests (LGPD): the file of their data, and anonymization.
+ * Used by privacy:export and privacy:anonymize; the app can call it directly
+ * (a DPO screen, for example).
  *
- *   $dados   = privacy::export('123.456.789-09');
- *   $relato  = privacy::anonymize('123.456.789-09');
+ *   $data   = privacy::export('123.456.789-09');
+ *   $report = privacy::anonymize('123.456.789-09');
  *
- * Os models entram pelo contrato personal_data (ver o exemplo lá).
+ * Models opt in through the personal_data contract (see the example there).
  */
 final class privacy
 {
     /**
-     * Os dados do titular em todos os models com personal_data.
+     * The subject's data across every model that implements personal_data.
      *
-     * @param list<class-string>|null $models Só estes (padrão: os do app).
+     * @param list<class-string>|null $models Only these (default: the app's).
      * @return array{titular: string, gerado_em: string, dados: array<string, list<array<string, mixed>>>}
      */
     public static function export(string $subject, ?array $models = null): array
@@ -51,17 +51,17 @@ final class privacy
     }
 
     /**
-     * Anonimiza tudo o que é do titular. Com $pretend, só diz o que faria.
+     * Anonymizes everything that belongs to the subject. With $pretend, only reports what it would do.
      *
-     * Para cada registro: retention_reason() com texto mantém o registro; senão roda
-     * anonymize() sem auditar os valores pessoais, troca nas auditorias antigas os
-     * valores dos campos que mudaram por '[anonimizado]' e grava uma linha
-     * "anonymized" (só com os valores novos, que não identificam ninguém).
-     * Tudo numa transação do banco padrão: um erro desfaz o pedido inteiro.
+     * For each record: a non-empty retention_reason() keeps it; otherwise anonymize()
+     * runs without auditing the personal values, old audit rows have the changed
+     * fields replaced with '[anonimizado]', and an "anonymized" row is written
+     * (new values only, which don't identify anyone).
+     * All of it in one transaction on the default connection: an error rolls the whole request back.
      *
      * @param list<class-string>|null $models
      * @return list<array{model: string, id: string, status: string, reason: string|null}>
-     *         status: anonymized, kept ou pending (no $pretend).
+     *         status: anonymized, kept, or pending (when $pretend).
      */
     public static function anonymize(string $subject, bool $pretend = false, ?array $models = null): array
     {
@@ -85,7 +85,7 @@ final class privacy
     }
 
     /**
-     * Models do app com o contrato personal_data.
+     * App models that implement personal_data.
      *
      * @return list<class-string>
      */
@@ -94,7 +94,7 @@ final class privacy
         return model_finder::implementing(personal_data::class);
     }
 
-    /** Nome do model no arquivo e no relatório: o apelido do morph_map ou o nome da classe. */
+    /** Model name in the file and the report: the morph_map alias, or the class name. */
     public static function label(string $class): string
     {
         $alias = array_search($class, model::morph_map(), true);
@@ -127,7 +127,7 @@ final class privacy
 
         $before = $record->get_attributes();
 
-        // Sem auditar: a linha de "updated" guardaria o dado pessoal no antes.
+        // Skip auditing: an "updated" row would store the personal data in the old values.
         audit::without_auditing(static function () use ($record): void {
             $record->anonymize();
         });
@@ -140,13 +140,13 @@ final class privacy
     }
 
     /**
-     * Auditorias antigas sem o dado pessoal e uma linha "anonymized".
+     * Old audit rows without the personal data, plus an "anonymized" row.
      *
      * @param array<string, mixed> $before
      */
     private static function scrub_audits(object $record, array $before, string $id): void
     {
-        // anonymize() apagou o registro: some tudo o que a trilha guardava dele.
+        // anonymize() deleted the record: drop everything the trail kept about it.
         if (!$record->exists) {
             $ghost = clone $record;
             $ghost->force_fill([$record->get_primary_key() => $id]);
@@ -178,7 +178,7 @@ final class privacy
     }
 
     /**
-     * Registros do titular no model, sem nulos.
+     * The subject's records on this model, nulls left out.
      *
      * @return list<object>
      */
@@ -200,7 +200,7 @@ final class privacy
     }
 
     /**
-     * Valor que cabe no JSON do arquivo: data vira texto, enum vira o valor.
+     * A value that fits in the export JSON: dates become text, enums become their value.
      */
     private static function plain(mixed $value): mixed
     {

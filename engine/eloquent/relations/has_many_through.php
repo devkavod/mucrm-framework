@@ -5,8 +5,8 @@ namespace MUCRM\engine\eloquent\relations;
 use MUCRM\engine\eloquent\{builder, model};
 
 /**
- * Relação "tem muitos através de": o pai alcança registros de uma terceira
- * tabela passando por uma tabela do meio.
+ * Has-many-through: the parent reaches rows in a third table by going
+ * through a middle table.
  *
  *   department (id) → employees (department_id, id) → time_entries (employee_id)
  *
@@ -23,32 +23,32 @@ use MUCRM\engine\eloquent\{builder, model};
  *   INNER JOIN employees ON employees.id = time_entries.employee_id
  *   WHERE employees.department_id = ?
  *
- * Eager load, where_has e with_count usam a mesma junção. Se o model do meio
- * tem soft delete, os registros excluídos dele ficam de fora.
+ * Eager load, where_has, and with_count use the same join. If the middle
+ * model uses soft delete, its deleted rows are left out.
  */
 class has_many_through extends relation
 {
-    /** Tabela do meio (employees). */
+    /** Middle table (employees). */
     protected string $throughTable;
 
-    /** Chave na tabela do meio que aponta para o pai (employees.department_id). */
+    /** Key on the middle table that points at the parent (employees.department_id). */
     protected string $firstKey;
 
-    /** Chave na tabela final que aponta para a do meio (time_entries.employee_id). */
+    /** Key on the far table that points at the middle one (time_entries.employee_id). */
     protected string $secondKey;
 
-    /** Chave da tabela do meio comparada com $secondKey (employees.id). */
+    /** Middle-table key compared with $secondKey (employees.id). */
     protected string $secondLocalKey;
 
-    /** Coluna de soft delete do model do meio, ou null. */
+    /** Soft-delete column of the middle model, or null. */
     protected ?string $throughDeletedAt;
 
     protected bool $throughJoined = false;
 
     /**
-     * @param builder $query          Consulta do model final.
-     * @param model   $parent         Model que declara a relação (department).
-     * @param model   $through        Model do meio (employee).
+     * @param builder $query          Query for the far model.
+     * @param model   $parent         Model that declares the relation (department).
+     * @param model   $through        Middle model (employee).
      * @param string  $firstKey       employees.department_id
      * @param string  $secondKey      time_entries.employee_id
      * @param string  $localKey       departments.id
@@ -74,8 +74,8 @@ class has_many_through extends relation
     }
 
     /**
-     * JOIN com a tabela do meio (uma vez). Seleciona só as colunas da tabela
-     * final: com SELECT * o "id" da tabela do meio sobrescreveria o do registro.
+     * JOIN the middle table once. Selects only the far table's columns:
+     * with SELECT * the middle table's "id" would overwrite the record's.
      */
     protected function ensure_through_join(): void
     {
@@ -100,7 +100,7 @@ class has_many_through extends relation
     }
 
     /**
-     * Soft delete do model do meio: funcionário excluído não traz os lançamentos.
+     * Soft delete on the middle model: a deleted employee does not bring its entries.
      */
     protected function add_through_conditions(builder $query): void
     {
@@ -167,7 +167,7 @@ class has_many_through extends relation
     }
 
     /**
-     * Consulta da tabela final com a junção e o soft delete do meio (where_has, with_count).
+     * Far-table query with the join and the middle model's soft delete (where_has, with_count).
      */
     public function get_relation_query(): builder
     {

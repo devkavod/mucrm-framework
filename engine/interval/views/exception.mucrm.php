@@ -1,4 +1,4 @@
-<?php // Tela de depuração do erro 500, só com debug ligado (view::render_error). Recebe $message, $file, $line e $trace. ?>
+<?php // Debug screen for a 500, only when debug is on (view::render_error). Receives $message, $file, $line and $trace. ?>
 <!DOCTYPE html>
 <html lang="pt-br">
 

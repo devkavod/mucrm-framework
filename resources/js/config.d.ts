@@ -1,7 +1,7 @@
-/** Rota como o PHP a manda para o JavaScript. */
+/** Route shape as PHP sends it to JavaScript. */
 export type RouteDefinition = string | { uri: string; methods: string[] }
 
-/** Dados que o js_routes() imprime na root view (window.MUCRM). */
+/** Payload js_routes() used to print on the root view (window.MUCRM). */
 export interface MucrmRuntime {
     url: string
     routes: Record<string, RouteDefinition>
@@ -10,12 +10,12 @@ export interface MucrmRuntime {
         resource: string
         theme: string
         modules: string
-        /** Raiz pública do disco padrão de uploads (storage_url). */
+        /** Public root of the default upload disk (storage_url). */
         storage: string
     }
 }
 
-/** window.MUCRM; lança um erro se a root view não tiver o js_routes(). */
+/** window.MUCRM; throws if the root view never set it up. */
 export declare function config(): MucrmRuntime
 
 declare global {

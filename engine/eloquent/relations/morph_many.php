@@ -5,8 +5,8 @@ namespace MUCRM\engine\eloquent\relations;
 use MUCRM\engine\eloquent\{builder, model};
 
 /**
- * Relação polimórfica "um para muitos": uma tabela (anexos, comentários,
- * histórico) atende qualquer model, guardando o tipo e a chave do dono.
+ * One-to-many polymorphic relation: one table (attachments, comments,
+ * history) serves any model, storing the owner's type and key.
  *
  *   attachments: id, attachable_type, attachable_id, file_name
  *
@@ -19,26 +19,26 @@ use MUCRM\engine\eloquent\{builder, model};
  *   }
  *
  *   $customer->attachments;                         // WHERE attachable_id = ? AND attachable_type = 'customer'
- *   customer::with('attachments')->get();           // uma consulta para a lista toda
+ *   customer::with('attachments')->get();           // one query for the whole list
  *   $customer->attachments()->create(['file_name' => 'contrato.pdf']);
  *
- * O tipo gravado é o apelido do model em model::morph_map() ou, sem mapa, o
- * nome da classe.
+ * The stored type is the model's alias in model::morph_map() or, with no map,
+ * the class name.
  */
 class morph_many extends has_many
 {
-    /** Coluna do tipo (attachable_type). */
+    /** Type column (attachable_type). */
     protected string $morphType;
 
-    /** Valor do tipo deste dono ('customer' ou o nome da classe). */
+    /** Type value for this owner ('customer', or the class name). */
     protected string $morphClass;
 
     /**
-     * @param builder $query    Consulta do model relacionado (attachment).
-     * @param model   $parent   Dono (customer).
-     * @param string  $type     Coluna do tipo (attachable_type).
-     * @param string  $id       Coluna da chave do dono (attachable_id).
-     * @param string  $localKey Chave do dono (customers.id).
+     * @param builder $query    Query for the related model (attachment).
+     * @param model   $parent   Owner (customer).
+     * @param string  $type     Type column (attachable_type).
+     * @param string  $id       Owner key column (attachable_id).
+     * @param string  $localKey Owner key (customers.id).
      */
     public function __construct(builder $query, model $parent, string $type, string $id, string $localKey)
     {
@@ -49,7 +49,7 @@ class morph_many extends has_many
     }
 
     /**
-     * Coluna do tipo qualificada com a tabela relacionada.
+     * Type column qualified with the related table.
      */
     public function get_qualified_morph_type(): string
     {
@@ -57,7 +57,7 @@ class morph_many extends has_many
     }
 
     /**
-     * Valor gravado na coluna do tipo para este dono.
+     * Value stored in the type column for this owner.
      */
     public function get_morph_class(): string
     {
@@ -65,10 +65,11 @@ class morph_many extends has_many
     }
 
     /**
-     * A chave do dono vai como texto: a coluna do id (attachable_id) costuma ser texto,
-     * para servir a donos com chave numérica e com UUID. O PostgreSQL não compara texto
-     * com inteiro, o SQL Server converteria a coluna em número (e falharia num UUID) e o
-     * MySQL compararia como número. Como texto, os quatro bancos comparam igual.
+     * The owner key is sent as text: the id column (attachable_id) is usually text,
+     * so it can serve owners with a numeric key and owners with a UUID. PostgreSQL
+     * will not compare text with an integer, SQL Server would cast the column to a
+     * number (and fail on a UUID), and MySQL would compare it as a number. As text,
+     * all four databases compare the same way.
      */
     public function add_constraints(): void
     {
@@ -84,8 +85,8 @@ class morph_many extends has_many
     }
 
     /**
-     * Chave do dono como texto (veja add_constraints()). Vale também para o with() e o
-     * with_count(), que casam cada linha com o dono por esta chave.
+     * Owner key as text (see add_constraints()). Also used by with() and
+     * with_count(), which match each row to its owner by this key.
      */
     public function get_eager_parent_key(model $model): mixed
     {
@@ -95,7 +96,7 @@ class morph_many extends has_many
     }
 
     /**
-     * where_has() / where_doesnt_have(): chave do dono convertida em texto.
+     * where_has() / where_doesnt_have(): owner key cast to text.
      */
     public function add_exists_constraint(builder $query): void
     {
@@ -110,7 +111,7 @@ class morph_many extends has_many
     }
 
     /**
-     * Consulta dos relacionados deste tipo de dono (where_has, with_count).
+     * Query for related rows of this owner type (where_has, with_count).
      */
     public function get_relation_query(): builder
     {
@@ -122,7 +123,7 @@ class morph_many extends has_many
     }
 
     /**
-     * Cria o relacionado já com o tipo e a chave do dono.
+     * Creates the related row with the owner's type and key already set.
      */
     public function create(array $attributes)
     {

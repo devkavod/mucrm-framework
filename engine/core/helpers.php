@@ -10,7 +10,7 @@ use MUCRM\engine\date_time\time as mucrm_time;
 use MUCRM\engine\template\view as mucrm_view;
 
 if (!function_exists('base_url')) {
-    /** URL absoluta dentro do site: base_url('loja') → https://site.com/loja. */
+    /** Absolute URL on the site: base_url('shop') → https://site.com/shop. */
     function base_url(string $path = ''): string
     {
         $base = rtrim(url_manager::get_base_url(), '/');
@@ -21,7 +21,7 @@ if (!function_exists('base_url')) {
 }
 
 if (!function_exists('base_path')) {
-    /** Caminho absoluto dentro da raiz do projeto: base_path('storage/logs'). */
+    /** Absolute path inside the project root: base_path('storage/logs'). */
     function base_path(string $path = ''): string
     {
         return mucrm_kernel::base_path($path);
@@ -29,7 +29,7 @@ if (!function_exists('base_path')) {
 }
 
 if (!function_exists('app_path')) {
-    /** Caminho absoluto dentro de app/. */
+    /** Absolute path inside app/. */
     function app_path(string $path = ''): string
     {
         return base_path('app/' . ltrim(str_replace('\\', '/', $path), '/'));
@@ -37,7 +37,7 @@ if (!function_exists('app_path')) {
 }
 
 if (!function_exists('public_path')) {
-    /** Caminho absoluto dentro de public/. */
+    /** Absolute path inside public/. */
     function public_path(string $path = ''): string
     {
         $basePath = base_path('public');
@@ -48,12 +48,12 @@ if (!function_exists('public_path')) {
 
 if (!function_exists('safe_public_path')) {
     /**
-     * Caminho absoluto dentro de public/, validado contra caminhos absolutos e '..'.
+     * Absolute path inside public/, checked against absolute paths and '..'.
      *
-     * @param string $path        Caminho relativo a public.
-     * @param bool   $asDirectory O caminho é uma pasta (false: é um arquivo).
-     * @param bool   $createDir   Cria a pasta (ou a pasta do arquivo) se não existir.
-     * @throws InvalidArgumentException Se o caminho for inválido ou sair de public/.
+     * @param string $path        Path relative to public.
+     * @param bool   $asDirectory Whether the path is a directory (false: it is a file).
+     * @param bool   $createDir   Create the directory (or the file's directory) if it is missing.
+     * @throws InvalidArgumentException If the path is invalid or escapes public/.
      */
     function safe_public_path(string $path, bool $asDirectory = true, bool $createDir = false): string
     {
@@ -135,10 +135,10 @@ if (!function_exists('safe_public_path')) {
 
 if (!function_exists('mucrm_class_from_file')) {
     /**
-     * Nome completo da classe declarada no arquivo (namespace + classe), lido sem
-     * incluir o arquivo.
+     * Fully qualified class name declared in the file (namespace + class), read
+     * without including the file.
      *
-     * @return string|null null se o arquivo não tiver namespace e classe.
+     * @return string|null null when the file has no namespace and class.
      */
     function mucrm_class_from_file(string $file): ?string
     {
@@ -156,12 +156,12 @@ if (!function_exists('mucrm_class_from_file')) {
     }
 }
 
-// ─── Configuração ────────────────────────────────────────────────────────────
+// Configuration
 
 if (!function_exists('config')) {
     /**
-     * Lê uma configuração pela notação de ponto: config('system.environment').
-     * Sem chave, devolve todas as configurações.
+     * Reads a setting by dot notation: config('system.environment').
+     * With no key, returns every setting.
      */
     function config(?string $key = null, mixed $default = null): mixed
     {
@@ -169,11 +169,11 @@ if (!function_exists('config')) {
     }
 }
 
-// ─── Requisição e resposta ───────────────────────────────────────────────────
+// Request and response
 
 if (!function_exists('request')) {
     /**
-     * Requisição atual (support\request). Com chave, devolve o valor do campo enviado.
+     * Current request (support\request). With a key, returns the submitted field.
      *
      *   request('email');
      *   request()->validate([...]);
@@ -191,7 +191,7 @@ if (!function_exists('request')) {
 }
 
 if (!function_exists('req')) {
-    /** Atalho de request(). */
+    /** Alias of request(). */
     function req(?string $key = null, mixed $default = null)
     {
         return request($key, $default);
@@ -199,7 +199,7 @@ if (!function_exists('req')) {
 }
 
 if (!function_exists('res')) {
-    /** Novo responder para montar a resposta: res()->to('/'), res()->json([...]). */
+    /** Fresh responder for building a response: res()->to('/'), res()->json([...]). */
     function res(): responder
     {
         return new responder();
@@ -208,10 +208,10 @@ if (!function_exists('res')) {
 
 if (!function_exists('json')) {
     /**
-     * Responde JSON e encerra a requisição.
+     * Sends JSON and ends the request.
      *
-     * @param array<string, mixed> $data   Dados da resposta.
-     * @param int                  $status Status HTTP.
+     * @param array<string, mixed> $data   Response data.
+     * @param int                  $status HTTP status.
      */
     function json(array $data, int $status = 200): never
     {
@@ -219,10 +219,10 @@ if (!function_exists('json')) {
     }
 }
 
-// ─── Autenticação ────────────────────────────────────────────────────────────
+// Authentication
 
 if (!function_exists('logged')) {
-    /** Indica se há usuário logado no guard. */
+    /** Whether a user is logged in on the guard. */
     function logged(string $guard = 'user'): bool
     {
         return mucrm_auth::check($guard);
@@ -230,7 +230,7 @@ if (!function_exists('logged')) {
 }
 
 if (!function_exists('account')) {
-    /** Usuário logado no guard, ou null. */
+    /** Logged-in user on the guard, or null. */
     function account(string $guard = 'user'): ?object
     {
         return mucrm_auth::user($guard);
@@ -239,7 +239,7 @@ if (!function_exists('account')) {
 
 if (!function_exists('auth')) {
     /**
-     * Usuário logado no guard, ou null.
+     * Logged-in user on the guard, or null.
      *
      *   auth()?->name;
      *   auth('admin');
@@ -253,7 +253,7 @@ if (!function_exists('auth')) {
 }
 
 if (!function_exists('auth_check')) {
-    /** Indica se há usuário logado no guard (mesmo que logged()). */
+    /** Whether a user is logged in on the guard (same as logged()). */
     function auth_check(string $guard = 'user'): bool
     {
         return mucrm_auth::check($guard);
@@ -262,7 +262,7 @@ if (!function_exists('auth_check')) {
 
 if (!function_exists('storage_url')) {
     /**
-     * URL pública de um arquivo do storage (caminho salvo no banco). null/'' devolve ''.
+     * Public URL of a storage file (path saved in the database). null/'' returns ''.
      *
      *   <img src="<?= storage_url($product->image) ?>">
      */
@@ -274,7 +274,7 @@ if (!function_exists('storage_url')) {
 
 if (!function_exists('can')) {
     /**
-     * O usuário logado tem a permissão? As permissões ficam em app/permissions.php.
+     * Does the logged-in user have this permission? Permissions live in app/permissions.php.
      *
      *   can('admin.access');
      *   can('product.edit', $product);
@@ -287,7 +287,7 @@ if (!function_exists('can')) {
 
 if (!function_exists('cannot')) {
     /**
-     * O contrário de can().
+     * The opposite of can().
      *
      *   if (cannot('product.delete', $product)) abort(403);
      */
@@ -297,10 +297,10 @@ if (!function_exists('cannot')) {
     }
 }
 
-// ─── Validação e escape ──────────────────────────────────────────────────────
+// Validation and escaping
 
 if (!function_exists('e')) {
-    /** Escapa um valor para HTML (null vira ''). */
+    /** Escapes a value for HTML (null becomes ''). */
     function e(mixed $value): string
     {
         if ($value === null) {
@@ -312,7 +312,7 @@ if (!function_exists('e')) {
 }
 
 if (!function_exists('error')) {
-    /** Primeira mensagem de erro de validação do campo (ou a primeira de todas, sem campo). */
+    /** First validation error for the field (or the first of all, with no field). */
     function error(?string $field = null): string
     {
         return mucrm_validator::get_first_error($field) ?? '';
@@ -328,7 +328,7 @@ if (!function_exists('validation_errors')) {
 }
 
 if (!function_exists('old')) {
-    /** Valor enviado anteriormente no campo, para preencher o formulário após um erro. */
+    /** Previously submitted value for the field, to refill the form after an error. */
     function old(string $field, mixed $default = ''): mixed
     {
         return $_SESSION['__old_post'][$field] ?? $default;
@@ -337,7 +337,7 @@ if (!function_exists('old')) {
 
 if (!function_exists('flash_message')) {
     /**
-     * Retorna a mensagem flash da sessão (sucesso/erro/aviso) ou null.
+     * Flash message from the session (success/error/warning), or null.
      *
      * @return array{type: string, message: string}|null
      */
@@ -349,7 +349,7 @@ if (!function_exists('flash_message')) {
 
 if (!function_exists('flash')) {
     /**
-     * Lê e consome um flash data genérico (request::with / session::flash).
+     * Reads and consumes a generic flash value (request::with / session::flash).
      */
     function flash(string $key, mixed $default = null): mixed
     {
@@ -359,12 +359,12 @@ if (!function_exists('flash')) {
     }
 }
 
-// ─── Sessão e CSRF ───────────────────────────────────────────────────────────
+// Session and CSRF
 
 if (!function_exists('session')) {
     /**
-     * Com chave: o valor da sessão. Sem chave: objeto com get, set, has, forget,
-     * token, regenerate e destroy (atalhos de support\session).
+     * With a key: the session value. Without one: an object with get, set, has, forget,
+     * token, regenerate, and destroy (shortcuts for support\session).
      */
     function session(?string $key = null, mixed $default = null): mixed
     {
@@ -372,7 +372,7 @@ if (!function_exists('session')) {
             return session::get($key, $default);
         }
 
-        // Atalhos de support\session
+        // Shortcuts for support\session
         return new class() {
             public function get(string $key, ?string $default = null)
             {
@@ -413,7 +413,7 @@ if (!function_exists('session')) {
 }
 
 if (!function_exists('csrf_token')) {
-    /** Token CSRF da sessão. */
+    /** CSRF token from the session. */
     function csrf_token(): string
     {
         return session::token();
@@ -421,7 +421,7 @@ if (!function_exists('csrf_token')) {
 }
 
 if (!function_exists('csrf')) {
-    /** Campo hidden _token para formulários. */
+    /** Hidden _token field for forms. */
     function csrf(): string
     {
         return '<input type="hidden" name="_token" value="' . e(csrf_token()) . '">';
@@ -429,24 +429,24 @@ if (!function_exists('csrf')) {
 }
 
 if (!function_exists('method')) {
-    /** Campo hidden _method, para enviar PUT, PATCH ou DELETE por formulário. */
+    /** Hidden _method field, to send PUT, PATCH, or DELETE from a form. */
     function method(string $verb): string
     {
         return '<input type="hidden" name="_method" value="' . e(strtoupper($verb)) . '">';
     }
 }
 
-// ─── Views ───────────────────────────────────────────────────────────────────
+// Views
 
 if (!function_exists('layout')) {
     /**
-     * Define o layout da view atual (chame dentro da view, como o @extends do Blade).
-     * As variáveis passadas aqui chegam ao layout.
+     * Sets the layout of the current view (call it inside the view, like Blade's @extends).
+     * Variables passed here reach the layout.
      *
      *   <?php layout('_layouts.app', ['menu' => 'blog']); ?>
      *
-     * @param string               $name Nome do layout (ex.: '_layouts.app').
-     * @param array<string, mixed> $data Variáveis extras do layout.
+     * @param string               $name Layout name (for example '_layouts.app').
+     * @param array<string, mixed> $data Extra variables for the layout.
      */
     function layout(string $name, array $data = []): void
     {
@@ -456,16 +456,16 @@ if (!function_exists('layout')) {
 
 if (!function_exists('view')) {
     /**
-     * Renderiza uma view.
+     * Renders a view.
      *
-     * Exemplos:
+     * Examples:
      *   view('boss')
      *   view('boss', '_layouts.app')
      *   view('boss', ['foo' => 1], '_layouts.app')
      *
-     * @param string                      $path   Nome da view ('news.index').
-     * @param array<string, mixed>|string $data   Dados da view, ou o layout se for string.
-     * @param string|null                 $layout Layout que envolve a view.
+     * @param string                      $path   View name ('news.index').
+     * @param array<string, mixed>|string $data   View data, or the layout when it is a string.
+     * @param string|null                 $layout Layout that wraps the view.
      */
     function view(string $path, array|string $data = [], ?string $layout = null): string
     {
@@ -480,10 +480,10 @@ if (!function_exists('view')) {
 
 if (!function_exists('abort')) {
     /**
-     * Para a requisição e responde com a página de erro do código (errors.404, errors.403...),
-     * a mesma de quando o erro vem do engine.
+     * Stops the request and responds with the error page for the code (errors.404, errors.403...),
+     * the same page the engine uses.
      *
-     *   abort(404);   // ex.: produto que não existe
+     *   abort(404);   // for example, a product that does not exist
      *   abort(403);
      */
     function abort(int $code): never
@@ -497,15 +497,15 @@ if (!function_exists('abort')) {
     }
 }
 
-// ─── Inertia e Vite ──────────────────────────────────────────────────────────
+// Inertia and Vite
 
 if (!function_exists('inertia')) {
     /**
-     * Sem argumentos: o inertia\manager (share, defer, optional, location...).
-     * Com componente: a resposta Inertia, que o handler devolve.
+     * With no arguments: the inertia\manager (share, defer, optional, location...).
+     * With a component: the Inertia response the handler returns.
      *
      *   return inertia('users/Index', ['users' => user::all()]);
-     *   return inertia('shop::admin/Index');        // página do módulo shop
+     *   return inertia('shop::admin/Index');        // page from the shop module
      *   inertia()->share('app', ['name' => 'MUCRM']);
      *
      * @param array<string, mixed> $props
@@ -519,7 +519,7 @@ if (!function_exists('inertia')) {
 }
 
 if (!function_exists('inertia_location')) {
-    /** Visita completa para a URL (sai do Inertia: outro site, download...). */
+    /** Full visit to the URL (leaves Inertia: another site, a download...). */
     function inertia_location(string $url): never
     {
         \MUCRM\engine\inertia\manager::instance()->location($url);
@@ -527,7 +527,7 @@ if (!function_exists('inertia_location')) {
 }
 
 if (!function_exists('inertia_root')) {
-    /** Na root view: o JSON da página (data-page) e o div onde o Inertia monta. */
+    /** In the root view: the page JSON (data-page) and the div where Inertia mounts. */
     function inertia_root(string $id = 'app'): string
     {
         return \MUCRM\engine\inertia\manager::instance()->root($id);
@@ -536,11 +536,11 @@ if (!function_exists('inertia_root')) {
 
 if (!function_exists('vite')) {
     /**
-     * Tags das entradas do Vite: dev server (npm run dev) ou build (npm run build).
+     * Tags for Vite entries: dev server (npm run dev) or build (npm run build).
      *
-     *   <?= vite() ?>   // entrada do tema ativo: themes/{tema}/vue/app.js ou react/app.jsx
+     *   <?= vite() ?>   // active theme entry: themes/{theme}/vue/app.js or react/app.jsx
      *
-     * @param string|list<string>|null $entries Caminhos relativos à raiz do projeto; vazio = tema ativo.
+     * @param string|list<string>|null $entries Paths relative to the project root; empty = active theme.
      */
     function vite(string|array|null $entries = null): string
     {
@@ -549,15 +549,27 @@ if (!function_exists('vite')) {
 }
 
 if (!function_exists('js_routes')) {
-    /** Não imprime rotas. Mantido para root views antigas que ainda chamam js_routes(). */
+    /** Does not print routes. Kept for old root views that still call js_routes(). */
     function js_routes(): string
     {
         return \MUCRM\engine\support\js_routes::script();
     }
 }
 
+if (!function_exists('js_lang')) {
+    /**
+     * MUCRM Translator: catalog of the active language (plus fallback) in the HTML, so t()
+     * works on the first paint (window.__MUCRM_TRANSLATOR__). Use it in the root view <head>,
+     * before vite().
+     */
+    function js_lang(): string
+    {
+        return \MUCRM\engine\support\js_lang::script();
+    }
+}
+
 if (!function_exists('stack_styles')) {
-    /** Estilos acumulados por push_style() (use no <head> do layout). */
+    /** Styles collected by push_style() (use in the layout <head>). */
     function stack_styles(): string
     {
         return mucrm_view::stack('styles');
@@ -565,7 +577,7 @@ if (!function_exists('stack_styles')) {
 }
 
 if (!function_exists('stack_scripts')) {
-    /** Scripts acumulados por push_script() (use antes de </body> no layout). */
+    /** Scripts collected by push_script() (use before </body> in the layout). */
     function stack_scripts(): string
     {
         return mucrm_view::stack('scripts');
@@ -573,7 +585,7 @@ if (!function_exists('stack_scripts')) {
 }
 
 if (!function_exists('push_style')) {
-    /** Acrescenta HTML à pilha de estilos. */
+    /** Appends HTML to the style stack. */
     function push_style(string $content): void
     {
         mucrm_view::push('styles', $content);
@@ -581,7 +593,7 @@ if (!function_exists('push_style')) {
 }
 
 if (!function_exists('push_script')) {
-    /** Acrescenta HTML à pilha de scripts. */
+    /** Appends HTML to the script stack. */
     function push_script(string $content): void
     {
         mucrm_view::push('scripts', $content);
@@ -590,11 +602,11 @@ if (!function_exists('push_script')) {
 
 if (!function_exists('plug_style')) {
     /**
-     * Acrescenta à pilha de estilos o CSS de um módulo (app/modules/{módulo}/views/assets).
+     * Appends a module's CSS to the style stack (app/modules/{module}/views/assets).
      *
-     * @param string                $plugin Nome do módulo.
-     * @param string                $path   Caminho dentro de views/assets.
-     * @param array<string, string> $attrs  Atributos extras da tag <link>.
+     * @param string                $plugin Module name.
+     * @param string                $path   Path inside views/assets.
+     * @param array<string, string> $attrs  Extra attributes for the <link> tag.
      */
     function plug_style(string $plugin, string $path, array $attrs = []): void
     {
@@ -610,11 +622,11 @@ if (!function_exists('plug_style')) {
 
 if (!function_exists('plug_script')) {
     /**
-     * Acrescenta à pilha de scripts o JS de um módulo (app/modules/{módulo}/views/assets).
+     * Appends a module's JS to the script stack (app/modules/{module}/views/assets).
      *
-     * @param string                $plugin Nome do módulo.
-     * @param string                $path   Caminho dentro de views/assets.
-     * @param array<string, string> $attrs  Atributos extras da tag <script>.
+     * @param string                $plugin Module name.
+     * @param string                $path   Path inside views/assets.
+     * @param array<string, string> $attrs  Extra attributes for the <script> tag.
      */
     function plug_script(string $plugin, string $path, array $attrs = []): void
     {
@@ -628,14 +640,14 @@ if (!function_exists('plug_script')) {
     }
 }
 
-// ─── Rotas ───────────────────────────────────────────────────────────────────
+// Routes
 
 if (!function_exists('to')) {
     /**
-     * URL de uma rota nomeada como objeto to_url (permite to('shop')->is_route()).
+     * URL of a named route as a to_url object (so to('shop')->is_route() works).
      *
-     * @param string               $name   Nome da rota.
-     * @param array<string, mixed> $params Parâmetros da rota.
+     * @param string               $name   Route name.
+     * @param array<string, mixed> $params Route parameters.
      */
     function to(string $name, array $params = []): to_url
     {
@@ -653,10 +665,10 @@ if (!function_exists('to')) {
 
 if (!function_exists('route')) {
     /**
-     * Apelido de to() já como string, mantido por compatibilidade com a 2.0. Use to().
+     * Alias of to() that returns a string, kept for 2.0 compatibility. Use to().
      *
-     * @param string               $name   Nome da rota.
-     * @param array<string, mixed> $params Parâmetros da rota; os que sobram vão para a query string.
+     * @param string               $name   Route name.
+     * @param array<string, mixed> $params Route parameters; leftovers go on the query string.
      */
     function route(string $name, array $params = []): string
     {
@@ -665,7 +677,7 @@ if (!function_exists('route')) {
 }
 
 if (!function_exists('redirect')) {
-    /** Redireciona para a URL e encerra a requisição. */
+    /** Redirects to the URL and ends the request. */
     function redirect(string $url, int $status = 302): never
     {
         $status = \MUCRM\engine\inertia\manager::redirect_status($url, $status);
@@ -676,10 +688,10 @@ if (!function_exists('redirect')) {
     }
 }
 
-// ─── Assets ──────────────────────────────────────────────────────────────────
+// Assets
 
 if (!function_exists('asset')) {
-    /** URL de um arquivo em public/: asset('images/logo.png'). */
+    /** URL of a file in public/: asset('images/logo.png'). */
     function asset(?string $path = null): string
     {
         return str::asset((string) $path);
@@ -687,7 +699,7 @@ if (!function_exists('asset')) {
 }
 
 if (!function_exists('src')) {
-    /** URL de um arquivo em public/ (mesmo que asset()). */
+    /** URL of a file in public/ (same as asset()). */
     function src(?string $path = null): string
     {
         return str::src((string) $path);
@@ -695,7 +707,7 @@ if (!function_exists('src')) {
 }
 
 if (!function_exists('resource')) {
-    /** URL de um arquivo em public/assets/. */
+    /** URL of a file in public/assets/. */
     function resource(?string $path = null): string
     {
         return str::resource((string) $path);
@@ -703,7 +715,7 @@ if (!function_exists('resource')) {
 }
 
 if (!function_exists('theme_src')) {
-    /** URL de um arquivo em themes/{tema ativo}/assets/. */
+    /** URL of a file in themes/{active theme}/assets/. */
     function theme_src(?string $path = null): string
     {
         return str::theme_src($path);
@@ -711,7 +723,7 @@ if (!function_exists('theme_src')) {
 }
 
 if (!function_exists('theme_asset')) {
-    /** Mesmo que theme_src(). */
+    /** Same as theme_src(). */
     function theme_asset(?string $path = null): string
     {
         return theme_src($path);
@@ -719,19 +731,19 @@ if (!function_exists('theme_asset')) {
 }
 
 if (!function_exists('plugin_src')) {
-    /** URL de um arquivo em app/modules/{módulo}/views/assets/. */
+    /** URL of a file in app/modules/{module}/views/assets/. */
     function plugin_src(string $plugin, ?string $path = null): string
     {
         return str::plugin_src($plugin, $path);
     }
 }
 
-// ─── SEO ─────────────────────────────────────────────────────────────────────
+// SEO
 
 if (!function_exists('title')) {
     /**
-     * Título da página (definido por f_controller::title()), ou o nome do servidor
-     * (app.server.name). Já escapado para HTML.
+     * Page title (set by f_controller::title()), or the server name
+     * (app.server.name). Already escaped for HTML.
      */
     function title(?string $title = null): string
     {
@@ -742,7 +754,7 @@ if (!function_exists('title')) {
 }
 
 if (!function_exists('description')) {
-    /** Descrição da página (definida por f_controller::title()). Já escapada para HTML. */
+    /** Page description (set by f_controller::title()). Already escaped for HTML. */
     function description(?string $description = null): string
     {
         $description = $_SESSION['__page_description'] ?? $description;
@@ -755,7 +767,7 @@ if (!function_exists('description')) {
 
 if (!function_exists('image')) {
     /**
-     * Imagem de compartilhamento da página (definida por f_controller::title()), ou
+     * Share image for the page (set by f_controller::title()), or
      * images/og-default.jpg.
      */
     function image(?string $image = null): string
@@ -766,14 +778,14 @@ if (!function_exists('image')) {
     }
 }
 
-// ─── Módulos ─────────────────────────────────────────────────────────────────
+// Modules
 
 if (!function_exists('plug')) {
     /**
-     * Executa um método de handler de módulo: plug('post::web@index').
+     * Runs a module handler method: plug('post::web@index').
      *
-     * @param string            $target Alvo no formato modulo::handler@metodo.
-     * @param array<int, mixed> $args   Argumentos do método.
+     * @param string            $target Target in the form module::handler@method.
+     * @param array<int, mixed> $args   Arguments for the method.
      */
     function plug(string $target, array $args = []): mixed
     {
@@ -783,11 +795,11 @@ if (!function_exists('plug')) {
 
 if (!function_exists('module')) {
     /**
-     * Executa uma ação de handler ('modulo@acao') ou renderiza uma view de módulo
-     * ('modulo:pasta.view').
+     * Runs a handler action ('module@action') or renders a module view
+     * ('module:folder.view').
      *
-     * @param string               $target Alvo.
-     * @param array<string, mixed> $params Argumentos da ação ou variáveis da view.
+     * @param string               $target Target.
+     * @param array<string, mixed> $params Action arguments or view variables.
      */
     function module(string $target, array $params = []): mixed
     {
@@ -834,13 +846,13 @@ if (!function_exists('module')) {
     }
 }
 
-// ─── Cache e collections ─────────────────────────────────────────────────────
+// Cache and collections
 
 if (!function_exists('cache')) {
     /**
-     * Store de cache em arquivo: cache()->remember('chave', 10, fn () => ...).
+     * File cache store: cache()->remember('key', 10, fn () => ...).
      *
-     * @param string|null $store Nome do store; padrão: 'default'.
+     * @param string|null $store Store name; default: 'default'.
      */
     function cache(?string $store = null): mucrm_cache_store
     {
@@ -850,12 +862,12 @@ if (!function_exists('cache')) {
 
 if (!function_exists('flag')) {
     /**
-     * Flag de recurso no container: ligado, desligado, ou fração estável por chave.
+     * Feature flag on the container: on, off, or a stable fraction by key.
      *
      *   flag('checkout_v2');
-     *   flag('novo_dashboard', $userId);
+     *   flag('new_dashboard', $userId);
      *
-     * Definição e override: app('flag')->define(...) / activate() / ratio().
+     * Define and override with app('flag')->define(...) / activate() / ratio().
      */
     function flag(string $name, string|int|null $for = null): bool
     {
@@ -871,7 +883,7 @@ if (!function_exists('flag')) {
 }
 
 if (!function_exists('collect')) {
-    /** Cria uma collection: collect([1, 2, 3])->sum(...). */
+    /** Builds a collection: collect([1, 2, 3])->sum(...). */
     function collect(mixed $items = []): collection
     {
         return new collection($items);
@@ -880,7 +892,7 @@ if (!function_exists('collect')) {
 
 if (!function_exists('raw')) {
     /**
-     * Expressão SQL bruta (atalho para DB::raw()).
+     * Raw SQL expression (shortcut for DB::raw()).
      *
      * @param string $expression
      * @return \MUCRM\engine\eloquent\query\expression
@@ -891,13 +903,13 @@ if (!function_exists('raw')) {
     }
 }
 
-// ─── Data e hora ─────────────────────────────────────────────────────────────
-// date() e time() são nativas do PHP: use format_date() e current_time().
+// Date and time
+// date() and time() are PHP built-ins: use format_date() and current_time().
 
 if (!function_exists('now')) {
     /**
-     * Data/hora atual como instância fluente de time.
-     * Ex.: now()->add_days(7), now()->sub_hours(2), now()->format('d/m/Y H:i')
+     * Current date and time as a fluent time instance.
+     * For example: now()->add_days(7), now()->sub_hours(2), now()->format('d/m/Y H:i')
      */
     function now(\DateTimeZone|string|null $timezone = null): mucrm_time
     {
@@ -906,7 +918,7 @@ if (!function_exists('now')) {
 }
 
 if (!function_exists('today')) {
-    /** Hoje às 00:00:00. */
+    /** Today at 00:00:00. */
     function today(\DateTimeZone|string|null $timezone = null): mucrm_time
     {
         return now($timezone)->start_of_day();
@@ -914,7 +926,7 @@ if (!function_exists('today')) {
 }
 
 if (!function_exists('yesterday')) {
-    /** Ontem às 00:00:00. */
+    /** Yesterday at 00:00:00. */
     function yesterday(\DateTimeZone|string|null $timezone = null): mucrm_time
     {
         return today($timezone)->sub_days(1);
@@ -922,7 +934,7 @@ if (!function_exists('yesterday')) {
 }
 
 if (!function_exists('tomorrow')) {
-    /** Amanhã às 00:00:00. */
+    /** Tomorrow at 00:00:00. */
     function tomorrow(\DateTimeZone|string|null $timezone = null): mucrm_time
     {
         return today($timezone)->add_days(1);
@@ -931,9 +943,9 @@ if (!function_exists('tomorrow')) {
 
 if (!function_exists('carbon')) {
     /**
-     * Converte um valor em instância de time (o "carbon" da MUCRM).
-     * Aceita null (agora), string, timestamp (int) ou DateTimeInterface.
-     * Retorna null quando o valor não é uma data válida.
+     * Turns a value into a time instance (MUCRM's "carbon").
+     * Accepts null (now), a string, a timestamp (int), or DateTimeInterface.
+     * Returns null when the value is not a valid date.
      */
     function carbon(mixed $value = null, \DateTimeZone|string|null $timezone = null): ?mucrm_time
     {
@@ -966,7 +978,7 @@ if (!function_exists('carbon')) {
 }
 
 if (!function_exists('timestamp')) {
-    /** Unix timestamp de agora ou do valor informado (null se inválido). */
+    /** Unix timestamp of now, or of the given value (null if invalid). */
     function timestamp(mixed $value = null): ?int
     {
         return carbon($value)?->getTimestamp();
@@ -974,7 +986,7 @@ if (!function_exists('timestamp')) {
 }
 
 if (!function_exists('diff_for_humans')) {
-    /** Diferença amigável até agora: "há 2 dias", "em 3 horas", "ontem". Vazio se inválido. */
+    /** Friendly difference from now: "2 days ago", "in 3 hours", "yesterday". Empty if invalid. */
     function diff_for_humans(mixed $value): string
     {
         return carbon($value)?->diff_for_humans() ?? '';
@@ -982,7 +994,7 @@ if (!function_exists('diff_for_humans')) {
 }
 
 if (!function_exists('format_date')) {
-    /** Formata uma data (padrão d/m/Y). Vazio se o valor for inválido. */
+    /** Formats a date (default d/m/Y). Empty if the value is invalid. */
     function format_date(mixed $value = null, string $format = 'd/m/Y'): string
     {
         return carbon($value)?->format($format) ?? '';
@@ -990,19 +1002,19 @@ if (!function_exists('format_date')) {
 }
 
 if (!function_exists('current_time')) {
-    /** Hora atual formatada (padrão H:i:s). */
+    /** Current time, formatted (default H:i:s). */
     function current_time(string $format = 'H:i:s'): string
     {
         return now()->format($format);
     }
 }
 
-// ─── Textos ──────────────────────────────────────────────────────────────────
+// Strings
 
 if (!function_exists('str')) {
     /**
-     * Sem argumento: acesso à classe str (str()->uuid()).
-     * Com texto: wrapper fluente (str('Nome Item')->slug()->to_string()).
+     * With no argument: the str class (str()->uuid()).
+     * With text: a fluent wrapper (str('Item Name')->slug()->to_string()).
      */
     function str(?string $value = null): str|stringable
     {
@@ -1011,7 +1023,7 @@ if (!function_exists('str')) {
 }
 
 if (!function_exists('slug')) {
-    /** Slug: "Espada Lendária" → "espada-lendaria". */
+    /** Slug: "Legendary Sword" → "legendary-sword". */
     function slug(string $value, string $divider = '-'): string
     {
         return str::slugfy($value, $divider);
@@ -1019,7 +1031,7 @@ if (!function_exists('slug')) {
 }
 
 if (!function_exists('camel')) {
-    /** camelCase: "nome do item" → "nomeDoItem". */
+    /** camelCase: "item name" → "itemName". */
     function camel(string $value): string
     {
         return str::camel($value);
@@ -1027,7 +1039,7 @@ if (!function_exists('camel')) {
 }
 
 if (!function_exists('snake')) {
-    /** snake_case: "NomeDoItem" → "nome_do_item". */
+    /** snake_case: "ItemName" → "item_name". */
     function snake(string $value, string $delimiter = '_'): string
     {
         return str::snake($value, $delimiter);
@@ -1035,7 +1047,7 @@ if (!function_exists('snake')) {
 }
 
 if (!function_exists('studly')) {
-    /** StudlyCase: "nome_do_item" → "NomeDoItem". */
+    /** StudlyCase: "item_name" → "ItemName". */
     function studly(string $value): string
     {
         return str::studly($value);
@@ -1043,7 +1055,7 @@ if (!function_exists('studly')) {
 }
 
 if (!function_exists('kebab')) {
-    /** kebab-case: "NomeDoItem" → "nome-do-item". */
+    /** kebab-case: "ItemName" → "item-name". */
     function kebab(string $value): string
     {
         return str::kebab($value);
@@ -1051,7 +1063,7 @@ if (!function_exists('kebab')) {
 }
 
 if (!function_exists('limit')) {
-    /** Limita caracteres (multibyte-safe). */
+    /** Limits characters (multibyte-safe). */
     function limit(?string $value, int $limit = 100, string $end = '...'): string
     {
         return str::limit((string) $value, $limit, $end);
@@ -1059,7 +1071,7 @@ if (!function_exists('limit')) {
 }
 
 if (!function_exists('excerpt')) {
-    /** Resumo em texto puro (remove HTML) sem quebrar palavras. */
+    /** Plain-text excerpt (strips HTML) without breaking words. */
     function excerpt(?string $value, int $length = 160, string $end = '...'): string
     {
         return str::excerpt($value, $length, $end);
@@ -1067,7 +1079,7 @@ if (!function_exists('excerpt')) {
 }
 
 if (!function_exists('words')) {
-    /** Limita a quantidade de palavras. */
+    /** Limits the number of words. */
     function words(?string $value, int $words = 100, string $end = '...'): string
     {
         return str::words((string) $value, $words, $end);
@@ -1083,17 +1095,17 @@ if (!function_exists('uuid')) {
 }
 
 if (!function_exists('ulid')) {
-    /** ULID (26 caracteres, ordenável pelo tempo). */
+    /** ULID (26 characters, ordered by time). */
     function ulid(): string
     {
         return str::ulid();
     }
 }
 
-// ─── Arrays (notação de ponto: "a.b.c") ─────────────────────────────────────
+// Arrays (dot notation: "a.b.c")
 
 if (!function_exists('array_get')) {
-    /** Lê um valor de array ou objeto pela notação de ponto: array_get($data, 'user.name'). */
+    /** Reads a value from an array or object by dot notation: array_get($data, 'user.name'). */
     function array_get(mixed $array, string|int|null $key, mixed $default = null): mixed
     {
         if ($key === null) {
@@ -1125,7 +1137,7 @@ if (!function_exists('array_get')) {
 }
 
 if (!function_exists('array_set')) {
-    /** Define um valor por notação de ponto (altera o array por referência e o retorna). */
+    /** Sets a value by dot notation (changes the array by reference and returns it). */
     function array_set(array &$array, string|int|null $key, mixed $value): array
     {
         if ($key === null) {
@@ -1155,7 +1167,7 @@ if (!function_exists('array_set')) {
 }
 
 if (!function_exists('array_has')) {
-    /** true se TODAS as chaves (notação de ponto) existirem. */
+    /** true when EVERY key (dot notation) exists. */
     function array_has(mixed $array, string|int|array $keys): bool
     {
         $keys = (array) $keys;
@@ -1177,7 +1189,7 @@ if (!function_exists('array_has')) {
 }
 
 if (!function_exists('array_except')) {
-    /** Remove as chaves informadas (aceita notação de ponto). */
+    /** Drops the given keys (dot notation is allowed). */
     function array_except(array $array, string|int|array $keys): array
     {
         foreach ((array) $keys as $key) {
@@ -1212,7 +1224,7 @@ if (!function_exists('array_except')) {
 }
 
 if (!function_exists('array_only')) {
-    /** Mantém apenas as chaves informadas (primeiro nível). */
+    /** Keeps only the given keys (top level). */
     function array_only(array $array, string|int|array $keys): array
     {
         return array_intersect_key($array, array_flip((array) $keys));
@@ -1220,7 +1232,7 @@ if (!function_exists('array_only')) {
 }
 
 if (!function_exists('array_flatten')) {
-    /** Achata arrays aninhados em uma lista (opcionalmente até $depth níveis). */
+    /** Flattens nested arrays into a list (optionally only $depth levels). */
     function array_flatten(iterable $array, int|float $depth = INF): array
     {
         $result = [];
@@ -1239,11 +1251,11 @@ if (!function_exists('array_flatten')) {
     }
 }
 
-// array_first()/array_last() são nativas no PHP 8.5+ (e chegam antes pelo
-// symfony/polyfill-php85). Aqui, a mesma assinatura para o PHP 8.1 a 8.4, para o resultado
-// ser igual em qualquer versão. Para filtrar com callback: collect($itens)->first(fn ...).
+// array_first()/array_last() are built-in on PHP 8.5+ (and arrive earlier via
+// symfony/polyfill-php85). Same signature here for PHP 8.1 through 8.4, so the
+// result matches on every version. To filter with a callback: collect($items)->first(fn ...).
 if (!function_exists('array_first')) {
-    /** Primeiro valor do array, ou null se ele estiver vazio. */
+    /** First value in the array, or null when it is empty. */
     function array_first(array $array): mixed
     {
         return $array === [] ? null : $array[array_key_first($array)];
@@ -1251,21 +1263,21 @@ if (!function_exists('array_first')) {
 }
 
 if (!function_exists('array_last')) {
-    /** Último valor do array, ou null se ele estiver vazio. */
+    /** Last value in the array, or null when it is empty. */
     function array_last(array $array): mixed
     {
         return $array === [] ? null : $array[array_key_last($array)];
     }
 }
 
-// ─── Aplicação e ambiente ───────────────────────────────────────────────────
+// Application and environment
 
 if (!function_exists('app')) {
     /**
-     * Sem argumento: o core\container. Com id: o serviço registrado nele.
-     * Ex.: app('report'), app()->has('report')
+     * With no argument: the core\container. With an id: the service registered on it.
+     * For example: app('report'), app()->has('report')
      *
-     * Os serviços do boot (db, router, auth.*) ficam em eloquent\container, não neste.
+     * Boot services (db, router, auth.*) live on eloquent\container, not this one.
      */
     function app(?string $id = null): mixed
     {
@@ -1274,7 +1286,7 @@ if (!function_exists('app')) {
 }
 
 if (!function_exists('storage_path')) {
-    /** Caminho absoluto dentro de storage/. */
+    /** Absolute path inside storage/. */
     function storage_path(string $path = ''): string
     {
         return base_path('storage' . ($path !== '' ? '/' . ltrim(str_replace('\\', '/', $path), '/') : ''));
@@ -1282,7 +1294,7 @@ if (!function_exists('storage_path')) {
 }
 
 if (!function_exists('resource_path')) {
-    /** Caminho absoluto dentro de resources/. */
+    /** Absolute path inside resources/. */
     function resource_path(string $path = ''): string
     {
         return base_path('resources' . ($path !== '' ? '/' . ltrim(str_replace('\\', '/', $path), '/') : ''));
@@ -1290,7 +1302,7 @@ if (!function_exists('resource_path')) {
 }
 
 if (!function_exists('is_local')) {
-    /** config('system.environment') igual a "local". */
+    /** config('system.environment') equals "local". */
     function is_local(): bool
     {
         return strtolower((string) config('system.environment', 'local')) === 'local';
@@ -1298,7 +1310,7 @@ if (!function_exists('is_local')) {
 }
 
 if (!function_exists('is_production')) {
-    /** config('system.environment') igual a "production". */
+    /** config('system.environment') equals "production". */
     function is_production(): bool
     {
         return strtolower((string) config('system.environment', 'local')) === 'production';
@@ -1313,10 +1325,10 @@ if (!function_exists('is_debug')) {
     }
 }
 
-// ─── URL atual e anterior ────────────────────────────────────────────────────
+// Current and previous URL
 
 if (!function_exists('current_url')) {
-    /** URL atual sem query string (respeita system.url). */
+    /** Current URL without the query string (honors system.url). */
     function current_url(): string
     {
         $base = parse_url(url_manager::get_base_url());
@@ -1337,8 +1349,8 @@ if (!function_exists('current_url')) {
 
 if (!function_exists('previous_url')) {
     /**
-     * URL anterior (Referer) somente se for do mesmo host; caso contrário o fallback
-     * (ou a URL base). Mesma regra de segurança do request->back().
+     * Previous URL (Referer) only when it is the same host; otherwise the fallback
+     * (or the base URL). Same safety rule as request->back().
      */
     function previous_url(?string $fallback = null): string
     {
@@ -1356,10 +1368,59 @@ if (!function_exists('previous_url')) {
     }
 }
 
+if (!function_exists('intended_url')) {
+    /**
+     * Safe return URL for flows such as a language switch.
+     * Order: `redirect` query (relative path or same host) → safe Referer → fallback.
+     *
+     * For example: redirect(intended_url(route('home')));
+     * Link: route('locale.switch', ['locale' => 'en', 'redirect' => '/company'])
+     */
+    function intended_url(?string $fallback = null, string $queryKey = 'redirect'): string
+    {
+        $fallback  = $fallback ?? url_manager::get_base_url();
+        $candidate = (string) ($_GET[$queryKey] ?? '');
+
+        if ($candidate !== '' && mucrm_is_safe_return_url($candidate)) {
+            return $candidate;
+        }
+
+        return previous_url($fallback);
+    }
+}
+
+if (!function_exists('mucrm_is_safe_return_url')) {
+    /**
+     * Relative path (/…) or http(s) URL on the same host. Blocks //, javascript:, and the like.
+     *
+     * @internal
+     */
+    function mucrm_is_safe_return_url(string $url): bool
+    {
+        if ($url === '' || preg_match('/[\x00-\x1f\x7f]/', $url)) {
+            return false;
+        }
+
+        if (str_starts_with($url, '/') && !str_starts_with($url, '//')) {
+            return true;
+        }
+
+        if (!preg_match('#^https?://#i', $url)) {
+            return false;
+        }
+
+        $host    = parse_url($url, PHP_URL_HOST);
+        $current = parse_url(url_manager::get_base_url(), PHP_URL_HOST) ?? 'localhost';
+
+        return $host !== null && $host !== false
+            && strcasecmp((string) $host, (string) $current) === 0;
+    }
+}
+
 if (!function_exists('query_string')) {
     /**
-     * Query string atual (sem "?"), opcionalmente mesclada.
-     * Valores null em $merge removem a chave. Ex.: query_string(['page' => 2])
+     * Current query string (without "?"), optionally merged.
+     * Null values in $merge drop the key. For example: query_string(['page' => 2])
      */
     function query_string(array $merge = []): string
     {
@@ -1377,10 +1438,10 @@ if (!function_exists('query_string')) {
     }
 }
 
-// ─── Segurança ───────────────────────────────────────────────────────────────
+// Security
 
 if (!function_exists('bcrypt')) {
-    /** Hash de senha (mesmo algoritmo de hash::make). */
+    /** Password hash (same algorithm as hash::make). */
     function bcrypt(string $value, array $options = []): string
     {
         return mucrm_hash::make($value, $options);
@@ -1388,7 +1449,7 @@ if (!function_exists('bcrypt')) {
 }
 
 if (!function_exists('hash_check')) {
-    /** Confere a senha com o hash (hash vazio ou null devolve false). */
+    /** Checks the password against the hash (empty or null hash returns false). */
     function hash_check(string $value, ?string $hashed): bool
     {
         return $hashed !== null && $hashed !== '' && mucrm_hash::check($value, $hashed);
@@ -1396,7 +1457,7 @@ if (!function_exists('hash_check')) {
 }
 
 if (!function_exists('encrypt')) {
-    /** Criptografa qualquer valor serializável (crypt::encrypt). */
+    /** Encrypts any serializable value (crypt::encrypt). */
     function encrypt(mixed $value): string
     {
         return mucrm_crypt::encrypt($value);
@@ -1404,7 +1465,7 @@ if (!function_exists('encrypt')) {
 }
 
 if (!function_exists('decrypt')) {
-    /** Descriptografa um payload gerado por encrypt(). */
+    /** Decrypts a payload produced by encrypt(). */
     function decrypt(string $payload): mixed
     {
         return mucrm_crypt::decrypt($payload);
@@ -1412,7 +1473,7 @@ if (!function_exists('decrypt')) {
 }
 
 if (!function_exists('csrf_field')) {
-    /** Campo hidden com o token CSRF (mesmo que csrf()). */
+    /** Hidden field with the CSRF token (same as csrf()). */
     function csrf_field(): string
     {
         return csrf();
@@ -1420,17 +1481,17 @@ if (!function_exists('csrf_field')) {
 }
 
 if (!function_exists('random')) {
-    /** String aleatória alfanumérica segura. */
+    /** Cryptographically secure random alphanumeric string. */
     function random(int $length = 16): string
     {
         return str::random($length);
     }
 }
 
-// ─── Entrada da requisição ───────────────────────────────────────────────────
+// Request input
 
 if (!function_exists('input')) {
-    /** Valor do input da requisição (aceita notação de ponto) ou todos os dados. */
+    /** Request input value (dot notation allowed), or all data. */
     function input(?string $key = null, mixed $default = null): mixed
     {
         return $key === null ? request()->all() : request()->input($key, $default);
@@ -1438,7 +1499,7 @@ if (!function_exists('input')) {
 }
 
 if (!function_exists('cookie')) {
-    /** Lê um cookie da requisição (ou todos, sem chave). */
+    /** Reads a request cookie (or all of them, with no key). */
     function cookie(?string $key = null, mixed $default = null): mixed
     {
         if ($key === null) {
@@ -1449,10 +1510,10 @@ if (!function_exists('cookie')) {
     }
 }
 
-// ─── Utilitários ─────────────────────────────────────────────────────────────
+// Utilities
 
 if (!function_exists('value')) {
-    /** Retorna o valor, executando-o antes quando for Closure. */
+    /** Returns the value, calling it first when it is a Closure. */
     function value(mixed $value, mixed ...$args): mixed
     {
         return $value instanceof \Closure ? $value(...$args) : $value;
@@ -1460,7 +1521,7 @@ if (!function_exists('value')) {
 }
 
 if (!function_exists('blank')) {
-    /** true para null, string vazia/espaços, array vazio e Countable vazio. 0 e false NÃO são blank. */
+    /** true for null, empty/whitespace strings, empty arrays, and empty Countable. 0 and false are not blank. */
     function blank(mixed $value): bool
     {
         return match (true) {
@@ -1476,7 +1537,7 @@ if (!function_exists('blank')) {
 }
 
 if (!function_exists('filled')) {
-    /** Indica se o valor está preenchido (o contrário de blank()). */
+    /** Whether the value is filled (the opposite of blank()). */
     function filled(mixed $value): bool
     {
         return !blank($value);
@@ -1484,7 +1545,7 @@ if (!function_exists('filled')) {
 }
 
 if (!function_exists('filled_any')) {
-    /** true se ao menos um valor estiver preenchido. */
+    /** true when at least one value is filled. */
     function filled_any(mixed ...$values): bool
     {
         foreach ($values as $value) {
@@ -1498,7 +1559,7 @@ if (!function_exists('filled_any')) {
 }
 
 if (!function_exists('filled_all')) {
-    /** true se todos os valores estiverem preenchidos (false sem argumentos). */
+    /** true when every value is filled (false with no arguments). */
     function filled_all(mixed ...$values): bool
     {
         if ($values === []) {
@@ -1517,7 +1578,7 @@ if (!function_exists('filled_all')) {
 
 if (!function_exists('optional')) {
     /**
-     * Acesso null-safe: optional($user)->name. Com callback, executa só se não for null.
+     * Null-safe access: optional($user)->name. With a callback, runs only when the value is not null.
      */
     function optional(mixed $value = null, ?callable $callback = null): mixed
     {
@@ -1530,7 +1591,7 @@ if (!function_exists('optional')) {
 }
 
 if (!function_exists('tap')) {
-    /** Executa o callback com o valor e devolve o próprio valor. */
+    /** Runs the callback with the value and returns the value itself. */
     function tap(mixed $value, ?callable $callback = null): mixed
     {
         if ($callback !== null) {
@@ -1543,8 +1604,8 @@ if (!function_exists('tap')) {
 
 if (!function_exists('class_names')) {
     /**
-     * Monta a string de classes CSS.
-     * Ex.: class_names('btn', ['btn-primary' => $ativo, 'hidden' => false]) gera "btn btn-primary"
+     * Builds a CSS class string.
+     * For example: class_names('btn', ['btn-primary' => $active, 'hidden' => false]) yields "btn btn-primary"
      */
     function class_names(mixed ...$classes): string
     {
@@ -1566,15 +1627,15 @@ if (!function_exists('class_names')) {
     }
 }
 
-// ─── Debug e logs ────────────────────────────────────────────────────────────
-// dump() e dd() vêm do symfony/var-dumper (já instalado); os fallbacks abaixo
-// só são usados se o pacote não estiver presente.
+// Debug and logs
+// dump() and dd() come from symfony/var-dumper (already installed); the fallbacks below
+// are used only when the package is missing.
 
 if (!function_exists('dump')) {
     /**
-     * Mostra os valores com var_dump() (fallback, sem symfony/var-dumper).
+     * Prints the values with var_dump() (fallback, without symfony/var-dumper).
      *
-     * @return mixed O primeiro valor.
+     * @return mixed The first value.
      */
     function dump(mixed ...$values): mixed
     {
@@ -1587,7 +1648,7 @@ if (!function_exists('dump')) {
 }
 
 if (!function_exists('dd')) {
-    /** Mostra os valores e encerra o script (fallback, sem symfony/var-dumper). */
+    /** Prints the values and ends the script (fallback, without symfony/var-dumper). */
     function dd(mixed ...$values): never
     {
         dump(...$values);
@@ -1597,7 +1658,7 @@ if (!function_exists('dd')) {
 }
 
 if (!function_exists('request_id')) {
-    /** ID do ciclo atual (requisição ou job). Null fora do contexto. */
+    /** Id of the current cycle (request or job). Null outside that context. */
     function request_id(): ?string
     {
         return mucrm_request_context::id();
@@ -1606,9 +1667,9 @@ if (!function_exists('request_id')) {
 
 if (!function_exists('__')) {
     /**
-     * Traduz a chave do catálogo do motor (ou de lang/ no app).
+     * Translates a key from the engine catalog (or from lang/ in the app).
      *
-     *   __('validation.required', ['attribute' => 'E-mail']);
+     *   __('validation.required', ['attribute' => 'Email']);
      *
      * @param array<string, scalar|null> $replace
      */
@@ -1620,7 +1681,7 @@ if (!function_exists('__')) {
 
 if (!function_exists('trans')) {
     /**
-     * Alias de __().
+     * Alias of __().
      *
      * @param array<string, scalar|null> $replace
      */
@@ -1632,7 +1693,7 @@ if (!function_exists('trans')) {
 
 if (!function_exists('trans_choice')) {
     /**
-     * Traduz com plural (:count e segmentos separados por |).
+     * Translates with pluralization (:count and segments split by |).
      *
      * @param array<string, scalar|null> $replace
      */
@@ -1644,8 +1705,8 @@ if (!function_exists('trans_choice')) {
 
 if (!function_exists('logger')) {
     /**
-     * Sem mensagem: retorna o writer do canal padrão (logger()->error('...')).
-     * Com mensagem: grava no nível informado (padrão "debug").
+     * With no message: returns the default channel writer (logger()->error('...')).
+     * With a message: writes at the given level (default "debug").
      */
     function logger(?string $message = null, array $context = [], string $level = 'debug'): ?\MUCRM\engine\support\log_writer
     {
@@ -1660,7 +1721,7 @@ if (!function_exists('logger')) {
 }
 
 if (!function_exists('info')) {
-    /** Grava uma mensagem no log com nível info. */
+    /** Writes a log message at info level. */
     function info(string $message, array $context = []): void
     {
         mucrm_log::info($message, $context);
@@ -1669,9 +1730,9 @@ if (!function_exists('info')) {
 
 if (!function_exists('report')) {
     /**
-     * Relata uma exceção sem interromper a execução: log com stack trace, uma vez por
-     * janela, e envio para system.log.report_to quando configurado (exception_reporter).
-     * Uma mensagem (string) vai direto para o log como error.
+     * Reports an exception without stopping execution: a log with stack trace, once per
+     * window, and a send to system.log.report_to when that is set (exception_reporter).
+     * A string message goes straight to the log as error.
      */
     function report(\Throwable|string $exception, array $context = []): void
     {
@@ -1687,7 +1748,7 @@ if (!function_exists('report')) {
 
 if (!function_exists('ray')) {
     /**
-     * Integração opcional com o Ray (spatie/ray). Sem o pacote, não faz nada.
+     * Optional Ray integration (spatie/ray). Does nothing when the package is missing.
      */
     function ray(mixed ...$values): mixed
     {
@@ -1699,7 +1760,7 @@ if (!function_exists('ray')) {
     }
 }
 
-// ─── Helpers do projeto (bootstrap/helpers.php) ──────────────────────────────
+// Project helpers (bootstrap/helpers.php)
 
 $helpers_path_bootstrap = base_path('bootstrap/helpers.php');
 

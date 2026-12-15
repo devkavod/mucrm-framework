@@ -6,29 +6,29 @@ use MUCRM\engine\support\auth\auth;
 use MUCRM\engine\support\to_url;
 
 /**
- * Verificação de e-mail: um link assinado (URL assinada, com prazo) que marca a coluna
- * email_verified_at do usuário.
+ * Email verification: a signed link (signed URL, with an expiry) that sets the user's
+ * email_verified_at column.
  *
- *   // no cadastro:
+ *   // on signup:
  *   mailer::queue($user->email, new verify_email_mail($user, email_verification::url($user)));
  *
- *   // GET /email/verificar/{id}/{hash}, com o middleware 'signed':
+ *   // GET /email/verificar/{id}/{hash}, with the 'signed' middleware:
  *   email_verification::verify($user, $hash);
  *
- *   // rotas que exigem e-mail confirmado:
+ *   // routes that require a confirmed email:
  *   uri::group(['middleware' => ['auth:user', 'verified']], function () { ... });
  *
- * O {hash} é o SHA-1 do e-mail: trocar o e-mail da conta invalida um link antigo.
+ * The {hash} is the SHA-1 of the email: changing the account email invalidates an old link.
  */
 final class email_verification
 {
-    /** Rota do link (make:auth cria com este nome). */
+    /** Route of the link (make:auth creates it with this name). */
     public const ROUTE = 'verification.verify';
 
     /**
-     * Link assinado que confirma o e-mail do usuário.
+     * Signed link that confirms the user's email.
      *
-     * @param int $minutes Prazo do link (padrão: config auth.verification.expire, 60).
+     * @param int $minutes Link lifetime (default: config auth.verification.expire, 60).
      */
     public static function url(object $user, ?int $minutes = null): string
     {
@@ -43,8 +43,8 @@ final class email_verification
     }
 
     /**
-     * Confere o hash do link e marca o e-mail como verificado. false se o hash não for o
-     * do e-mail atual da conta. Já verificado: true, sem gravar de novo.
+     * Checks the link hash and marks the email as verified. false when the hash is not
+     * the one for the account's current email. Already verified: true, without writing again.
      */
     public static function verify(object $user, string $hash): bool
     {
@@ -56,14 +56,14 @@ final class email_verification
             return true;
         }
 
-        // Fora do $fillable de propósito: ninguém confirma o e-mail por formulário.
+        // Outside $fillable on purpose: nobody confirms the email through a form.
         auth::force_fill($user, ['email_verified_at' => date('Y-m-d H:i:s')]);
         $user->save();
 
         return true;
     }
 
-    /** O usuário já confirmou o e-mail? */
+    /** Has the user already confirmed the email? */
     public static function is_verified(?object $user): bool
     {
         if ($user === null) {
@@ -75,7 +75,7 @@ final class email_verification
         return $value !== null && $value !== '' && $value !== '0000-00-00 00:00:00';
     }
 
-    /** Parte {hash} do link: SHA-1 do e-mail em minúsculas. */
+    /** The {hash} part of the link: SHA-1 of the email in lowercase. */
     public static function hash_for(object $user): string
     {
         return sha1(mb_strtolower(trim((string) ($user->email ?? ''))));

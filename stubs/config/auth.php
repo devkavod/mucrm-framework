@@ -1,41 +1,41 @@
 <?php
 
 /**
- * Login e tokens da API. Criado pelo "php mucrm publish:auth". Sem este arquivo, valem os
- * mesmos valores abaixo.
+ * API login and tokens. Published by "php mucrm publish:auth". Without this file,
+ * the same values below still apply.
  *
- * Documentação: https://mucrm.com.br/docs/core/auth
+ * Docs: https://mucrm.com.br/docs/core/auth
  */
 
 return [
-    // Model dos usuários do login (auth()->user()). Troque só se o app usar outro, por
-    // exemplo \MUCRM\shared\models\admin::class.
+    // Login user model (auth()->user()). Change it only if the app uses another one,
+    // for example \MUCRM\shared\models\admin::class.
     'model' => \MUCRM\shared\models\user::class,
 
-    // Quem pode chamar /api/*. Aceita IPs ('203.0.113.10'), faixas ('10.0.0.0/8'),
-    // origens ('https://app.exemplo.com') e domínios ('*.exemplo.com'). ['*'] = todos.
+    // Who may call /api/*. Accepts IPs ('203.0.113.10'), ranges ('10.0.0.0/8'),
+    // origins ('https://app.exemplo.com'), and domains ('*.exemplo.com'). ['*'] = all.
     'allowed' => ['*'],
 
-    // Tokens de API ($user->create_token(...)). O token mostrado ao cliente começa com o
-    // prefixo, e só o hash dele fica no banco.
+    // API tokens ($user->create_token(...)). The token shown to the client starts with
+    // the prefix; only its hash is stored in the database.
     'token_prefix' => 'mcrm_',
     'token_bytes'  => 40,
 
-    // Token do login ($user->create_login_token()): um por usuário, com este nome. Um login
-    // novo apaga o anterior. Dias até expirar; null = não expira.
+    // Login token ($user->create_login_token()): one per user, under this name. A new
+    // login deletes the previous one. Days until expiry; null means it does not expire.
     'login_token_name'     => 'login',
     'login_token_ttl_days' => null,
 
-    // Cache (pasta e minutos) que guarda qual registro do banco é de cada token, para não
-    // procurar pelo hash em toda requisição.
+    // Cache (folder and minutes) that remembers which database row each token maps to,
+    // so the hash is not looked up on every request.
     'cache_store'                => 'api_tokens',
     'cache_ttl_minutes'          => 5,
-    // De quantos em quantos minutos o last_used_at do token é gravado.
+    // How often, in minutes, the token's last_used_at is written.
     'last_used_throttle_minutes' => 5,
 
-    // Regra 'password' do validador (cadastro e troca de senha do make:auth).
-    // uncompromised: recusa senha que apareceu em vazamento (Have I Been Pwned; só os 5
-    // primeiros caracteres do SHA-1 saem do servidor). Sem resposta do serviço, aceita.
+    // The validator's 'password' rule (sign-up and password change from make:auth).
+    // uncompromised: reject a password seen in a breach (Have I Been Pwned; only the
+    // first 5 characters of the SHA-1 leave the server). If the service does not answer, accept it.
     'password' => [
         'min'           => 8,
         'max'           => 255,
@@ -46,20 +46,20 @@ return [
         'uncompromised' => false,
     ],
 
-    // "Esqueci a senha": tabela dos tokens, minutos de validade do link e segundos entre
-    // dois e-mails para a mesma conta.
+    // "Forgot password": token table, minutes the link stays valid, and seconds between
+    // two emails for the same account.
     'passwords' => [
         'table'    => 'password_reset_tokens',
         'expire'   => 60,
         'throttle' => 60,
     ],
 
-    // Minutos de validade do link de confirmação de e-mail.
+    // Minutes the email confirmation link stays valid.
     'verification' => [
         'expire' => 60,
     ],
 
-    // Papéis no banco (publish:roles + has_roles no user): minutos que as permissões de
-    // cada usuário ficam no cache. Mudar um papel limpa o cache de todos na hora.
+    // Database roles (publish:roles + has_roles on the user): how long each user's
+    // permissions stay cached, in minutes. Changing a role clears everyone's cache immediately.
     'roles_cache_minutes' => 60,
 ];

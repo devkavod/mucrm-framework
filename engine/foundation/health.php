@@ -13,39 +13,39 @@ use MUCRM\engine\support\log;
 use MUCRM\engine\support\url_manager;
 
 /**
- * Rota de saúde: GET /up, para o painel de deploy, o balanceador e o monitor de uptime.
+ * Health route: GET /up, for the deploy panel, the load balancer, and uptime monitors.
  *
  *   200 {"status":"ok","database":"ok","cache":"ok","queue":"ok"}
- *   200 {"status":"degraded","database":"ok","queue":"alerta"}   fila atrasada, disco quase cheio
- *   503 {"status":"down","database":"falhou","cache":"ok"}        algo essencial caiu
+ *   200 {"status":"degraded","database":"ok","queue":"alerta"}   delayed queue, disk almost full
+ *   503 {"status":"down","database":"falhou","cache":"ok"}        something essential failed
  *
- * Checagens prontas (config/system.php, 'health' => ['checks' => [...]]):
+ * Built-in checks (config/system.php, 'health' => ['checks' => [...]]):
  *
- *   database  o banco responde a um SELECT 1 (sem banco configurado, não aparece)
- *   cache     com cache no Redis: grava e lê uma chave (outro driver, não aparece)
- *   queue     a fila responde; o job mais velho esperando há mais de
- *             queue_max_delay_seconds (300) vira "alerta" (sem derrubar o /up)
- *   storage   grava e apaga um arquivo em storage/
- *   disk      espaço livre no disco do storage abaixo de disk_min_free_mb (500) vira "alerta"
+ *   database  the database answers SELECT 1 (hidden when no database is configured)
+ *   cache     with Redis cache: writes and reads a key (hidden for other drivers)
+ *   queue     the queue answers; the oldest waiting job older than
+ *             queue_max_delay_seconds (300) becomes "alerta" (does not take /up down)
+ *   storage   writes and deletes a file under storage/
+ *   disk      free space on the storage disk below disk_min_free_mb (500) becomes "alerta"
  *
- * Checagens do projeto em app/health.php (ou health::register() no boot):
+ * Project checks in app/health.php (or health::register() at boot):
  *
  *   return [
  *       'erp' => fn () => http()->timeout(2)->get('https://erp.local/ping')->successful(),
  *       'nfe' => ['check' => fn () => nfe::online(), 'critical' => false],
  *   ];
  *
- * Uma checagem devolve true ou null (ok), false ou um texto (falhou, o texto é o motivo),
- * ou um array ['status' => 'ok'|'alerta'|'falhou', 'message' => ..., outros dados].
- * Exceção conta como falha. Falha de checagem crítica (o padrão) dá 503; de não crítica,
- * ou um alerta, dá 200 com status "degraded".
+ * A check returns true or null (ok), false or a string (failed; the string is the reason),
+ * or an array ['status' => 'ok'|'alerta'|'falhou', 'message' => ..., extra data].
+ * An exception counts as failure. A critical check failing (the default) returns 503;
+ * a non-critical failure, or a warning, returns 200 with status "degraded".
  *
- * GET /up?detail=1 mostra a mensagem, o tempo e os números de cada checagem. Pede o
- * token de system.health.token (Authorization: Bearer, X-Health-Token ou ?token=);
- * sem token configurado, o detalhe fica fechado (401).
+ * GET /up?detail=1 shows the message, timing, and numbers for each check. It requires
+ * the system.health.token (Authorization: Bearer, X-Health-Token, or ?token=);
+ * with no token configured, the detail stays closed (401).
  *
- * Em modo manutenção a resposta é o 503 da manutenção. Se o projeto tiver uma rota GET
- * /up própria, a do projeto vale e esta não responde. Não deixa arquivo de sessão.
+ * In maintenance mode the response is the maintenance 503. If the project defines its
+ * own GET /up, that route wins and this one does not answer. No session file is left behind.
  */
 final class health
 {
@@ -56,7 +56,7 @@ final class health
     public const FAIL   = 'falhou';
     public const SKIP   = 'ignorado';
 
-    /** Checagens quando o config não diz quais: as mesmas de antes, mais cache e fila. */
+    /** Checks used when config does not name any: the previous set, plus cache and queue. */
     public const DEFAULT_CHECKS = ['database', 'cache', 'queue'];
 
     public const BUILT_IN = ['database', 'cache', 'queue', 'storage', 'disk'];
@@ -64,11 +64,11 @@ final class health
     /** @var array<string, array{check: callable, critical: bool}> */
     private static array $registered = [];
 
-    /** Resultado do banco nesta rodada: a fila não tenta conectar de novo num banco fora. */
+    /** Database result for this run: the queue does not try the database again when it is down. */
     private static ?array $databaseThisRun = null;
 
     /**
-     * Registra uma checagem (no boot da aplicação). Mesmo nome substitui.
+     * Registers a check (at application boot). The same name replaces the previous one.
      *
      *   health::register('erp', fn () => erp::ping(), critical: false);
      */
@@ -77,15 +77,15 @@ final class health
         self::$registered[self::assert_name($name)] = ['check' => $check, 'critical' => $critical];
     }
 
-    /** Esquece as checagens registradas (testes). */
+    /** Forgets registered checks (tests). */
     public static function forget_registered(): void
     {
         self::$registered = [];
     }
 
     /**
-     * Chamado pelo kernel antes do roteador. Responde /up e devolve true; devolve false
-     * quando a requisição é outra (ou o projeto tem a própria rota /up).
+     * Called by the kernel before the router. Answers /up and returns true; returns false
+     * when the request is something else (or the project has its own /up route).
      */
     public static function intercept(object $router): bool
     {
@@ -119,9 +119,9 @@ final class health
     }
 
     /**
-     * A requisição é o GET (ou HEAD) /up, e o projeto não tem rota própria para ele?
+     * Is this GET (or HEAD) /up, and does the project have no route of its own for it?
      *
-     * @param array<string, array<string, array<string, mixed>>> $routes As rotas do router (get_routes()).
+     * @param array<string, array<string, array<string, mixed>>> $routes The router's routes (get_routes()).
      */
     public static function handles(string $method, string $path, array $routes): bool
     {
@@ -139,8 +139,8 @@ final class health
     }
 
     /**
-     * Código e corpo da resposta. Sem detalhe: o status geral e o de cada checagem.
-     * Com detalhe: também 'checks' com mensagem, tempo e números.
+     * Status code and response body. Without detail: the overall status and each check.
+     * With detail: also 'checks', with message, timing, and numbers.
      *
      * @return array{0: int, 1: array<string, mixed>}
      */
@@ -162,10 +162,10 @@ final class health
     }
 
     /**
-     * Roda as checagens. As que não se aplicam (banco não configurado, cache fora do
-     * Redis) ficam de fora.
+     * Runs the checks. Ones that do not apply (no database configured, cache not on
+     * Redis) are left out.
      *
-     * @return array<string, array<string, mixed>> nome => ['status', 'critical', 'ms', 'message'?, ...]
+     * @return array<string, array<string, mixed>> name => ['status', 'critical', 'ms', 'message'?, ...]
      */
     public static function run(): array
     {
@@ -198,8 +198,8 @@ final class health
     }
 
     /**
-     * Checagens ativas: as prontas escolhidas no config, as de app/health.php e as
-     * registradas no boot (nessa ordem; mesmo nome, a última vale).
+     * Active checks: built-ins chosen in config, then app/health.php, then ones
+     * registered at boot (in that order; the same name, the last one wins).
      *
      * @return array<string, array{check: callable, critical: bool}>
      */
@@ -223,8 +223,8 @@ final class health
     }
 
     /**
-     * O banco responde? true quando sim, a mensagem de erro quando não, e null quando o
-     * projeto não usa banco (system.database.default vazio). Também usado pelo about.
+     * Does the database answer? true when it does, the error message when it does not,
+     * and null when the project uses no database (system.database.default empty). Also used by about.
      */
     public static function database(): bool|string|null
     {
@@ -237,13 +237,13 @@ final class health
 
             return true;
         } catch (\Throwable $e) {
-            // A conexão embrulha o erro do PDO; a mensagem útil é a dele.
+            // The connection wraps the PDO error; the useful message is the inner one.
             return ($e->getPrevious() ?? $e)->getMessage();
         }
     }
 
     /**
-     * O pedido traz o token de system.health.token? Sem token configurado, ninguém passa.
+     * Does the request carry the system.health.token? With no token configured, nobody gets through.
      *
      * @param array<string, mixed> $server
      * @param array<string, mixed> $query
@@ -265,7 +265,7 @@ final class health
         return $given !== '' && hash_equals($expected, $given);
     }
 
-    // ─── Checagens prontas ────────────────────────────────────────────────
+    // Built-in checks
 
     /** @return array<string, mixed>|bool|string|null */
     public static function check_database(): array|bool|string|null
@@ -283,7 +283,7 @@ final class health
             : $database;
     }
 
-    /** Com cache no Redis: grava, lê e apaga uma chave. */
+    /** With Redis cache: writes, reads, and deletes a key. */
     public static function check_cache(): array|bool|string
     {
         if (strtolower((string) config('system.cache.default')) !== 'redis') {
@@ -300,13 +300,13 @@ final class health
         return $read === $value ? ['status' => self::OK, 'driver' => 'redis'] : 'O Redis do cache não devolveu o que foi gravado.';
     }
 
-    /** A fila responde; o job pronto mais velho espera há quanto tempo? */
+    /** Does the queue answer, and how long has the oldest ready job been waiting? */
     public static function check_queue(): array|bool|string
     {
         $driver = strtolower((string) (config('system.queue.default') ?: 'database'));
 
-        // Sem banco ou sem a tabela, o projeto não usa a fila. Banco fora do ar já
-        // aparece na checagem database.
+        // No database, or no table: the project is not using the queue. A database
+        // that is down already shows up on the database check.
         if ($driver === 'database' && !self::has_queue_table()) {
             return ['status' => self::SKIP];
         }
@@ -338,7 +338,7 @@ final class health
         return $result;
     }
 
-    /** Grava e apaga um arquivo em storage/framework. */
+    /** Writes and deletes a file under storage/framework. */
     public static function check_storage(): array|bool|string
     {
         $dir = self::storage_dir() . '/framework';
@@ -360,7 +360,7 @@ final class health
         return $read === $value ? ['status' => self::OK, 'path' => $dir] : "O arquivo gravado em {$dir} voltou diferente.";
     }
 
-    /** Espaço livre no disco do storage. */
+    /** Free space on the storage disk. */
     public static function check_disk(): array|bool|string
     {
         $free = @disk_free_space(self::storage_dir());
@@ -382,7 +382,7 @@ final class health
         return $result;
     }
 
-    // ─── Internos ─────────────────────────────────────────────────────────
+    // Internals
 
     private static function has_queue_table(): bool
     {
@@ -413,7 +413,7 @@ final class health
         $names = [];
 
         foreach ($configured as $key => $value) {
-            // Aceita ['database', 'cache'] e ['database' => true, 'disk' => false].
+            // Accepts ['database', 'cache'] and ['database' => true, 'disk' => false].
             $name = is_int($key) ? (string) $value : (string) $key;
 
             if (!is_int($key) && !$value) {
@@ -493,7 +493,7 @@ final class health
         if (is_array($result)) {
             $status = $result['status'] ?? self::OK;
 
-            // Aceita os nomes em inglês também.
+            // English names are accepted too.
             $status = match ($status) {
                 true, self::OK                    => self::OK,
                 'warn', 'warning', self::WARN     => self::WARN,
@@ -541,7 +541,7 @@ final class health
         return function_exists('storage_path') ? rtrim(storage_path(), '/\\') : kernel::base_path('storage');
     }
 
-    /** Sessão aberta só para esta requisição (sem cookie): apaga o arquivo e o cookie. */
+    /** Session opened only for this request (no cookie): deletes the file and the cookie. */
     private static function forget_new_session(): void
     {
         if (session_status() !== PHP_SESSION_ACTIVE || isset($_COOKIE[session_name()])) {

@@ -8,23 +8,23 @@ use ReflectionFunction;
 use ReflectionNamedType;
 
 /**
- * permission:list — lista as permissões (app/permissions.php e app/modules/{modulo}/permissions.php).
+ * permission:list — lists the permissions (app/permissions.php and app/modules/{module}/permissions.php).
  *
  *   php mucrm permission:list
- *   php mucrm permission:list --name=blog.*     só as permissões cujo nome casa com o padrão
+ *   php mucrm permission:list --name=blog.*     only permissions whose name matches the pattern
  *
- * Mostra o nome completo (o que vai em can() e no middleware can:), o que a closure recebe
- * e o arquivo que a define. Quando o app/permissions.php substitui a regra de um módulo,
- * mostra também o arquivo substituído.
+ * Shows the full name (what goes in can() and the can: middleware), what the closure receives
+ * and the file that defines it. When app/permissions.php replaces a module rule,
+ * it also shows the replaced file.
  *
- * Com papéis no banco (publish:roles + has_roles), entram também as permissões que só
- * existem nos papéis ("banco: supervisor-vendas, financeiro"); uma permissão com closure
- * que também está num papel avisa que a closure vence.
+ * With roles in the database (publish:roles + has_roles), permissions that only
+ * exist on roles are included too ("database: sales-supervisor, billing"); a permission with a closure
+ * that is also on a role notes that the closure wins.
  */
 final class permission_list_command
 {
     /**
-     * @param list<string> $argv Argumentos no formato do CLI: [0 => 'mucrm', 1 => comando, 2.. => argumentos].
+     * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
      */
     public function handle(array $argv, output $out): int
     {
@@ -36,8 +36,8 @@ final class permission_list_command
                 continue;
             }
 
-            $out->error("ERRO: opção desconhecida: {$arg}");
-            $out->error('Uso: php mucrm permission:list [--name=blog.*]');
+            $out->error("ERROR: unknown option: {$arg}");
+            $out->error('Usage: php mucrm permission:list [--name=blog.*]');
 
             return 1;
         }
@@ -53,35 +53,35 @@ final class permission_list_command
             $file = $definition['file'];
 
             if ($definition['replaces'] !== null) {
-                $file .= " (substitui {$definition['replaces']})";
+                $file .= " (replaces {$definition['replaces']})";
             }
 
             if (isset($fromRoles[$name])) {
-                $file .= ' (também no banco: ' . implode(', ', $fromRoles[$name]) . '; a closure vence)';
+                $file .= ' (also in the database: ' . implode(', ', $fromRoles[$name]) . '; the closure wins)';
             }
 
             $rows[$name] = [$name, $this->receives($name, $definition['callback']), $file];
         }
 
-        // Permissões que só existem nos papéis do banco.
+        // Permissions that only exist on database roles.
         foreach ($fromRoles as $name => $roleNames) {
             if (isset($rows[$name]) || ($filter !== null && !$this->matches($name, $filter))) {
                 continue;
             }
 
-            $rows[$name] = [$name, $name === '*' || str_ends_with($name, '.*') ? 'grupo de permissões' : 'usuário', 'banco: ' . implode(', ', $roleNames)];
+            $rows[$name] = [$name, $name === '*' || str_ends_with($name, '.*') ? 'permission group' : 'user', 'database: ' . implode(', ', $roleNames)];
         }
 
         ksort($rows);
         $rows = array_values($rows);
 
         if ($rows === []) {
-            $out->line('Nenhuma permissão encontrada.');
+            $out->line('No permission found.');
 
             return 0;
         }
 
-        $headers = ['PERMISSÃO', 'RECEBE', 'ARQUIVO'];
+        $headers = ['PERMISSION', 'RECEIVES', 'FILE'];
         $widths  = array_map('mb_strlen', $headers);
 
         foreach ($rows as $row) {
@@ -97,13 +97,13 @@ final class permission_list_command
         }
 
         $out->line();
-        $out->line(count($rows) === 1 ? '1 permissão.' : count($rows) . ' permissões.');
+        $out->line(count($rows) === 1 ? '1 permission.' : count($rows) . ' permissions.');
 
         return 0;
     }
 
     /**
-     * Permissão => papéis do banco que a têm; vazio sem papéis no banco.
+     * Permission => database roles that have it; empty when there are no roles in the database.
      *
      * @return array<string, list<string>>
      */
@@ -117,26 +117,26 @@ final class permission_list_command
     }
 
     /**
-     * O que a closure recebe: "usuário", "visitante ou usuário", "usuário + product".
-     * Os '*' rodam antes das outras permissões.
+     * What the closure receives: "user", "guest or user", "user + product".
+     * The '*' ones run before the other permissions.
      */
     private function receives(string $name, \Closure $callback): string
     {
         if ($name === '*') {
-            return 'antes de todas';
+            return 'before every one';
         }
 
         if (str_ends_with($name, '.*')) {
-            return 'antes de ' . $name;
+            return 'before ' . $name;
         }
 
         $parameters = (new ReflectionFunction($callback))->getParameters();
         $user       = $parameters[0] ?? null;
-        // A mesma regra do permissions: visitante só com ?user, user $user = null ou fn () => ...
+        // Same rule as permissions: a guest only with ?user, user $user = null or fn () => ...
         $guest = $user === null
             || ($user->hasType() && $user->allowsNull())
             || ($user->isDefaultValueAvailable() && $user->getDefaultValue() === null);
-        $text  = $guest ? 'visitante ou usuário' : 'usuário';
+        $text  = $guest ? 'guest or user' : 'user';
 
         foreach (array_slice($parameters, 1) as $parameter) {
             $type  = $parameter->getType();

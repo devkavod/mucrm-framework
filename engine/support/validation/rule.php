@@ -3,7 +3,7 @@
 namespace MUCRM\engine\support\validation;
 
 /**
- * Regra de validação do app, passada como objeto na lista de regras.
+ * An app validation rule, passed as an object in the rules list.
  *
  *   final class active_customer implements rule
  *   {
@@ -14,7 +14,7 @@ namespace MUCRM\engine\support\validation;
  *
  *       public function message(): string
  *       {
- *           return 'O cliente escolhido em :attribute não está ativo.';
+ *           return 'The customer chosen for :attribute is not active.';
  *       }
  *   }
  *
@@ -23,12 +23,12 @@ namespace MUCRM\engine\support\validation;
 interface rule
 {
     /**
-     * @param mixed                $value     Valor do campo.
-     * @param string               $attribute Caminho do campo (ex.: 'items.0.price').
-     * @param array<string, mixed> $data      Todos os dados em validação.
+     * @param mixed                $value     Field value.
+     * @param string               $attribute Field path (e.g. 'items.0.price').
+     * @param array<string, mixed> $data      All data being validated.
      */
     public function passes(mixed $value, string $attribute, array $data): bool;
 
-    /** Mensagem de erro; aceita :attribute. */
+    /** Error message; accepts :attribute. */
     public function message(): string;
 }

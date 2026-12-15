@@ -5,22 +5,22 @@ namespace MUCRM\engine\console;
 use MUCRM\engine\core\kernel;
 
 /**
- * publish:storage, publish:auth, publish:permissions e publish:security — criam no
- * projeto o arquivo que o framework já lê sozinho, com os valores padrão e comentários.
+ * publish:storage, publish:auth, publish:permissions and publish:security — create in
+ * the project the file the framework already reads on its own, with the defaults and comments.
  *
- *   php mucrm publish:storage       → config/storage.php   (disco public, privado e S3)
- *   php mucrm publish:auth          → config/auth.php      (model do login e tokens da API)
- *   php mucrm publish:permissions   → app/permissions.php  (exemplos comentados)
- *   php mucrm publish:security      → config/security.php  (CSP, HSTS e cabeçalhos)
- *   php mucrm publish:audits        → database/migrations/{data}_create_audits_table.php
- *   php mucrm publish:roles         → database/migrations/{data}_create_roles_tables.php
+ *   php mucrm publish:storage       → config/storage.php   (public disk, private disk and S3)
+ *   php mucrm publish:auth          → config/auth.php      (login model and API tokens)
+ *   php mucrm publish:permissions   → app/permissions.php  (commented examples)
+ *   php mucrm publish:security      → config/security.php  (CSP, HSTS and headers)
+ *   php mucrm publish:audits        → database/migrations/{date}_create_audits_table.php
+ *   php mucrm publish:roles         → database/migrations/{date}_create_roles_tables.php
  *
- * Sem esses arquivos tudo funciona com os mesmos padrões; publicar não muda o comportamento.
- * Nunca sobrescreve um arquivo que já existe. Não inicializa o engine.
+ * Without those files everything works with the same defaults; publishing does not change behavior.
+ * It never overwrites a file that already exists. Does not boot the engine.
  */
 final class publish_file_command
 {
-    /** Comando => arquivo no projeto. O modelo fica em stubs/ com o mesmo caminho. */
+    /** Command => file in the project. The stub lives in stubs/ with the same path. */
     public const FILES = [
         'publish:storage'     => 'config/storage.php',
         'publish:auth'        => 'config/auth.php',
@@ -31,9 +31,9 @@ final class publish_file_command
     ];
 
     /**
-     * Comando => migration. O arquivo ganha a data de agora no nome (roda depois das
-     * que o projeto já tem); o modelo fica em stubs/database/migrations/{nome}.php.
-     * Não publica de novo se o projeto já tem uma migration com o mesmo nome.
+     * Command => migration. The file gets today's timestamp in the name (it runs after the
+     * ones the project already has); the stub lives in stubs/database/migrations/{name}.php.
+     * It does not publish again if the project already has a migration with the same name.
      */
     public const MIGRATIONS = [
         'publish:audits' => 'create_audits_table',
@@ -41,7 +41,7 @@ final class publish_file_command
     ];
 
     /**
-     * @param list<string> $argv Argumentos no formato do CLI: [0 => 'mucrm', 1 => comando, 2.. => argumentos].
+     * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
      */
     public function handle(array $argv, output $out): int
     {
@@ -52,7 +52,7 @@ final class publish_file_command
         }
 
         if (!isset(self::FILES[$command])) {
-            $out->error('Comando desconhecido: ' . $command);
+            $out->error('Unknown command: ' . $command);
 
             return 1;
         }
@@ -65,11 +65,11 @@ final class publish_file_command
             scaffolding::write_files([$target => (string) file_get_contents($stub)]);
         } catch (\Throwable $e) {
             return scaffolding::fail($out, $e, static function (output $out) use ($command): void {
-                $out->error('Uso: php mucrm ' . $command);
+                $out->error('Usage: php mucrm ' . $command);
             });
         }
 
-        $out->line('  criado   ' . $relative);
+        $out->line('  created  ' . $relative);
 
         return 0;
     }
@@ -80,8 +80,8 @@ final class publish_file_command
         $existing = glob($dir . '/*_' . $name . '.php') ?: [];
 
         if ($existing !== []) {
-            $out->error('ERRO: o projeto já tem a migration: database/migrations/' . basename($existing[0]));
-            $out->error('Uso: php mucrm ' . $command);
+            $out->error('ERROR: the project already has the migration: database/migrations/' . basename($existing[0]));
+            $out->error('Usage: php mucrm ' . $command);
 
             return 1;
         }
@@ -93,12 +93,12 @@ final class publish_file_command
             scaffolding::write_files([kernel::base_path($relative) => (string) file_get_contents($stub)]);
         } catch (\Throwable $e) {
             return scaffolding::fail($out, $e, static function (output $out) use ($command): void {
-                $out->error('Uso: php mucrm ' . $command);
+                $out->error('Usage: php mucrm ' . $command);
             });
         }
 
-        $out->line('  criado   ' . $relative);
-        $out->line('  rode     php mucrm migrate');
+        $out->line('  created  ' . $relative);
+        $out->line('  run      php mucrm migrate');
 
         return 0;
     }

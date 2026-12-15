@@ -6,8 +6,8 @@ use Closure;
 use MUCRM\engine\support\redis_connection;
 
 /**
- * Store de cache em Redis (ext-redis). Prefixo por namespace.
- * Valores usam o mesmo envelope JSON do file_cache (expires + content).
+ * Redis cache store (ext-redis). One prefix per namespace.
+ * Values use the same JSON envelope as file_cache (expires + content).
  */
 final class redis_cache implements store
 {
@@ -78,9 +78,9 @@ final class redis_cache implements store
 
         $data = json_decode((string) $raw, true);
 
-        // Vencido ou inválido: só responde null. Não apaga: o TTL do Redis já cuida
-        // disso, e apagar aqui poderia levar junto um valor que outro processo acabou
-        // de gravar na mesma chave.
+        // Expired or invalid: just return null. Don't delete: Redis TTL already
+        // handles that, and deleting here could take a value another process
+        // just wrote on the same key.
         if (!is_array($data) || !isset($data['expires']) || time() > (int) $data['expires']) {
             return null;
         }
@@ -94,10 +94,10 @@ final class redis_cache implements store
     }
 
     /**
-     * Soma 1 no contador, numa operação só dentro do Redis (script Lua): dois processos
-     * ao mesmo tempo nunca leem o mesmo valor. É o contador do rate_limiter (login,
-     * throttle). Mesmo formato do set_seconds() e mesma regra do cache em arquivo: cada
-     * incremento renova a validade.
+     * Adds 1 to the counter in a single Redis operation (Lua script): two processes
+     * at once never read the same value. This is the rate_limiter counter (login,
+     * throttle). Same format as set_seconds() and the same rule as the file cache:
+     * each increment renews the TTL.
      */
     public function increment_seconds(string $key, int $seconds = 1): int
     {
@@ -151,8 +151,8 @@ final class redis_cache implements store
             'content' => $value,
         ]);
 
-        // SET key value EX seconds NX. No phpredis o NX vai como valor da lista:
-        // ['nx' => true] é ignorado, a chave seria sobrescrita e todos "ganhariam".
+        // SET key value EX seconds NX. In phpredis, NX is a list value:
+        // ['nx' => true] is ignored, the key would be overwritten, and everyone would "win".
         return (bool) $this->redis()->set(
             $this->redis_key($key),
             (string) $payload,

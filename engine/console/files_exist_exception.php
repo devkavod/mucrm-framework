@@ -3,19 +3,19 @@
 namespace MUCRM\engine\console;
 
 /**
- * Lançada pelos geradores e pelo publish quando algum arquivo de destino já existe.
- * Nada foi gravado: a geração é tudo ou nada.
+ * Thrown by the generators and by publish when a destination file already exists.
+ * Nothing was written: generation is all or nothing.
  */
 final class files_exist_exception extends \RuntimeException
 {
-    /** @param list<string> $files Caminhos relativos à raiz do projeto. */
+    /** @param list<string> $files Paths relative to the project root. */
     public function __construct(public readonly array $files)
     {
         parent::__construct(
-            "Não foi possível gerar os arquivos.\n\n"
-            . "Os seguintes arquivos já existem:\n\n"
+            "Could not generate the files.\n\n"
+            . "These files already exist:\n\n"
             . implode("\n", array_map(static fn (string $file): string => '- ' . $file, $files)) . "\n\n"
-            . 'Nenhum arquivo foi alterado.'
+            . 'No file was changed.'
         );
     }
 }

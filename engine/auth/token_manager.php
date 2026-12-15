@@ -8,15 +8,15 @@ use MUCRM\engine\eloquent\model;
 use MUCRM\engine\eloquent\relations\collection;
 
 /**
- * Gerenciador central dos tokens de acesso pessoal da API: cria, valida,
- * revoga e mantém em cache os tokens Bearer.
+ * Central manager for personal API access tokens: creates, validates,
+ * revokes, and caches Bearer tokens.
  *
- * Registrado no container como `auth.tokens` pelo auth_service_provider.
+ * Registered in the container as `auth.tokens` by auth_service_provider.
  */
 class token_manager
 {
     /**
-     * Cria um personal access token para o tokenable.
+     * Creates a personal access token for the tokenable.
      *
      * @param model                  $tokenable
      * @param string                 $name
@@ -51,7 +51,7 @@ class token_manager
     }
 
     /**
-     * Localiza token pelo plain text Bearer (faz hash SHA-256).
+     * Finds a token by the Bearer plaintext (hashes it with SHA-256).
      */
     public function find_by_plain_text(string $plain): ?PersonalAccessToken
     {
@@ -63,7 +63,7 @@ class token_manager
     }
 
     /**
-     * Localiza token pelo hash SHA-256.
+     * Finds a token by its SHA-256 hash.
      */
     public function find_by_hash(string $hash): ?PersonalAccessToken
     {
@@ -71,7 +71,7 @@ class token_manager
     }
 
     /**
-     * Localiza token pelo ID.
+     * Finds a token by id.
      */
     public function find_by_id(int|string $id): ?PersonalAccessToken
     {
@@ -79,7 +79,7 @@ class token_manager
     }
 
     /**
-     * Lista tokens do tokenable.
+     * Lists the tokenable's tokens.
      */
     public function tokens_for(model $tokenable): Collection
     {
@@ -89,7 +89,7 @@ class token_manager
     }
 
     /**
-     * Revoga todos os tokens do tokenable.
+     * Revokes every token of the tokenable.
      */
     public function revoke_all(model $tokenable): bool
     {
@@ -107,7 +107,7 @@ class token_manager
     }
 
     /**
-     * Revoga tokens pelo nome.
+     * Revokes tokens by name.
      */
     public function revoke_by_name(model $tokenable, string $name): bool
     {
@@ -127,8 +127,8 @@ class token_manager
     }
 
     /**
-     * Invalida o cache de validação / touch de um token.
-     * A chave de cache usa o hash SHA-256 já persistido na coluna `token`.
+     * Invalidates the validation / touch cache of a token.
+     * The cache key uses the SHA-256 hash already stored in the `token` column.
      */
     public function invalidate_cache(personal_access_token $token): void
     {
@@ -142,7 +142,7 @@ class token_manager
     }
 
     /**
-     * Atualiza last_used_at com throttle via cache (evita UPDATE a cada request).
+     * Updates last_used_at with a cache throttle (avoids an UPDATE on every request).
      */
     public function touch_last_used(personal_access_token $token): void
     {

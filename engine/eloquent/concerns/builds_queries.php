@@ -9,26 +9,26 @@ use MUCRM\engine\eloquent\query\expression;
 /**
  * Trait builds_queries
  *
- * Fornece a interface fluente de construção de queries SQL ao Query builder:
- * JOIN, LEFT JOIN, JOIN RAW, GROUP BY, GROUP BY RAW, ORDER BY (acumulativo), ORDER BY RAW, LIMIT e OFFSET.
- * As condições WHERE ficam em {@see builds_wheres}.
+ * Fluent SQL construction for the query builder: JOIN, LEFT JOIN, JOIN RAW,
+ * GROUP BY, GROUP BY RAW, ORDER BY (cumulative), ORDER BY RAW, LIMIT, and OFFSET.
+ * WHERE conditions live in {@see builds_wheres}.
  *
- * Utilizado exclusivamente por {@see \MUCRM\engine\eloquent\builder}.
+ * Used only by {@see \MUCRM\engine\eloquent\builder}.
  *
- * ── Propriedades herdadas de builder ──────────────────────────────────────────
- * @property array        $wheres    Condições WHERE registradas na query.
- * @property array        $bindings  Parâmetros vinculados (ís placeholders).
- * @property array        $joins     Cláusulas JOIN (INNER, LEFT) registradas.
- * @property array        $joinBindings Bindings dos JOINs (join_raw / left_join_raw).
- * @property array        $columns   Colunas do SELECT.
- * @property string       $order     Cláusula ORDER BY compilada (acumulativa).
- * @property string       $group     Cláusula GROUP BY compilada.
- * @property int|null     $limit     Número máximo de registros retornados.
- * @property int|null     $offset    Deslocamento inicial (paginacão).
- * @property string       $table     Nome da tabela principal da query.
- * @property string       $modelClass FQCN do model para hidratação.
- * @property mixed        $db        Conexão PDO.
- * @property \MUCRM\engine\eloquent\query\grammar $grammar Gramática SQL ativa.
+ * Inherited from builder:
+ * @property array        $wheres    WHERE conditions registered on the query.
+ * @property array        $bindings  Bound parameters (? placeholders).
+ * @property array        $joins     Registered JOIN clauses (INNER, LEFT).
+ * @property array        $joinBindings Bindings from JOINs (join_raw / left_join_raw).
+ * @property array        $columns   SELECT columns.
+ * @property string       $order     Compiled ORDER BY clause (cumulative).
+ * @property string       $group     Compiled GROUP BY clause.
+ * @property int|null     $limit     Maximum number of rows returned.
+ * @property int|null     $offset    Starting offset (pagination).
+ * @property string       $table     Main table of the query.
+ * @property string       $modelClass FQCN of the model used for hydration.
+ * @property mixed        $db        PDO connection.
+ * @property \MUCRM\engine\eloquent\query\grammar $grammar Active SQL grammar.
  */
 trait builds_queries
 {
@@ -37,10 +37,10 @@ trait builds_queries
     use queries_relationships;
 
     /**
-     * Adiciona uma cláusula INNER JOIN à query.
+     * Adds an INNER JOIN to the query.
      *
-     * Tabela e colunas em texto são escapadas (aceitam alias e COLLATE). Para um
-     * trecho literal, passe raw():
+     * A table or column given as text is escaped (aliases and COLLATE are fine). For a
+     * literal fragment, pass raw():
      *
      *   ->join('departments', 'departments.name', '=', 'employees.department_name COLLATE DATABASE_DEFAULT')
      *   → INNER JOIN [departments] ON [departments].[name] = [employees].[department_name] COLLATE DATABASE_DEFAULT
@@ -48,10 +48,10 @@ trait builds_queries
      *   ->join('departments', 'departments.name', '=', raw('UPPER([employees].[department_name])'))
      *   → INNER JOIN [departments] ON [departments].[name] = UPPER([employees].[department_name])
      *
-     * @param string|expression $table A tabela a ser juntada.
-     * @param string|expression $first A primeira coluna de comparação (ex: 'users.id').
-     * @param string $operator O operador da relação (ex: '=').
-     * @param string|expression $second A segunda coluna de comparação (ex: 'posts.user_id').
+     * @param string|expression $table The table to join.
+     * @param string|expression $first The first column in the comparison (e.g. 'users.id').
+     * @param string $operator The comparison operator (e.g. '=').
+     * @param string|expression $second The second column in the comparison (e.g. 'posts.user_id').
      * @return builder
      */
     public function join($table, $first, string $operator, $second): self
@@ -60,14 +60,14 @@ trait builds_queries
     }
 
     /**
-     * Adiciona uma cláusula LEFT JOIN à query.
+     * Adds a LEFT JOIN to the query.
      *
-     * Mesmas regras de join(): texto é escapado, raw() entra literal.
+     * Same rules as join(): text is escaped, raw() is inserted as-is.
      *
-     * @param string|expression $table A tabela a ser juntada à esquerda.
-     * @param string|expression $first A primeira coluna de comparação.
-     * @param string $operator O operador da relação.
-     * @param string|expression $second A segunda coluna de comparação.
+     * @param string|expression $table The table to left-join.
+     * @param string|expression $first The first column in the comparison.
+     * @param string $operator The comparison operator.
+     * @param string|expression $second The second column in the comparison.
      * @return builder
      */
     public function left_join($table, $first, string $operator, $second): self
@@ -76,17 +76,17 @@ trait builds_queries
     }
 
     /**
-     * INNER JOIN com a condição ON em SQL bruto.
+     * INNER JOIN with the ON condition as raw SQL.
      *
-     * A tabela continua escapada; o ON entra literal. Valores vão sempre como ?
-     * no SQL e no array $bindings, nunca concatenados.
+     * The table is still escaped; the ON clause is inserted as-is. Values always go in as ?
+     * in the SQL and in the $bindings array, never concatenated.
      *
      *   ->join_raw('project_members', '[project_members].[email] = [employees].[email] COLLATE DATABASE_DEFAULT AND [project_members].[active] = ?', [1])
      *   → INNER JOIN [project_members] ON [project_members].[email] = [employees].[email] COLLATE DATABASE_DEFAULT AND [project_members].[active] = ?
      *
-     * @param string|expression $table A tabela a ser juntada (aceita alias: 'departments as d').
-     * @param string $on Condição ON em SQL, com ? no lugar dos valores.
-     * @param array $bindings Valores dos ? do ON, na ordem.
+     * @param string|expression $table The table to join (aliases are fine: 'departments as d').
+     * @param string $on ON condition in SQL, with ? in place of the values.
+     * @param array $bindings Values for the ? in the ON clause, in order.
      * @return builder
      */
     public function join_raw($table, string $on, array $bindings = []): self
@@ -95,7 +95,7 @@ trait builds_queries
     }
 
     /**
-     * LEFT JOIN com a condição ON em SQL bruto. Mesmas regras de join_raw().
+     * LEFT JOIN with the ON condition as raw SQL. Same rules as join_raw().
      *
      *   ->left_join_raw('departments', '[departments].[name] = [employees].[department_name] COLLATE DATABASE_DEFAULT')
      *
@@ -110,7 +110,7 @@ trait builds_queries
     }
 
     /**
-     * Monta "TIPO JOIN tabela ON primeira operador segunda".
+     * Builds "TYPE JOIN table ON first operator second".
      */
     protected function add_join(string $type, $table, $first, string $operator, $second): self
     {
@@ -125,7 +125,7 @@ trait builds_queries
     }
 
     /**
-     * Monta "TIPO JOIN tabela ON <sql>" e guarda os bindings do ON.
+     * Builds "TYPE JOIN table ON <sql>" and stores the ON bindings.
      */
     protected function add_raw_join(string $type, $table, string $on, array $bindings): self
     {
@@ -143,7 +143,7 @@ trait builds_queries
     }
 
     /**
-     * Tabela ou coluna de um JOIN: raw() entra literal, texto é escapado.
+     * A JOIN table or column: raw() is inserted as-is, text is escaped.
      */
     protected function join_part($value): string
     {
@@ -155,14 +155,14 @@ trait builds_queries
     }
 
     /**
-     * Agrupa os resultados da query por uma ou mais colunas (GROUP BY).
+     * Groups the query results by one or more columns (GROUP BY).
      *
-     * @param string|array $columns O nome da(s) coluna(s) a agrupar. Pode ser um array, string com vírgulas ou múltiplos argumentos.
+     * @param string|array $columns Column name or names to group by. An array, a comma-separated string, or several arguments.
      * @return builder
      */
     public function group_by($columns): self
     {
-        // Se passar uma string com vírgulas, transformamos em array
+        // A comma-separated string becomes an array
         if (is_string($columns) && str_contains($columns, ',')) {
             $columns = explode(',', $columns);
         }
@@ -178,16 +178,16 @@ trait builds_queries
             }
         }
 
-        // Monta a string final com as vírgulas e espaços corretos
+        // Build the final string with commas and spaces
         $this->group = " GROUP BY " . implode(", ", $finalGroups);
 
         return $this;
     }
 
     /**
-     * GROUP BY com expressão SQL bruta (sem sanitizar identificadores).
+     * GROUP BY with a raw SQL expression (identifiers are not sanitized).
      *
-     * @param string $expression Ex: "DATE(created_at)" ou "CONVERT(varchar(10), created_at, 120)"
+     * @param string $expression E.g. "DATE(created_at)" or "CONVERT(varchar(10), created_at, 120)"
      * @return builder
      */
     public function group_by_raw(string $expression): self
@@ -198,16 +198,16 @@ trait builds_queries
     }
 
     /**
-     * Define a ordenação (ORDER BY) dos resultados.
+     * Sets the result order (ORDER BY).
      *
-     * Chamadas múltiplas acumulam colunas separadas por vírgula:
+     * Repeated calls accumulate columns, separated by commas:
      *   ->order_by('name')->order_by('id', 'DESC')
      *   → ORDER BY [name] ASC, [id] DESC
      *
-     * Aceita {@see \MUCRM\engine\eloquent\query\expression} para expressões brutas.
+     * Accepts {@see \MUCRM\engine\eloquent\query\expression} for raw expressions.
      *
-     * @param string|\MUCRM\engine\eloquent\query\expression $column O nome da coluna para ordenar.
-     * @param string $direction A direção da ordenação ('ASC' ou 'DESC').
+     * @param string|\MUCRM\engine\eloquent\query\expression $column Column name to sort by.
+     * @param string $direction Sort direction ('ASC' or 'DESC').
      * @return builder
      */
     public function order_by($column, string $direction = 'ASC'): self
@@ -225,7 +225,7 @@ trait builds_queries
         if (empty($this->order)) {
             $this->order = " ORDER BY {$column} {$direction}";
         } else {
-            // Acumula: substitui o prefixo e adiciona a nova coluna com vírgula
+            // Accumulate: keep the prefix and append the new column with a comma
             $this->order .= ", {$column} {$direction}";
         }
 
@@ -233,7 +233,7 @@ trait builds_queries
     }
 
     /**
-     * ORDER BY com expressão SQL bruta.
+     * ORDER BY with a raw SQL expression.
      *
      * @param string $expression
      * @param string $direction
@@ -245,7 +245,7 @@ trait builds_queries
     }
 
     /**
-     * Atalho para order_by($column, 'ASC').
+     * Shortcut for order_by($column, 'ASC').
      *
      * @param string $column
      * @return builder
@@ -256,7 +256,7 @@ trait builds_queries
     }
 
     /**
-     * Atalho para order_by($column, 'DESC').
+     * Shortcut for order_by($column, 'DESC').
      *
      * @param string $column
      * @return builder
@@ -267,9 +267,9 @@ trait builds_queries
     }
 
     /**
-     * Limita a quantidade de registros retornados (LIMIT).
+     * Limits how many rows are returned (LIMIT).
      *
-     * @param int $value O limite numérico de linhas.
+     * @param int $value Maximum number of rows.
      * @return builder
      */
     public function limit(int $value): self
@@ -280,9 +280,9 @@ trait builds_queries
     }
 
     /**
-     * Define o offset de início da query (OFFSET), para uso em paginações.
+     * Sets the query's starting offset (OFFSET), used for pagination.
      *
-     * @param int $value O número de registros para ignorar antes de iniciar o retorno.
+     * @param int $value How many rows to skip before returning results.
      * @return builder
      */
     public function offset(int $value): self
@@ -293,9 +293,9 @@ trait builds_queries
     }
 
     /**
-     * Compila e retorna a query SQL bruta gerada pelo builder.
+     * Compiles and returns the raw SQL the builder produced.
      *
-     * @return string A string da query SQL compilada (sem os bindings injetados).
+     * @return string The compiled SQL string (bindings are not injected).
      */
     public function to_sql(): string
     {
@@ -303,9 +303,9 @@ trait builds_queries
     }
 
     /**
-     * Obtém os valores vinculados (bindings) da query atual.
+     * Bound values of the current query.
      *
-     * @return array Array contendo todos os valores dos parâmetros da query.
+     * @return array Every parameter value of the query.
      */
     public function get_bindings(): array
     {

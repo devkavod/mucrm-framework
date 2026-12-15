@@ -5,21 +5,21 @@ namespace MUCRM\engine\console;
 use MUCRM\engine\database\migrations\migration_creator;
 
 /**
- * make:migration — cria um arquivo de migration em database/migrations.
+ * make:migration — creates a migration file in database/migrations.
  *
- *   php mucrm make:migration --create=players          → create_players_table (criação)
- *   php mucrm make:migration add_score_to_users        → alteração (tabela deduzida do nome)
- *   php mucrm make:migration --table=users             → update_users_table (alteração)
+ *   php mucrm make:migration --create=players          → create_players_table (create)
+ *   php mucrm make:migration add_score_to_users        → alter (table guessed from the name)
+ *   php mucrm make:migration --table=users             → update_users_table (alter)
  *
- * --module=blog grava em app/modules/blog/migrations (o migrate lê essa pasta sozinho);
- * --path= grava em outra pasta.
+ * --module=blog writes to app/modules/blog/migrations (migrate reads that folder on its own);
+ * --path= writes to another folder.
  */
 final class make_migration_command
 {
     /**
-     * @param list<string> $argv Argumentos no formato do CLI: [0 => 'mucrm', 1 => comando, 2.. => argumentos].
-     * @param output       $out  Saída do comando (terminal ou buffer).
-     * @return int Código de saída: 0 em caso de sucesso.
+     * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
+     * @param output       $out  Command output (terminal or buffer).
+     * @return int Exit code: 0 on success.
      */
     public function handle(array $argv, output $out): int
     {
@@ -52,7 +52,7 @@ final class make_migration_command
         }
 
         if (!is_string($name) || trim($name) === '') {
-            $out->error("Uso:");
+            $out->error("Usage:");
             $out->error("  php mucrm make:migration --create=players");
             $out->error("  php mucrm make:migration create_players_table");
             $out->error("  php mucrm make:migration add_score_to_users");
@@ -69,7 +69,7 @@ final class make_migration_command
         try {
             if ($module !== null) {
                 if ($path !== null) {
-                    throw new \InvalidArgumentException('Use --module= ou --path=, não os dois.');
+                    throw new \InvalidArgumentException('Use --module= or --path=, not both.');
                 }
 
                 $path = generator::migrations_path((string) generator::module($module));
@@ -87,7 +87,7 @@ final class make_migration_command
             return scaffolding::fail($out, $e, static fn () => null);
         }
 
-        $out->line('Migration criada: ' . scaffolding::relative($file));
+        $out->line('Migration created: ' . scaffolding::relative($file));
 
         return 0;
     }

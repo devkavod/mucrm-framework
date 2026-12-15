@@ -3,54 +3,54 @@
 namespace MUCRM\engine\support;
 
 /**
- * Abstração das superglobais $_GET, $_POST e $_SERVER do PHP.
- * Fornece métodos fluidos para captura de dados, redirecionamento e
- * gerenciamento de mensagens de sessão (Flash Messages).
+ * Wrapper around PHP's $_GET, $_POST, and $_SERVER.
+ * Fluent methods for reading input, redirecting, and
+ * session flash messages.
  */
 class request
 {
     /**
-     * Coleção unificada de dados (GET + POST).
+     * Merged input (GET + POST).
      *
      * @var array
      */
     protected $data;
 
     /**
-     * Dados do ambiente do servidor ($_SERVER).
+     * Server environment data ($_SERVER).
      *
      * @var array
      */
     protected $server;
 
     /**
-     * Parâmetros dinâmicos capturados pela rota (ex: {name}).
+     * Dynamic parameters captured by the route (for example {name}).
      * @var array
      */
     protected $params = [];
 
     /**
-     * Entidade autenticada via API (Bearer) ou setada manualmente.
+     * Entity authenticated via the API (Bearer) or set by hand.
      *
      * @var object|null
      */
     protected $user = null;
 
-    /** A requisição atual, devolvida por request(). */
+    /** The current request, returned by request(). */
     private static ?self $current = null;
 
-    /** Corpo cru no teste (php://input não pode ser escrito no CLI). */
+    /** Raw body in tests (php://input cannot be written from the CLI). */
     private static ?string $raw_body = null;
 
-    /** A requisição atual (criada na primeira chamada). */
+    /** The current request (created on the first call). */
     public static function current(): self
     {
         return self::$current ??= new self();
     }
 
     /**
-     * Esquece a requisição atual: a próxima chamada de request() lê as superglobais
-     * de novo. Usado pelo test_case entre uma requisição e outra.
+     * Forgets the current request: the next request() call reads the superglobals
+     * again. Used by test_case between one request and the next.
      */
     public static function forget_current(?string $rawBody = null): void
     {
@@ -58,14 +58,14 @@ class request
         self::$raw_body = $rawBody;
     }
 
-    /** Corpo cru da requisição (o JSON de uma API, por exemplo). */
+    /** Raw request body (an API's JSON, for example). */
     public static function raw_body(): string
     {
         return self::$raw_body ?? (string) file_get_contents('php://input');
     }
 
     /**
-     * Inicializa a requisição mesclando as entradas de dados.
+     * Builds the request by merging the input.
      */
     public function __construct()
     {
@@ -82,10 +82,10 @@ class request
     }
 
     /**
-     * Injeta e mescla os parâmetros capturados pelas expressões regulares do router
-     * na requisição atual, permitindo acesso via `$request->id`.
+     * Injects and merges the parameters captured by the router's regular expressions
+     * into the current request, so `$request->id` works.
      *
-     * @param array $params Array associativo de parâmetros da uri.
+     * @param array $params Associative array of URI parameters.
      * @return $this
      */
     public function set_params(array $params)
@@ -98,10 +98,10 @@ class request
     }
 
     /**
-     * Obtém um parâmetro específico da rota, ou todos se nenhum for passado.
+     * Returns one route parameter, or all of them when none is given.
      *
-     * @param string|null $key Nome do parâmetro definido na rota.
-     * @param mixed $default Valor de fallback caso não exista.
+     * @param string|null $key Parameter name defined on the route.
+     * @param mixed $default Fallback when it does not exist.
      * @return mixed
      */
     public function route($key = null, $default = null)
@@ -114,7 +114,7 @@ class request
     }
 
     /**
-     * Alias de route() — parâmetros capturados na URI (ex: {id}).
+     * Alias of route() — parameters captured in the URI (for example {id}).
      */
     public function to(?string $key = null, mixed $default = null): mixed
     {
@@ -122,10 +122,10 @@ class request
     }
 
     /**
-     * Acesso dinâmico aos parâmetros da requisição.
-     * Exemplo: $request->username
+     * Dynamic access to request parameters.
+     * Example: $request->username
      *
-     * @param string $name Nome do campo enviado.
+     * @param string $name Name of the submitted field.
      * @return mixed|null
      */
     public function __get(string $name)
@@ -134,10 +134,10 @@ class request
     }
 
     /**
-     * Obtém um valor da requisição através de chaves diretas ou notação por ponto.
+     * Reads a request value by a direct key or dot notation.
      *
-     * @param string $key A chave da requisição.
-     * @param mixed $default O valor padrão.
+     * @param string $key The request key.
+     * @param mixed $default The default value.
      * @return mixed
      */
     public function input($key, $default = null)
@@ -165,7 +165,7 @@ class request
     }
 
     /**
-     * Obtém todos os dados da requisição.
+     * Returns all request data.
      *
      * @return array
      */
@@ -175,10 +175,10 @@ class request
     }
 
     /**
-     * Redireciona o usuário para uma URL externa, interna ou rota nomeada de forma segura.
+     * Redirects the user to an external URL, an internal path, or a named route, safely.
      *
-     * @param string $target Nome da rota ou URL completa.
-     * @param array $params Parâmetros dinâmicos para a URL.
+     * @param string $target Route name or full URL.
+     * @param array $params Dynamic parameters for the URL.
      */
     public function redirect(string $target, array $params = [])
     {
@@ -186,7 +186,7 @@ class request
         $currentHost = parse_url(url_manager::get_base_url(), PHP_URL_HOST) ?? 'localhost';
         $applyParams = true;
 
-        // Bloqueia protocol-relative (//evil.com) e esquemas não-http
+        // Block protocol-relative (//evil.com) and non-http schemes.
         if (str_starts_with($target, '//') || (preg_match('#^[a-z][a-z0-9+.-]*:#i', $target) && !preg_match('#^https?://#i', $target))) {
             $applyParams = !empty($params);
         } elseif (str_starts_with($target, '/') && !str_starts_with($target, '//')) {
@@ -211,7 +211,7 @@ class request
     }
 
     /**
-     * Redireciona de volta para a página anterior com segurança contra manipulação de Referer.
+     * Redirects back to the previous page, guarded against a tampered Referer.
      */
     public function back(?string $routeName = null, array $params = [])
     {
@@ -236,8 +236,8 @@ class request
     }
 
     /**
-     * Redirect HTTP. Numa visita Inertia, URL de outro host vira 409 +
-     * X-Inertia-Location e 302 depois de PUT/PATCH/DELETE vira 303.
+     * HTTP redirect. On an Inertia visit, a URL on another host becomes 409 +
+     * X-Inertia-Location, and a 302 after PUT/PATCH/DELETE becomes 303.
      *
      * @return never
      */
@@ -251,10 +251,10 @@ class request
     }
 
     /**
-     * Armazena um input antigo na sessão (flash data) e associa uma mensagem de erro a ele.
+     * Stores an old input on the session (flash data) and attaches an error message to it.
      *
-     * @param string $name O nome do campo do formulário.
-     * @param string $message A mensagem de erro para o campo.
+     * @param string $name The form field name.
+     * @param string $message The error message for the field.
      * @return $this
      */
     public function with_input(string $name, string $message)
@@ -266,10 +266,10 @@ class request
     }
 
     /**
-     * Define uma mensagem flash de erro/sucesso na sessão.
+     * Sets an error or success flash message on the session.
      *
-     * @param string $message Mensagem a ser exibida.
-     * @param string $type Tipo do alerta (success, error, info).
+     * @param string $message Message to show.
+     * @param string $type Alert type (success, error, info).
      * @return $this
      */
     public function message(string $message, string $type = 'success')
@@ -286,9 +286,9 @@ class request
     }
 
     /**
-     * Define rapidamente uma mensagem flash de Erro na sessão.
+     * Quickly sets an error flash message on the session.
      *
-     * @param string $message Mensagem de erro a ser exibida.
+     * @param string $message Error message to show.
      * @return $this
      */
     public function message_error(string $message)
@@ -297,7 +297,7 @@ class request
     }
 
     /**
-     * Obtém a mensagem flash atual da sessão e a remove.
+     * Reads the current flash message from the session and removes it.
      *
      * @return array|null
      */
@@ -310,9 +310,9 @@ class request
     }
 
     /**
-     * Verifica se existe um upload para a chave informada.
+     * Whether an upload exists for the given key.
      *
-     * @param string $key Nome do campo em $_FILES.
+     * @param string $key Field name in $_FILES.
      */
     public function has_file(string $key): bool
     {
@@ -320,10 +320,10 @@ class request
     }
 
     /**
-     * Obtém o arquivo enviado.
+     * Returns the uploaded file.
      *
-     * @param string $key Nome do campo em $_FILES.
-     * @return uploaded_file|null null se não houver upload válido.
+     * @param string $key Field name in $_FILES.
+     * @return uploaded_file|null null when there is no valid upload.
      */
     public function file(string $key): ?uploaded_file
     {
@@ -331,7 +331,7 @@ class request
     }
 
     /**
-     * Arquivos de um campo múltiplo (images[]). Lista vazia se nada foi enviado.
+     * Files from a multiple field (images[]). An empty list when nothing was sent.
      *
      *   foreach (request()->files('images') as $file) {
      *       $paths[] = $file->image()->cover(1200, 1200)->webp()->put('products');
@@ -345,17 +345,17 @@ class request
     }
 
     /**
-     * Valida a requisição com base em regras predefinidas.
+     * Validates the request against the given rules.
      *
-     * Em falha: web → redirect back com flash; API/JSON → HTTP 422 com
-     * { "message": ..., "errors": { campo: [mensagens] } }.
-     * Em sucesso: retorna apenas as chaves validadas (mutável — pode acrescentar campos depois).
+     * On failure: web → redirect back with a flash; API/JSON → HTTP 422 with
+     * { "message": ..., "errors": { field: [messages] } }.
+     * On success: returns only the validated keys (mutable — you can add fields afterwards).
      *
-     * Alias legado de check(), que é o método recomendado.
+     * Legacy alias of check(), which is the method to use.
      *
-     * @param array $rules Regras opcionais para validação manual.
-     * @param array $customMessages Mensagens customizadas de validação.
-     * @param array $attributes Nome dos campos nas mensagens ('document' => 'CNPJ').
+     * @param array $rules Optional rules for a manual validation.
+     * @param array $customMessages Custom validation messages.
+     * @param array $attributes Field names in messages ('document' => 'CNPJ').
      * @return array
      */
     public function validate(array $rules = [], array $customMessages = [], array $attributes = []): array
@@ -364,22 +364,22 @@ class request
     }
 
     /**
-     * Valida a requisição (API oficial v3 — substitui validate()).
+     * Validates the request (official v3 API — replaces validate()).
      *
-     * Em falha: web → redirect back com flash; API/JSON → HTTP 422.
-     * Em sucesso: retorna array só com as chaves das regras (pode mutar depois).
+     * On failure: web → redirect back with a flash; API/JSON → HTTP 422.
+     * On success: returns an array with only the rule keys (you can mutate it afterwards).
      *
-     * Arquivos enviados ($_FILES) entram no campo de mesmo nome para as regras
-     * file, image, mimes, max_kb e dimensions.
+     * Uploaded files ($_FILES) land on the field of the same name for the
+     * file, image, mimes, max_kb, and dimensions rules.
      *
-     * @param array $rules Campo => 'regra|regra' ou lista de regras (texto, validation\rule, closure).
+     * @param array $rules Field => 'rule|rule' or a list of rules (text, validation\rule, closure).
      * @param array $customMessages
-     * @param array $attributes Nome dos campos nas mensagens ('document' => 'CNPJ').
+     * @param array $attributes Field names in messages ('document' => 'CNPJ').
      * @return array
      *
      * @example
      * $validate = $req->check(['name' => 'required']);
-     * $validate['extra'] = 'valor'; // ok — acrescenta chave no array
+     * $validate['extra'] = 'value'; // ok — adds a key to the array
      */
     public function check(array $rules = [], array $customMessages = [], array $attributes = []): array
     {
@@ -393,12 +393,12 @@ class request
     }
 
     /**
-     * Executa as regras e acumula erros em sessão, sem abortar a request.
+     * Runs the rules and stores errors on the session, without aborting the request.
      *
      * @param array $rules
      * @param array $customMessages
      * @param array $attributes
-     * @return bool true se todas as regras passaram
+     * @return bool true when every rule passed
      */
     protected function passes(array $rules = [], array $customMessages = [], array $attributes = []): bool
     {
@@ -412,10 +412,10 @@ class request
     }
 
     /**
-     * Dados da validação: a entrada e, nos campos com regra que não vieram nela,
-     * o arquivo de $_FILES (lista de uploaded_file em campo múltiplo). Um upload que
-     * chegou com erro (ex.: maior que o upload_max_filesize) entra mesmo assim, para
-     * a regra file recusar com a mensagem certa em vez de "obrigatório".
+     * Validation data: the input and, for ruled fields that were not in it,
+     * the $_FILES entry (a list of uploaded_file on a multiple field). An upload that
+     * arrived with an error (for example larger than upload_max_filesize) is included anyway, so
+     * the file rule can refuse it with the right message instead of "required".
      *
      * @param array<string, mixed> $rules
      * @return array<string, mixed>
@@ -447,7 +447,7 @@ class request
     }
 
     /**
-     * A requisição veio por uma URL assinada (to()->signed()) válida e no prazo?
+     * Did the request arrive through a valid, in-time signed URL (to()->signed())?
      */
     public function has_valid_signature(): bool
     {
@@ -455,12 +455,12 @@ class request
     }
 
     /**
-     * Indica se a client espera resposta JSON (API / Accept / Content-Type).
+     * Whether the client expects a JSON response (API / Accept / Content-Type).
      */
     public function expects_json(): bool
     {
-        // O cliente Inertia manda X-Requested-With, mas espera redirect com os
-        // erros na sessão (props.errors), não um JSON 422.
+        // The Inertia client sends X-Requested-With, but it expects a redirect with the
+        // errors on the session (props.errors), not a JSON 422.
         if (\MUCRM\engine\inertia\manager::is_inertia_request($this->server)) {
             return false;
         }
@@ -487,14 +487,14 @@ class request
             return true;
         }
 
-        // Rotas /api/*
+        // /api/* routes
         $route = url_manager::request_path($this->server);
 
         if ($route === '/api' || str_starts_with($route, '/api/')) {
             return true;
         }
 
-        // Bearer tipicamente = API
+        // Bearer usually means API
         if ($this->bearer_token() !== null) {
             return true;
         }
@@ -503,7 +503,7 @@ class request
     }
 
     /**
-     * Gerencia falha de validação: JSON 422 (API) ou redirect back (web).
+     * Handles a validation failure: JSON 422 (API) or redirect back (web).
      *
      * @return never
      */
@@ -515,7 +515,7 @@ class request
             $errors = [];
 
             foreach ($raw as $field => $message) {
-                // Uma mensagem por campo (string) — facilita errors.password no client
+                // One message per field (string) — easier for errors.password on the client.
                 $errors[$field] = is_array($message)
                     ? (string) ($message[0] ?? reset($message) ?: '')
                     : (string) $message;
@@ -536,8 +536,8 @@ class request
     }
 
     /**
-     * IP real do cliente. Atrás de proxy listado em system.trusted_proxies, vem do
-     * X-Forwarded-For; sem a lista, é o REMOTE_ADDR.
+     * The client's real IP. Behind a proxy listed in system.trusted_proxies, it comes from
+     * X-Forwarded-For; without that list, it is REMOTE_ADDR.
      *
      * @return string
      */
@@ -547,7 +547,7 @@ class request
     }
 
     /**
-     * A requisição chegou por HTTPS? Considera o TLS terminado num proxy confiável.
+     * Did the request arrive over HTTPS? Counts TLS that ended at a trusted proxy.
      */
     public function is_secure(): bool
     {
@@ -555,10 +555,10 @@ class request
     }
 
     /**
-     * Grava temporariamente uma chave genérica de dados na sessão (Flash Data).
+     * Temporarily stores a generic data key on the session (flash data).
      *
-     * @param string $key Chave de identificação.
-     * @param mixed $value Valor a armazenar.
+     * @param string $key Identifying key.
+     * @param mixed $value Value to store.
      * @return $this
      */
     public function with(string $key, mixed $value)
@@ -569,9 +569,9 @@ class request
     }
 
     /**
-     * Verifica se um determinado parâmetro/input foi enviado na requisição atual.
+     * Whether a given parameter or input was sent on the current request.
      *
-     * @param string $key Chave de identificação do input.
+     * @param string $key Identifying key of the input.
      * @return bool
      */
     public function has(string $key): bool
@@ -580,18 +580,18 @@ class request
     }
 
     /**
-     * Obtém um cabeçalho HTTP específico da requisição.
+     * Reads a specific HTTP header from the request.
      *
-     * @param string $key Nome do header (ex: 'Authorization', 'Content-Type')
-     * @param mixed $default Valor padrão caso não exista
+     * @param string $key Header name (for example 'Authorization', 'Content-Type')
+     * @param mixed $default Default when it does not exist
      * @return mixed
      */
     public function header(string $key, mixed $default = null): mixed
     {
-        // Normaliza o nome do header para o padrão do $_SERVER (ex: Authorization -> HTTP_AUTHORIZATION)
+        // Normalize the header name to the $_SERVER form (Authorization -> HTTP_AUTHORIZATION).
         $normalizedKey = 'HTTP_' . strtoupper(str_replace('-', '_', $key));
 
-        // Checa no $_SERVER convencional ou na variável do Apache setada no .htaccess
+        // Check the usual $_SERVER entry or the Apache variable set in .htaccess.
         if (isset($this->server[$normalizedKey])) {
             return $this->server[$normalizedKey];
         }
@@ -600,7 +600,7 @@ class request
             return $this->server['REDIRECT_HTTP_AUTHORIZATION'];
         }
 
-        // Fallback usando getallheaders() do PHP/Apache
+        // Fallback using PHP/Apache getallheaders().
         if (function_exists('getallheaders')) {
             $headers = getallheaders();
 
@@ -615,7 +615,7 @@ class request
     }
 
     /**
-     * Extrai o Bearer Token do cabeçalho Authorization.
+     * Extracts the Bearer token from the Authorization header.
      *
      * @return string|null
      */
@@ -631,7 +631,7 @@ class request
     }
 
     /**
-     * Define a entidade autenticada da requisição (usado pelo middleware de token Bearer da API).
+     * Sets the authenticated entity on the request (used by the API Bearer token middleware).
      *
      * @param object|null $user
      * @return $this
@@ -644,7 +644,7 @@ class request
     }
 
     /**
-     * Usuário injetado pelo auth:api (set_user), sem consultar a sessão nem o banco.
+     * User injected by auth:api (set_user), without looking at the session or the database.
      */
     public function api_user(): ?object
     {
@@ -652,11 +652,11 @@ class request
     }
 
     /**
-     * Retorna a entidade autenticada via API.
-     * Em requests JSON/API não faz fallback para sessão web (evita misturar guards).
-     * Sessão: use user('user') / user('admin').
+     * Returns the entity authenticated via the API.
+     * JSON/API requests do not fall back to the web session (that would mix guards).
+     * Session: use user('user') / user('admin').
      *
-     * @param string|null $guard Guard de sessão opcional (ex: 'user', 'admin').
+     * @param string|null $guard Optional session guard (for example 'user', 'admin').
      * @return object|null
      */
     public function user(?string $guard = null): ?object
@@ -669,7 +669,7 @@ class request
             return \MUCRM\engine\support\auth\auth::user($guard);
         }
 
-        // API / JSON: só o user injetado pelo auth:api (sem sessão web)
+        // API / JSON: only the user injected by auth:api (no web session).
         if ($this->expects_json()) {
             return $this->user;
         }
@@ -678,11 +678,11 @@ class request
     }
 
     /**
-     * Emite uma resposta HTTP em formato JSON e encerra a requisição.
+     * Sends an HTTP response as JSON and ends the request.
      *
-     * @param mixed $data Dados a serem retornados (Array, Objeto ou Collection).
-     * @param int $status Código de status HTTP (200, 201, 400, 404, etc).
-     * @param array $headers Cabeçalhos HTTP adicionais (ex: CORS).
+     * @param mixed $data Data to return (array, object, or collection).
+     * @param int $status HTTP status code (200, 201, 400, 404, and so on).
+     * @param array $headers Extra HTTP headers (for example CORS).
      * @return never
      */
     public function json(mixed $data, int $status = 200, array $headers = []): never

@@ -8,35 +8,35 @@ use MUCRM\engine\eloquent\model;
 use MUCRM\engine\eloquent\model_finder;
 
 /**
- * Papéis no banco: o que cada usuário pode por causa dos papéis dele.
+ * Roles in the database: what each user can do because of their roles.
  *
- * Usado pelo permissions quando a permissão pedida não tem closure. As tabelas vêm de
- * php mucrm publish:roles; o model do usuário usa a trait has_roles.
+ * Used by permissions when the requested permission has no closure. The tables come from
+ * php mucrm publish:roles; the user model uses the has_roles trait.
  *
- * Uma permissão do papel vale para o nome exato ('invoice.approve'), para um grupo
- * ('invoice.*' libera todas as 'invoice.') ou para tudo ('*').
+ * A role permission matches the exact name ('invoice.approve'), a group
+ * ('invoice.*' allows every 'invoice.'), or everything ('*').
  *
- * Cache: as permissões de cada usuário ficam no store 'roles' (o driver do cache do
- * app) por auth.roles_cache_minutes (config/auth.php, padrão 60). Qualquer mudança de papel
- * (dar, tirar, apagar papel, mudar as permissões dele) troca a "versão" do cache, e
- * todo usuário volta a ler do banco. Mexeu nas tabelas direto no SQL? roles::flush_cache().
+ * Cache: each user's permissions stay in the 'roles' store (the app's cache driver)
+ * for auth.roles_cache_minutes (config/auth.php, default 60). Any role change
+ * (give, take, delete a role, change its permissions) bumps the cache "version", and
+ * every user reads from the database again. Changed the tables directly in SQL? roles::flush_cache().
  */
 final class roles
 {
-    /** Chave da versão do cache: trocar a versão invalida o cache de todos. */
+    /** Cache version key: changing the version invalidates everyone's cache. */
     private const VERSION_KEY = 'roles:version';
 
-    /** Uma versão nunca expira na prática (10 anos, em minutos). */
+    /** A version practically never expires (10 years, in minutes). */
     private const VERSION_MINUTES = 5256000;
 
-    /** Nome de permissão aceito num papel: 'invoice.approve', 'invoice.*' ou '*'. */
+    /** Permission name accepted on a role: 'invoice.approve', 'invoice.*', or '*'. */
     public const NAME_PATTERN = '/^(\*|[A-Za-z0-9_\-:]+(\.[A-Za-z0-9_\-:]+)*(\.\*)?)$/';
 
-    /** @var array<string, bool> Classe => usa has_roles (a resposta não muda no processo). */
+    /** @var array<string, bool> Class => uses has_roles (the answer does not change during the process). */
     private static array $usesRoles = [];
 
     /**
-     * O usuário (ou, sem usuário, o model do login) usa papéis no banco?
+     * Does the user (or, with no user, the login model) use database roles?
      */
     public static function in_use(?object $user): bool
     {
@@ -51,7 +51,7 @@ final class roles
     }
 
     /**
-     * Algum papel do usuário libera a permissão?
+     * Does any of the user's roles grant the permission?
      */
     public static function user_can(object $user, string $ability): bool
     {
@@ -69,8 +69,8 @@ final class roles
     }
 
     /**
-     * Uma permissão dada ao papel cobre a pedida? '*' cobre tudo; 'invoice.*' cobre
-     * 'invoice.approve' e 'invoice.item.edit'.
+     * Does a permission granted to the role cover the one asked for? '*' covers everything; 'invoice.*' covers
+     * 'invoice.approve' and 'invoice.item.edit'.
      */
     public static function grants(string $granted, string $ability): bool
     {
@@ -82,7 +82,7 @@ final class roles
     }
 
     /**
-     * Permissões do usuário pelos papéis (do cache ou do banco).
+     * The user's permissions from their roles (from the cache or the database).
      *
      * @return list<string>
      */
@@ -109,8 +109,8 @@ final class roles
     }
 
     /**
-     * Nomes de permissão usados em algum papel (sem os grupos '.*' e '*'). Usado pelo
-     * page.props.can do Inertia e pelo permission:list.
+     * Permission names used on some role (without the '.*' groups and '*'). Used by
+     * Inertia's page.props.can and by permission:list.
      *
      * @return list<string>
      */
@@ -142,7 +142,7 @@ final class roles
     }
 
     /**
-     * Permissão => papéis que a têm (com os grupos). Usado pelo permission:list.
+     * Permission => roles that have it (including the groups). Used by permission:list.
      *
      * @return array<string, list<string>>
      */
@@ -162,7 +162,7 @@ final class roles
     }
 
     /**
-     * As tabelas existem? (o projeto rodou o publish:roles e o migrate)
+     * Do the tables exist? (the project ran publish:roles and migrate)
      */
     public static function tables_exist(): bool
     {
@@ -176,15 +176,15 @@ final class roles
     }
 
     /**
-     * Todo usuário volta a ler os papéis do banco (troca a versão do cache).
-     * Chamado sozinho por role e has_roles a cada mudança.
+     * Every user reads roles from the database again (bumps the cache version).
+     * Called on its own by role and has_roles on every change.
      */
     public static function flush_cache(): void
     {
         self::store()->put(self::VERSION_KEY, bin2hex(random_bytes(8)), self::VERSION_MINUTES);
     }
 
-    /** Confere um nome de permissão antes de gravar no papel. */
+    /** Checks a permission name before saving it on the role. */
     public static function assert_valid_name(string $name): void
     {
         if (strlen($name) > 150 || preg_match(self::NAME_PATTERN, $name) !== 1) {
@@ -195,7 +195,7 @@ final class roles
     }
 
     /**
-     * Tipo e chave do usuário em role_user: o apelido do morph_map (ou a classe) e o id.
+     * User type and key in role_user: the morph_map alias (or the class) and the id.
      *
      * @return array{0: string, 1: string}|null
      */
@@ -243,7 +243,7 @@ final class roles
         return 'roles:' . self::version() . ':user:' . hash('sha256', $columns[0] . '|' . $columns[1]);
     }
 
-    /** Versão atual do cache; criada na primeira vez. */
+    /** Current cache version; created the first time. */
     private static function version(): string
     {
         $store   = self::store();

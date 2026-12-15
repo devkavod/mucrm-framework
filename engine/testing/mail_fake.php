@@ -6,7 +6,7 @@ use MUCRM\engine\mail\mail;
 use MUCRM\engine\mail\message;
 
 /**
- * Dublê do mailer: grava o envio e não fala com SMTP nem com a fila.
+ * Stand-in for the mailer: records the send and does not talk to SMTP or the queue.
  *
  *   mail_fake::fake();
  *   mailer::send('a@b.com', new welcome_mail('Ana'));
@@ -14,11 +14,11 @@ use MUCRM\engine\mail\message;
  *
  *   mailer::queue('a@b.com', new invoice_mail($invoice));
  *   mail_fake::assert_queued_to('a@b.com');
- *   mail_fake::queued()[0]['message']->attachments;   // mensagem montada
+ *   mail_fake::queued()[0]['message']->attachments;   // the built message
  *
  *   mail_fake::clear();
  *
- * sent() traz só os enviados na hora; queued(), os que iriam para a fila.
+ * sent() only has what was sent now; queued() has what would have gone on the queue.
  */
 final class mail_fake
 {
@@ -100,7 +100,7 @@ final class mail_fake
         return self::$queued;
     }
 
-    /** Algum e-mail na fila para o endereço (em to, cc ou bcc)? */
+    /** Any queued email for this address (in to, cc or bcc)? */
     public static function assert_queued_to(string $to): void
     {
         foreach (self::$queued as $entry) {
@@ -121,7 +121,7 @@ final class mail_fake
         }
     }
 
-    /** Algum e-mail enviado para o endereço (em to, cc ou bcc)? */
+    /** Any sent email for this address (in to, cc or bcc)? */
     public static function assert_sent_to(string $to): void
     {
         foreach (self::$sent as $entry) {

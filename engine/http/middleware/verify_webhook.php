@@ -9,36 +9,36 @@ use MUCRM\engine\support\log;
 use MUCRM\engine\support\request;
 
 /**
- * Middleware webhook.signature:{nome}: a rota só aceita webhook assinado pelo remetente
- * configurado, dentro da janela de tempo, e roda cada evento uma vez só.
+ * Middleware webhook.signature:{name}: the route accepts only a webhook signed by the
+ * configured sender, inside the time window, and runs each event once.
  *
  *   // config/system.php
  *   'webhooks' => [
  *       'incoming' => [
- *           'pagamentos' => ['secret' => env('WEBHOOK_PAGAMENTOS_SECRET', '')],
+ *           'payments' => ['secret' => env('WEBHOOK_PAYMENTS_SECRET', '')],
  *       ],
  *   ],
  *
  *   // routes/api.php
- *   uri::post('/webhooks/pagamentos', [pagamento_webhook_handler::class, 'store'])
- *       ->middleware('webhook.signature:pagamentos');
+ *   uri::post('/webhooks/payments', [payment_webhook_handler::class, 'store'])
+ *       ->middleware('webhook.signature:payments');
  *
- * Confere X-Signature (HMAC-SHA256 de "{X-Timestamp}.{corpo}", ver
- * http\webhook_signature) e recusa com 401 o que vier sem assinatura, com assinatura
- * errada ou com X-Timestamp fora da janela ('tolerance', padrão 300 s: o mesmo pedido
- * copiado e reenviado depois não passa).
+ * Checks X-Signature (HMAC-SHA256 of "{X-Timestamp}.{body}", see
+ * http\webhook_signature) and rejects with 401 anything missing a signature, with a
+ * bad signature, or with X-Timestamp outside the window ('tolerance', default 300s:
+ * the same request copied and resent later does not pass).
  *
- * O mesmo evento (X-Webhook-Id; sem ele, a própria assinatura) não roda duas vezes: a
- * repetição recebe a resposta da primeira, com Idempotent-Replayed: true. Se a primeira
- * deu erro 5xx, a resposta não fica guardada e a nova tentativa do remetente processa.
+ * The same event (X-Webhook-Id; without it, the signature itself) does not run twice:
+ * the repeat gets the first response, with Idempotent-Replayed: true. If the first
+ * returned 5xx, the response is not stored and the sender's next attempt is processed.
  *
- * 'secret' aceita uma lista (o novo e o antigo) para trocar o segredo sem perder evento.
+ * 'secret' accepts a list (the new one and the old) so the secret can rotate without dropping an event.
  */
 class verify_webhook extends middleware
 {
     protected string $alias = 'webhook.signature';
 
-    /** Por quanto tempo (segundos) a chave do evento fica guardada. */
+    /** How long (seconds) the event key is kept. */
     private const EVENT_TTL = 86400;
 
     public function handle(string $name = ''): bool
@@ -69,15 +69,15 @@ class verify_webhook extends middleware
             return false;
         }
 
-        // O remetente mandou Idempotency-Key: o middleware idempotency global já cuida.
+        // The sender sent Idempotency-Key: the global idempotency middleware already handles it.
         $idempotencyKey = self::server_header(\MUCRM\engine\http\idempotency::HEADER);
 
         if ($idempotencyKey !== null && trim($idempotencyKey) !== '') {
             return true;
         }
 
-        // Um evento, uma execução. Sem id, a assinatura identifica o pedido (é única
-        // por hora e corpo): o mesmo pedido copiado não roda de novo dentro da janela.
+        // One event, one run. Without an id, the signature identifies the request (it is
+        // unique per time and body): the same copied request does not run again inside the window.
         $eventId = self::server_header(webhook_signature::HEADER_ID);
         $key     = 'webhook:' . $name . ':' . ($eventId !== null && $eventId !== '' ? $eventId : hash('sha256', (string) $signature));
 

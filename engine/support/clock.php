@@ -5,8 +5,8 @@ namespace MUCRM\engine\support;
 use DateTimeInterface;
 
 /**
- * Relógio do motor. Em produção é o time() do PHP. Nos testes, clock_fake
- * congela ou avança o instante usado por cron, trava do scheduler e array_cache.
+ * Engine clock. In production this is PHP's time(). In tests, clock_fake
+ * freezes or moves the instant used by cron, the scheduler lock, and array_cache.
  */
 final class clock
 {
@@ -18,7 +18,7 @@ final class clock
     }
 
     /**
-     * Congela o relógio no instante informado (unix ou DateTimeInterface).
+     * Freezes the clock at the given instant (unix timestamp or DateTimeInterface).
      */
     public static function freeze(int|DateTimeInterface|string $at): void
     {
@@ -44,7 +44,7 @@ final class clock
     }
 
     /**
-     * Avança o relógio congelado (ou congela em now+$seconds se ainda livre).
+     * Moves the frozen clock forward (or freezes it at now+$seconds if it is still free).
      */
     public static function travel(int $seconds): void
     {
@@ -62,7 +62,7 @@ final class clock
     }
 
     /**
-     * date() em cima do instante atual do clock.
+     * date() against the clock's current instant.
      */
     public static function format(string $format): string
     {

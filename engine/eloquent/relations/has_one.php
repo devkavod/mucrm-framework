@@ -5,42 +5,38 @@ namespace MUCRM\engine\eloquent\relations;
 use MUCRM\engine\eloquent\{builder, model};
 
 /**
- * class has_one
- *
- * Representa uma relação de banco de dados do tipo "um para um" estrito.
- * Exemplo prático: Um Usuário tem um Perfil (User has one Profile).
+ * Strict one-to-one relation.
+ * A user has one profile.
  */
 class has_one extends relation
 {
     /**
-     * Construtor da relação has_one.
+     * Calls the parent constructor and applies constraints when the parent
+     * already has its local key loaded.
      *
-     * O construtor chama o construtor pai e aplica dinamicamente restrições (constraints)
-     * caso o model principal já tenha o valor de sua chave primária carregado.
-     *
-     * @param builder $query Construtor do model relacionado.
-     * @param model $parent A instância pai no qual a relação foi definida.
-     * @param string $foreignKey O nome da chave estrangeira na tabela relacionada.
-     * @param string $localKey O nome da chave local na tabela principal (pai).
+     * @param builder $query Builder for the related model.
+     * @param model $parent Parent instance the relation was defined on.
+     * @param string $foreignKey Foreign key column on the related table.
+     * @param string $localKey Local key column on the parent table.
      */
     public function __construct(builder $query, model $parent, string $foreignKey, string $localKey)
     {
         parent::__construct($query, $parent, $foreignKey, $localKey);
 
-        // Usamos get_attribute para evitar disparar o Lazy Loading de forma errada
-        // e verificamos se o valor existe antes de rodar o add_constraints.
+        // get_attribute avoids triggering lazy loading by accident.
+        // Constraints run only when the value is already there.
         if ($this->parent->get_attribute($this->localKey) !== null) {
             $this->add_constraints();
         } else {
-            // Pai sem chave: nenhum registro. (O antigo where(fk, '=', '0') casava linhas com FK '0'.)
+            // Parent with no key: no rows. (The old where(fk, '=', '0') matched rows whose FK was '0'.)
             $this->constrain_to_nothing();
         }
     }
 
     /**
-     * Retorna a chave do proprietário devidamente qualificada.
+     * Qualified owner key.
      *
-     * @return string O nome da chave local associado à tabela pai.
+     * @return string Local key qualified with the parent table.
      */
     public function get_qualified_owner_key_name(): string
     {
@@ -48,9 +44,9 @@ class has_one extends relation
     }
 
     /**
-     * Retorna a chave estrangeira relacionada devidamente qualificada.
+     * Qualified foreign key.
      *
-     * @return string O nome da chave estrangeira associada à tabela relacionada.
+     * @return string Foreign key qualified with the related table.
      */
     public function get_qualified_foreign_key_name(): string
     {
@@ -58,9 +54,9 @@ class has_one extends relation
     }
 
     /**
-     * Aplica a condição de busca padrão da relação (acesso direto lazy loading).
+     * Default lookup for lazy loading.
      *
-     * Filtra a query base no valor da chave local definida para este relacionamento.
+     * Filters the query by this relation's local key.
      */
     public function add_constraints(): void
     {
@@ -72,12 +68,11 @@ class has_one extends relation
     }
 
     /**
-     * Consolida as buscas ao aplicar as restrições de Eager Loading.
+     * Eager-loading constraints.
      *
-     * Processa múltiplos parent models simultaneamente e extrai suas chaves
-     * locais para performar uma única consulta via cláusula IN.
+     * Collects the local keys of the parent models and loads them in one IN query.
      *
-     * @param array<int, model> $models Instâncias originais em lista.
+     * @param array<int, model> $models Parent models.
      */
     public function add_eager_constraints(array $models): void
     {
@@ -93,7 +88,7 @@ class has_one extends relation
     }
 
     /**
-     * Chave estrangeira na tabela relacionada (tabela.chave_estrangeira).
+     * Foreign key on the related table (table.foreign_key).
      */
     public function get_eager_match_column(): string
     {
@@ -101,7 +96,7 @@ class has_one extends relation
     }
 
     /**
-     * Valor da chave local do model pai.
+     * Local key value of the parent model.
      */
     public function get_eager_parent_key(model $model): mixed
     {
@@ -109,11 +104,9 @@ class has_one extends relation
     }
 
     /**
-     * Dispara a query relacionada para obter o resultado final como single model.
+     * Runs the related query and returns a single model.
      *
-     * Retorna invariavelmente apenas uma unidade, compatível com a natureza "um para um".
-     *
-     * @return model|null Retorna a instância associada ou nulo.
+     * @return model|null The related model, or null.
      */
     public function get()
     {
@@ -121,14 +114,11 @@ class has_one extends relation
     }
 
     /**
-     * Inserção orientada a relacionamento.
+     * Creates the related model through model::create(), so the full lifecycle
+     * runs (trait boot, creating/created events, UUID, and so on).
      *
-     * Instancia um novo model relacionado via model::create() para garantir que
-     * todo o ciclo de vida (boot de traits, eventos creating/created, UUID, etc.)
-     * seja executado corretamente.
-     *
-     * @param array $attributes O dicionário associativo a ser persistido.
-     * @return model A recém formada instância originada pelo model.
+     * @param array $attributes Attributes to persist.
+     * @return model The new related model.
      */
     public function create(array $attributes)
     {
@@ -140,10 +130,10 @@ class has_one extends relation
     }
 
     /**
-     * Atualização delegada ao relacionamento configurado.
+     * Updates the related row.
      *
-     * @param array $attributes Dicionário chave-valor com os campos mutáveis.
-     * @return bool Confirmará verdadeiro se executada satisfatoriamente.
+     * @param array $attributes Columns to change.
+     * @return bool True when the update succeeds.
      */
     public function update(array $attributes)
     {
@@ -151,9 +141,9 @@ class has_one extends relation
     }
 
     /**
-     * Destrói programaticamente o target atual associado ao model pai.
+     * Deletes the related record.
      *
-     * @return bool Refletirá sucesso (true) na exclusão.
+     * @return bool True when the delete succeeds.
      */
     public function delete()
     {

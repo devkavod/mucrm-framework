@@ -3,11 +3,11 @@
 namespace MUCRM\engine\http;
 
 /**
- * Objeto que um handler pode devolver para o router enviar
- * (ex.: inertia('Home') devolve uma inertia\response).
+ * Object a handler can return for the router to send
+ * (e.g. inertia('Home') returns an inertia\response).
  */
 interface responsable
 {
-    /** Envia status, cabeçalhos e corpo da resposta. */
+    /** Sends the status, headers, and body. */
     public function send(): void;
 }

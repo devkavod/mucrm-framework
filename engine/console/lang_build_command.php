@@ -1,0 +1,58 @@
+<?php
+
+namespace MUCRM\engine\console;
+
+use MUCRM\engine\support\lang_compiler;
+
+/**
+ * lang:build — optional: compiles language catalogs (same as the Vite plugin).
+ *
+ * Prefer `npm run build` / `npm run dev`: the mucrm() plugin compiles automatically.
+ *
+ *   php mucrm lang:build
+ */
+final class lang_build_command
+{
+    /**
+     * @param list<string> $argv
+     */
+    public function handle(array $argv, output $out): int
+    {
+        if (array_slice($argv, 2) !== []) {
+            $out->error('Usage: php mucrm lang:build');
+
+            return 1;
+        }
+
+        try {
+            $result = lang_compiler::build();
+        } catch (\Throwable $e) {
+            $out->error('ERROR: ' . $e->getMessage());
+
+            return 1;
+        }
+
+        foreach ($result['written'] as $locale) {
+            $entry = $result['manifest'][$locale];
+            $out->line("compiled: {$locale} → {$entry['file']}");
+        }
+
+        foreach ($result['skipped'] as $locale) {
+            $entry = $result['manifest'][$locale];
+            $out->line("unchanged: {$locale} → {$entry['file']}");
+        }
+
+        foreach ($result['removed'] as $file) {
+            $out->line("removed: {$file}");
+        }
+
+        $total = count($result['locales']);
+        $out->line();
+        $out->line($total === 0
+            ? 'No locale to compile.'
+            : "{$total} locale(s) · " . count($result['written']) . ' written · '
+                . count($result['skipped']) . ' unchanged.');
+
+        return 0;
+    }
+}

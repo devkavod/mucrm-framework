@@ -7,39 +7,38 @@ use PDO;
 /**
  * Trait sanitize_identifier
  *
- * Fornece métodos utilitários para sanitização segura de identificadores SQL
- * (nomes de tabelas, colunas, funções agregadas e aliases) e validação de
- * operadores e conectores booleanos.
+ * Helpers that safely sanitize SQL identifiers (table names, columns,
+ * aggregate functions, and aliases) and validate operators and boolean
+ * connectors.
  *
- * Previne SQL Injection em cláusulas dinâmicas escapando os identificadores
- * com o delimitador correto para o banco ativo:
+ * Prevents SQL injection in dynamic clauses by wrapping identifiers with
+ * the delimiter of the active database:
  *   - SQL Server:  [coluna], [tabela]
  *   - MySQL:       `coluna`, `tabela`
  *   - PostgreSQL:  "coluna", "tabela"
  *
- * Casos suportados por sanitize_identifier():
- *   - Coluna simples:        'Name'       → [Name]  /  `Name`  /  "Name"
- *   - Qualificado:           'Tab.Col'    → [Tab].[Col]
- *   - Curinga:               '*'          → * (preservado)
+ * Cases sanitize_identifier() handles:
+ *   - Plain column:          'Name'       → [Name]  /  `Name`  /  "Name"
+ *   - Qualified:             'Tab.Col'    → [Tab].[Col]
+ *   - Wildcard:              '*'          → * (kept as is)
  *   - Alias:                 'Col as c'   → [Col] AS [c]
- *   - Função agregada:       'COUNT(id)'  → COUNT([id])
+ *   - Aggregate:             'COUNT(id)'  → COUNT([id])
  *   - Collation:             'Tab.Col COLLATE DATABASE_DEFAULT' → [Tab].[Col] COLLATE DATABASE_DEFAULT
  *
- * Para SQL livre (funções, CASE, CAST...) use as variantes *_raw() ou raw().
+ * For free SQL (functions, CASE, CAST...) use the *_raw() variants or raw().
  *
- * @property mixed $db Instância PDO — necessária para detectar o driver ativo.
+ * @property mixed $db PDO instance — needed to detect the active driver.
  */
 trait sanitize_identifier
 {
     /**
-     * Sanitiza um identificador SQL como nome de tabela ou de coluna.
+     * Sanitizes a SQL identifier such as a table or column name.
      *
-     * Remove caracteres especiais e aplica envelopamento seguro da sintaxe,
-     * baseando-se no driver do banco atual (aspas duplas para PostgreSQL,
-     * backticks para MySQL, colchetes para SQL Server).
+     * Strips special characters and wraps the name for the current driver
+     * (double quotes for PostgreSQL, backticks for MySQL, brackets for SQL Server).
      *
-     * @param string $identifier O nome da coluna, tabela ou função agregada.
-     * @return string O identificador blindado e envelopado corretamente.
+     * @param string $identifier Column, table, or aggregate function name.
+     * @return string The identifier, wrapped for the driver.
      */
     protected function sanitize_identifier($identifier): string
     {
@@ -47,7 +46,7 @@ trait sanitize_identifier
             return $identifier;
         }
 
-        // Reset: remove lixo para não duplicar
+        // Reset: strip leftover quotes so they are not doubled
         $identifier = str_replace(['[', ']', '`', '"'], '', $identifier);
 
         $driver = $this->db->getAttribute(PDO::ATTR_DRIVER_NAME);
@@ -62,24 +61,24 @@ trait sanitize_identifier
             $function = strtoupper($matches[1]); // SUM, COUNT...
             $column   = trim($matches[2]);
 
-            // Sanitiza o que está dentro dos parênteses recursivamente
+            // Sanitize whatever is inside the parentheses, recursively
             return "{$function}(" . $this->sanitize_identifier($column) . ")";
         }
 
-        // Procuramos " as " de forma insensível (employees.name as employee_name)
+        // Look for " as " case-insensitively (employees.name as employee_name)
         if (preg_match('/\s+as\s+/i', $identifier)) {
-            // Divide em: [0] => "employees.name", [1] => "employee_name"
+            // Split into: [0] => "employees.name", [1] => "employee_name"
             $parts = preg_split('/\s+as\s+/i', $identifier);
 
-            // Sanitiza a origem (pode ter ponto) e o apelido (não deve ter ponto)
+            // Sanitize the source (it may contain a dot) and the alias (it should not)
             $origin = $this->sanitize_identifier(trim($parts[0]));
             $alias  = $this->sanitize_identifier(trim($parts[1]));
 
             return "{$origin} AS {$alias}";
         }
 
-        // Coluna com COLLATE (employees.name COLLATE DATABASE_DEFAULT): a coluna é
-        // escapada e a collation vai depois, fora dos delimitadores.
+        // Column with COLLATE (employees.name COLLATE DATABASE_DEFAULT): the column
+        // is escaped and the collation follows, outside the delimiters.
         if (preg_match('/^(.+?)\s+COLLATE\s+(\S+)$/i', trim($identifier), $matches)) {
             return $this->sanitize_identifier(trim($matches[1])) . ' COLLATE ' . $this->sanitize_collation($matches[2], $driver);
         }
@@ -108,13 +107,13 @@ trait sanitize_identifier
     }
 
     /**
-     * Valida o nome da collation usada em "coluna COLLATE nome".
+     * Validates the collation name used in "column COLLATE name".
      *
-     * MySQL e SQL Server recebem o nome puro (utf8mb4_bin, Latin1_General_CS_AS,
-     * DATABASE_DEFAULT). No PostgreSQL a collation é um identificador e vai entre
-     * aspas ("C", "pt_BR.utf8").
+     * MySQL and SQL Server get the bare name (utf8mb4_bin, Latin1_General_CS_AS,
+     * DATABASE_DEFAULT). On PostgreSQL the collation is an identifier and is
+     * quoted ("C", "pt_BR.utf8").
      *
-     * @throws \InvalidArgumentException Se o nome tiver caracteres fora do permitido.
+     * @throws \InvalidArgumentException If the name contains characters that are not allowed.
      */
     protected function sanitize_collation(string $collation, string $driver): string
     {
@@ -134,11 +133,11 @@ trait sanitize_identifier
     }
 
     /**
-     * Valida e padroniza um operador SQL contra uma whitelist segura.
+     * Validates a SQL operator against the allowed list.
      *
-     * @param string $operator O operador recebido na chamada do método.
-     * @return string O operador sanitizado em formato MAIÚSCULO.
-     * @throws \Exception Se o operador não for reconhecido e permitido pelo framework.
+     * @param string $operator Operator passed to the method.
+     * @return string The operator, uppercased.
+     * @throws \Exception If the operator is not recognized.
      */
     protected function sanitize_operator($operator): string
     {
@@ -152,7 +151,7 @@ trait sanitize_identifier
     }
 
     /**
-     * Whitelist de operadores aceitos pelo Query builder.
+     * Operators the query builder accepts.
      *
      * @return string[]
      */
@@ -162,7 +161,7 @@ trait sanitize_identifier
     }
 
     /**
-     * Valida e sanitiza um conector booleano (AND/OR).
+     * Validates a boolean connector (AND/OR).
      * @param string $boolean
      * @return string
      */

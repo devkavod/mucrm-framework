@@ -7,44 +7,44 @@ use PDO;
 use PDOException;
 
 /**
- * Transações com nível: a primeira abre a transação de verdade e as de dentro viram
- * SAVEPOINT. Usado pelo proxy de conexão (e pelo proxy dos testes).
+ * Nested transactions: the first one opens a real transaction and the inner ones
+ * become SAVEPOINTs. Used by the connection proxy (and by the test proxy).
  *
  *   DB::transaction(function () {
  *       pedido::create([...]);
  *
- *       DB::transaction(function () {      // savepoint: o service de estoque abre a sua
+ *       DB::transaction(function () {      // savepoint: the stock service opens its own
  *           estoque::baixar(...);
  *       });
  *   });
  *
- *   DB::transaction($callback, attempts: 3); // repete se o banco escolher esta
- *                                            // transação como vítima de deadlock
+ *   DB::transaction($callback, attempts: 3); // retries if the database picks this
+ *                                            // transaction as the deadlock victim
  *
- * Erro dentro de uma transação aninhada desfaz só até o savepoint dela e relança a
- * exceção. Se ninguém capturar, a de fora desfaz o resto. connection::after_commit()
- * (o outbox da fila) roda só no commit da transação de fora; o rollback de uma
- * aninhada descarta os callbacks que ela agendou.
+ * An error inside a nested transaction rolls back only to its savepoint and rethrows
+ * the exception. If nobody catches it, the outer one rolls back the rest. connection::after_commit()
+ * (the queue outbox) runs only on the outer transaction's commit; rolling back a
+ * nested one discards the callbacks it scheduled.
  *
- * A classe que usa o trait precisa ter a propriedade $pdo (PDO de escrita). Se tiver
- * connection_name(), o after_commit fica separado por conexão.
+ * The class using this trait needs a $pdo property (the write PDO). If it has
+ * connection_name(), after_commit is kept separate per connection.
  */
 trait manages_transactions
 {
-    /** 0 = sem transação; 1 = a de fora; 2+ = savepoints. */
+    /** 0 = no transaction; 1 = the outer one; 2+ = savepoints. */
     private int $transactionLevel = 0;
 
     /**
-     * Nível que conta como "sem transação" para o after_commit. É 0, a não ser no teste
-     * de feature: lá a transação do teste (desfeita no fim) é o nível 1, e o commit da
-     * transação do app, que vira savepoint, ainda roda os after_commit dela.
+     * Level that counts as "no transaction" for after_commit. It is 0, except in a
+     * feature test: there the test transaction (rolled back at the end) is level 1, and
+     * the app transaction's commit, which becomes a savepoint, still runs its after_commit callbacks.
      */
     private int $transactionBase = 0;
 
-    /** Nível atual (0 sem transação). */
+    /** Current level (0 with no transaction). */
     public function transaction_level(): int
     {
-        // Um deadlock no MySQL desfaz a transação inteira por conta própria.
+        // A deadlock on MySQL rolls back the whole transaction on its own.
         if ($this->transactionLevel > 0 && !$this->pdo->inTransaction()) {
             $this->transactionLevel = 0;
             $this->transactionBase  = 0;
@@ -53,15 +53,15 @@ trait manages_transactions
         return $this->transactionLevel;
     }
 
-    /** Nível da transação do teste (0 fora do teste). */
+    /** Level of the test transaction (0 outside a test). */
     public function transaction_base(): int
     {
         return $this->transactionBase;
     }
 
     /**
-     * Abre a transação do teste: tudo o que o teste gravar é desfeito em
-     * rollback_test_transaction(). Usado por testing\refresh_database.
+     * Opens the test transaction: everything the test writes is undone in
+     * rollback_test_transaction(). Used by testing\refresh_database.
      */
     public function begin_test_transaction(): void
     {
@@ -69,7 +69,7 @@ trait manages_transactions
         $this->transactionBase = $this->transactionLevel;
     }
 
-    /** Desfaz a transação do teste e as que o app deixou abertas. */
+    /** Rolls back the test transaction and any the app left open. */
     public function rollback_test_transaction(): void
     {
         $this->transactionBase = 0;
@@ -80,11 +80,11 @@ trait manages_transactions
     }
 
     /**
-     * Roda o callback numa transação (ou num savepoint, se já houver uma aberta).
-     * Em exceção desfaz o nível dela e relança.
+     * Runs the callback in a transaction (or a savepoint, if one is already open).
+     * On exception it rolls back that level and rethrows.
      *
-     * @param int $attempts Quantas vezes tentar quando o erro é deadlock (só a
-     *                      transação de fora repete; dentro de outra, o erro sobe).
+     * @param int $attempts How many times to try when the error is a deadlock (only the
+     *                      outer transaction retries; inside another, the error bubbles up).
      */
     public function transaction(callable $callback, int $attempts = 1): mixed
     {
@@ -108,13 +108,13 @@ trait manages_transactions
                     'message'  => $e->getMessage(),
                 ]);
 
-                // Espera curta e crescente para o outro processo terminar.
+                // A short, growing wait so the other process can finish.
                 usleep(random_int(5, 25) * 1000 * $attempt);
             }
         }
     }
 
-    /** Abre a transação ou, se já houver uma, um savepoint. */
+    /** Opens the transaction or, if one is already open, a savepoint. */
     public function beginTransaction(): bool
     {
         $level = $this->transaction_level();
@@ -131,7 +131,7 @@ trait manages_transactions
         return $ok;
     }
 
-    /** Confirma o nível atual: o de fora faz COMMIT; um savepoint só é liberado. */
+    /** Commits the current level: the outer one does COMMIT; a savepoint is only released. */
     public function commit(): bool
     {
         $level = $this->transaction_level();
@@ -157,7 +157,7 @@ trait manages_transactions
 
         $this->transactionLevel = $level - 1;
 
-        // De volta à transação do teste: para o app, este foi o commit de fora.
+        // Back at the test transaction: for the app, this was the outer commit.
         if ($this->transactionLevel <= $this->transactionBase) {
             connection::run_after_commit($this->after_commit_scope());
         } else {
@@ -167,7 +167,7 @@ trait manages_transactions
         return true;
     }
 
-    /** Desfaz o nível atual: o de fora faz ROLLBACK; um savepoint volta até ele. */
+    /** Rolls back the current level: the outer one does ROLLBACK; a savepoint rolls back to itself. */
     public function rollBack(): bool
     {
         $level = $this->transaction_level();
@@ -188,7 +188,7 @@ trait manages_transactions
     }
 
     /**
-     * Uma tentativa: abre, roda, confirma; em erro desfaz e relança.
+     * One attempt: open, run, commit; on error, roll back and rethrow.
      */
     private function run_transaction_once(callable $callback, bool $outer): mixed
     {
@@ -215,8 +215,8 @@ trait manages_transactions
     }
 
     /**
-     * Desfaz depois de um erro. Se nem o rollback do savepoint funcionar (transação
-     * condenada no SQL Server, desfeita no MySQL), a exceção original é a que sobe.
+     * Rolls back after an error. If even the savepoint rollback fails (a doomed
+     * transaction on SQL Server, already undone on MySQL), the original exception is the one that bubbles up.
      */
     private function rollback_after_error(\Throwable $e, bool $outer): void
     {
@@ -238,10 +238,10 @@ trait manages_transactions
     }
 
     /**
-     * SQL do savepoint no dialeto do banco.
+     * Savepoint SQL in the database's dialect.
      *
      * @param 'create'|'release'|'rollback' $action
-     * @return string|null null quando o banco não tem RELEASE (SQL Server).
+     * @return string|null null when the database has no RELEASE (SQL Server).
      */
     private function savepoint_sql(string $action, int $level): ?string
     {
@@ -255,22 +255,22 @@ trait manages_transactions
         };
     }
 
-    /** Conexão dona dos callbacks de after_commit. */
+    /** Connection that owns the after_commit callbacks. */
     private function after_commit_scope(): string
     {
         return method_exists($this, 'connection_name') ? $this->connection_name() : 'default';
     }
 
-    /** Driver real do PDO de escrita. */
+    /** Real driver of the write PDO. */
     private function transaction_driver(): string
     {
         return (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
     }
 
     /**
-     * O erro é de deadlock ou de serialização, que vale repetir?
+     * Is the error a deadlock or a serialization failure, worth a retry?
      *
-     *   SQLSTATE 40001: serialização/deadlock (MySQL 1213, SQL Server 1205, PostgreSQL)
+     *   SQLSTATE 40001: serialization/deadlock (MySQL 1213, SQL Server 1205, PostgreSQL)
      *   SQLSTATE 40P01: deadlock no PostgreSQL
      */
     public static function caused_by_deadlock(\Throwable $e, string $driver): bool
@@ -303,18 +303,18 @@ trait manages_transactions
         return false;
     }
 
-    /** Gancho antes da transação de fora (ex.: lock timeout). true = desfazer depois. */
+    /** Hook before the outer transaction (lock timeout, for example). true = undo it afterwards. */
     protected function before_outer_transaction(): bool
     {
         return false;
     }
 
-    /** Gancho depois da transação de fora, quando before_outer_transaction() aplicou algo. */
+    /** Hook after the outer transaction, when before_outer_transaction() applied something. */
     protected function after_outer_transaction(): void
     {
     }
 
-    /** Troca a exceção que sobe da transação de fora (ex.: lock timeout amigável). */
+    /** Replaces the exception that bubbles out of the outer transaction (a friendly lock timeout, for example). */
     protected function normalize_transaction_exception(\Throwable $e): \Throwable
     {
         return $e;

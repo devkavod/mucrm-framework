@@ -7,41 +7,41 @@ use MUCRM\engine\support\url_manager;
 use MUCRM\engine\template\view;
 
 /**
- * Modo manutenção.
+ * Maintenance mode.
  *
- *   php mucrm down                  o site responde 503 (página errors.503)
- *   php mucrm down --secret         idem, e /{segredo} libera o acesso neste navegador
- *   php mucrm down --retry=60       manda Retry-After: 60
- *   php mucrm up                    volta ao ar
+ *   php mucrm down                  the site answers 503 (errors.503 page)
+ *   php mucrm down --secret         same, and /{secret} unlocks this browser
+ *   php mucrm down --retry=60       sends Retry-After: 60
+ *   php mucrm up                    back online
  *
- * O estado fica em storage/framework/down (JSON). Enquanto ele existe, toda requisição
- * HTTP recebe 503 antes do roteador, e cron:run e jobs:run não executam nada. Quem abre
- * /{segredo} recebe o cookie mucrm_maintenance e navega normalmente. O tema pode
- * personalizar a página em themes/{tema}/errors/503.mucrm.php
+ * State lives in storage/framework/down (JSON). While it exists, every HTTP
+ * request gets 503 before the router, and cron:run and jobs:run do nothing.
+ * Opening /{secret} sets the mucrm_maintenance cookie and browsing continues.
+ * The theme can customize the page at themes/{theme}/errors/503.mucrm.php
  * (php mucrm publish:view errors.503).
  */
 final class maintenance
 {
     public const COOKIE = 'mucrm_maintenance';
 
-    /** Duração do cookie de acesso: 12 horas. */
+    /** Bypass cookie lifetime: 12 hours. */
     private const COOKIE_TTL = 43200;
 
-    /** Arquivo que liga o modo manutenção. */
+    /** File that turns maintenance mode on. */
     public static function file(): string
     {
         return kernel::base_path('storage/framework/down');
     }
 
-    /** Indica se a aplicação está em modo manutenção. */
+    /** Whether the application is in maintenance mode. */
     public static function active(): bool
     {
         return is_file(self::file());
     }
 
     /**
-     * Dados do modo manutenção, ou null fora dele. Um arquivo ilegível ainda conta como
-     * manutenção, só que sem segredo.
+     * Maintenance data, or null when it is off. An unreadable file still counts as
+     * maintenance, just with no secret.
      *
      * @return array{time: int, secret: string|null, retry: int|null}|null
      */
@@ -65,9 +65,9 @@ final class maintenance
     }
 
     /**
-     * Liga o modo manutenção (ou troca as opções, se ele já estiver ligado).
+     * Turns maintenance mode on (or replaces the options if it is already on).
      *
-     * @throws \RuntimeException Se o arquivo não puder ser gravado.
+     * @throws \RuntimeException When the file cannot be written.
      */
     public static function enable(?string $secret = null, ?int $retry = null): void
     {
@@ -94,9 +94,9 @@ final class maintenance
     }
 
     /**
-     * Desliga o modo manutenção.
+     * Turns maintenance mode off.
      *
-     * @return bool false se ele já estava desligado.
+     * @return bool false if it was already off.
      */
     public static function disable(): bool
     {
@@ -111,27 +111,27 @@ final class maintenance
         return true;
     }
 
-    /** Segredo aleatório para php mucrm down --secret. */
+    /** Random secret for php mucrm down --secret. */
     public static function generate_secret(): string
     {
         return bin2hex(random_bytes(16));
     }
 
-    /** Valor do cookie de acesso para um segredo (o segredo não vai para o cookie). */
+    /** Bypass cookie value for a secret (the secret itself is not stored in the cookie). */
     public static function token(string $secret): string
     {
         return hash_hmac('sha256', 'mucrm-maintenance', $secret);
     }
 
     /**
-     * O que fazer com uma requisição:
-     *  - 'up'     fora da manutenção;
-     *  - 'pass'   em manutenção, mas o navegador tem o cookie de acesso;
-     *  - 'bypass' em manutenção, e o caminho é /{segredo}: grava o cookie e redireciona;
-     *  - 'down'   em manutenção: responde 503.
+     * What to do with a request:
+     *  - 'up'     not in maintenance;
+     *  - 'pass'   in maintenance, but the browser has the bypass cookie;
+     *  - 'bypass' in maintenance, and the path is /{secret}: set the cookie and redirect;
+     *  - 'down'   in maintenance: answer 503.
      *
-     * @param string               $path    Caminho da requisição ('/', '/admin'...).
-     * @param array<string, mixed> $cookies Normalmente $_COOKIE.
+     * @param string               $path    Request path ('/', '/admin'...).
+     * @param array<string, mixed> $cookies Usually $_COOKIE.
      */
     public static function decide(string $path, array $cookies): string
     {
@@ -161,8 +161,8 @@ final class maintenance
     }
 
     /**
-     * Chamado pelo kernel antes do roteador. Responde a requisição quando o site está em
-     * manutenção e devolve true; devolve false quando ela deve seguir normalmente.
+     * Called by the kernel before the router. Answers the request when the site is in
+     * maintenance and returns true; returns false when it should continue as usual.
      */
     public static function intercept(): bool
     {
@@ -210,10 +210,10 @@ final class maintenance
     }
 
     /**
-     * Corpo da resposta 503: JSON em /api e quando o Accept pede JSON; senão, a página
-     * errors.503 (a do tema prevalece sobre a do engine).
+     * Body of the 503: JSON on /api and when Accept asks for JSON; otherwise the
+     * errors.503 page (the theme's wins over the engine's).
      *
-     * @return array{0: string, 1: string} [content type, corpo]
+     * @return array{0: string, 1: string} [content type, body]
      */
     public static function page(string $path, string $accept = ''): array
     {
@@ -235,7 +235,7 @@ final class maintenance
         return preg_match('/^[A-Za-z0-9_\-]{1,128}$/', $secret) === 1;
     }
 
-    /** Pasta do index.php na URL ('/' na raiz do domínio). */
+    /** index.php folder in the URL ('/' at the domain root). */
     private static function base_url_path(): string
     {
         return url_manager::base_path() . '/';

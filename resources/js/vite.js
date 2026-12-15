@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -9,7 +10,7 @@ const LOCAL_ORIGIN = /^https?:\/\/(?:(?:[^:]+\.)?localhost|127\.0\.0\.1|\[::1\]|
 
 const RELOAD_DIRS = ['app', 'config', 'routes', 'themes']
 
-// Entradas procuradas em cada tema (mesma lista de vite::THEME_ENTRIES no PHP).
+// Theme entry candidates (same list as vite::THEME_ENTRIES in PHP).
 const THEME_ENTRIES = ['vue/app.js', 'vue/app.ts', 'react/app.jsx', 'react/app.tsx', 'react/app.js']
 
 const THEMES_DIR = 'themes'
@@ -17,24 +18,20 @@ const THEMES_DIR = 'themes'
 const ROUTES_ID = '\0virtual:mucrm-routes'
 
 /**
- * Plugin do Vite para projetos MUCRM.
+ * Vite plugin for MUCRM apps.
  *
- *   // vite.config.js
- *   import mucrm from './vendor/devkavod/mucrm-framework/resources/js/vite.js'
+ *   // vite.config.js (shipped by the skeleton / publish:inertia)
+ *   import mucrm from '…'
  *
  *   export default defineConfig({
  *       plugins: [mucrm(), vue()],
  *   })
  *
- * - Entradas: sem input, todo tema com vue/app.js ou react/app.jsx entra no build. Um tema
- *   novo é só uma pasta em themes/ — nada para configurar. input escolhe entradas à mão.
- * - npm run dev: grava a URL do dev server em public/hot (o vite() do PHP lê esse arquivo).
- * - npm run build: gera public/build com manifest.json.
- * - Aliases: @ → pasta do tema de quem importa (themes/{tema}/{vue|react});
- *   @mucrm → runtime do framework (to, src, resolvePage).
- * - Rotas: no npm run dev e no npm run build o plugin lê as rotas nomeadas e coloca
- *   no bundle. A lista não vai no HTML; o to() lê esse módulo.
- * - refresh: recarrega o navegador quando um .php de app/, config/, routes/ ou themes/ muda.
+ * Without input, every theme with vue/app.js or react/app.jsx joins the build.
+ * npm run dev writes public/hot and watches lang/ (plus engine/lang).
+ * npm run build emits the manifest, named routes, and locale bundles.
+ * Aliases: @ → current theme; @mucrm → runtime (to, src, t, resolvePage).
+ * Locales come from the Translator via resources/js/lang.php (no separate CLI step).
  *
  * @param {string|string[]|{input?: string|string[], refresh?: boolean, publicDirectory?: string, buildDirectory?: string}} [options]
  */
@@ -45,6 +42,8 @@ export default function mucrm(options) {
     let building = false
     let projectRoot = process.cwd()
     let routesCache = null
+    /** @type {Record<string, any>|null} */
+    let langCatalogsCache = null
 
     const removeHotFile = () => {
         if (fs.existsSync(hotFile)) {
@@ -60,6 +59,22 @@ export default function mucrm(options) {
         routesCache = exportRoutes(projectRoot)
 
         return routesCache
+    }
+
+    const readLangCatalogs = () => {
+        if (langCatalogsCache !== null) {
+            return langCatalogsCache
+        }
+
+        langCatalogsCache = exportLangCatalogs(projectRoot)
+
+        return langCatalogsCache
+    }
+
+    const writeDevLangBundles = () => {
+        const catalogs = readLangCatalogs()
+        const buildDir = path.resolve(projectRoot, settings.publicDirectory, settings.buildDirectory)
+        writeLangBundles(buildDir, catalogs)
     }
 
     return {
@@ -110,7 +125,6 @@ export default function mucrm(options) {
         },
 
         // @/components/X → themes/{tema de quem importa}/{vue|react}/components/X.
-        // Fora de um tema (ex.: página de módulo), usa a pasta da primeira entrada.
         async resolveId(source, importer, resolveOptions) {
             if (source === 'virtual:mucrm-routes') {
                 return ROUTES_ID
@@ -160,12 +174,36 @@ export default function mucrm(options) {
 
             removeHotFile()
             routesCache = null
+            langCatalogsCache = null
             readRoutes()
+            readLangCatalogs()
+        },
+
+        // Locale bundles go into Vite's outDir (they survive emptyOutDir).
+        generateBundle() {
+            if (!building) {
+                return
+            }
+
+            const catalogs = readLangCatalogs()
+            const { files, manifest } = materializeLangBundles(catalogs)
+
+            for (const { fileName, source } of files) {
+                this.emitFile({ type: 'asset', fileName, source })
+            }
+
+            this.emitFile({
+                type: 'asset',
+                fileName: 'lang/manifest.json',
+                source: `${JSON.stringify(manifest, null, 4)}\n`,
+            })
         },
 
         configureServer(server) {
             routesCache = null
+            langCatalogsCache = null
             readRoutes()
+            writeDevLangBundles()
 
             server.httpServer?.once('listening', () => {
                 const address = server.httpServer.address()
@@ -189,6 +227,40 @@ export default function mucrm(options) {
             process.once('SIGTERM', cleanup)
             process.once('SIGHUP', cleanup)
 
+            const langRoots = langWatchRoots(projectRoot)
+            let langTimer = null
+
+            const refreshLang = (file) => {
+                const absolute = path.resolve(file)
+
+                if (!isLangSourceFile(absolute, langRoots)) {
+                    return
+                }
+
+                langCatalogsCache = null
+                clearTimeout(langTimer)
+                langTimer = setTimeout(() => {
+                    try {
+                        writeDevLangBundles()
+                        server.ws.send({ type: 'full-reload', path: '*' })
+                    } catch (error) {
+                        server.config.logger.error(`mucrm(): failed to rebuild locales.\n${error.message}`)
+                    }
+                }, 50)
+            }
+
+            for (const root of langRoots) {
+                if (fs.existsSync(root)) {
+                    server.watcher.add(root)
+                }
+            }
+
+            server.watcher.on('change', refreshLang)
+            server.watcher.on('add', refreshLang)
+            server.watcher.on('unlink', refreshLang)
+            server.watcher.on('addDir', refreshLang)
+            server.watcher.on('unlinkDir', refreshLang)
+
             if (!settings.refresh) {
                 return
             }
@@ -200,6 +272,11 @@ export default function mucrm(options) {
                 const absolute = path.resolve(file)
 
                 if (!absolute.endsWith('.php') || !roots.some((root) => absolute.startsWith(root))) {
+                    return
+                }
+
+                // Alterações em lang/ já são tratadas por refreshLang.
+                if (isLangSourceFile(absolute, langRoots)) {
                     return
                 }
 
@@ -231,14 +308,14 @@ function resolveOptions(options) {
 
     if (input.length === 0) {
         throw new Error(
-            'mucrm(): nenhum tema com vue/app.js ou react/app.jsx em themes/. '
-            + 'Crie a entrada ou rode "php mucrm publish:inertia vue".'
+            'mucrm(): no theme with vue/app.js or react/app.jsx under themes/. '
+            + 'Add an entry or run "php mucrm publish:inertia vue".'
         )
     }
 
     for (const entry of input) {
         if (!fs.existsSync(path.resolve(entry))) {
-            throw new Error(`mucrm(): a entrada "${entry}" não existe.`)
+            throw new Error(`mucrm(): entry "${entry}" does not exist.`)
         }
     }
 
@@ -250,7 +327,7 @@ function resolveOptions(options) {
     }
 }
 
-/** Primeira entrada de cada tema: themes/{tema}/vue/app.js, react/app.jsx... */
+/** First matching entry per theme: themes/{theme}/vue/app.js, react/app.jsx, … */
 function themeEntries() {
     if (!fs.existsSync(THEMES_DIR)) {
         return []
@@ -263,7 +340,7 @@ function themeEntries() {
         .sort()
 }
 
-/** themes/{tema}/{vue|react} do arquivo que importa, ou null. */
+/** themes/{theme}/{vue|react} for the importing file, or null. */
 function themeRoot(importer) {
     if (!importer) {
         return null
@@ -285,7 +362,7 @@ function trimSlashes(value) {
     return String(value).replace(/^\/+|\/+$/g, '')
 }
 
-/** JSON {nome: {uri, methods}} lido no dev e no build. Não é um comando à parte. */
+/** JSON {name: {uri, methods}} for dev and build. Not a separate CLI command. */
 function exportRoutes(root) {
     const php = process.env.PHP_BINARY || 'php'
     const script = path.join(RUNTIME, 'routes.php')
@@ -296,15 +373,150 @@ function exportRoutes(root) {
     })
 
     if (result.error) {
-        throw new Error(`mucrm(): não consegui executar o php (${php}).\n${result.error.message}`)
+        throw new Error(`mucrm(): could not run php (${php}).\n${result.error.message}`)
     }
 
     const line = (result.stdout || '').trim()
 
     if (result.status !== 0 || !line.startsWith('{')) {
-        const detail = (result.stderr || result.stdout || 'sem saída').trim()
-        throw new Error(`mucrm(): não consegui ler as rotas do projeto.\n${detail}`)
+        const detail = (result.stderr || result.stdout || 'no output').trim()
+        throw new Error(`mucrm(): could not read project routes.\n${detail}`)
     }
 
     return line
+}
+
+/**
+ * Per-locale catalogs via Translator (resources/js/lang.php). Same pattern as routes.
+ *
+ * @returns {Record<string, Record<string, any>>}
+ */
+function exportLangCatalogs(root) {
+    const php = process.env.PHP_BINARY || 'php'
+    const script = path.join(RUNTIME, 'lang.php')
+    const result = spawnSync(php, [script, root], {
+        cwd: root,
+        encoding: 'utf8',
+        windowsHide: true,
+        maxBuffer: 64 * 1024 * 1024,
+    })
+
+    if (result.error) {
+        throw new Error(`mucrm(): could not run php (${php}).\n${result.error.message}`)
+    }
+
+    const line = (result.stdout || '').trim()
+
+    if (result.status !== 0 || !line.startsWith('{')) {
+        const detail = (result.stderr || result.stdout || 'no output').trim()
+        throw new Error(`mucrm(): could not read project locales.\n${detail}`)
+    }
+
+    try {
+        return JSON.parse(line)
+    } catch (error) {
+        throw new Error(`mucrm(): invalid locale JSON.\n${error.message}`)
+    }
+}
+
+/**
+ * @param {Record<string, Record<string, any>>} catalogs
+ * @returns {{ files: list<{fileName: string, source: string}>, manifest: Record<string, {file: string, hash: string}> }}
+ */
+function materializeLangBundles(catalogs) {
+    const files = []
+    const manifest = {}
+    const keep = new Set()
+
+    for (const locale of Object.keys(catalogs).sort()) {
+        const json = JSON.stringify(catalogs[locale])
+        const hash = createHash('sha256').update(json).digest('hex').slice(0, 16)
+        const fileName = `assets/lang/${locale}-${hash}.js`
+        const source = `export default ${json};\n`
+
+        keep.add(path.basename(fileName))
+        files.push({ fileName, source })
+        manifest[locale] = { file: fileName, hash }
+    }
+
+    return { files, manifest, keep }
+}
+
+/**
+ * Writes bundles to disk (in dev, PHP serves public/build while Vite only does HMR).
+ *
+ * @param {string} buildDir
+ * @param {Record<string, Record<string, any>>} catalogs
+ */
+function writeLangBundles(buildDir, catalogs) {
+    const { files, manifest, keep } = materializeLangBundles(catalogs)
+    const assetDir = path.join(buildDir, 'assets', 'lang')
+    const langDir = path.join(buildDir, 'lang')
+
+    fs.mkdirSync(assetDir, { recursive: true })
+    fs.mkdirSync(langDir, { recursive: true })
+
+    for (const { fileName, source } of files) {
+        const absolute = path.join(buildDir, fileName)
+        fs.mkdirSync(path.dirname(absolute), { recursive: true })
+
+        if (fs.existsSync(absolute) && fs.readFileSync(absolute, 'utf8') === source) {
+            continue
+        }
+
+        fs.writeFileSync(absolute, source)
+    }
+
+    fs.writeFileSync(path.join(langDir, 'manifest.json'), `${JSON.stringify(manifest, null, 4)}\n`)
+
+    for (const entry of fs.readdirSync(assetDir)) {
+        if (!keep.has(entry) && entry.endsWith('.js')) {
+            fs.unlinkSync(path.join(assetDir, entry))
+        }
+    }
+
+    // Drop the old public/build/lang/*.js layout (before assets/lang/).
+    for (const entry of fs.readdirSync(langDir)) {
+        if (entry.endsWith('.js')) {
+            fs.unlinkSync(path.join(langDir, entry))
+        }
+    }
+}
+
+/** Locale source roots: app lang/ plus the framework engine/lang. */
+function langWatchRoots(root) {
+    const roots = [path.resolve(root, 'lang')]
+    const engineLang = path.resolve(RUNTIME, '..', '..', 'engine', 'lang')
+
+    if (fs.existsSync(engineLang)) {
+        roots.push(engineLang)
+    }
+
+    return roots
+}
+
+/**
+ * @param {string} absolute
+ * @param {string[]} roots
+ */
+function isLangSourceFile(absolute, roots) {
+    const under = roots.some((root) => absolute === root || absolute.startsWith(root + path.sep))
+
+    if (!under) {
+        return false
+    }
+
+    if (fs.existsSync(absolute) && fs.statSync(absolute).isDirectory()) {
+        return true
+    }
+
+    return /\.(php|json)$/i.test(absolute)
+}
+
+export {
+    exportLangCatalogs,
+    materializeLangBundles,
+    writeLangBundles,
+    langWatchRoots,
+    isLangSourceFile,
 }

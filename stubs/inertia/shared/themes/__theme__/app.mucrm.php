@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="<?= e(str_replace('_', '-', \MUCRM\engine\support\translator::get_locale())) ?>">
 
 <head>
     <meta charset="UTF-8" />
@@ -9,6 +9,7 @@
     <link rel="icon" href="<?= e(src('images/favicon.ico')) ?>" type="image/x-icon" />
     <title><?= title() ?></title>
 
+    <?= js_lang() ?>
     <?= vite() ?>
 </head>
 

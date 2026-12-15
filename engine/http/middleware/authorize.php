@@ -5,13 +5,13 @@ namespace MUCRM\engine\http\middleware;
 use MUCRM\engine\auth\permissions;
 
 /**
- * Middleware can:{permissão}: só deixa passar quem tem a permissão de app/permissions.php.
- * Já vem no framework, não precisa criar.
+ * Middleware can:{permission}: only callers with that permission from app/permissions.php.
+ * It ships with the framework; you do not create it.
  *
  *   uri::group(['middleware' => ['admin', 'can:product.manage']], function () { ... });
- *   uri::get('/relatorios', [reports_handler::class, 'index'])->middleware('can:reports.view');
+ *   uri::get('/reports', [reports_handler::class, 'index'])->middleware('can:reports.view');
  *
- * Sem a permissão: 403 (JSON { message } em API/JSON, a página de erro 403 no site).
+ * Without the permission: 403 (JSON { message } on API/JSON, the 403 error page on the site).
  */
 class authorize extends middleware
 {

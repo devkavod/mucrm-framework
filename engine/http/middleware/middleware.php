@@ -3,7 +3,7 @@
 namespace MUCRM\engine\http\middleware;
 
 /**
- * Classe base dos middlewares.
+ * Base class for middleware.
  *
  *   // app/http/middlewares/ensure_active.php
  *   class ensure_active extends middleware
@@ -18,20 +18,20 @@ namespace MUCRM\engine\http\middleware;
  *
  *   uri::group(['middleware' => ['active']], function () { ... });
  *
- * Crie com: php mucrm make:middleware ensure_active --alias=active
+ * Create one with: php mucrm make:middleware ensure_active --alias=active
  */
 abstract class middleware
 {
     protected string $alias = '';
 
     /**
-     * Executa a verificação. Devolva false para interromper a requisição (antes,
-     * responda ou redirecione, ex.: res()->to('/')).
+     * Runs the check. Return false to stop the request (answer or redirect
+     * first, e.g. res()->to('/')).
      */
     abstract public function handle(): bool;
 
     /**
-     * Alias usado nas rotas ('' quando a classe não define um).
+     * Alias used on routes ('' when the class does not define one).
      */
     public function get_alias(): string
     {

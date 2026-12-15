@@ -11,37 +11,37 @@ use MUCRM\engine\support\request;
 use MUCRM\engine\support\request_context;
 
 /**
- * Uma linha da trilha de auditoria (tabela audits): quem mudou o quê, quando e de onde.
+ * One row of the audit trail (audits table): who changed what, when and from where.
  *
- * As linhas são gravadas pela trait auditable; o app só lê:
+ * Rows are written by the auditable trait; the app only reads them:
  *
  *   foreach ($cliente->audits as $audit) {
  *       $audit->event;          // created, updated, deleted, restored, anonymized
  *       $audit->changes();      // ['limite_credito' => ['antes' => '5000.00', 'depois' => '7500.00']]
- *       $audit->user;           // quem fez (o model do usuário), ou null
- *       $audit->ip;             // IP real (respeita os proxies confiáveis)
- *       $audit->request_id;     // o mesmo do log daquela requisição
+ *       $audit->user;           // who did it (the user model), or null
+ *       $audit->ip;             // real IP (honors trusted proxies)
+ *       $audit->request_id;     // the same one as that request's log
  *       $audit->created_at;
  *   }
  *
- * A tabela vem de php mucrm publish:audits (migration). Em config/system.php:
+ * The table comes from php mucrm publish:audits (migration). In config/system.php:
  *
  *   'audit' => [
- *       'connection'     => null,  // banco da tabela audits; null = o padrão
- *       'retention_days' => null,  // o model:prune apaga as mais velhas; null = guarda sempre
+ *       'connection'     => null,  // database of the audits table; null = the default
+ *       'retention_days' => null,  // model:prune deletes the older ones; null = keep forever
  *   ],
  *
- * Fora de uma requisição (comando, job), o autor vem de audit::as_user() ou de
- * audit::resolve_user_using(); sem eles fica null.
+ * Outside a request (command, job), the author comes from audit::as_user() or
+ * audit::resolve_user_using(); without those it stays null.
  */
 class audit extends model
 {
     use prunable;
 
-    /** Valor que substitui um dado pessoal apagado pela anonimização. */
+    /** Value that replaces personal data removed by anonymization. */
     public const ANONYMIZED = '[anonimizado]';
 
-    /** Valor gravado no lugar de um campo com cast encrypted: mostra que mudou sem expor. */
+    /** Value stored in place of an encrypted-cast field: shows it changed without exposing it. */
     public const ENCRYPTED = '[cifrado]';
 
     protected string $table = 'audits';
@@ -53,13 +53,13 @@ class audit extends model
         'new_values' => 'array',
     ];
 
-    /** true dentro de audit::without_auditing(). */
+    /** true inside audit::without_auditing(). */
     private static bool $paused = false;
 
-    /** Autor fixado por audit::as_user() (comando, job). */
+    /** Author pinned by audit::as_user() (command, job). */
     private static ?object $actingUser = null;
 
-    /** true enquanto audit::as_user() estiver ativo (o autor pode ser null de propósito). */
+    /** true while audit::as_user() is active (the author may be null on purpose). */
     private static bool $actingSet = false;
 
     /** @var (callable(): ?object)|null */
@@ -67,7 +67,7 @@ class audit extends model
 
     public function __construct(array $attributes = [], bool $exists = false)
     {
-        // A tabela pode ficar em outro banco (config system.audit.connection).
+        // The table can live on another database (config system.audit.connection).
         $connection = function_exists('config') ? config('system.audit.connection') : null;
 
         if (is_string($connection) && $connection !== '') {
@@ -77,20 +77,20 @@ class audit extends model
         parent::__construct($attributes, $exists);
     }
 
-    /** O registro auditado (cliente, pedido...). */
+    /** The audited record (customer, order...). */
     public function auditable()
     {
         return $this->morph_to('auditable');
     }
 
-    /** Quem fez a alteração, ou null (comando, job, sistema). */
+    /** Who made the change, or null (command, job, system). */
     public function user()
     {
         return $this->morph_to('user');
     }
 
     /**
-     * Campos alterados, com o antes e o depois.
+     * Changed fields, with the before and the after.
      *
      * @return array<string, array{antes: mixed, depois: mixed}>
      */
@@ -112,8 +112,8 @@ class audit extends model
     }
 
     /**
-     * Grava uma linha de auditoria para o model. Usado pela trait auditable e pela
-     * anonimização; o app normalmente não chama.
+     * Writes an audit row for the model. Used by the auditable trait and by
+     * anonymization; the app usually does not call this.
      *
      * @param array<string, mixed>|null $old
      * @param array<string, mixed>|null $new
@@ -145,7 +145,7 @@ class audit extends model
     }
 
     /**
-     * Roda o callback sem gravar auditoria (importação em massa, correção de sistema).
+     * Runs the callback without writing an audit (bulk import, system fix).
      *
      *   audit::without_auditing(fn () => $cliente->save());
      */
@@ -161,14 +161,14 @@ class audit extends model
         }
     }
 
-    /** Indica se a gravação está pausada (dentro de without_auditing). */
+    /** Whether writing is paused (inside without_auditing). */
     public static function paused(): bool
     {
         return self::$paused;
     }
 
     /**
-     * Roda o callback com um autor fixo: um comando ou job que age em nome de alguém.
+     * Runs the callback with a fixed author: a command or job acting on someone's behalf.
      *
      *   audit::as_user($operador, fn () => $importacao->processar());
      */
@@ -189,7 +189,7 @@ class audit extends model
     }
 
     /**
-     * Troca a forma de descobrir o autor (outro guard, usuário do job). null volta ao padrão.
+     * Changes how the author is found (another guard, the job's user). null goes back to the default.
      *
      * @param (callable(): ?object)|null $resolver
      */
@@ -199,8 +199,8 @@ class audit extends model
     }
 
     /**
-     * Autor da alteração: as_user(), o resolver do app, o usuário do token da API ou
-     * o usuário logado na sessão. Fora de uma requisição, null.
+     * Author of the change: as_user(), the app resolver, the API token's user or
+     * the user logged in on the session. Outside a request, null.
      */
     public static function current_user(): ?object
     {
@@ -224,7 +224,7 @@ class audit extends model
             return $apiUser;
         }
 
-        // Só consulta a sessão se ela já existe: auditar não abre sessão.
+        // Only reads the session if it already exists: auditing does not start a session.
         if (isset($_SESSION) && is_array($_SESSION) && isset($_SESSION['user_id'])) {
             $user = \MUCRM\engine\support\auth\auth::user('user');
 
@@ -235,8 +235,8 @@ class audit extends model
     }
 
     /**
-     * Troca, nas auditorias do registro, os valores dos campos pelo marcador de
-     * anonimizado. Sem $fields, troca todos. Devolve quantas linhas mudaram.
+     * Replaces field values in this record's audits with the anonymized marker.
+     * Without $fields, replaces all of them. Returns how many rows changed.
      *
      * @param list<string>|null $fields
      */
@@ -267,8 +267,8 @@ class audit extends model
     }
 
     /**
-     * O model:prune apaga as auditorias mais velhas que system.audit.retention_days.
-     * Sem prazo configurado, nada é apagado.
+     * model:prune deletes audits older than system.audit.retention_days.
+     * With no retention configured, nothing is deleted.
      */
     public function prunable(): builder
     {
@@ -281,7 +281,7 @@ class audit extends model
         return static::query()->where('created_at', '<', date('Y-m-d\TH:i:s', clock::now() - $days * 86400));
     }
 
-    /** Prazo de guarda das auditorias, em dias, ou null (para sempre). */
+    /** How long audits are kept, in days, or null (forever). */
     public static function retention_days(): ?int
     {
         $days = function_exists('config') ? config('system.audit.retention_days') : null;
@@ -309,7 +309,7 @@ class audit extends model
         return $values;
     }
 
-    /** Há uma requisição HTTP neste processo (ou uma do test_case)? */
+    /** Is there an HTTP request in this process (or one from test_case)? */
     private static function in_request(): bool
     {
         return PHP_SAPI !== 'cli' || kernel::running_in_process();

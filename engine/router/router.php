@@ -3,7 +3,7 @@
 namespace MUCRM\engine\router;
 
 /**
- * API fluente de registro de rotas (usada pela facade uri).
+ * Fluent route registration API (used by the uri facade).
  *
  *   uri::get('/', [home_handler::class, 'index'])->name('home');
  *
@@ -11,32 +11,32 @@ namespace MUCRM\engine\router;
  *       uri::get('/dashboard', [dashboard_handler::class, 'index'])->name('admin.dashboard');
  *   });
  *
- * Os formatos de handler aceitos estão descritos em dispatch.
+ * Accepted handler formats are described on dispatch.
  */
 class router extends dispatch
 {
     protected $currentRoute;
 
     /**
-     * Define um grupo de rotas que compartilham prefixo, middlewares e/ou isenção de CSRF.
-     * Grupos podem ser aninhados: prefixos e middlewares se acumulam.
+     * Defines a group of routes that share a prefix, middleware, and/or a CSRF exemption.
+     * Groups can nest: prefixes and middleware stack.
      *
      * @param array{prefix?: string, middleware?: string|list<string>, without_csrf?: bool} $attributes
-     * @param \Closure $callback Registra as rotas do grupo.
+     * @param \Closure $callback Registers the group's routes.
      */
     public function group(array $attributes, \Closure $callback): void
     {
-        // Guarda o estado atual para restaurá-lo ao sair do grupo (permite grupos aninhados)
+        // Saves the current state so it can be restored when the group ends (allows nested groups)
         $previousGroup         = $this->group;
         $previousMiddleware    = $this->currentMiddleware;
         $previous_without_csrf = $this->without_csrf;
 
-        // Acrescenta o prefixo do grupo ao prefixo atual
+        // Appends the group prefix to the current prefix
         if (isset($attributes['prefix'])) {
             $this->group = ($this->group ? trim($this->group, "/") : "") . "/" . trim($attributes['prefix'], "/");
         }
 
-        // Acrescenta os middlewares do grupo aos já ativos
+        // Appends the group middleware to the ones already active
         if (isset($attributes['middleware'])) {
             $newMiddleware           = is_array($attributes['middleware']) ? $attributes['middleware'] : [$attributes['middleware']];
             $this->currentMiddleware = array_merge($this->currentMiddleware, $newMiddleware);
@@ -46,21 +46,21 @@ class router extends dispatch
             $this->without_csrf = (bool) $attributes['without_csrf'];
         }
 
-        // Registra as rotas do grupo
+        // Registers the group's routes
         $callback($this);
 
-        // Restaura o estado anterior ao grupo
+        // Restores the state from before the group
         $this->group             = $previousGroup;
         $this->currentMiddleware = $previousMiddleware;
         $this->without_csrf      = $previous_without_csrf;
     }
 
     /**
-     * Registra uma rota GET.
+     * Registers a GET route.
      *
-     * @param string      $route   Caminho da URL; aceita parâmetros como '/perfil/{name:string}'.
-     * @param mixed       $handler Handler da rota (ex.: [home_handler::class, 'index']).
-     * @param string|null $name    Nome da rota (alternativa a ->name()).
+     * @param string      $route   URL path; accepts parameters such as '/profile/{name:string}'.
+     * @param mixed       $handler Route handler (e.g. [home_handler::class, 'index']).
+     * @param string|null $name    Route name (alternative to ->name()).
      */
     public function get(string $route, $handler, ?string $name = null): router
     {
@@ -70,11 +70,11 @@ class router extends dispatch
     }
 
     /**
-     * Registra uma rota POST.
+     * Registers a POST route.
      *
-     * @param string      $route   Caminho da URL (ex.: '/login').
-     * @param mixed       $handler Handler da rota.
-     * @param string|null $name    Nome da rota.
+     * @param string      $route   URL path (e.g. '/login').
+     * @param mixed       $handler Route handler.
+     * @param string|null $name    Route name.
      */
     public function post(string $route, $handler, ?string $name = null): router
     {
@@ -84,11 +84,11 @@ class router extends dispatch
     }
 
     /**
-     * Registra uma rota DELETE (em formulários HTML, envie _method=DELETE via POST).
+     * Registers a DELETE route (in HTML forms, send _method=DELETE via POST).
      *
-     * @param string      $route   Caminho da URL.
-     * @param mixed       $handler Handler da rota.
-     * @param string|null $name    Nome da rota.
+     * @param string      $route   URL path.
+     * @param mixed       $handler Route handler.
+     * @param string|null $name    Route name.
      */
     public function delete(string $route, $handler, ?string $name = null): router
     {
@@ -98,11 +98,11 @@ class router extends dispatch
     }
 
     /**
-     * Registra uma rota PUT (em formulários HTML, envie _method=PUT via POST).
+     * Registers a PUT route (in HTML forms, send _method=PUT via POST).
      *
-     * @param string      $route   Caminho da URL.
-     * @param mixed       $handler Handler da rota.
-     * @param string|null $name    Nome da rota.
+     * @param string      $route   URL path.
+     * @param mixed       $handler Route handler.
+     * @param string|null $name    Route name.
      */
     public function put(string $route, $handler, ?string $name = null): router
     {
@@ -112,11 +112,11 @@ class router extends dispatch
     }
 
     /**
-     * Registra uma rota PATCH (em formulários HTML, envie _method=PATCH via POST).
+     * Registers a PATCH route (in HTML forms, send _method=PATCH via POST).
      *
-     * @param string      $route   Caminho da URL.
-     * @param mixed       $handler Handler da rota.
-     * @param string|null $name    Nome da rota.
+     * @param string      $route   URL path.
+     * @param mixed       $handler Route handler.
+     * @param string|null $name    Route name.
      */
     public function patch(string $route, $handler, ?string $name = null): router
     {
@@ -126,9 +126,9 @@ class router extends dispatch
     }
 
     /**
-     * Dá um nome à última rota registrada, para gerar URLs com route('nome').
+     * Names the last registered route, so URLs can be built with route('name').
      *
-     * @param string $name Nome único da rota.
+     * @param string $name Unique route name.
      */
     public function name(string $name): router
     {
@@ -138,9 +138,9 @@ class router extends dispatch
     }
 
     /**
-     * Acrescenta middlewares à última rota registrada (além dos do grupo).
+     * Adds middleware to the last registered route (on top of the group's).
      *
-     *   uri::get('/relatorios', [reports_handler::class, 'index'])->middleware('auth:user', 'can:reports.view');
+     *   uri::get('/reports', [reports_handler::class, 'index'])->middleware('auth:user', 'can:reports.view');
      */
     public function middleware(string ...$middleware): router
     {
@@ -156,7 +156,7 @@ class router extends dispatch
     }
 
     /**
-     * Desativa a verificação de CSRF na última rota registrada (webhooks, integrações externas).
+     * Turns off CSRF verification on the last registered route (webhooks, external integrations).
      */
     public function without_csrf(): router
     {

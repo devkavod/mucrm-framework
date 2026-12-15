@@ -3,21 +3,18 @@
 namespace MUCRM\engine\router;
 
 /**
- * Trait router_regex_trait
- *
- * Fornece funcionalidades de processamento de expressões regulares para o roteamento.
- * Permite a conversão de parâmetros amigáveis (ex: {id:number}) em padrões Regex válidos.
+ * Turns friendly route parameters (e.g. {id:number}) into regex patterns.
  */
 trait router_regex_trait
 {
     protected array $currentBindings = [];
 
     /**
-     * Mapeamento de apelidos para padrões de Expressão Regular.
+     * Alias names mapped to regular-expression patterns.
      *
-     * - 'string': Alfanuméricos, hífens, underscores e colchetes.
-     * - 'number': Apenas caracteres numéricos (0-9).
-     * - 'any': Qualquer caractere exceto a barra (/).
+     * - 'string': alphanumerics, hyphens, underscores, and brackets.
+     * - 'number': digits only (0-9).
+     * - 'any': anything except a slash (/).
      *
      * @var array<string, string>
      */
@@ -28,13 +25,13 @@ trait router_regex_trait
     ];
 
     /**
-     * Converte os placeholders de uma rota em padrões Regex capturáveis.
+     * Turns a route's placeholders into capturing regex patterns.
      *
-     * Exemplo: '/perfil/{nome:string}' vira '/perfil/([a-zA-Z0-9\-_]+)'
+     * Example: '/profile/{name:string}' becomes '/profile/([a-zA-Z0-9\-_]+)'
      *
-     * @param string $route A string original da rota definida no arquivo de rotas.
+     * @param string $route The route string as written in the routes file.
      *
-     * @return string A rota processada pronta para ser usada com preg_match.
+     * @return string The processed route, ready for preg_match.
      */
     protected function parse_route(string $route): string
     {

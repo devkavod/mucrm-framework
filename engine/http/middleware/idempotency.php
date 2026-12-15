@@ -6,10 +6,10 @@ use MUCRM\engine\http\idempotency as store;
 use MUCRM\engine\http\status;
 
 /**
- * Idempotência HTTP via cabeçalho Idempotency-Key (escrita: POST/PUT/PATCH/DELETE).
- * Já entra no kernel. Sem a chave, passa direto.
+ * HTTP idempotency via the Idempotency-Key header (writes: POST/PUT/PATCH/DELETE).
+ * Already in the kernel. Without the key, the request goes straight through.
  *
- *   // na rota, se tirar o global:
+ *   // on the route, if you drop the global one:
  *   uri::group(['middleware' => ['idempotency']], function () { ... });
  */
 class idempotency extends middleware
@@ -37,13 +37,13 @@ class idempotency extends middleware
     }
 
     /**
-     * Roda o pedido uma vez só por chave: a primeira passa (e a resposta fica gravada),
-     * a repetida recebe a mesma resposta sem rodar de novo, a que ainda está rodando
-     * recebe 409 e a mesma chave com outro corpo recebe 422. Também usado pelo
-     * webhook.signature, com o id do evento.
+     * Runs the request once per key: the first one goes through (and the response is stored),
+     * a repeat gets the same response without running again, one still in progress
+     * gets 409, and the same key with a different body gets 422. Also used by
+     * webhook.signature, with the event id.
      *
-     * @param string $label              Nome da chave nas mensagens (Idempotency-Key, X-Webhook-Id).
-     * @param bool   $retryOnServerError Resposta 5xx não fica gravada: a nova tentativa roda de novo.
+     * @param string $label              Key name in the messages (Idempotency-Key, X-Webhook-Id).
+     * @param bool   $retryOnServerError A 5xx response is not stored: the next attempt runs again.
      */
     public static function guard(string $key, string $label = store::HEADER, bool $retryOnServerError = false): bool
     {
@@ -87,7 +87,7 @@ class idempotency extends middleware
         }
 
         if (!store::begin($key, $fingerprint, 86400, $retryOnServerError)) {
-            // Corrida: outra requisição gravou pending neste instante.
+            // Race: another request stored pending at this moment.
             $again = store::get($key);
 
             if (is_array($again) && ($again['status'] ?? '') === 'completed') {

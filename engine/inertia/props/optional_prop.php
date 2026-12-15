@@ -3,7 +3,7 @@
 namespace MUCRM\engine\inertia\props;
 
 /**
- * Fora da primeira visita; só é calculada quando um partial reload a pede:
+ * Left off the first visit; resolved only when a partial reload asks for it:
  *
  *   'users' => inertia()->optional(fn () => user::all())
  *   router.reload({ only: ['users'] })

@@ -5,20 +5,20 @@ namespace MUCRM\engine\console;
 use MUCRM\engine\eloquent\container;
 
 /**
- * route:list — lista as rotas registradas (routes/*.php e app/modules/{modulo}/routes*.php).
+ * route:list — lists the registered routes (routes/*.php and app/modules/{module}/routes*.php).
  *
  *   php mucrm route:list
- *   php mucrm route:list --name=admin.*     só as rotas cujo nome casa com o padrão (* = qualquer coisa)
+ *   php mucrm route:list --name=admin.*     only routes whose name matches the pattern (* = anything)
  *   php mucrm route:list --method=POST
- *   php mucrm route:list --path=/api*       só as URIs que casam com o padrão
+ *   php mucrm route:list --path=/api*       only URIs that match the pattern
  *
- * Mostra método, URI, nome (o que vai em to()), handler e middlewares. "sem CSRF" marca as
- * rotas com without_csrf().
+ * Shows method, URI, name (what goes in to()), handler and middlewares. "no CSRF" marks
+ * routes with without_csrf().
  */
 final class route_list_command
 {
     /**
-     * @param list<string> $argv Argumentos no formato do CLI: [0 => 'mucrm', 1 => comando, 2.. => argumentos].
+     * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
      */
     public function handle(array $argv, output $out): int
     {
@@ -30,8 +30,8 @@ final class route_list_command
                 continue;
             }
 
-            $out->error("ERRO: opção desconhecida: {$arg}");
-            $out->error('Uso: php mucrm route:list [--name=admin.*] [--method=GET] [--path=/api*]');
+            $out->error("ERROR: unknown option: {$arg}");
+            $out->error('Usage: php mucrm route:list [--name=admin.*] [--method=GET] [--path=/api*]');
 
             return 1;
         }
@@ -39,12 +39,12 @@ final class route_list_command
         $rows = $this->rows($filters);
 
         if ($rows === []) {
-            $out->line('Nenhuma rota encontrada.');
+            $out->line('No route found.');
 
             return 0;
         }
 
-        $headers = ['MÉTODO', 'URI', 'NOME', 'HANDLER', 'MIDDLEWARE'];
+        $headers = ['METHOD', 'URI', 'NAME', 'HANDLER', 'MIDDLEWARE'];
         $widths  = array_map('mb_strlen', $headers);
 
         foreach ($rows as $row) {
@@ -60,7 +60,7 @@ final class route_list_command
         }
 
         $out->line();
-        $out->line(count($rows) === 1 ? '1 rota.' : count($rows) . ' rotas.');
+        $out->line(count($rows) === 1 ? '1 route.' : count($rows) . ' routes.');
 
         return 0;
     }
@@ -99,7 +99,7 @@ final class route_list_command
                 $middlewares = array_map('strval', array_filter((array) ($data['middlewares'] ?? []), 'is_string'));
 
                 if (!empty($data['without_csrf'])) {
-                    $middlewares[] = 'sem CSRF';
+                    $middlewares[] = 'no CSRF';
                 }
 
                 $rows[] = [$method, $uri, $name, $this->handler($data['handler'] ?? null), implode(', ', $middlewares)];
@@ -111,7 +111,7 @@ final class route_list_command
         return $rows;
     }
 
-    /** [classe, método], "classe:método", classe invocável ou closure → texto curto. */
+    /** [class, method], "class:method", invokable class or closure → short text. */
     private function handler(mixed $handler): string
     {
         if ($handler instanceof \Closure) {

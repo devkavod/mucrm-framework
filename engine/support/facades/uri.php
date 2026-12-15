@@ -3,7 +3,7 @@
 namespace MUCRM\engine\support\facades;
 
 /**
- * facade oficial v3 para o roteador MUCRM.
+ * Official v3 facade for the MUCRM router.
  *
  * @method static void group(array $attributes, \Closure $callback)
  * @method static \MUCRM\engine\router\router get(string $route, $handler, ?string $name = null)

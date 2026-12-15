@@ -5,7 +5,7 @@ import mucrm from './vendor/devkavod/mucrm-framework/resources/js/vite.js'
 
 export default defineConfig({
     plugins: [
-        mucrm(), // entradas: themes/*/vue/app.js e themes/*/react/app.jsx
+        mucrm(), // entries: themes/*/vue/app.js and themes/*/react/app.jsx
         vue(),
         tailwindcss(),
     ],

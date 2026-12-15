@@ -6,11 +6,11 @@ use MUCRM\engine\core\kernel;
 use MUCRM\engine\template\view;
 
 /**
- * Stack de views do projeto: php (padrão), vue ou react.
+ * View stack of the project: php (default), vue, or react.
  *
- * Definida em config/system.php ('stack' => 'php'). Sem a chave — projetos anteriores
- * à 2.3 —, a stack é deduzida da entrada JavaScript do tema ativo (vue/app.js →
- * vue, react/app.jsx → react) e, sem entrada, é php.
+ * Set in config/system.php ('stack' => 'php'). Without the key — projects from
+ * before 2.3 — the stack is inferred from the active theme's JavaScript entry
+ * (vue/app.js → vue, react/app.jsx → react). With no entry, it is php.
  */
 final class stack
 {
@@ -22,13 +22,13 @@ final class stack
 
     public const ALL = [self::PHP, self::VUE, self::REACT];
 
-    /** Entradas JavaScript de cada stack, na ordem procurada no tema. */
+    /** JavaScript entries for each stack, in the order searched in the theme. */
     public const ENTRIES = [
         self::VUE   => ['vue/app.js', 'vue/app.ts'],
         self::REACT => ['react/app.jsx', 'react/app.tsx', 'react/app.js'],
     ];
 
-    /** Stack configurada (system.stack) ou deduzida do tema. */
+    /** Configured stack (system.stack), or the one inferred from the theme. */
     public static function current(): string
     {
         $configured = self::configured();
@@ -43,9 +43,9 @@ final class stack
     }
 
     /**
-     * Valor de system.stack, ou null quando a chave não existe.
+     * Value of system.stack, or null when the key is missing.
      *
-     * @throws \InvalidArgumentException Valor fora de php, vue e react.
+     * @throws \InvalidArgumentException Value is not php, vue, or react.
      */
     public static function configured(): ?string
     {
@@ -66,7 +66,7 @@ final class stack
         return $value;
     }
 
-    /** O projeto usa TypeScript na stack (entrada app.ts / app.tsx no tema). */
+    /** Whether the project uses TypeScript for this stack (app.ts / app.tsx in the theme). */
     public static function typescript(string $stack, ?string $theme = null): bool
     {
         $entry = self::entry_in($theme !== null ? [$theme] : view::theme_stack(), $stack);
@@ -74,7 +74,7 @@ final class stack
         return $entry !== null && preg_match('/\.tsx?$/', $entry[1]) === 1;
     }
 
-    /** Extensão dos arquivos de view da stack (.mucrm.php, .vue, .jsx ou .tsx). */
+    /** View file extension for the stack (.mucrm.php, .vue, .jsx, or .tsx). */
     public static function extension(string $stack, bool $typescript = false): string
     {
         return match ($stack) {
@@ -85,10 +85,10 @@ final class stack
     }
 
     /**
-     * Primeira entrada JavaScript existente nos temas informados.
+     * First JavaScript entry that exists in the given themes.
      *
      * @param list<string> $themes
-     * @return array{0: string, 1: string}|null [stack, caminho relativo à raiz]
+     * @return array{0: string, 1: string}|null [stack, path relative to the root]
      */
     public static function entry_in(array $themes, ?string $only = null): ?array
     {

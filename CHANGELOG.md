@@ -5,6 +5,34 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [3.44.0] - 2026-12-15
+
+### Adicionado
+
+- MUCRM Translator completo em cima do Translator já existente: `available_locales()`,
+  grupos `.json` (merge depois do PHP; app por cima do engine), validação de
+  locale (`[A-Za-z0-9_\-]+`) e `translator::catalog()` / `groups_for()`.
+- Compilador `lang_compiler` e CLI opcional `lang:list` / `lang:build` /
+  `lang:clear` / `lang:publish`. Bundles ESM em
+  `public/build/assets/lang/{locale}-{hash}.js` + `public/build/lang/manifest.json`.
+- Integração Vite nativa (mesmo padrão das rotas): `resources/js/lang.php` +
+  plugin `mucrm()` — `npm run build` emite os bundles via `emitFile`;
+  `npm run dev` grava em disco e observa `lang/` (e `engine/lang`) sem comando
+  manual. Stubs em `stubs/lang/{pt_BR,en}/`.
+- Frontend `@mucrm/lang.js`: `t()`, `t.choice()`, `t.load()`, locale/fallback;
+  props Inertia `locale` e `fallbackLocale` (sem catálogo nas shared props).
+  Inicialização: `bootFromPage()` + `hydrateFromWindow()` (MUCRM Translator Initialization).
+- `js_lang()` na root view: embute o catálogo do idioma ativo (+ fallback) em
+  `window.__MUCRM_TRANSLATOR__` para o `t()` no primeiro paint, sem flash de chaves
+  ao trocar o locale.
+- `intended_url()` + `localeSwitchUrl()`: troca de idioma volta para a URL atual
+  (`?redirect=` seguro ou Referer), sem cair na home.
+- `publish:inertia` e o skeleton já saem com MUCRM Translator + toasts prontos:
+  `lang/` (pt_BR/en), middleware `set_locale`, rota `locale.switch`, `js_lang()` +
+  `bootFromPage` no layout, `t()` na Welcome, `availableLocales` no
+  `config/inertia.php`, e `Toaster` + `router.on('flash')` no `app.js` / `app.jsx`
+  (vue-sonner / sonner).
+
 ## [3.43.0] - 2026-12-13
 
 ### Adicionado

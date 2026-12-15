@@ -5,40 +5,37 @@ namespace MUCRM\engine\eloquent\relations;
 use MUCRM\engine\eloquent\{builder, model};
 
 /**
- * Classe base abstrata para todas as relações do ORM.
- * Define a interface e o comportamento comum para todas as relações do Eloquent
- * (has_one, has_many, belongs_to e belongs_to_many). Esta classe atua como um proxy
- * para o Query builder subjacente.
+ * Base class for every ORM relation.
+ * Shared behavior for has_one, has_many, belongs_to, and belongs_to_many.
+ * Acts as a proxy for the underlying query builder.
  */
 abstract class relation
 {
     /**
-     * Instância do builder para a tabela relacionada.
+     * Builder for the related table.
      */
     protected builder $query;
 
     /**
-     * model pai que contém a relação.
+     * Parent model that owns the relation.
      */
     protected model $parent;
 
     /**
-     * Nome da coluna de chave estrangeira.
+     * Foreign key column name.
      */
     protected string $foreignKey;
 
     /**
-     * Nome da coluna de chave local.
+     * Local key column name.
      */
     protected string $localKey;
 
     /**
-     * Construtor da relação base.
-     *
-     * @param builder $query Instância do Query builder da tabela relacionada.
-     * @param model $parent Instância do model pai da relação.
-     * @param string $foreignKey Nome da coluna de chave estrangeira.
-     * @param string $localKey Nome da coluna de chave local.
+     * @param builder $query Query builder for the related table.
+     * @param model $parent Parent model of the relation.
+     * @param string $foreignKey Foreign key column name.
+     * @param string $localKey Local key column name.
      */
     public function __construct(builder $query, model $parent, string $foreignKey, string $localKey)
     {
@@ -49,28 +46,28 @@ abstract class relation
     }
 
     /**
-     * Retorna o nome completo da chave estrangeira com o qualificador da tabela.
+     * Qualified foreign key name.
      *
-     * @return string O nome qualificado (ex: 'posts.user_id').
+     * @return string Qualified name (e.g. 'posts.user_id').
      */
     abstract public function get_qualified_foreign_key_name(): string;
 
     /**
-     * Retorna o nome completo da chave do proprietário com o qualificador da tabela.
+     * Qualified owner key name.
      *
-     * @return string O nome qualificado (ex: 'users.id').
+     * @return string Qualified name (e.g. 'users.id').
      */
     abstract public function get_qualified_owner_key_name(): string;
 
     /**
-     * Delega dinamicamente chamadas de métodos inexistentes para o builder da relação.
+     * Forwards unknown calls to the relation's builder.
      *
-     * Permite encadear métodos do Query builder diretamente a partir da relação:
-     * Ex: $this->has_many(...)->select(...)->where(...)->get()
+     * Query builder methods can be chained from the relation:
+     * $this->has_many(...)->select(...)->where(...)->get()
      *
-     * @param string $method Nome do método chamado.
-     * @param array $parameters Argumentos passados para o método.
-     * @return mixed A própria instância da relação ou o resultado do builder.
+     * @param string $method Method name.
+     * @param array $parameters Arguments passed to the method.
+     * @return mixed This relation, or the builder's result.
      */
     public function __call($method, $parameters)
     {
@@ -84,7 +81,7 @@ abstract class relation
     }
 
     /**
-     * Obtém o nome da coluna definida como chave estrangeira.
+     * Foreign key column name.
      *
      * @return string
      */
@@ -94,7 +91,7 @@ abstract class relation
     }
 
     /**
-     * Obtém o nome da coluna definida como chave local.
+     * Local key column name.
      *
      * @return string
      */
@@ -104,37 +101,36 @@ abstract class relation
     }
 
     /**
-     * Aplica as condições (constraints) WHERE essenciais para acesso direto ($model->relacao).
+     * WHERE constraints for direct access ($model->relation).
      *
-     * Este método deve injetar as regras na query de modo que ela busque apenas
-     * os registros que pertençam à instância pai atual.
+     * Limits the query to rows that belong to the current parent.
      */
     abstract public function add_constraints(): void;
 
     /**
-     * Aplica as condições WHERE IN necessárias para o Eager Loading (uso do with).
+     * WHERE IN constraints for eager loading (with()).
      *
-     * @param array $models Lista de instâncias de models pais (para buscar as FKs em lote).
+     * @param array $models Parent models whose keys are loaded in one batch.
      */
     abstract public function add_eager_constraints(array $models): void;
 
-    // ─── Eager loading / contagem ────────────────────────────────────────────
+    // Eager loading and counts
 
     /**
-     * Coluna (qualificada) da query relacionada comparada com a chave do pai
-     * no Eager Loading e no with_count(). A comparação é feita pelo banco, então
-     * respeita collation e espaços à direita de cada driver.
+     * Qualified column on the related query compared with the parent key
+     * during eager loading and with_count(). The database does the comparison,
+     * so collation and trailing spaces follow each driver.
      */
     abstract public function get_eager_match_column(): string;
 
     /**
-     * Valor do model pai usado para o pareamento (lido direto dos atributos,
-     * sem disparar lazy loading).
+     * Parent value used for matching (read from attributes, so it does not
+     * trigger lazy loading).
      */
     abstract public function get_eager_parent_key(model $model): mixed;
 
     /**
-     * true quando a relação devolve vários registros (Collection).
+     * True when the relation returns many records (a Collection).
      */
     public function is_eager_many(): bool
     {
@@ -142,7 +138,7 @@ abstract class relation
     }
 
     /**
-     * Tabela onde o with_count() conta os registros relacionados.
+     * Table where with_count() counts related records.
      */
     public function get_count_table(): string
     {
@@ -150,8 +146,8 @@ abstract class relation
     }
 
     /**
-     * Chaves distintas (comparação exata do PHP) dos pais informados.
-     * Valores null e '' são ignorados — não apontam para nenhum registro.
+     * Distinct parent keys (exact PHP comparison).
+     * null and '' are skipped — they do not point at a record.
      *
      * @param array<int, model> $models
      * @return array<int, mixed>
@@ -174,7 +170,7 @@ abstract class relation
     }
 
     /**
-     * Identificador exato de uma chave (tipo + valor) para indexação em PHP.
+     * Exact key identity (type plus value) for indexing in PHP.
      */
     public static function key_tag(mixed $key): string
     {
@@ -182,7 +178,7 @@ abstract class relation
     }
 
     /**
-     * Lê um atributo bruto do model (aceita "tabela.coluna").
+     * Reads a raw model attribute (accepts "table.column").
      */
     protected function raw_attribute(model $model, string $key): mixed
     {
@@ -194,8 +190,8 @@ abstract class relation
     }
 
     /**
-     * Restrição que não retorna nenhum registro (pai sem chave).
-     * Usa SQL bruto: where('1', '=', '0') geraria a coluna inexistente [1].
+     * Constraint that matches no rows (parent with no key).
+     * Uses raw SQL: where('1', '=', '0') would look for a column named [1].
      */
     protected function constrain_to_nothing(): void
     {
@@ -203,9 +199,9 @@ abstract class relation
     }
 
     /**
-     * Retorna a instância do Query builder interno desta relação.
+     * Returns this relation's query builder.
      *
-     * Pode ser utilizado para manipulação direta da query SQL em montagem.
+     * Useful when you need to work on the SQL directly while it is being built.
      *
      * @return builder
      */
@@ -217,9 +213,9 @@ abstract class relation
     }
 
     /**
-     * Consulta do relacionado com as condições fixas da relação, sem o vínculo
-     * com um pai: o tipo da polimórfica, o soft delete da tabela do meio. Base do
-     * where_has(), where_doesnt_have() e with_count().
+     * Related query with the relation's fixed conditions, but not tied to one
+     * parent: the polymorphic type, the pivot table's soft delete. Used by
+     * where_has(), where_doesnt_have(), and with_count().
      */
     public function get_relation_query(): builder
     {
@@ -227,8 +223,8 @@ abstract class relation
     }
 
     /**
-     * Liga a consulta do relacionado ao pai no where_has() / where_doesnt_have():
-     * chave do pai = chave estrangeira. A polimórfica troca (compara como texto).
+     * Ties the related query to the parent in where_has() / where_doesnt_have():
+     * parent key = foreign key. Polymorphic relations compare both as text.
      */
     public function add_exists_constraint(builder $query): void
     {
@@ -236,16 +232,16 @@ abstract class relation
     }
 
     /**
-     * Executa o drop em cascata diretamente nos registros carregados desta relação.
+     * Cascades drop onto the records loaded by this relation.
      *
-     * @param string|null $childRelation Nome da relação filha para efeito dominó (opcional).
+     * @param string|null $childRelation Child relation to cascade into (optional).
      */
     public function drop(?string $childRelation = null): void
     {
-        // Executa a query da relação (o get() vai trazer a nossa Collection)
+        // Run the relation query (get() returns the collection)
         $collection = $this->get();
 
-        // Se trouxe registros, roda o drop() da própria Collection neles!
+        // If there are records, drop them through the collection itself.
         if ($collection && method_exists($collection, 'drop')) {
             $collection->drop($childRelation);
         }

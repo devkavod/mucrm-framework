@@ -5,60 +5,60 @@ namespace MUCRM\engine\router;
 use MUCRM\engine\support\{asset_guard, session, url_manager};
 
 /**
- * Motor de roteamento do MUCRM: identifica a rota da requisição, aplica CSRF e
- * middlewares e executa o handler correspondente.
+ * MUCRM router: matches the request, applies CSRF and middleware, and runs
+ * the handler.
  *
- * Formatos de handler aceitos:
- *   [home_handler::class, 'index']   classe e método
- *   'home_handler:index'             string "classe:método"
- *   gate_handler::class              classe invocável (__invoke)
+ * Accepted handler formats:
+ *   [home_handler::class, 'index']   class and method
+ *   'home_handler:index'             "class:method" string
+ *   gate_handler::class              invokable class (__invoke)
  *   function () { ... }              closure
  */
 abstract class dispatch
 {
     use router_regex_trait;
 
-    /** URL base do projeto usada para contextos de roteamento. */
+    /** Project base URL used for routing context. */
     protected string $projectUrl;
 
-    /** O caminho (uri) da requisição atual sendo mapeado. */
+    /** Path (URI) of the request currently being matched. */
     protected string $path;
 
-    /** O método HTTP da requisição atual (ex: GET, POST). */
+    /** HTTP method of the current request (e.g. GET, POST). */
     protected string $httpMethod;
 
-    /** Rotas registradas organizadas por método HTTP. */
+    /** Registered routes, grouped by HTTP method. */
     protected array $routes = [];
 
     /** @var array<string, string> Mapa O(1) nome da rota => uri template. */
     protected array $namedRoutes = [];
 
-    /** O prefixo do grupo de rotas atualmente ativo. */
+    /** Prefix of the route group currently open. */
     protected ?string $group = null;
 
-    /** O código de erro HTTP se o roteamento falhar (ex: 404, 405). */
+    /** HTTP error code when routing fails (e.g. 404, 405). */
     protected ?int $error = null;
 
-    /** Os dados da última rota registrada, usados para encadeamento de métodos. */
+    /** Data for the last registered route, used by the fluent methods. */
     protected array $lastRoute;
 
-    /** Pilha de middlewares a serem aplicados à rota atual. */
+    /** Middleware stack to apply to the route being registered. */
     protected array $currentMiddleware = [];
 
-    /** Controla se o grupo de rotas atual ignora CSRF */
+    /** Whether the current route group skips CSRF. */
     protected bool $without_csrf = false;
 
-    /** Nome da rota que atende a requisição (null antes do dispatch ou numa rota sem nome). */
+    /** Name of the route that matched (null before dispatch, or on an unnamed route). */
     protected ?string $currentRouteName = null;
 
-    /** Padrão da rota que atende a requisição (ex.: /pedidos/{id}), ou null. */
+    /** Pattern of the route that matched (e.g. /orders/{id}), or null. */
     protected ?string $currentRouteUri = null;
 
     /**
-     * Lê o caminho da URL e o método HTTP da requisição atual.
-     * Em POST, aceita _method = PUT, PATCH ou DELETE (formulários HTML).
+     * Reads the URL path and HTTP method of the current request.
+     * On POST, accepts _method = PUT, PATCH, or DELETE (HTML forms).
      *
-     * @param string $projectUrl URL base do projeto.
+     * @param string $projectUrl Project base URL.
      */
     public function __construct(string $projectUrl)
     {
@@ -68,8 +68,8 @@ abstract class dispatch
     }
 
     /**
-     * Lê de novo o caminho e o método e esquece o erro e a rota da requisição anterior.
-     * O kernel chama antes de cada requisição: no teste, várias passam pelo mesmo roteador.
+     * Reads the path and method again and forgets the previous request's error and route.
+     * The kernel calls this before each request: in tests, several share one router.
      */
     public function prepare_request(): void
     {
@@ -93,12 +93,12 @@ abstract class dispatch
     }
 
     /**
-     * Adiciona uma rota.
+     * Adds a route.
      *
-     * @param string $method Método HTTP.
-     * @param string $route Rota.
-     * @param mixed $handler Handler da rota.
-     * @param string|null $name Nome da rota.
+     * @param string $method HTTP method.
+     * @param string $route Route path.
+     * @param mixed $handler Route handler.
+     * @param string|null $name Route name.
      */
     protected function add_route(string $method, string $route, $handler, ?string $name = null): void
     {
@@ -133,9 +133,9 @@ abstract class dispatch
     }
 
     /**
-     * Define o nome da última rota adicionada.
+     * Sets the name of the last route added.
      *
-     * @param string $name Nome da rota.
+     * @param string $name Route name.
      */
     public function last_route_name(string $name): void
     {
@@ -149,8 +149,8 @@ abstract class dispatch
     }
 
     /**
-     * Nome da rota que atende a requisição atual (ex.: admin.products.index), ou null
-     * antes do dispatch, numa rota sem nome ou quando nenhuma rota casou.
+     * Name of the route matching the current request (e.g. admin.products.index), or null
+     * before dispatch, on an unnamed route, or when nothing matched.
      */
     public function current_route_name(): ?string
     {
@@ -158,9 +158,9 @@ abstract class dispatch
     }
 
     /**
-     * Padrão da rota que atende a requisição atual, como foi declarado (ex.: /pedidos/{id}),
-     * ou null antes do dispatch ou quando nenhuma rota casou. As métricas usam para agrupar
-     * por rota sem criar uma série por id.
+     * Pattern of the route matching the current request, as declared (e.g. /orders/{id}),
+     * or null before dispatch or when nothing matched. Metrics use it to group by route
+     * without a series per id.
      */
     public function current_route_uri(): ?string
     {
@@ -168,17 +168,17 @@ abstract class dispatch
     }
 
     /**
-     * Executa o roteamento da requisição atual.
+     * Routes the current request.
      *
-     * 1. Valida o token CSRF em POST, PUT, PATCH e DELETE (exceto grupos sem CSRF) → 419.
-     * 2. Responde 404 a arquivos estáticos inexistentes (.css, .png...) sem processar rotas (asset_guard).
-     * 3. Localiza a rota pelo método HTTP e pelo padrão da URL → 405 / 404.
-     * 4. Em /api/*, aplica a allowlist da API (api.allow).
-     * 5. Executa os middlewares globais e os da rota; se algum retornar false, interrompe.
-     * 6. Executa o handler, injetando os parâmetros da URL e as dependências.
+     * 1. Validates the CSRF token on POST, PUT, PATCH, and DELETE (except groups without CSRF) → 419.
+     * 2. Answers 404 for missing static files (.css, .png...) without walking routes (asset_guard).
+     * 3. Finds the route by HTTP method and URL pattern → 405 / 404.
+     * 4. On /api/*, applies the API allowlist (api.allow).
+     * 5. Runs global middleware, then the route's; if one returns false, stops.
+     * 6. Runs the handler, injecting URL parameters and dependencies.
      *
-     * @return bool true se o handler foi executado; false em erro (consulte get_error()) ou
-     *              quando um middleware interrompeu a requisição.
+     * @return bool true when the handler ran; false on error (see get_error()) or
+     *              when middleware stopped the request.
      */
     public function dispatch(): bool
     {
@@ -221,15 +221,15 @@ abstract class dispatch
                 $this->currentRouteUri  = isset($data['uri']) ? (string) $data['uri'] : null;
 
                 /**
-                 * Allowlist global da API (auth.allowed) — sempre em /api/*,
-                 * sem precisar declarar middleware no grupo de rotas.
+                 * Global API allowlist (auth.allowed) — always on /api/*,
+                 * with no middleware declared on the route group.
                  */
                 if ($this->is_api_path() && !$this->run_api_allowlist()) {
                     return false;
                 }
 
                 /**
-                 * Executa os middlewares globais (kernel::middleware) e depois os da rota.
+                 * Runs global middleware (kernel::middleware), then the route's.
                  */
                 $middlewares = array_values(array_unique(array_merge(
                     \MUCRM\engine\core\kernel::global_middleware(),
@@ -256,7 +256,7 @@ abstract class dispatch
                     }
                 }
 
-                // Executa o handler da rota (a classe é resolvida em execute()).
+                // Runs the route handler (the class is resolved in execute()).
                 return $this->execute($data, $matches);
             }
         }
@@ -267,24 +267,24 @@ abstract class dispatch
     }
 
     /**
-     * Executa o handler da rota (closure ou classe/método) e envia o resultado.
+     * Runs the route handler (closure or class/method) and sends the result.
      *
-     * @param array $routeData Dados da rota (handler, middlewares, bindings, etc).
-     * @param array $params    Parâmetros capturados do padrão da URL.
-     * @return bool true se o handler foi encontrado e executado.
+     * @param array $routeData Route data (handler, middleware, bindings, and so on).
+     * @param array $params    Parameters captured from the URL pattern.
+     * @return bool true when the handler was found and ran.
      */
     private function execute(array $routeData, array $params): bool
     {
         $handler = $routeData['handler'];
 
-        // Mantém só os parâmetros nomeados da URL e os expõe em request()
+        // Keeps only the named URL parameters and exposes them on request()
         $cleanParams = array_filter($params, fn ($key) => is_string($key), ARRAY_FILTER_USE_KEY);
 
         if (function_exists('request')) {
             request()->set_params($cleanParams);
         }
 
-        // Closure: resolve as dependências e executa
+        // Closure: resolve dependencies and run it
         if ($handler instanceof \Closure) {
             $reflection   = new \ReflectionFunction($handler);
             $dependencies = $this->resolve(null, null, $cleanParams, $routeData, $reflection);
@@ -295,7 +295,7 @@ abstract class dispatch
             return true;
         }
 
-        // Classe: [classe, método], "classe:método" ou classe invocável
+        // Class: [class, method], "class:method", or an invokable class
         $controller = null;
         $method     = null;
 
@@ -352,10 +352,10 @@ abstract class dispatch
     }
 
     /**
-     * Verifica se a rota atual está isenta de verificação CSRF.
+     * Whether the current route is exempt from CSRF verification.
      *
-     * Percorre os padrões de rotas registrados e verifica se algum
-     * corresponde ao path atual e possui o flag 'without_csrf' nos middlewares.
+     * Walks the registered route patterns and checks whether one matches the
+     * current path and has the 'without_csrf' flag.
      *
      * @return bool
      */
@@ -375,7 +375,7 @@ abstract class dispatch
     }
 
     /**
-     * Obtém todas as rotas registradas.
+     * All registered routes.
      *
      * @return array
      */
@@ -385,7 +385,7 @@ abstract class dispatch
     }
 
     /**
-     * Mapa nome => uri para resolução O(1) em url_manager::route().
+     * Name => uri map for O(1) lookup in url_manager::route().
      *
      * @return array<string, string>
      */
@@ -395,9 +395,9 @@ abstract class dispatch
     }
 
     /**
-     * Código de erro do último dispatch() que devolveu false (404, 405, 419), ou null
-     * quando quem parou foi um middleware: aí ele já respondeu (403 do signed, 429 do
-     * throttle, redirect do login...) e a resposta dele vale.
+     * Error code from the last dispatch() that returned false (404, 405, 419), or null
+     * when middleware stopped it: that middleware already answered (signed 403, throttle
+     * 429, login redirect...) and its response stands.
      */
     public function get_error(): ?int
     {
@@ -405,14 +405,14 @@ abstract class dispatch
     }
 
     /**
-     * Resolve as dependências do método do controller.
+     * Resolves the controller method's dependencies.
      *
-     * @param object $instance Instância do controller.
-     * @param string $method Método do controller.
-     * @param array $params Parâmetros da rota.
-     * @param array $routeData Dados da rota.
-     * @param \ReflectionMethod|null $reflection Instância de Reflection opcional para performance.
-     * @return array Dependências resolvidas.
+     * @param object $instance Controller instance.
+     * @param string $method Controller method.
+     * @param array $params Route parameters.
+     * @param array $routeData Route data.
+     * @param \ReflectionMethod|null $reflection Optional Reflection instance, for speed.
+     * @return array Resolved dependencies.
      */
     private function resolve($instance, $method, array $params, array $routeData, $reflection = null)
     {
@@ -438,22 +438,22 @@ abstract class dispatch
                     $dependencies[] = res();
                 } elseif (is_subclass_of($className, \MUCRM\engine\eloquent\model::class)) {
 
-                    // Pega o valor da URL
+                    // Take the value from the URL
                     $value = $urlParams[$name] ?? array_shift($urlParams);
 
-                    // Define qual coluna usar (do binding da rota ou 'id' por padrão)
+                    // Which column to use (the route binding, or 'id' by default)
                     $column = $routeData['bindings'][$name] ?? 'id';
 
-                    // Executa a busca uma única vez
+                    // Run the lookup once
                     $model = ($column === 'id')
                         ? $className::find_or_fail($value)
                         : $className::where($column, $value)->first_or_fail();
 
-                    // Adiciona a dependência apenas uma vez
+                    // Add the dependency once
                     $dependencies[] = $model;
                 } elseif (str_starts_with($className, 'MUCRM\engine\support\\')) {
-                    // Se a classe já estiver no container (Singleton), pega de lá.
-                    // Caso contrário, dá um 'new' automático.
+                    // If the class is already in the container (singleton), take it from there.
+                    // Otherwise, new it up.
                     $dependencies[] = \MUCRM\engine\eloquent\container::has($className)
                         ? \MUCRM\engine\eloquent\container::get($className)
                         : new $className();
@@ -476,13 +476,13 @@ abstract class dispatch
     }
 
     /**
-     * Resolve aliases de middleware via middleware_registry.
-     * Classes FQCN, aliases (admin, user, auth:api) e alias com parâmetros
-     * (can:product.edit) são aceitos.
-     * Se o registry estiver vazio, tenta discover() sob demanda.
+     * Resolves middleware aliases through middleware_registry.
+     * FQCN classes, aliases (admin, user, auth:api), and aliases with parameters
+     * (can:product.edit) are all accepted.
+     * If the registry is empty, tries discover() on demand.
      *
      * @param string $middleware
-     * @return array{0: string, 1: list<string>} Classe e parâmetros do handle().
+     * @return array{0: string, 1: list<string>} Class and handle() parameters.
      */
     protected function resolve_middleware(string $middleware): array
     {
@@ -496,7 +496,7 @@ abstract class dispatch
     }
 
     /**
-     * Rotas sob /api (allowlist auth.allowed aplica automaticamente).
+     * Routes under /api (the auth.allowed allowlist applies on its own).
      */
     protected function is_api_path(): bool
     {
@@ -504,8 +504,8 @@ abstract class dispatch
     }
 
     /**
-     * Executa a allowlist da API (alias api.allow).
-     * Falha fechado se a classe não existir.
+     * Runs the API allowlist (alias api.allow).
+     * Fails closed if the class does not exist.
      */
     protected function run_api_allowlist(): bool
     {

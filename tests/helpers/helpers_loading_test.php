@@ -31,7 +31,7 @@ class helpers_loading_test extends TestCase
             'str', 'slug', 'camel', 'snake', 'studly', 'kebab', 'limit', 'excerpt', 'words', 'uuid', 'ulid',
             'collect', 'array_get', 'array_set', 'array_has', 'array_except', 'array_only', 'array_flatten', 'array_first', 'array_last',
             'app', 'base_path', 'public_path', 'storage_path', 'resource_path', 'is_local', 'is_production', 'is_debug',
-            'current_url', 'previous_url', 'query_string',
+            'current_url', 'previous_url', 'intended_url', 'query_string',
             'bcrypt', 'hash_check', 'encrypt', 'decrypt', 'csrf_field', 'random',
             'session', 'request', 'old', 'input', 'cookie', 'flash',
             'blank', 'filled', 'optional', 'value', 'tap', 'class_names', 'filled_any', 'filled_all',

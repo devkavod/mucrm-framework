@@ -6,24 +6,24 @@ use InvalidArgumentException;
 use RuntimeException;
 
 /**
- * Jobs que falharam de vez (esgotaram $tries): listar, reprocessar e apagar.
- * É o que os comandos jobs:failed, jobs:retry, jobs:forget e jobs:flush usam,
- * e o que um painel administrativo deve chamar.
+ * Jobs that failed for good (they used up $tries): list, retry and delete.
+ * This is what jobs:failed, jobs:retry, jobs:forget and jobs:flush use,
+ * and what an admin panel should call.
  *
  *   failed_jobs::all();                 // [['id' => '12', 'job' => 'MUCRM\shared\jobs\send_invoice', 'error' => '...', ...]]
- *   failed_jobs::retry('12');           // volta para a fila de origem
- *   failed_jobs::retry_all();           // todos
- *   failed_jobs::forget('12');          // apaga um
- *   failed_jobs::flush('7d');           // apaga os que falharam há mais de 7 dias
+ *   failed_jobs::retry('12');           // back on the original queue
+ *   failed_jobs::retry_all();           // all of them
+ *   failed_jobs::forget('12');          // delete one
+ *   failed_jobs::flush('7d');           // delete those that failed more than 7 days ago
  *
- * Funciona com o driver da fila configurado (database ou redis).
+ * Works with the configured queue driver (database or redis).
  */
 final class failed_jobs
 {
     /**
-     * Lista os jobs falhos, do mais recente para o mais antigo.
+     * Lists failed jobs, newest first.
      *
-     * @param int $limit Máximo de itens (0 = todos).
+     * @param int $limit Maximum items (0 = all).
      * @return list<array{id: string, queue: string, job: string, error: string, exception: string, failed_at: string, payload: string}>
      */
     public static function all(int $limit = 50): array
@@ -35,7 +35,7 @@ final class failed_jobs
     }
 
     /**
-     * Um job falho pelo id, no mesmo formato de all(), ou null.
+     * One failed job by id, in the same shape as all(), or null.
      *
      * @return array{id: string, queue: string, job: string, error: string, exception: string, failed_at: string, payload: string}|null
      */
@@ -46,22 +46,22 @@ final class failed_jobs
         return $row !== null ? self::describe($row) : null;
     }
 
-    /** Quantos jobs falhos existem. */
+    /** How many failed jobs there are. */
     public static function count(): int
     {
         return count(self::store()->failed_jobs(0));
     }
 
-    /** Devolve o job à fila de origem. false se o id não existir. */
+    /** Puts the job back on its original queue. false if the id does not exist. */
     public static function retry(string|int $id): bool
     {
         return self::store()->retry_failed((string) $id);
     }
 
     /**
-     * Devolve todos os jobs falhos à fila.
+     * Puts every failed job back on the queue.
      *
-     * @return int Quantos voltaram.
+     * @return int How many went back.
      */
     public static function retry_all(): int
     {
@@ -77,17 +77,17 @@ final class failed_jobs
         return $count;
     }
 
-    /** Apaga um job falho. false se o id não existir. */
+    /** Deletes one failed job. false if the id does not exist. */
     public static function forget(string|int $id): bool
     {
         return self::store()->forget_failed((string) $id);
     }
 
     /**
-     * Apaga os jobs falhos. Com $older ('7d', '12h', '30m', '45s' ou segundos),
-     * só os que falharam há mais tempo que isso.
+     * Deletes failed jobs. With $older ('7d', '12h', '30m', '45s' or seconds),
+     * only those that failed longer ago than that.
      *
-     * @return int Quantos foram apagados.
+     * @return int How many were deleted.
      */
     public static function flush(string|int|null $older = null): int
     {
@@ -97,9 +97,9 @@ final class failed_jobs
     }
 
     /**
-     * Converte '7d', '12h', '30m', '45s' ou um número (segundos) em segundos.
+     * Turns '7d', '12h', '30m', '45s' or a number (seconds) into seconds.
      *
-     * @throws InvalidArgumentException Formato desconhecido.
+     * @throws InvalidArgumentException Unknown format.
      */
     public static function seconds(string|int $duration): int
     {
@@ -123,7 +123,7 @@ final class failed_jobs
     }
 
     /**
-     * O driver da fila, se ele guardar jobs falhos.
+     * The queue driver, if it stores failed jobs.
      */
     private static function store(): manages_failed_jobs
     {
@@ -139,7 +139,7 @@ final class failed_jobs
     }
 
     /**
-     * Linha crua do driver → formato de leitura: classe do job e a primeira linha do erro.
+     * Raw driver row → a readable shape: the job class and the first line of the error.
      *
      * @return array{id: string, queue: string, job: string, error: string, exception: string, failed_at: string, payload: string}
      */
@@ -149,7 +149,7 @@ final class failed_jobs
         $decoded   = json_decode($payload, true);
         $exception = (string) ($row->exception ?? '');
 
-        // (string) $exception começa com "RuntimeException: mensagem in arquivo:linha".
+        // (string) $exception starts with "RuntimeException: message in file:line".
         $firstLine = trim((string) strtok($exception, "\n"));
 
         if (mb_strlen($firstLine) > 300) {

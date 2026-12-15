@@ -3,7 +3,7 @@
 namespace MUCRM\engine\inertia\props;
 
 /**
- * Marca props que ficam fora da primeira visita (optional e defer).
+ * Marks props that stay off the first visit (optional and defer).
  */
 interface ignore_first_load
 {

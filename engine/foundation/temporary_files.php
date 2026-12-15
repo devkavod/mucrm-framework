@@ -9,19 +9,19 @@ use MUCRM\engine\support\url_manager;
 use MUCRM\engine\support\url_signer;
 
 /**
- * Serve os links de storage::temporary_url() dos discos locais:
+ * Serves storage::temporary_url() links for local disks:
  *
- *   GET /_files/{disco}/{caminho}?expires=...&signature=...[&download=nome.pdf]
+ *   GET /_files/{disk}/{path}?expires=...&signature=...[&download=name.pdf]
  *
- * O kernel chama antes do roteador. Assinatura errada ou prazo vencido: 403. Disco S3
- * não passa por aqui (o link vai direto para o bucket, pré-assinado).
+ * The kernel calls this before the router. Bad signature or expired link: 403.
+ * S3 disks do not come through here (the link goes straight to the pre-signed bucket).
  */
 final class temporary_files
 {
     public const PATH = '/_files';
 
     /**
-     * Responde o link e devolve true; false quando a requisição é outra.
+     * Answers the link and returns true; false when the request is something else.
      */
     public static function intercept(): bool
     {
@@ -51,7 +51,7 @@ final class temporary_files
     }
 
     /**
-     * Decide a resposta: [200, file_response] ou [403|404|405, null].
+     * Decides the response: [200, file_response] or [403|404|405, null].
      *
      * @param array<string, mixed> $server
      * @return array{0: int, 1: file_response|null}
@@ -64,12 +64,12 @@ final class temporary_files
             return [405, null];
         }
 
-        // A assinatura vem antes de olhar o disco: link adulterado não descobre se o arquivo existe.
+        // The signature is checked before the disk: a tampered link does not reveal whether the file exists.
         if (url_signer::check_request($server, $now) !== true) {
             return [403, null];
         }
 
-        // Caminho cru (sem decodificar), para cada pedaço ser decodificado uma vez só.
+        // Raw path (not decoded yet), so each segment is decoded only once.
         $raw  = (string) parse_url((string) ($server['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
         $base = url_manager::base_path($server);
 
@@ -105,7 +105,7 @@ final class temporary_files
         $download = isset($query['download']) && is_string($query['download']) ? $query['download'] : '';
         $name     = $download !== '' ? $download : basename($file);
 
-        // HTML, SVG e XML enviados por usuário não abrem no domínio do site (XSS): baixam.
+        // User-uploaded HTML, SVG, and XML do not open on the site domain (XSS): they download.
         $mime   = file_response::mime_for(basename($file), $absolute);
         $inline = $download === '' && !preg_match('~^(text/html|application/xhtml\+xml|image/svg\+xml|text/xml|application/xml)~', $mime);
 

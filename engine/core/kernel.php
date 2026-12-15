@@ -6,7 +6,7 @@ use MUCRM\engine\foundation\asset_server;
 use MUCRM\engine\template\{theme_preview, view};
 
 /**
- * Ponto de entrada da aplicação web.
+ * Entry point of the web application.
  *
  *   // bootstrap/app.php
  *   kernel::boot(dirname(__DIR__));
@@ -22,27 +22,27 @@ final class kernel
     /** @var list<string> */
     private static array $middleware = [];
 
-    /** Requisição rodada dentro do PHPUnit (testing\test_case): terminate() lança em vez de exit. */
+    /** Request running inside PHPUnit (testing\test_case): terminate() throws instead of calling exit. */
     private static bool $in_process = false;
 
-    /** Buffers de saída abaixo deste nível não são do kernel (no teste, são do PHPUnit). */
+    /** Output buffers below this level are not the kernel's (in tests, they belong to PHPUnit). */
     private static int $output_floor = 0;
 
     /**
-     * Requisição em andamento, para fechar o span raiz e gravar as métricas uma vez só
-     * (terminate, erro ou shutdown, o que vier primeiro).
+     * Request in progress, so the root span is closed and metrics are written once
+     * (terminate, error, or shutdown, whichever comes first).
      *
      * @var array{start: int|float, method: string, root: ?\MUCRM\engine\telemetry\span, router: ?object, route: ?string}|null
      */
     private static ?array $request = null;
 
     /**
-     * Middlewares de todas as rotas, executados antes dos middlewares da própria rota.
+     * Middleware for every route, run before the route's own middleware.
      *
      *   // bootstrap/app.php
      *   kernel::middleware([handle_inertia_requests::class]);
      *
-     * @param list<string> $middleware Classes ou aliases.
+     * @param list<string> $middleware Classes or aliases.
      */
     public static function middleware(array $middleware): void
     {
@@ -62,11 +62,11 @@ final class kernel
     }
 
     /**
-     * Inicializa a aplicação: define MUCRM_BASE_PATH e MUCRM_APP_PATH, registra a página
-     * de erro 500, carrega helpers e configurações, inicia a sessão, inicializa o engine
-     * (autoload_runtime::boot_engine_only) e carrega as rotas.
+     * Boots the application: defines MUCRM_BASE_PATH and MUCRM_APP_PATH, registers the
+     * 500 error page, loads helpers and config, starts the session, boots the engine
+     * (autoload_runtime::boot_engine_only), and loads routes.
      *
-     * @param string $base_path Raiz do projeto.
+     * @param string $base_path Project root.
      */
     public static function boot(string $base_path): void
     {
@@ -80,7 +80,7 @@ final class kernel
             define('MUCRM_APP_PATH', self::$base_path . '/app');
         }
 
-        // CSS/JS/imagens de temas e módulos: entregues antes de sessão, config e rotas.
+        // Theme and module CSS/JS/images: served before session, config, and routes.
         if (asset_server::serve(self::$base_path)) {
             exit;
         }
@@ -94,11 +94,11 @@ final class kernel
         self::load_configuration();
         self::start_session();
         self::boot_engine();
-        // Depois do boot_engine: ele recarrega a configuração.
+        // After boot_engine: it reloads configuration.
         theme_preview::apply();
         self::discover_routes();
 
-        // CSP, HSTS e frame-ancestors em toda resposta HTML (sem o app registrar).
+        // CSP, HSTS, and frame-ancestors on every HTML response (the app does not register them).
         self::middleware([
             \MUCRM\engine\http\middleware\security_headers::class,
             \MUCRM\engine\http\middleware\idempotency::class,
@@ -107,12 +107,12 @@ final class kernel
     }
 
     /**
-     * Caminho absoluto dentro da raiz do projeto, com barras normais.
+     * Absolute path inside the project root, with forward slashes.
      *
-     * Antes do boot, a raiz vem de MUCRM_BASE_PATH, MUCRM_ROOT ou MUCRM_APP_PATH
-     * (nessa ordem) e, no CLI, do diretório atual quando ele contém app/ e themes/.
+     * Before boot, the root comes from MUCRM_BASE_PATH, MUCRM_ROOT, or MUCRM_APP_PATH
+     * (in that order) and, on the CLI, from the current directory when it contains app/ and themes/.
      *
-     * @param string $path Caminho relativo à raiz (ex.: 'storage/logs').
+     * @param string $path Path relative to the root (for example 'storage/logs').
      */
     public static function base_path(string $path = ''): string
     {
@@ -128,13 +128,13 @@ final class kernel
             self::$base_path = $base;
         }
 
-        // Composer já define MUCRM_APP_PATH — deriva a raiz do site a partir dele
+        // Composer already defines MUCRM_APP_PATH; derive the site root from it.
         if ($base === '' && defined('MUCRM_APP_PATH') && MUCRM_APP_PATH !== '') {
             $base = rtrim(str_replace('\\', '/', dirname((string) MUCRM_APP_PATH)), '/');
             self::$base_path = $base;
         }
 
-        // CLI/cron: último recurso
+        // CLI/cron: last resort.
         if ($base === '' && PHP_SAPI === 'cli') {
             $cwd = getcwd();
 
@@ -158,17 +158,17 @@ final class kernel
     }
 
     /**
-     * Despacha a requisição atual pelo router e encerra o script. Se nenhuma rota
-     * atender, mostra a página de erro correspondente (404 por padrão). Em modo
-     * manutenção (php mucrm down), responde 503 antes do roteador. GET /up responde a
-     * rota de saúde (foundation\health), a menos que o projeto tenha a própria /up.
+     * Dispatches the current request through the router and ends the script. If no route
+     * matches, shows the matching error page (404 by default). In maintenance mode
+     * (php mucrm down), responds 503 before the router. GET /up answers the health
+     * route (foundation\health), unless the project defines its own /up.
      */
     public static function handle_request(): void
     {
         \MUCRM\engine\support\request_context::start();
         \MUCRM\engine\support\translator::boot_from_config();
 
-        // Quem chamou mandou traceparent? O trace continua o dele.
+        // If the caller sent a traceparent, continue that trace.
         \MUCRM\engine\telemetry\tracer::continue_from(
             is_string($_SERVER['HTTP_TRACEPARENT'] ?? null) ? $_SERVER['HTTP_TRACEPARENT'] : null
         );
@@ -182,16 +182,16 @@ final class kernel
 
         self::$request = ['start' => hrtime(true), 'method' => $method, 'root' => $root, 'router' => null, 'route' => null];
 
-        // exit sem passar pelo terminate() (handler que encerra sozinho): fecha no shutdown.
+        // exit that skips terminate() (a handler that ends on its own): close on shutdown.
         if (!self::$in_process) {
             register_shutdown_function(static fn () => self::finish_request());
         }
 
         try {
-            // 404 e páginas de erro também passam pelos cabeçalhos (sem middleware de rota).
+            // 404 and error pages also get the headers (no route middleware).
             \MUCRM\engine\http\security_headers::register();
 
-            // CORS de config/cors.php: o preflight volta 204 aqui, sem roteador nem middleware.
+            // CORS from config/cors.php: preflight returns 204 here, with no router or middleware.
             if (\MUCRM\engine\http\cors::intercept()) {
                 self::terminate();
             }
@@ -210,18 +210,18 @@ final class kernel
 
             self::$request['router'] = $router;
 
-            // O roteador nasce no boot; no teste, várias requisições passam pelo mesmo.
+            // The router is created at boot; in tests, several requests share it.
             if (method_exists($router, 'prepare_request')) {
                 $router->prepare_request();
             }
 
-            // GET /up: o site e o banco estão no ar? (para o monitor de uptime e o deploy)
+            // GET /up: are the site and the database up? (uptime monitor and deploy)
             if (\MUCRM\engine\foundation\health::intercept($router)) {
                 self::$request['route'] = \MUCRM\engine\foundation\health::PATH;
                 self::terminate();
             }
 
-            // GET /metrics: as métricas no formato do Prometheus (só com system.metrics.enabled).
+            // GET /metrics: Prometheus-format metrics (only when system.metrics.enabled).
             if (\MUCRM\engine\telemetry\metrics::intercept(
                 $method,
                 \MUCRM\engine\support\url_manager::request_path(),
@@ -231,7 +231,7 @@ final class kernel
                 self::terminate();
             }
 
-            // Links de storage::temporary_url() dos discos locais (/_files/...).
+            // Links from storage::temporary_url() on local disks (/_files/...).
             if (\MUCRM\engine\foundation\temporary_files::intercept()) {
                 self::terminate();
             }
@@ -239,8 +239,8 @@ final class kernel
             if (!$router->dispatch()) {
                 $errorCode = method_exists($router, 'get_error') ? $router->get_error() : 404;
 
-                // Um middleware parou a requisição e já respondeu (403 do signed, 429 do
-                // throttle, JSON do verified): a resposta dele fica, sem página de erro.
+                // Middleware stopped the request and already responded (403 from signed, 429 from
+                // throttle, JSON from verified): that response stands, with no error page.
                 if ($errorCode === null) {
                     self::terminate();
                 }
@@ -255,11 +255,11 @@ final class kernel
 
             self::terminate();
         } catch (\MUCRM\engine\http\response_finished $finished) {
-            // Fim normal de uma requisição de teste: não é erro.
+            // Normal end of a test request: not an error.
             throw $finished;
         } catch (\Throwable $e) {
-            // Relata aqui, enquanto o request_id e o trace ainda existem; o manipulador
-            // global mostra a página de erro e não relata de novo.
+            // Report here, while request_id and the trace still exist; the global
+            // handler shows the error page and does not report again.
             \MUCRM\engine\support\exception_reporter::report($e);
 
             if ($root !== null) {
@@ -276,10 +276,10 @@ final class kernel
     }
 
     /**
-     * Fecha a requisição: grava http_requests_total e http_request_duration_ms (com
-     * métricas ligadas) e encerra o span raiz. Só a primeira chamada vale.
+     * Closes the request: records http_requests_total and http_request_duration_ms (when
+     * metrics are on) and ends the root span. Only the first call counts.
      *
-     * @param int|null $status Código da resposta; null lê o que foi enviado.
+     * @param int|null $status Response status; null reads whatever was sent.
      */
     public static function finish_request(?int $status = null): void
     {
@@ -301,7 +301,7 @@ final class kernel
                 \MUCRM\engine\telemetry\metrics::flush();
             }
         } catch (\Throwable $e) {
-            // Métrica que não grava não pode derrubar a resposta.
+            // A metric that fails to write must not take down the response.
             \MUCRM\engine\support\log::warning('Métricas da requisição não gravadas: ' . $e->getMessage());
         }
 
@@ -310,8 +310,8 @@ final class kernel
     }
 
     /**
-     * Rota para as métricas: o padrão declarado (/pedidos/{id}), para não criar uma série
-     * por id; "nenhuma" quando nada casou (404, CORS, manutenção).
+     * Route label for metrics: the declared pattern (/orders/{id}), so each id does not
+     * create its own series. The label is "nenhuma" when nothing matched (404, CORS, maintenance).
      *
      * @param array{router: ?object, route: ?string} $request
      */
@@ -328,8 +328,8 @@ final class kernel
     }
 
     /**
-     * Descarta os buffers de saída abertos (antes de páginas de erro). No teste, os
-     * buffers do PHPUnit ficam: só os da requisição são descartados.
+     * Drops open output buffers (before error pages). In tests, PHPUnit's buffers stay:
+     * only the request's buffers are dropped.
      */
     public static function flush_output_buffers(): void
     {
@@ -337,19 +337,19 @@ final class kernel
             ob_end_clean();
         }
 
-        // No teste, o buffer do chão é o que captura a resposta: só esvazia.
+        // In tests, the floor buffer captures the response: only empty it.
         if (self::$in_process && self::$output_floor > 0 && ob_get_level() === self::$output_floor) {
             ob_clean();
         }
     }
 
     /**
-     * Encerra a requisição: exit numa requisição de verdade; no teste, lança
-     * http\response_finished para o test_case montar a resposta.
+     * Ends the request: exit on a real request; in tests, throws
+     * http\response_finished so test_case can build the response.
      */
     public static function terminate(): never
     {
-        // exit não roda os finally: fecha a requisição antes.
+        // exit skips finally blocks: close the request first.
         self::finish_request();
 
         if (self::$in_process) {
@@ -360,8 +360,8 @@ final class kernel
     }
 
     /**
-     * Liga (ou desliga) o modo de requisição dentro do PHPUnit. Usado pelo
-     * testing\test_case: $outputFloor é o nível de buffer que já existia antes.
+     * Turns PHPUnit in-process request mode on or off. Used by
+     * testing\test_case: $outputFloor is the buffer level that already existed.
      */
     public static function in_process(bool $enabled, int $outputFloor = 0): void
     {
@@ -397,7 +397,7 @@ final class kernel
 
     private static function load_helpers(): void
     {
-        // Relativo ao próprio engine: funciona em app/engine (pasta) e em vendor/ (Composer).
+        // Relative to the engine itself: works in app/engine (folder) and in vendor/ (Composer).
         require_once __DIR__ . '/helpers.php';
     }
 

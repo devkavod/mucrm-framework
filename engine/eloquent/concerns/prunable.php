@@ -5,38 +5,38 @@ namespace MUCRM\engine\eloquent\concerns;
 use MUCRM\engine\eloquent\builder;
 
 /**
- * Retenção: o model diz o que já passou do prazo e o php mucrm model:prune apaga.
+ * Retention: the model says what is past its deadline, and php mucrm model:prune deletes it.
  *
  *   class access_log extends model
  *   {
  *       use prunable;
  *
- *       // Logs de acesso ficam 180 dias.
+ *       // Access logs are kept for 180 days.
  *       public function prunable(): builder
  *       {
  *           return static::query()->where('created_at', '<', date('Y-m-d', strtotime('-180 days')));
  *       }
  *
- *       // Opcional: roda antes de apagar cada registro (apagar o arquivo, avisar).
+ *       // Optional: runs before each record is deleted (delete the file, notify).
  *       protected function pruning(): void
  *       {
  *       }
  *   }
  *
- * Cada registro é apagado pelo delete() do model: os eventos rodam (a auditoria
- * registra) e, com soft_deletes, a linha sai de verdade (force_delete), inclusive
- * as que já estavam na lixeira.
+ * Each record is deleted through the model's delete(): events run (the audit
+ * log records it) and, with soft_deletes, the row is removed for real (force_delete),
+ * including rows already in the trash.
  *
- * O model:prune entra sozinho no cron:run (config system.prune.schedule, padrão 03:00)
- * quando o app tem algum model com esta trait.
+ * model:prune joins cron:run on its own (config system.prune.schedule, default 03:00)
+ * when the app has any model using this trait.
  */
 trait prunable
 {
-    /** A consulta dos registros que já podem ser apagados. */
+    /** Query for records that can already be deleted. */
     abstract public function prunable(): builder;
 
     /**
-     * Apaga, em lotes, tudo o que prunable() devolve. Devolve quantos saíram.
+     * Deletes, in batches, everything prunable() returns. Returns how many were removed.
      */
     public static function prune_all(int $chunk = 1000): int
     {
@@ -66,8 +66,8 @@ trait prunable
 
             $total += $deleted;
 
-            // Um listener que cancela o delete devolveria os mesmos registros para
-            // sempre: sem nada apagado no lote, para.
+            // A listener that cancels the delete would hand back the same records
+            // forever: if the batch deleted nothing, stop.
             if ($deleted === 0 || count($records) < $chunk) {
                 break;
             }
@@ -76,18 +76,18 @@ trait prunable
         return $total;
     }
 
-    /** Quantos registros o prune apagaria agora (model:prune --pretend). */
+    /** How many records prune would delete right now (model:prune --pretend). */
     public static function prunable_count(): int
     {
         return static::prunable_query()->count();
     }
 
-    /** Chamado antes de apagar cada registro. */
+    /** Called before each record is deleted. */
     protected function pruning(): void
     {
     }
 
-    /** prunable() com a lixeira junto, quando o model usa soft_deletes. */
+    /** prunable() including the trash, when the model uses soft_deletes. */
     private static function prunable_query(): builder
     {
         $instance = new static();

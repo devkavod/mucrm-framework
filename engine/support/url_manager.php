@@ -5,7 +5,7 @@ namespace MUCRM\engine\support;
 use MUCRM\engine\eloquent\container;
 
 /**
- * URL base, domínio e URLs de rotas nomeadas.
+ * Base URL, domain, and named-route URLs.
  */
 class url_manager
 {
@@ -14,8 +14,8 @@ class url_manager
     private static ?string $cachedDomain = null;
 
     /**
-     * URL base completa da aplicação (com barra final).
-     * Usa system.url quando definido; caso contrário detecta via requisição atual.
+     * Full base URL of the application (with a trailing slash).
+     * Uses system.url when it is set; otherwise detects it from the current request.
      */
     public static function get_base_url(): string
     {
@@ -33,7 +33,7 @@ class url_manager
             return self::$cachedBaseUrl = 'http://127.0.0.1/';
         }
 
-        // HTTPS e host consideram o proxy confiável (system.trusted_proxies).
+        // HTTPS and host take the trusted proxy into account (system.trusted_proxies).
         $protocol = \MUCRM\engine\http\trusted_proxy::is_secure() || (($_SERVER['SERVER_PORT'] ?? 80) == 443)
             ? 'https'
             : 'http';
@@ -43,21 +43,21 @@ class url_manager
     }
 
     /**
-     * Pasta do site na URL, sem barra no fim: '' na raiz do domínio, '/loja' em
-     * site.com.br/loja. Vem da pasta do public/index.php (SCRIPT_NAME).
+     * The site's folder in the URL, with no trailing slash: '' at the domain root, '/loja' at
+     * site.com.br/loja. It comes from the folder of public/index.php (SCRIPT_NAME).
      *
-     * Quando o .htaccess da raiz do projeto desvia tudo para public/ (hospedagem que não
-     * deixa apontar o domínio para public/), o script é /loja/public/index.php mas a URL
-     * continua /loja/produtos: nesse caso o /public sai da pasta.
+     * When the project-root .htaccess sends everything to public/ (hosting that will not
+     * point the domain at public/), the script is /loja/public/index.php but the URL
+     * stays /loja/produtos: in that case /public is dropped from the folder.
      *
-     * @param array<string, mixed>|null $server $_SERVER (padrão) ou outro, para testes.
+     * @param array<string, mixed>|null $server $_SERVER (default) or another array, for tests.
      */
     public static function base_path(?array $server = null): string
     {
         $server ??= $_SERVER;
 
-        // Barras invertidas viram '/' antes do dirname (no Linux ele não as reconhece) e
-        // depois também (no Windows, dirname('/index.php') devolve '\').
+        // Backslashes become '/' before dirname (Linux does not treat them as separators) and
+        // after it too (on Windows, dirname('/index.php') returns '\').
         $script = str_replace('\\', '/', (string) ($server['SCRIPT_NAME'] ?? '/index.php'));
         $base   = rtrim(str_replace('\\', '/', dirname($script)), '/');
 
@@ -73,10 +73,10 @@ class url_manager
     }
 
     /**
-     * Caminho da requisição atual, sem a pasta do site e sem query string:
-     * '/', '/produtos', '/admin/entrar'. É o caminho que o roteador procura.
+     * Path of the current request, without the site folder and without the query string:
+     * '/', '/produtos', '/admin/entrar'. This is the path the router looks up.
      *
-     * @param array<string, mixed>|null $server $_SERVER (padrão) ou outro, para testes.
+     * @param array<string, mixed>|null $server $_SERVER (default) or another array, for tests.
      */
     public static function request_path(?array $server = null): string
     {
@@ -89,7 +89,7 @@ class url_manager
             $path = substr($path, strlen($base));
         }
 
-        // Servidor sem reescrita de URL: site.com.br/index.php/produtos
+        // Server without URL rewriting: site.com.br/index.php/produtos
         if (self::path_starts_with($path, '/index.php')) {
             $path = substr($path, strlen('/index.php'));
         }
@@ -97,12 +97,12 @@ class url_manager
         return '/' . trim($path, '/');
     }
 
-    /** Caminho do REQUEST_URI, decodificado e sem query string. */
+    /** REQUEST_URI path, decoded and without the query string. */
     private static function uri_path(array $server): string
     {
         $uri = (string) ($server['REQUEST_URI'] ?? '/');
 
-        // Forma absoluta (http://host/caminho), usada por alguns proxies.
+        // Absolute form (http://host/path), used by some proxies.
         if (preg_match('#^[a-z][a-z0-9+.\-]*://#i', $uri)) {
             $uri = (string) (parse_url($uri, PHP_URL_PATH) ?? '/');
         }
@@ -112,15 +112,15 @@ class url_manager
         return rawurldecode($uri === '' ? '/' : $uri);
     }
 
-    /** $path é $prefix ou fica dentro dele ('/loja/x' está em '/loja'; '/lojas' não). */
+    /** $path is $prefix or sits inside it ('/loja/x' is in '/loja'; '/lojas' is not). */
     private static function path_starts_with(string $path, string $prefix): bool
     {
         return $path === $prefix || str_starts_with($path, $prefix . '/');
     }
 
     /**
-     * Domínio completo do host (cookies). Usa system.domain ou o host atual.
-     * Subdomínios contam como domínio separado (ex.: sub.dominio.com.br ≠ dominio.com.br).
+     * Full host domain (cookies). Uses system.domain or the current host.
+     * Subdomains count as a separate domain (for example sub.dominio.com.br ≠ dominio.com.br).
      */
     public static function get_domain(): string
     {
@@ -141,7 +141,7 @@ class url_manager
     }
 
     /**
-     * Descarta a URL base e o domínio calculados (ex.: após alterar a configuração).
+     * Drops the computed base URL and domain (for example after the configuration changes).
      */
     public static function reset_cache(): void
     {
@@ -150,8 +150,8 @@ class url_manager
     }
 
     /**
-     * Existe uma rota com este nome? Ex.: o middleware de login manda para 'login'
-     * quando o projeto tem a tela (php mucrm make:auth) e para a home quando não tem.
+     * Is there a route with this name? For example the login middleware sends people to 'login'
+     * when the project has that screen (php mucrm make:auth) and to home when it does not.
      */
     public static function has_route(string $name): bool
     {
@@ -167,12 +167,12 @@ class url_manager
     }
 
     /**
-     * URL de uma rota nomeada. Parâmetros com o mesmo nome de um trecho {param} da
-     * rota são inseridos no caminho; os demais vão para a query string.
+     * URL of a named route. Parameters whose name matches a {param} segment of the
+     * route are inserted into the path; the rest go on the query string.
      *
-     * @param string               $name   Nome da rota ou caminho iniciado por '/'.
-     * @param array<string, mixed> $params Parâmetros da rota.
-     * @return string URL completa, ou '#route-{nome}-not-found' se a rota não existir.
+     * @param string               $name   Route name or a path that starts with '/'.
+     * @param array<string, mixed> $params Route parameters.
+     * @return string Full URL, or '#route-{name}-not-found' when the route does not exist.
      */
     public static function route(string $name, array $params = []): string
     {

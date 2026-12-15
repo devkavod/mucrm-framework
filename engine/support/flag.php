@@ -6,15 +6,15 @@ use MUCRM\engine\cache\cache_manager;
 use MUCRM\engine\cache\store;
 
 /**
- * Flags de recurso: ligado, desligado, ou ligado para uma fração estável.
- * O valor efetivo vem do store (file/redis); a definição do app só é o padrão.
+ * Feature flags: on, off, or on for a stable fraction of keys.
+ * The live value comes from the store (file/redis); the app definition is only the default.
  *
  *   $flags = app('flag');
  *   $flags->define('checkout_v2', false);
  *   $flags->define('novo_dashboard', ['default' => false, 'ratio' => 0.1]);
  *
  *   if (flag('checkout_v2')) { ... }
- *   if (flag('novo_dashboard', $userId)) { ... }  // mesma chave → mesma resposta
+ *   if (flag('novo_dashboard', $userId)) { ... }  // same key → same answer
  *
  *   $flags->activate('checkout_v2');
  *   $flags->deactivate('checkout_v2');
@@ -43,7 +43,7 @@ final class flag
     }
 
     /**
-     * Declara o padrão da flag no aplicativo (sem escrever no store).
+     * Declares the flag's default in the app (does not write to the store).
      *
      * @param bool|array{default?: bool, ratio?: float|null} $options
      */
@@ -98,7 +98,7 @@ final class flag
     }
 
     /**
-     * Liga a flag para uma fração 0–1 das chaves (estável por $for).
+     * Turns the flag on for a 0–1 fraction of keys (stable for a given $for).
      */
     public function ratio(string $name, float $ratio): void
     {
@@ -117,7 +117,7 @@ final class flag
     }
 
     /**
-     * Balde 0–99.99 estável para (nome, chave).
+     * Stable bucket from 0 to 99.99 for (name, key).
      */
     public function bucket(string $name, string|int|null $for = null): float
     {

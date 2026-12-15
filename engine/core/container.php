@@ -3,14 +3,14 @@
 namespace MUCRM\engine\core;
 
 /**
- * Container de serviços simples, acessado pelo helper app().
+ * Simple service container, reached through the app() helper.
  *
- *   container::set('mailer', $mailer);                    // instância pronta
- *   container::factory('report', fn () => new report());  // criada no primeiro get()
+ *   container::set('mailer', $mailer);                    // ready instance
+ *   container::factory('report', fn () => new report());  // built on the first get()
  *
  *   app('report');
  *
- * É independente de eloquent\container, onde o boot registra db, router e auth.*.
+ * Independent of eloquent\container, where boot registers db, router, and auth.*.
  */
 final class container
 {
@@ -21,7 +21,7 @@ final class container
     private static array $factories = [];
 
     /**
-     * Registra uma instância ou valor (substitui o registro anterior).
+     * Registers an instance or value (replaces any previous binding).
      */
     public static function set(string $id, mixed $value): void
     {
@@ -29,7 +29,7 @@ final class container
     }
 
     /**
-     * Registra uma fábrica: o serviço é criado no primeiro get() e reaproveitado depois.
+     * Registers a factory: the service is created on the first get() and reused after that.
      */
     public static function factory(string $id, callable $factory): void
     {
@@ -37,7 +37,7 @@ final class container
     }
 
     /**
-     * @throws \RuntimeException Se o serviço não estiver registrado.
+     * @throws \RuntimeException If the service is not registered.
      */
     public static function get(string $id): mixed
     {
@@ -55,7 +55,7 @@ final class container
     }
 
     /**
-     * Indica se há instância ou fábrica registrada para o id.
+     * Whether an instance or factory is registered for this id.
      */
     public static function has(string $id): bool
     {

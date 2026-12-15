@@ -6,7 +6,7 @@ use MUCRM\engine\core\kernel;
 use MUCRM\engine\eloquent\model;
 
 /**
- * Factory de model: monta registros com dados falsos para testes e seeders.
+ * Model factory: builds records with fake data for tests and seeders.
  *
  *   // database/factories/customer_factory.php
  *   class customer_factory extends factory
@@ -23,28 +23,28 @@ use MUCRM\engine\eloquent\model;
  *           ];
  *       }
  *
- *       // Estado com nome: customer::factory()->inactive()->create()
+ *       // Named state: customer::factory()->inactive()->create()
  *       public function inactive(): static
  *       {
  *           return $this->state(['active' => false]);
  *       }
  *   }
  *
- *   customer::factory()->create();                       // um, gravado
- *   customer::factory()->count(10)->create();            // lista com dez
- *   customer::factory()->make(['name' => 'Padaria Sol']); // sem gravar
+ *   customer::factory()->create();                       // one, saved
+ *   customer::factory()->count(10)->create();            // a list of ten
+ *   customer::factory()->make(['name' => 'Padaria Sol']); // not saved
  *
- * Cada método (count, state, sequence...) devolve uma cópia: a factory de origem não muda.
+ * Each method (count, state, sequence...) returns a copy: the original factory does not change.
  */
 abstract class factory
 {
-    /** @var class-string<model> Model que a factory monta. */
+    /** @var class-string<model> Model this factory builds. */
     protected string $model;
 
-    /** Dados falsos (nomes, CNPJ, valores...). */
+    /** Fake data (names, CNPJ, amounts...). */
     protected fake $fake;
 
-    /** null: um model; número: uma lista. */
+    /** null: one model; a number: a list. */
     private ?int $count = null;
 
     /** @var list<array<string, mixed>|callable> */
@@ -64,20 +64,20 @@ abstract class factory
         $this->fake = new fake();
     }
 
-    /** Uma factory nova. */
+    /** A fresh factory. */
     public static function new(): static
     {
         return new static();
     }
 
     /**
-     * Atributos de um registro, antes dos estados.
+     * Attributes of one record, before states.
      *
      * @return array<string, mixed>
      */
     abstract public function definition(): array;
 
-    /** Quantos registros: make() e create() passam a devolver uma lista. */
+    /** How many records: make() and create() then return a list. */
     public function count(int $count): static
     {
         if ($count < 0) {
@@ -91,8 +91,8 @@ abstract class factory
     }
 
     /**
-     * Atributos por cima da definição. Com função, ela recebe os atributos montados
-     * até aqui e devolve os que mudam.
+     * Attributes layered on the definition. With a function, it receives the
+     * attributes built so far and returns the ones that change.
      *
      *   ->state(['active' => false])
      *   ->state(fn (array $attributes) => ['email' => strtolower($attributes['email'])])
@@ -108,7 +108,7 @@ abstract class factory
     }
 
     /**
-     * Alterna os atributos a cada registro da lista (o 1º usa o 1º, o 2º o 2º...).
+     * Rotates attributes across the list (the 1st record uses the 1st state, the 2nd the 2nd...).
      *
      *   ->count(4)->sequence(['status' => 'aberto'], ['status' => 'pago'])
      *
@@ -122,7 +122,7 @@ abstract class factory
         return $clone;
     }
 
-    /** Função chamada com cada model montado (antes de gravar). */
+    /** Function called with each built model (before it is saved). */
     public function after_making(callable $callback): static
     {
         $clone                = clone $this;
@@ -131,7 +131,7 @@ abstract class factory
         return $clone;
     }
 
-    /** Função chamada com cada model depois de gravado (itens de um pedido, por exemplo). */
+    /** Function called with each model after it is saved (line items of an order, for example). */
     public function after_creating(callable $callback): static
     {
         $clone                  = clone $this;
@@ -141,7 +141,7 @@ abstract class factory
     }
 
     /**
-     * Só os atributos (sem model), com estados e sequência aplicados.
+     * Just the attributes (no model), with states and sequence applied.
      *
      * @param array<string, mixed> $attributes
      * @return array<string, mixed>|list<array<string, mixed>>
@@ -162,9 +162,9 @@ abstract class factory
     }
 
     /**
-     * Monta sem gravar.
+     * Builds without saving.
      *
-     * @param array<string, mixed> $attributes Valores fixos, por cima de tudo.
+     * @param array<string, mixed> $attributes Fixed values, layered on top of everything.
      * @return model|list<model>
      */
     public function make(array $attributes = []): model|array
@@ -183,9 +183,9 @@ abstract class factory
     }
 
     /**
-     * Monta e grava.
+     * Builds and saves.
      *
-     * @param array<string, mixed> $attributes Valores fixos, por cima de tudo.
+     * @param array<string, mixed> $attributes Fixed values, layered on top of everything.
      * @return model|list<model>
      */
     public function create(array $attributes = []): model|array
@@ -203,7 +203,7 @@ abstract class factory
         return $models;
     }
 
-    /** Classe do model desta factory. */
+    /** Model class of this factory. */
     public function model_class(): string
     {
         if (!isset($this->model) || !is_subclass_of($this->model, model::class)) {
@@ -213,10 +213,10 @@ abstract class factory
         return $this->model;
     }
 
-    // ─── Onde a factory do model mora ────────────────────────────────────────
+    // Where the model's factory lives
 
     /**
-     * Factory do model, pelo nome:
+     * The model's factory, by class name:
      *   MUCRM\shared\models\customer        → database/factories/customer_factory.php
      *   MUCRM\modules\vendas\models\order   → app/modules/vendas/factories/order_factory.php
      *
@@ -249,8 +249,8 @@ abstract class factory
     }
 
     /**
-     * MUCRM\database\factories\x → database/factories/x.php. O autoload do Composer do
-     * projeto aponta MUCRM\ para app/; as factories ficam fora, junto das migrations.
+     * MUCRM\database\factories\x → database/factories/x.php. The project's Composer
+     * autoload maps MUCRM\ to app/; factories live outside that, next to the migrations.
      */
     public static function register_autoload(): void
     {
@@ -277,7 +277,7 @@ abstract class factory
         });
     }
 
-    // ─── Montagem ────────────────────────────────────────────────────────────
+    // Building
 
     /**
      * @param array<string, mixed> $attributes
@@ -297,8 +297,8 @@ abstract class factory
 
         $values = array_merge($values, $attributes);
 
-        // Valor que é outra factory: cria o registro e usa a chave (o cliente do pedido).
-        // Valor que é função: calculado com os outros atributos já prontos.
+        // A value that is another factory: create the record and use its key (the order's customer).
+        // A value that is a function: computed from the other attributes, which are already ready.
         foreach ($values as $key => $value) {
             if ($value instanceof self) {
                 $related      = $value->count === null ? $value->create() : $value->count(1)->create()[0];

@@ -7,9 +7,9 @@ use MUCRM\engine\support\request_context;
 use MUCRM\engine\testing\http_fake;
 
 /**
- * Prepara e executa requisições HTTP via cURL (ou pelo http_fake nos testes).
+ * Builds and runs HTTP requests via cURL (or through http_fake in tests).
  *
- *   http::timeout(5)->retry(3, 200)->get('https://api.exemplo.com/status');
+ *   http::timeout(5)->retry(3, 200)->get('https://api.example.com/status');
  */
 class pending_request
 {
@@ -18,19 +18,19 @@ class pending_request
 
     protected string $bodyFormat = 'json';
 
-    /** Corpo pronto (with_body): vai exatamente assim, sem codificar de novo. */
+    /** Ready-made body (with_body): sent exactly as given, not encoded again. */
     protected ?string $rawBody = null;
 
-    /** Tempo máximo da requisição, em segundos (CURLOPT_TIMEOUT). */
+    /** Maximum request time, in seconds (CURLOPT_TIMEOUT). */
     protected int $timeout = 30;
 
-    /** Tempo máximo para abrir a conexão, em segundos. */
+    /** Maximum time to open the connection, in seconds. */
     protected int $connect_timeout = 10;
 
-    /** Quantas tentativas no total (1 = sem retentativa). */
+    /** How many attempts in total (1 = no retry). */
     protected int $tries = 1;
 
-    /** Espera base entre tentativas, em milissegundos (cresce a cada tentativa). */
+    /** Base wait between attempts, in milliseconds (grows on each attempt). */
     protected int $retry_delay_ms = 100;
 
     /**
@@ -56,8 +56,8 @@ class pending_request
     }
 
     /**
-     * Envia este corpo exatamente como está (ex.: o JSON que foi assinado). Os dados
-     * passados ao post()/put() são ignorados.
+     * Sends this body exactly as it is (e.g. the JSON that was signed). Data
+     * passed to post()/put() is ignored.
      *
      *   http::with_body($json)->post($url);
      */
@@ -70,7 +70,7 @@ class pending_request
     }
 
     /**
-     * Tempo máximo da requisição completa, em segundos.
+     * Maximum time for the whole request, in seconds.
      */
     public function timeout(int $seconds): self
     {
@@ -80,7 +80,7 @@ class pending_request
     }
 
     /**
-     * Tempo máximo para abrir a conexão, em segundos.
+     * Maximum time to open the connection, in seconds.
      */
     public function connect_timeout(int $seconds): self
     {
@@ -90,9 +90,9 @@ class pending_request
     }
 
     /**
-     * Quantas tentativas no total e a espera base (ms) entre elas.
-     * A espera cresce: 1ª retentativa usa o base, a 2ª o dobro, e assim por diante.
-     * Repete em erro de cURL e em status 408, 429, 500, 502, 503 e 504.
+     * How many attempts in total, and the base wait (ms) between them.
+     * The wait grows: the 1st retry uses the base, the 2nd double that, and so on.
+     * Retries on a cURL error and on status 408, 429, 500, 502, 503, and 504.
      */
     public function retry(int $times, int $sleep_milliseconds = 100): self
     {
@@ -128,7 +128,7 @@ class pending_request
     }
 
     /**
-     * @throws Exception Em erro de cURL depois de esgotar as tentativas.
+     * @throws Exception On a cURL error after the attempts are used up.
      */
     protected function send(string $method, string $url, array $data = []): response
     {
@@ -174,7 +174,7 @@ class pending_request
             $body = $this->rawBody;
             $headers['Content-Length'] = (string) strlen($body);
 
-            // O fake registra os dados: o JSON cru vira array para as asserções de sempre.
+            // The fake records the data: the raw JSON becomes an array for the usual assertions.
             $decoded = json_decode($body, true);
             $data    = is_array($decoded) ? $decoded : [];
         } elseif ($data !== []) {
@@ -274,7 +274,7 @@ class pending_request
             return;
         }
 
-        // Espera crescente: tentativa 1 → base, tentativa 2 → 2× base, ...
+        // Growing wait: attempt 1 → base, attempt 2 → 2× base, ...
         usleep($this->retry_delay_ms * $attempt * 1000);
     }
 

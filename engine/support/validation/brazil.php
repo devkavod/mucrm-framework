@@ -3,29 +3,29 @@
 namespace MUCRM\engine\support\validation;
 
 /**
- * Documentos e contatos do Brasil: CPF, CNPJ (numérico e alfanumérico), CEP e telefone.
- * Aceitam o valor com ou sem máscara. Usados pelas regras cpf, cnpj, cep e phone_br,
- * e livres para o app (importação, formatação).
+ * Brazilian documents and contacts: CPF, CNPJ (numeric and alphanumeric), postal code, and phone.
+ * Values are accepted with or without a mask. Used by the cpf, cnpj, cep, and phone_br rules,
+ * and available to the app (import, formatting).
  *
- *   brazil::is_cnpj('12.ABC.345/01DE-35');   // true (CNPJ alfanumérico)
+ *   brazil::is_cnpj('12.ABC.345/01DE-35');   // true (alphanumeric CNPJ)
  *   brazil::is_cpf('529.982.247-25');        // true
  *   brazil::digits('(11) 98765-4321');       // '11987654321'
  */
 final class brazil
 {
-    /** Só os dígitos do texto. */
+    /** Digits only, stripped from the text. */
     public static function digits(string $value): string
     {
         return (string) preg_replace('/\D/', '', $value);
     }
 
     /**
-     * CPF: 11 dígitos com os dois dígitos verificadores certos.
-     * Sequências repetidas (111.111.111-11) passam no cálculo, mas não existem: são recusadas.
+     * CPF: 11 digits with both check digits correct.
+     * Repeated sequences (111.111.111-11) pass the math but do not exist, so they are refused.
      */
     public static function is_cpf(string $value): bool
     {
-        // Só a máscara é tolerada: letras ou outros símbolos invalidam.
+        // Only the mask is tolerated: letters or other symbols make it invalid.
         if (!preg_match('/^[\d.\-\s]+$/', $value)) {
             return false;
         }
@@ -36,7 +36,7 @@ final class brazil
             return false;
         }
 
-        // Cada dígito verificador: soma ponderada (pesos decrescentes até 2), resto de 11.
+        // Each check digit: weighted sum (weights counting down to 2), remainder of 11.
         for ($length = 9; $length <= 10; $length++) {
             $sum = 0;
 
@@ -55,10 +55,10 @@ final class brazil
     }
 
     /**
-     * CNPJ: 12 caracteres (dígitos ou, a partir de julho de 2026, letras maiúsculas)
-     * e 2 dígitos verificadores. Pela regra da Receita, cada caractere vale o código
-     * ASCII menos 48: '0'..'9' valem 0..9 e 'A'..'Z' valem 17..42. Letras minúsculas
-     * são aceitas e tratadas como maiúsculas.
+     * CNPJ: 12 characters (digits or, from July 2026, uppercase letters)
+     * and 2 check digits. Under the Receita rule, each character is its ASCII
+     * code minus 48: '0'..'9' are 0..9 and 'A'..'Z' are 17..42. Lowercase letters
+     * are accepted and treated as uppercase.
      */
     public static function is_cnpj(string $value): bool
     {
@@ -74,7 +74,7 @@ final class brazil
 
         $weights = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
 
-        // Primeiro dígito: 12 caracteres com os pesos 5..2, 9..2. Segundo: 13 com 6..2, 9..2.
+        // First digit: 12 characters with weights 5..2, 9..2. Second: 13 with 6..2, 9..2.
         for ($length = 12; $length <= 13; $length++) {
             $sum         = 0;
             $usedWeights = array_slice($weights, 13 - $length);
@@ -94,7 +94,7 @@ final class brazil
         return true;
     }
 
-    /** CEP: 8 dígitos, com ou sem hífen (01310-100). 00000-000 não existe. */
+    /** Postal code: 8 digits, with or without a hyphen (01310-100). 00000-000 does not exist. */
     public static function is_cep(string $value): bool
     {
         if (!preg_match('/^\d{5}-?\d{3}$/', trim($value))) {
@@ -105,9 +105,9 @@ final class brazil
     }
 
     /**
-     * Telefone com DDD: fixo (10 dígitos, número começando de 2 a 8) ou celular
-     * (11 dígitos, número começando com 9). Aceita +55 na frente e a máscara
-     * comum: (11) 98765-4321, 11 3456-7890, +55 11 98765-4321.
+     * Phone with area code: landline (10 digits, number starting from 2 to 8) or mobile
+     * (11 digits, number starting with 9). Accepts a leading +55 and the usual
+     * mask: (11) 98765-4321, 11 3456-7890, +55 11 98765-4321.
      */
     public static function is_phone(string $value): bool
     {
@@ -117,12 +117,12 @@ final class brazil
 
         $phone = self::digits($value);
 
-        // 55 na frente só é código do país quando sobra um número completo depois dele.
+        // A leading 55 is the country code only when a full number remains after it.
         if ((strlen($phone) === 12 || strlen($phone) === 13) && str_starts_with($phone, '55')) {
             $phone = substr($phone, 2);
         }
 
-        // DDD: dois dígitos de 1 a 9 (não existe DDD com zero).
+        // Area code: two digits from 1 to 9 (an area code with zero does not exist).
         if (!preg_match('/^[1-9]{2}/', $phone)) {
             return false;
         }

@@ -5,25 +5,25 @@ namespace MUCRM\engine\support;
 use MUCRM\engine\eloquent\container;
 
 /**
- * Rotas nomeadas e endereços de assets para o JavaScript (to(), src(), ...).
+ * Named routes and asset URLs for JavaScript (to(), src(), ...).
  *
- * A página não imprime a lista de rotas. O HTML só leva url e assets
- * (data-mucrm, no div do Inertia). As rotas nomeadas vão para o bundle do Vite
- * (no npm run dev e no npm run build), e o to() lê de lá. Nada é declarado à mão.
+ * The page does not print the route list. The HTML only carries url and assets
+ * (data-mucrm, on the Inertia div). Named routes go into the Vite bundle
+ * (npm run dev and npm run build), and to() reads them from there. Nothing is declared by hand.
  */
 final class js_routes
 {
     private const JSON_FLAGS = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG
         | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR;
 
-    /** Vazio de propósito: a root view antiga chama js_routes() e não pode voltar a listar rotas. */
+    /** Empty on purpose: the old root view calls js_routes() and must not list routes again. */
     public static function script(): string
     {
         return '';
     }
 
     /**
-     * url e assets da visita, sem rotas. Vai no atributo data-mucrm.
+     * url and assets for this visit, without routes. Goes on the data-mucrm attribute.
      *
      * @return array{url: string, assets: array<string, string>}
      */
@@ -35,7 +35,7 @@ final class js_routes
         return $payload;
     }
 
-    /** JSON das rotas do bundle. Objeto, nunca lista: sem rotas fica {}. */
+    /** JSON of the bundle routes. An object, never a list: with no routes it is {}. */
     public static function client_json(): string
     {
         return json_encode((object) self::client_routes(), self::JSON_FLAGS);
@@ -62,8 +62,8 @@ final class js_routes
     }
 
     /**
-     * Raiz pública do disco padrão (public/uploads, R2, S3...), para o storage_url() do JS.
-     * Um disco mal configurado não derruba a página: os uploads mostram o erro.
+     * Public root of the default disk (public/uploads, R2, S3, ...), for JS storage_url().
+     * A badly configured disk does not take the page down: uploads show the error.
      */
     private static function storage_base(): string
     {
@@ -75,7 +75,7 @@ final class js_routes
     }
 
     /**
-     * nome => {uri: '/servidores/{slug:string}', methods: ['GET']}. Toda rota com ->name().
+     * name => {uri: '/servidores/{slug:string}', methods: ['GET']}. Every route with ->name().
      *
      * @return array<string, array{uri: string, methods: list<string>}>
      */

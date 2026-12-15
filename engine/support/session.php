@@ -3,39 +3,39 @@
 namespace MUCRM\engine\support;
 
 /**
- * Gerencia o estado da sessão do usuário e a segurança contra CSRF.
- * Fornece uma interface limpa para manipulação da superglobal $_SESSION.
+ * Manages the user's session state and CSRF protection.
+ * A small interface over the $_SESSION superglobal.
  */
 class session
 {
     private static bool $xsrf_shared = false;
 
-    /** Motivo de a sessão ter sido encerrada nesta requisição ('idle' ou 'absolute'), ou null. */
+    /** Why the session was ended on this request ('idle' or 'absolute'), or null. */
     private static ?string $expired = null;
 
     /**
-     * Inicia a sessão definindo flags de segurança e gera o token CSRF.
+     * Starts the session with security flags and generates the CSRF token.
      *
-     * Com system.session.idle_minutes (tempo parado) ou absolute_minutes (duração
-     * máxima desde o login), a sessão que passou do tempo é zerada aqui: o usuário sai
-     * de todos os guards e session::expired() diz o motivo.
+     * With system.session.idle_minutes (idle time) or absolute_minutes (maximum
+     * time since login), a session past its limit is cleared here: the user leaves
+     * every guard and session::expired() says why.
      */
     public static function start(): void
     {
         if (\MUCRM\engine\core\kernel::running_in_process()) {
-            // Teste de feature: a sessão é o array $_SESSION, guardado pelo test_case
-            // entre uma requisição e outra (no CLI não há cookie nem arquivo de sessão).
+            // Feature test: the session is the $_SESSION array, kept by test_case
+            // from one request to the next (CLI has no cookie and no session file).
             if (!isset($_SESSION) || !is_array($_SESSION)) {
                 $_SESSION = [];
             }
 
             self::enforce_lifetime();
         } elseif (session_status() === PHP_SESSION_NONE) {
-            // Antes do driver: o Redis lê o TTL do gc_maxlifetime ao ser criado.
+            // Before the driver: Redis reads the TTL from gc_maxlifetime when it is created.
             self::configure_lifetime();
             self::configure_driver();
 
-            // Configurações de segurança do cookie de sessão
+            // Session cookie security settings
             session_start([
                 'cookie_httponly'  => true,
                 'cookie_secure'    => \MUCRM\engine\http\trusted_proxy::is_secure(),
@@ -47,7 +47,7 @@ class session
             self::enforce_lifetime();
         }
 
-        // Token único de CSRF para formulários (compatível com legado _csrf_token)
+        // Unique CSRF token for forms (compatible with the legacy _csrf_token)
         if (!self::has('_token')) {
             $legacy = self::get('_csrf_token');
 
@@ -64,10 +64,10 @@ class session
     }
 
     /**
-     * Define um valor na sessão.
+     * Sets a value on the session.
      *
-     * @param string $key Chave identificadora.
-     * @param mixed $value Valor a ser armazenado.
+     * @param string $key Identifying key.
+     * @param mixed $value Value to store.
      */
     public static function set(string $key, mixed $value): void
     {
@@ -75,7 +75,7 @@ class session
     }
 
     /**
-     * Pega um valor da sessão
+     * Reads a value from the session.
      */
     public static function get(string $key, mixed $default = null): mixed
     {
@@ -83,7 +83,7 @@ class session
     }
 
     /**
-     * Verifica se existe uma chave
+     * Whether a key exists.
      */
     public static function has(string $key): bool
     {
@@ -91,7 +91,7 @@ class session
     }
 
     /**
-     * Remove um item da sessão
+     * Removes an item from the session.
      */
     public static function forget(string $key): void
     {
@@ -99,7 +99,7 @@ class session
     }
 
     /**
-     * Recupera o token CSRF atual.
+     * Returns the current CSRF token.
      *
      * @return string
      */
@@ -112,7 +112,7 @@ class session
         return (string) self::get('_token', '');
     }
 
-    /** Confere o token CSRF com o da sessão (comparação em tempo constante). */
+    /** Checks the CSRF token against the session (constant-time comparison). */
     public static function validate_token(?string $token): bool
     {
         $token = trim((string) $token);
@@ -125,8 +125,8 @@ class session
     }
 
     /**
-     * Regenera o ID da sessão e o token CSRF.
-     * Essencial para prevenir ataques de Session Fixation após o login.
+     * Regenerates the session id and the CSRF token.
+     * Needed to prevent session fixation after login.
      */
     public static function regenerate(): void
     {
@@ -140,8 +140,8 @@ class session
     }
 
     /**
-     * Cookie lido pelo JavaScript (Fetch/Alpine) e reenviado em X-XSRF-TOKEN.
-     * Não é HttpOnly: o cliente precisa ler o valor.
+     * Cookie read by JavaScript (Fetch/Alpine) and sent back as X-XSRF-TOKEN.
+     * It is not HttpOnly: the client has to read the value.
      */
     private static function share_xsrf_cookie(): void
     {
@@ -173,7 +173,7 @@ class session
     }
 
     /**
-     * Tempos da sessão em minutos: [parada, máxima]. 0 = sem limite.
+     * Session times in minutes: [idle, absolute]. 0 = no limit.
      *
      * @return array{0: int, 1: int}
      */
@@ -190,8 +190,8 @@ class session
     }
 
     /**
-     * A sessão passou do tempo? 'idle' (parada há mais de $idle minutos), 'absolute'
-     * (aberta há mais de $absolute minutos) ou null. Sessão sem marcas (nova) não vence.
+     * Has the session run out of time? 'idle' (idle for more than $idle minutes), 'absolute'
+     * (open for more than $absolute minutes), or null. A session with no marks (a new one) does not expire.
      *
      * @param array<string, mixed> $session
      */
@@ -212,8 +212,8 @@ class session
     }
 
     /**
-     * Confere os tempos da sessão aberta e marca a atividade. Vencida: zera os dados,
-     * troca o id e devolve o motivo. Chamado pelo start(); público para os testes.
+     * Checks the open session's times and marks activity. When it has expired: clears the data,
+     * changes the id, and returns the reason. Called by start(); public for tests.
      */
     public static function enforce_lifetime(?int $now = null): ?string
     {
@@ -243,23 +243,23 @@ class session
     }
 
     /**
-     * A sessão desta requisição foi encerrada por tempo? 'idle', 'absolute' ou null.
-     * Útil para avisar: "Sua sessão expirou por inatividade. Entre de novo."
+     * Was this request's session ended because of time? 'idle', 'absolute', or null.
+     * Useful for a notice such as "Your session expired from inactivity. Sign in again."
      */
     public static function expired(): ?string
     {
         return self::$expired;
     }
 
-    /** Testes: esquece o motivo de expiração da requisição anterior. */
+    /** Tests: forgets the expiry reason from the previous request. */
     public static function reset_expired(): void
     {
         self::$expired = null;
     }
 
     /**
-     * Testes de feature: esquece o que é de uma requisição só (o cookie XSRF-TOKEN já
-     * enviado e o motivo de expiração). Os dados de $_SESSION continuam.
+     * Feature tests: forgets what belongs to a single request (the XSRF-TOKEN cookie already
+     * sent and the expiry reason). The $_SESSION data stays.
      */
     public static function forget_request_state(): void
     {
@@ -268,8 +268,8 @@ class session
     }
 
     /**
-     * Com tempos configurados, o PHP (e o TTL do Redis) guarda a sessão pelo menos esse
-     * tempo; sem isso o coletor de lixo apagaria antes (padrão do PHP: 24 minutos).
+     * With times configured, PHP (and the Redis TTL) keeps the session at least that
+     * long; otherwise the garbage collector would delete it sooner (PHP's default: 24 minutes).
      */
     private static function configure_lifetime(): void
     {
@@ -282,7 +282,7 @@ class session
     }
 
     /**
-     * Driver de sessão: native (padrão) ou redis (system.session.driver).
+     * Session driver: native (default) or redis (system.session.driver).
      */
     private static function configure_driver(): void
     {
@@ -320,7 +320,7 @@ class session
     }
 
     /**
-     * Destrói todos os dados da sessão e limpa a superglobal.
+     * Destroys all session data and clears the superglobal.
      */
     public static function destroy(): void
     {
@@ -332,9 +332,9 @@ class session
     }
 
     /**
-     * Lê e remove um dado flash da sessão.
+     * Reads and removes a flash value from the session.
      *
-     * @return mixed null se não existir.
+     * @return mixed null when it does not exist.
      */
     public static function flash(string $key)
     {

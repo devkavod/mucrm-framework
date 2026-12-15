@@ -9,26 +9,26 @@ use MUCRM\engine\support\hash;
 use MUCRM\engine\support\session;
 
 /**
- * Gerencia a autenticação de usuários e administradores no framework MUCRM.
- * Utiliza o conceito de "Guards" para permitir múltiplas sessões simultâneas.
+ * Authenticates users and administrators in the MUCRM framework.
+ * Uses guards so more than one session can be open at the same time.
  *
- * Não pré-carrega relações: isso é do model (lazy) ou do código da app.
+ * It does not preload relations: that belongs to the model (lazy) or to app code.
  */
 class auth
 {
     /**
-     * Cache do usuário autenticado para evitar múltiplas instanciações na mesma requisição.
+     * Cache of the authenticated user, so the same request does not instantiate them more than once.
      *
      * @var object[]
      */
     protected static array $cachedUsers = [];
 
-    /** Chave da sessão com os guards logados. */
+    /** Session key that holds the logged-in guards. */
     private const GUARDS = '__auth_guards';
 
     /**
-     * Model dos usuários do login: app/shared/models/user.php. Outro model, só se o
-     * app pedir: 'model' => \MUCRM\shared\models\admin::class em config/auth.php.
+     * Login user model: app/shared/models/user.php. Another model only when the
+     * app asks for it: 'model' => \MUCRM\shared\models\admin::class in config/auth.php.
      *
      * @return class-string
      */
@@ -38,7 +38,7 @@ class auth
     }
 
     /**
-     * Inicializa a sessão com as mesmas flags de segurança de session::start().
+     * Starts the session with the same security flags as session::start().
      */
     public static function init()
     {
@@ -46,23 +46,23 @@ class auth
     }
 
     /**
-     * Autentica um usuário na sessão.
+     * Authenticates a user on the session.
      *
-     * @param object $user Instância do model de Usuário.
-     * @param string $guard Prefixo da sessão (ex: 'user', 'admin').
+     * @param object $user User model instance.
+     * @param string $guard Session prefix (for example 'user', 'admin').
      */
     public static function login(object $user, string $guard = 'user')
     {
         self::init();
 
-        // PEGA O VALOR: Se a PK for 'username', ele pega 'maria.silva'
+        // Read the value: if the primary key is 'username', this stores 'maria.silva'.
         $primaryKeyName = $user->get_primary_key();
         $_SESSION[$guard . '_id'] = $user->{$primaryKeyName};
 
-        // Não persistir to_array() completo (hash/tokens podem vazar no storage de sessão)
+        // Do not persist the full to_array() (hashes and tokens could leak into session storage).
         unset($_SESSION[$guard . '_attributes']);
 
-        // Marca da senha: se ela mudar em outro lugar, esta sessão cai (ver user()).
+        // Password mark: if it changes somewhere else, this session drops (see user()).
         $_SESSION[$guard . '_password'] = self::password_fingerprint($user);
 
         $guards = is_array($_SESSION[self::GUARDS] ?? null) ? $_SESSION[self::GUARDS] : [];
@@ -74,8 +74,8 @@ class auth
     }
 
     /**
-     * Guards com login nesta sessão (ex.: ['user', 'admin']). O Inertia usa esta lista
-     * para enviar page.props.auth sem o app configurar nada.
+     * Guards logged in on this session (for example ['user', 'admin']). Inertia uses this list
+     * to send page.props.auth without the app configuring anything.
      *
      * @return list<string>
      */
@@ -83,7 +83,7 @@ class auth
     {
         $guards = is_array($_SESSION[self::GUARDS] ?? null) ? $_SESSION[self::GUARDS] : [];
 
-        // Sessões abertas antes desta lista existir.
+        // Sessions opened before this list existed.
         if (isset($_SESSION['user_id'])) {
             $guards[] = 'user';
         }
@@ -95,9 +95,9 @@ class auth
     }
 
     /**
-     * Recupera a instância do usuário autenticado.
+     * Returns the authenticated user instance.
      *
-     * @param string $guard O prefixo da sessão.
+     * @param string $guard The session prefix.
      *
      * @return \MUCRM\shared\models\user|null
      */
@@ -121,8 +121,8 @@ class auth
             return null;
         }
 
-        // A senha mudou depois deste login (recuperação de senha, troca em outro aparelho,
-        // "sair dos outros dispositivos"): esta sessão não vale mais.
+        // The password changed after this login (password recovery, a change on another device,
+        // "log out other devices"): this session is no longer valid.
         $fingerprint = self::password_fingerprint($user);
         $stored      = $_SESSION[$guard . '_password'] ?? null;
 
@@ -132,7 +132,7 @@ class auth
             return null;
         }
 
-        // Sessão aberta antes desta marca existir: passa a ter.
+        // A session opened before this mark existed: it gets one now.
         if ($stored === null) {
             $_SESSION[$guard . '_password'] = $fingerprint;
         }
@@ -143,16 +143,16 @@ class auth
     }
 
     /**
-     * Autentica pelo e-mail e senha e inicia a sessão do guard.
+     * Authenticates by email and password and starts the guard's session.
      *
      *   auth::attempt(['email' => $email, 'password' => $password], remember: true);
-     *   auth::attempt($credentials, 'admin');   // 2º argumento string = guard
+     *   auth::attempt($credentials, 'admin');   // a string 2nd argument is the guard
      *
      * @param array{email: string, password: string} $credentials
-     * @param bool|string|null $remember Marca o login como "lembrar" (guardado em cache por 30
-     *                                   dias), ou o nome do guard.
-     * @param string           $guard    Guard (prefixo da sessão).
-     * @return bool false se o usuário não existir ou a senha não conferir.
+     * @param bool|string|null $remember Marks the login as "remember" (kept in cache for 30
+     *                                   days), or the guard name.
+     * @param string           $guard    Guard (session prefix).
+     * @return bool false when the user does not exist or the password does not match.
      */
     public static function attempt(array $credentials, bool|string|null $remember = null, string $guard = 'user'): bool
     {
@@ -166,8 +166,8 @@ class auth
             return false;
         }
 
-        // Algoritmo ou custo do hash mudou desde que a senha foi gravada: regrava agora,
-        // que temos a senha em texto. Falha aqui não impede o login.
+        // The hash algorithm or cost changed since the password was stored: rewrite it now,
+        // while we have the plaintext. A failure here does not block the login.
         if (hash::needs_rehash((string) $user->password)) {
             try {
                 self::force_fill($user, ['password' => hash::make((string) $credentials['password'])]);
@@ -177,7 +177,7 @@ class auth
             }
         }
 
-        // Se o segundo argumento for uma string, ele representa o guard.
+        // When the second argument is a string, it is the guard.
         if (is_string($remember)) {
             $guard = $remember;
             $remember = false;
@@ -185,7 +185,7 @@ class auth
 
         $remember ??= false;
 
-        // Senha ok, mas 2FA ligado: challenge, sem sessão ainda.
+        // Password is fine, but 2FA is on: challenge, no session yet.
         if (two_factor::enabled($user)) {
             two_factor::challenge($user, $guard);
             cache::put($guard . '_remember', $remember, 60 * 24 * 30);
@@ -195,14 +195,14 @@ class auth
 
         self::login($user, $guard);
 
-        cache::put($guard . '_remember', $remember, 60 * 24 * 30); // 30 dias
+        cache::put($guard . '_remember', $remember, 60 * 24 * 30); // 30 days
 
         return true;
     }
 
     /**
-     * Cria sessão a partir de uma identidade OIDC.
-     * Por padrão resolve o usuário pelo e-mail do id_token.
+     * Creates a session from an OIDC identity.
+     * By default it resolves the user from the id_token email.
      *
      * @param callable(oidc_identity): (?object)|null $resolve
      */
@@ -240,9 +240,9 @@ class auth
     }
 
     /**
-     * Verifica se existe um usuário autenticado no guarda específico.
+     * Whether a user is authenticated on the given guard.
      *
-     * @param string $guard O prefixo da sessão.
+     * @param string $guard The session prefix.
      *
      * @return bool
      */
@@ -252,9 +252,9 @@ class auth
     }
 
     /**
-     * Remove o usuário da sessão (Logout Parcial).
+     * Removes the user from the session (partial logout).
      *
-     * @param string $guard O prefixo da sessão.
+     * @param string $guard The session prefix.
      */
     public static function logout(string $guard = 'user')
     {
@@ -266,11 +266,11 @@ class auth
     }
 
     /**
-     * "Sair dos outros dispositivos": confere a senha atual e regrava o hash dela (sal
-     * novo). As outras sessões do usuário caem no próximo acesso, em qualquer driver de
-     * sessão; esta continua.
+     * "Log out other devices": checks the current password and rewrites its hash (a new
+     * salt). The user's other sessions drop on the next request, on any session driver;
+     * this one stays.
      *
-     * @return bool false sem login ou com a senha errada.
+     * @return bool false with no login or a wrong password.
      */
     public static function logout_other_devices(string $password, string $guard = 'user'): bool
     {
@@ -286,8 +286,8 @@ class auth
     }
 
     /**
-     * Troca a senha do usuário (já em texto; o hash é feito aqui) mantendo esta sessão.
-     * As outras sessões dele caem no próximo acesso.
+     * Changes the user's password (already plaintext; the hash is made here) and keeps this session.
+     * Their other sessions drop on the next request.
      *
      *   auth::update_password(auth('user'), $data['new_password']);
      */
@@ -305,8 +305,8 @@ class auth
     }
 
     /**
-     * Marca da senha guardada na sessão: SHA-256 do hash gravado (nunca o hash em si).
-     * Usuário sem coluna password (login só por OIDC): marca vazia, nada a conferir.
+     * Password mark stored on the session: SHA-256 of the stored hash (never the hash itself).
+     * A user with no password column (OIDC-only login): an empty mark, nothing to check.
      */
     public static function password_fingerprint(object $user): string
     {
@@ -316,8 +316,8 @@ class auth
     }
 
     /**
-     * Grava atributos do usuário mesmo fora do $fillable do model (senha, data de
-     * confirmação do e-mail): quem chama é o framework, não um formulário.
+     * Writes user attributes even outside the model's $fillable (password, email
+     * confirmation date): the caller is the framework, not a form.
      *
      * @param array<string, mixed> $attributes
      */
@@ -334,13 +334,13 @@ class auth
         }
     }
 
-    /** Testes e workers: esquece os usuários guardados nesta requisição. */
+    /** Tests and workers: forgets the users cached on this request. */
     public static function flush_cache(): void
     {
         self::$cachedUsers = [];
     }
 
-    /** Tira o guard da sessão, sem trocar o id da sessão. */
+    /** Removes the guard from the session, without changing the session id. */
     private static function forget_guard(string $guard): void
     {
         unset($_SESSION[$guard . '_id'], $_SESSION[$guard . '_attributes'], $_SESSION[$guard . '_password']);

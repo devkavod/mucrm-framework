@@ -5,7 +5,7 @@ namespace MUCRM\engine\mail;
 use MUCRM\engine\template\view;
 
 /**
- * Base dos e-mails: cada e-mail define a view, o assunto e os dados.
+ * Base for emails: each mail defines the view, the subject and the data.
  *
  *   class invoice_mail extends mail
  *   {
@@ -21,10 +21,10 @@ use MUCRM\engine\template\view;
  *       public function data(): array     { return ['invoice' => $this->invoice]; }
  *   }
  *
- *   mailer::send($customer->email, new invoice_mail($invoice));    // agora
- *   mailer::queue($customer->email, new invoice_mail($invoice));   // pela fila
+ *   mailer::send($customer->email, new invoice_mail($invoice));    // now
+ *   mailer::queue($customer->email, new invoice_mail($invoice));   // through the queue
  *
- * O texto puro sai do HTML; para escrever o seu, defina text_view().
+ * Plain text is generated from the HTML; to write your own, define text_view().
  */
 abstract class mail
 {
@@ -44,24 +44,24 @@ abstract class mail
     private array $mailAttachments = [];
 
     /**
-     * View do corpo do e-mail.
+     * View for the email body.
      */
     abstract public function view(): string;
 
     /**
-     * Assunto do e-mail.
+     * Email subject.
      */
     abstract public function subject(): string;
 
     /**
-     * Dados passados para a view.
+     * Data passed to the view.
      *
      * @return array<string, mixed>
      */
     abstract public function data(): array;
 
     /**
-     * View do texto puro (opcional). Sem ela, o texto é gerado do HTML.
+     * Plain-text view (optional). Without it, the text is generated from the HTML.
      */
     public function text_view(): ?string
     {
@@ -69,8 +69,8 @@ abstract class mail
     }
 
     /**
-     * Remetente próprio deste e-mail: ['address' => ..., 'name' => ...].
-     * Sem ele, vale system.mail.from.
+     * This email's own sender: ['address' => ..., 'name' => ...].
+     * Without it, system.mail.from is used.
      *
      * @return array{address: string, name?: string}|null
      */
@@ -80,7 +80,7 @@ abstract class mail
     }
 
     /**
-     * HTML final do e-mail.
+     * Final HTML of the email.
      */
     public function render(): string
     {
@@ -90,12 +90,10 @@ abstract class mail
         );
     }
 
-    // ------------------------------------------------------------------
-    // Destinatários e anexos (encadeáveis, no construtor ou de fora)
-    // ------------------------------------------------------------------
+    // Recipients and attachments (chainable, in the constructor or from outside)
 
     /**
-     * @param string|array<int|string, string> $address 'a@b.com', lista ou ['a@b.com' => 'Nome'].
+     * @param string|array<int|string, string> $address 'a@b.com', a list, or ['a@b.com' => 'Name'].
      */
     public function to(string|array $address, ?string $name = null): static
     {
@@ -112,7 +110,7 @@ abstract class mail
         return $this;
     }
 
-    /** Cópia oculta: os outros destinatários não veem. */
+    /** Blind copy: the other recipients don't see it. */
     public function bcc(string|array $address, ?string $name = null): static
     {
         array_push($this->mailBcc, ...self::normalize($address, $name));
@@ -120,7 +118,7 @@ abstract class mail
         return $this;
     }
 
-    /** Para onde vai a resposta do cliente. */
+    /** Where the customer's reply goes. */
     public function reply_to(string|array $address, ?string $name = null): static
     {
         array_push($this->mailReplyTo, ...self::normalize($address, $name));
@@ -129,7 +127,7 @@ abstract class mail
     }
 
     /**
-     * Anexa um arquivo do servidor. O arquivo precisa existir agora.
+     * Attaches a file from the server. The file has to exist now.
      */
     public function attach(string $path, ?string $name = null, ?string $mime = null): static
     {
@@ -143,7 +141,7 @@ abstract class mail
     }
 
     /**
-     * Anexa um conteúdo gerado na hora (PDF da fatura, CSV de um relatório).
+     * Attaches content built on the spot (an invoice PDF, a report CSV).
      */
     public function attach_data(string $content, string $name, ?string $mime = null): static
     {
@@ -153,7 +151,7 @@ abstract class mail
     }
 
     /**
-     * Anexa um arquivo do storage (disco local ou S3), lido no momento do envio.
+     * Attaches a file from storage (local disk or S3), read at send time.
      */
     public function attach_from_storage(string $path, ?string $name = null, ?string $disk = null): static
     {
@@ -163,9 +161,9 @@ abstract class mail
     }
 
     /**
-     * Monta a mensagem pronta: renderiza o HTML uma vez e gera o texto.
+     * Builds the finished message: renders the HTML once and generates the text.
      *
-     * @param string|array<int|string, string> $to Destinatários além dos de to().
+     * @param string|array<int|string, string> $to Recipients in addition to to().
      */
     public function build_message(string|array $to = []): message
     {

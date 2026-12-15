@@ -8,19 +8,19 @@ const PATTERNS = {
 }
 
 /**
- * URL de uma rota nomeada, igual ao to() do PHP.
+ * Named-route URL, same idea as PHP to().
  *
  *   to('home')                                  // http://site.com/
  *   to('servers.show', { slug: 'flame' })        // http://site.com/servidores/flame
- *   to('servers.show', 'flame')                  // parâmetro posicional
- *   to('servers.index', { page: 2 })             // sobra vira query: ?page=2
- *   to('servers.index', {}, false)               // só o caminho: /servidores
+ *   to('servers.show', 'flame')                  // positional param
+ *   to('servers.index', { page: 2 })             // leftover becomes query: ?page=2
+ *   to('servers.index', {}, false)               // path only: /servidores
  */
 export function to(name, params = {}, absolute = true) {
     const definition = find(name)
 
     if (!definition) {
-        throw new Error(`Rota [${name}] não encontrada. Ela tem ->name() em routes/?`)
+        throw new Error(`Route [${name}] not found. Does it have ->name() in routes/?`)
     }
 
     const values = normalize(params, definition.uri)
@@ -28,7 +28,7 @@ export function to(name, params = {}, absolute = true) {
 
     const uri = definition.uri.replace(PLACEHOLDER, (_, key) => {
         if (values[key] === undefined || values[key] === null || values[key] === '') {
-            throw new Error(`A rota [${name}] precisa do parâmetro [${key}].`)
+            throw new Error(`Route [${name}] requires parameter [${key}].`)
         }
 
         delete query[key]
@@ -43,15 +43,36 @@ export function to(name, params = {}, absolute = true) {
     return search === '' ? url : `${url}?${search}`
 }
 
-/** A rota existe (e foi exposta para o JavaScript)? */
+/** Whether the route exists and was exposed to JavaScript. */
 to.has = function has(name) {
     return find(name) !== null
 }
 
 /**
- * Sem argumentos: nome da rota da URL atual (ou null).
- * Com nome: a URL atual é dessa rota? Aceita curinga: to.current('admin.*').
- * Com params: compara também os parâmetros.
+ * Locale-switch route URL with `redirect` set to the current page (path + query).
+ * PHP uses intended_url() to come back here; it does not rely on Referer.
+ *
+ *   localeSwitchUrl('en')
+ *   localeSwitchUrl('pt_BR', { route: 'locale.switch' })
+ *
+ * @param {string} locale
+ * @param {{ route?: string, redirect?: string, absolute?: boolean }} [options]
+ */
+export function localeSwitchUrl(locale, options = {}) {
+    const routeName = options.route ?? 'locale.switch'
+    const absolute = options.absolute !== false
+    const redirect = options.redirect
+        ?? (typeof globalThis.location?.pathname === 'string'
+            ? `${globalThis.location.pathname}${globalThis.location.search || ''}`
+            : '/')
+
+    return to(routeName, { locale, redirect }, absolute)
+}
+
+/**
+ * With no args: current URL route name (or null).
+ * With a name: does the current URL match? Wildcards work: to.current('admin.*').
+ * With params: those values must match too.
  */
 to.current = function current(name, params) {
     const found = currentRoute()
@@ -71,7 +92,7 @@ to.current = function current(name, params) {
     return Object.entries(params).every(([key, value]) => String(found.params[key]) === String(value))
 }
 
-/** Parâmetros da rota atual ({ slug: 'flame' }). */
+/** Params for the current route ({ slug: 'flame' }). */
 to.params = function params() {
     const found = currentRoute()
 

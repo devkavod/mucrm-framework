@@ -13,25 +13,25 @@ use MUCRM\engine\support\validation\result;
 use MUCRM\engine\support\validation\rule;
 
 /**
- * Validação de dados.
+ * Data validation.
  *
  *   $result = validator::validate($data, [
  *       'type'     => 'required|in:pf,pj',
  *       'document' => 'required_if:type,pj|cnpj',
  *       'contract' => 'required|file|mimes:pdf|max_kb:5120',
- *       'code'     => ['required', 'regex:/^[A-Z]{2}|[0-9]{4}$/'],   // array: regra com | ou ,
+ *       'code'     => ['required', 'regex:/^[A-Z]{2}|[0-9]{4}$/'],   // array: a rule that contains | or ,
  *       'tags.*'   => 'string|max:30',
  *   ]);
  *
  *   $result->fails();      $result->errors();      $result->first('document');
  *
- * Na requisição use request()->check($rules): em falha volta com os erros (web)
- * ou responde 422 (API).
+ * On a request, use request()->check($rules): on failure it redirects back with the errors (web)
+ * or answers 422 (API).
  *
- * Regras do app entram sem mexer aqui: um objeto que implementa validation\rule,
- * uma closure na lista de regras ou validator::extend('nome', ...).
+ * App rules plug in without changing this class: an object that implements validation\rule,
+ * a closure in the rule list, or validator::extend('name', ...).
  *
- * Cada chamada cria uma instância própria: os dados e os erros não ficam em estático.
+ * Each call builds its own instance: the data and the errors are not stored statically.
  */
 class validator
 {
@@ -43,39 +43,39 @@ class validator
     use brazil_rules;
     use password_rules;
 
-    /** Regras que decidem se o campo pode ou deve vir vazio; rodam antes das outras. */
+    /** Rules that decide whether the field may or must arrive empty; they run before the others. */
     private const PRESENCE_RULES = [
         'required_if', 'required_unless', 'required_with', 'required_without', 'prohibited_if', 'prohibited',
     ];
 
-    /** Regras cujo parâmetro é um texto só (pode ter vírgula). */
+    /** Rules whose parameter is a single piece of text (it may contain a comma). */
     private const RAW_PARAMETER_RULES = ['regex', 'not_regex', 'date_format'];
 
-    /** Regras cujo primeiro parâmetro é outro campo (para o :other da mensagem). */
+    /** Rules whose first parameter is another field (for the message's :other). */
     private const FIELD_PARAMETER_RULES = ['match', 'same', 'different', 'required_if', 'required_unless', 'prohibited_if'];
 
-    /** Regras de comparação que aceitam outro campo ou um valor (data ou número). */
+    /** Comparison rules that accept another field or a value (a date or a number). */
     private const FIELD_OR_VALUE_RULES = ['before', 'after', 'before_or_equal', 'after_or_equal', 'gt', 'gte', 'lt', 'lte'];
 
-    /** @var array<string, array{check: callable, message: ?string}> Regras registradas pelo app. */
+    /** @var array<string, array{check: callable, message: ?string}> Rules registered by the app. */
     private static array $extensions = [];
 
-    /** @var array<string, string>|null Erros da sessão já lidos neste ciclo. */
+    /** @var array<string, string>|null Session errors already read in this cycle. */
     private static ?array $cachedErrors = null;
 
-    /** ID da requisição em que $cachedErrors foi lido (num worker, a próxima requisição relê). */
+    /** ID of the request in which $cachedErrors was read (in a worker, the next request reads it again). */
     private static ?string $cachedErrorsFor = null;
 
-    /** @var array<string, string> Erros desta validação: caminho => mensagem. */
+    /** @var array<string, string> Errors of this validation: path => message. */
     private array $errors = [];
 
-    /** @var list<array{name: string, params: list<string>, rule: mixed}> Regras do campo em validação. */
+    /** @var list<array{name: string, params: list<string>, rule: mixed}> Rules of the field being validated. */
     private array $currentRules = [];
 
     /**
-     * @param array<string, mixed>  $data       Dados em validação.
-     * @param array<string, string> $messages   Mensagens próprias ('campo.regra', 'campo.*.regra' ou 'campo').
-     * @param array<string, string> $attributes Nome do campo nas mensagens ('document' => 'CNPJ').
+     * @param array<string, mixed>  $data       Data being validated.
+     * @param array<string, string> $messages   Custom messages ('field.rule', 'field.*.rule', or 'field').
+     * @param array<string, string> $attributes Field name in messages ('document' => 'CNPJ').
      */
     private function __construct(
         private readonly array $data,
@@ -85,10 +85,10 @@ class validator
     }
 
     /**
-     * Valida os dados e devolve o resultado, sem tocar na sessão.
+     * Validates the data and returns the result, without touching the session.
      *
      * @param array<string, mixed>               $data
-     * @param array<string, string|list<mixed>>  $rules      Campo => 'regra|regra' ou lista de regras.
+     * @param array<string, string|list<mixed>>  $rules      Field => 'rule|rule', or a list of rules.
      * @param array<string, string>              $messages
      * @param array<string, string>              $attributes
      */
@@ -108,7 +108,7 @@ class validator
     }
 
     /**
-     * Valida um campo e grava o erro na sessão (formato antigo, usado por formulários web).
+     * Validates one field and stores the error in the session (the old format, used by web forms).
      *
      * @param array<string, mixed>  $data
      * @param string|list<mixed>    $rules
@@ -126,16 +126,16 @@ class validator
     }
 
     /**
-     * Registra uma regra do app, usada pelo nome como as do motor.
+     * Registers an app rule, used by name like the built-in ones.
      *
      *   validator::extend('ncm', fn ($value) => preg_match('/^\d{8}$/', (string) $value) === 1,
-     *       'O campo :attribute deve ser um NCM de 8 dígitos.');
+     *       'The :attribute field must be an 8-digit NCM.');
      *
      *   'product_ncm' => 'required|ncm'
      *
-     * A função recebe ($value, $attribute, $data, $params) e devolve true, false
-     * (usa a mensagem registrada) ou o texto do erro.
-     * Uma tradução em validation.<nome> tem prioridade sobre a mensagem registrada.
+     * The function receives ($value, $attribute, $data, $params) and returns true, false
+     * (uses the registered message), or the error text.
+     * A translation at validation.<name> takes priority over the registered message.
      */
     public static function extend(string $name, callable $check, ?string $message = null): void
     {
@@ -146,19 +146,17 @@ class validator
         self::$extensions[$name] = ['check' => $check, 'message' => $message];
     }
 
-    /** Esquece as regras registradas por extend() (para testes). */
+    /** Forgets the rules registered by extend() (for tests). */
     public static function flush_extensions(): void
     {
         self::$extensions = [];
     }
 
-    // ------------------------------------------------------------------
-    // Erros da sessão (formulário web depois do redirect)
-    // ------------------------------------------------------------------
+    // Session errors
 
     /**
-     * Erros gravados na sessão pela requisição anterior. Lidos uma vez por
-     * requisição: num worker de processo longo, a requisição seguinte relê a sessão.
+     * Errors stored in the session by the previous request. Read once per
+     * request: in a long-running worker, the next request reads the session again.
      *
      * @return array<string, string>
      */
@@ -170,7 +168,7 @@ class validator
     }
 
     /**
-     * Erro de um campo, ou o primeiro erro de todos.
+     * Error of one field, or the first error of all of them.
      */
     public static function get_first_error(?string $field = null): ?string
     {
@@ -189,7 +187,7 @@ class validator
         return is_array($firstError) ? reset($firstError) : $firstError;
     }
 
-    /** Esquece os erros já lidos da sessão (o próximo get_errors() relê). */
+    /** Forgets the session errors already read (the next get_errors() reads them again). */
     public static function flush_errors(): void
     {
         self::$cachedErrors    = null;
@@ -208,12 +206,10 @@ class validator
         }
     }
 
-    // ------------------------------------------------------------------
-    // Execução
-    // ------------------------------------------------------------------
+    // Execution
 
     /**
-     * Texto ou lista de regras => lista de ['name', 'params', 'rule'].
+     * A rule string or list => a list of ['name', 'params', 'rule'].
      *
      * @return list<array{name: string, params: list<string>, rule: mixed}>
      */
@@ -252,7 +248,7 @@ class validator
                 continue;
             }
 
-            // Só o primeiro ':' separa nome e parâmetros (regex e formatos de data têm ':').
+            // Only the first ':' separates the name and the parameters (regex and date formats contain ':').
             $parts = explode(':', $item, 2);
             $name  = str_replace('-', '_', trim($parts[0]));
             $raw   = $parts[1] ?? null;
@@ -272,7 +268,7 @@ class validator
     }
 
     /**
-     * Valida um caminho concreto ('document', 'items.2.price').
+     * Validates a concrete path ('document', 'items.2.price').
      *
      * @param list<array{name: string, params: list<string>, rule: mixed}> $rules
      */
@@ -281,7 +277,7 @@ class validator
         $names = array_column($rules, 'name');
         [$present, $value] = $this->lookup($path);
 
-        // sometimes: só valida o campo que veio nos dados.
+        // sometimes: only validates the field that arrived in the data.
         if (!$present && in_array('sometimes', $names, true)) {
             return;
         }
@@ -289,7 +285,7 @@ class validator
         $this->currentRules = $rules;
         $empty              = self::is_empty($value);
 
-        // 1) Obrigatoriedade condicional (required_if, prohibited_if...).
+        // 1) Conditional requirement (required_if, prohibited_if, ...).
         foreach ($rules as $rule) {
             if (in_array($rule['name'], self::PRESENCE_RULES, true)
                 && !$this->{'rule_' . $rule['name']}($value, $rule['params'], $path)) {
@@ -299,14 +295,14 @@ class validator
             }
         }
 
-        // 2) Vazio e não obrigatório: as outras regras não se aplicam.
+        // 2) Empty and not required: the other rules do not apply.
         $hasPresenceRule = array_intersect($names, self::PRESENCE_RULES) !== [];
 
         if ($empty && (in_array('nullable', $names, true) || ($hasPresenceRule && !in_array('required', $names, true)))) {
             return;
         }
 
-        // 3) As demais, na ordem escrita; para no primeiro erro do campo.
+        // 3) The rest, in the written order; it stops at the field's first error.
         foreach ($rules as $rule) {
             if (in_array($rule['name'], self::PRESENCE_RULES, true) || in_array($rule['name'], ['nullable', 'sometimes'], true)) {
                 continue;
@@ -323,8 +319,8 @@ class validator
     }
 
     /**
-     * Executa uma regra. true = passou; false = falhou com a mensagem padrão;
-     * texto = falhou com esse texto.
+     * Runs one rule. true = passed; false = failed with the default message;
+     * text = failed with that text.
      *
      * @param array{name: string, params: list<string>, rule: mixed} $rule
      */
@@ -348,11 +344,11 @@ class validator
             return self::closure_outcome((self::$extensions[$rule['name']]['check'])($value, $path, $this->data, $rule['params']));
         }
 
-        // Regra desconhecida é erro de quem escreveu: ignorar deixaria o campo sem validação.
+        // An unknown rule is a mistake by whoever wrote it: ignoring it would leave the field unvalidated.
         throw new \InvalidArgumentException("Regra de validação desconhecida: [{$rule['name']}].");
     }
 
-    /** Retorno de closure: false ou texto falham; o resto (true, null) passa. */
+    /** Closure return: false or text fails; anything else (true, null) passes. */
     private static function closure_outcome(mixed $outcome): bool|string
     {
         if ($outcome === false) {
@@ -367,8 +363,8 @@ class validator
     }
 
     /**
-     * Grava o erro do campo. Ordem: mensagem própria do formulário, mensagem da
-     * regra do app, tradução validation.<regra>, mensagem do extend(), padrão.
+     * Stores the field's error. Order: the form's own message, the app
+     * rule's message, the validation.<rule> translation, the extend() message, the default.
      *
      * @param array{name: string, params: list<string>, rule: mixed} $rule
      */
@@ -405,7 +401,7 @@ class validator
     }
 
     /**
-     * Valores dos marcadores das mensagens (:attribute, :other, :values, :date...).
+     * Values of the message placeholders (:attribute, :other, :values, :date, ...).
      *
      * @param list<string> $params
      * @return array<string, string>
@@ -442,8 +438,8 @@ class validator
     }
 
     /**
-     * Mensagem própria: aceita os marcadores das traduções e os antigos
-     * :index (posição do item, a partir de 1), :p0, :p1 e :value.
+     * Custom message: accepts the translation placeholders and the older
+     * :index (item position, starting at 1), :p0, :p1, and :value.
      *
      * @param array<string, string> $replace
      * @param list<string>          $params
@@ -463,14 +459,14 @@ class validator
             $pairs[':' . $key] = $value;
         }
 
-        // strtr troca o marcador mais longo primeiro (:values antes de :value).
+        // strtr replaces the longest placeholder first (:values before :value).
         $message = strtr($template, $pairs);
 
         return str_replace('  ', ' ', trim($message));
     }
 
     /**
-     * Nome do campo nas mensagens: o de $attributes, ou o caminho sem os índices
+     * Field name in messages: the one from $attributes, or the path without the indexes
      * ('items.0.unit_price' => 'Items unit price').
      */
     private function display_name(string $path, string $field): string
@@ -492,12 +488,10 @@ class validator
         return (string) preg_replace('/\.\d+(?=\.|$)/', '.*', $path);
     }
 
-    // ------------------------------------------------------------------
-    // Dados
-    // ------------------------------------------------------------------
+    // Data
 
     /**
-     * Troca os '*' pelos índices que existem nos dados: 'items.*.price' => items.0.price, items.1.price.
+     * Replaces the '*' with the indexes that exist in the data: 'items.*.price' => items.0.price, items.1.price.
      *
      * @return list<string>
      */
@@ -526,7 +520,7 @@ class validator
                         $next[] = $prefix === '' ? (string) $key : "{$prefix}.{$key}";
                     }
                 } elseif ($items !== null) {
-                    // Esperava uma lista e veio outra coisa: valida o caminho literal (vale null).
+                    // Expected a list and got something else: validates the literal path (null counts).
                     $next[] = "{$prefix}.*";
                 }
             }
@@ -538,9 +532,9 @@ class validator
     }
 
     /**
-     * Valor de um caminho com pontos. Uma chave literal com ponto ('items.0') tem prioridade.
+     * Value of a dotted path. A literal key that contains a dot ('items.0') wins.
      *
-     * @return array{0: bool, 1: mixed} [existe, valor]
+     * @return array{0: bool, 1: mixed} [exists, value]
      */
     private function lookup(string $path): array
     {
@@ -566,7 +560,7 @@ class validator
     }
 
     /**
-     * Chaves de primeiro nível que tinham regra e vieram nos dados.
+     * Top-level keys that had a rule and arrived in the data.
      *
      * @param list<int|string> $fields
      * @return array<string, mixed>
@@ -586,7 +580,7 @@ class validator
         return $validated;
     }
 
-    /** null, texto só com espaços e lista vazia contam como vazio. */
+    /** null, text that is only spaces, and an empty list count as empty. */
     private static function is_empty(mixed $value): bool
     {
         return $value === null

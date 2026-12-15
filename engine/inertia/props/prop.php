@@ -3,8 +3,8 @@
 namespace MUCRM\engine\inertia\props;
 
 /**
- * Base das props especiais do Inertia: guarda um valor ou uma closure,
- * que só é executada quando a prop entra na resposta.
+ * Base for Inertia's special props: holds a value or a closure, which runs
+ * only when the prop is included in the response.
  */
 abstract class prop
 {

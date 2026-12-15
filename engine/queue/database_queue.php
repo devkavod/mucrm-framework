@@ -9,15 +9,15 @@ use PDOException;
 use Throwable;
 
 /**
- * Driver de fila no banco (tabela queue_jobs) — o comportamento de sempre.
- * Os jobs que falham de vez ficam em queue_failed_jobs (ver failed_jobs).
+ * Database queue driver (queue_jobs table) — the long-standing behavior.
+ * Jobs that fail for good land in queue_failed_jobs (see failed_jobs).
  */
 final class database_queue implements queue_driver, manages_failed_jobs, reports_queue_stats
 {
     /**
-     * Jobs por fila: prontos, agendados, em processamento e a espera do mais velho.
-     * Uma consulta agrupada; reserva vencida (worker que morreu) conta como pronta,
-     * igual ao reserve().
+     * Jobs per queue: ready, scheduled, in progress and how long the oldest has waited.
+     * One grouped query; an expired reservation (a worker that died) counts as ready,
+     * same as reserve().
      */
     public function stats(): array
     {
@@ -25,7 +25,7 @@ final class database_queue implements queue_driver, manages_failed_jobs, reports
         $now     = date('Y-m-d\TH:i:s');
         $expired = date('Y-m-d\TH:i:s', time() - 90);
 
-        // Nomes diferentes para cada parâmetro: o PDO nativo não aceita repetir.
+        // A different name for each parameter: native PDO does not allow repeats.
         $stmt = $db->prepare("
             SELECT
                 queue,
@@ -274,13 +274,13 @@ final class database_queue implements queue_driver, manages_failed_jobs, reports
         }
     }
 
-    // ─── Jobs falhos (queue_failed_jobs) ─────────────────────────────────────
+    // Failed jobs (queue_failed_jobs)
 
     public function failed_jobs(int $limit = 50): array
     {
         $db = connection::get_instance();
 
-        // Sem LIMIT/TOP no SQL (cada banco escreve de um jeito): lê na ordem e para no limite.
+        // No LIMIT/TOP in the SQL (each database writes it differently): read in order and stop at the limit.
         $stmt = $db->prepare('SELECT id, queue, payload, exception, failed_at FROM queue_failed_jobs ORDER BY id DESC');
         $stmt->execute();
 
@@ -327,7 +327,7 @@ final class database_queue implements queue_driver, manages_failed_jobs, reports
                 return false;
             }
 
-            // Mesmo payload (já assinado): o worker confere o HMAC de novo ao executar.
+            // Same payload (already signed): the worker checks the HMAC again when it runs.
             $insert = $db->prepare("
                 INSERT INTO queue_jobs (queue, payload, signature, attempts, available_at, created_at)
                 VALUES (:queue, :payload, NULL, 0, :availableAt, :createdAt)

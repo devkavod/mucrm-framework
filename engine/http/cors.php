@@ -5,23 +5,23 @@ namespace MUCRM\engine\http;
 use MUCRM\engine\support\url_manager;
 
 /**
- * CORS: deixa um front noutro domínio (app Vue, aplicativo, portal de parceiro) chamar a API.
+ * CORS: lets a front end on another domain (Vue app, mobile app, partner portal) call the API.
  *
- * Configurado em config/cors.php (php mucrm publish:cors). Sem o arquivo, ou com 'paths'
- * vazio, nada muda. O kernel atende antes do roteador:
+ * Configured in config/cors.php (php mucrm publish:cors). Without the file, or with
+ * 'paths' empty, nothing changes. The kernel handles it before the router:
  *
- *   - preflight (OPTIONS com Origin e Access-Control-Request-Method) nos caminhos de
- *     'paths' volta 204 com os cabeçalhos, sem chegar no handler nem nos middlewares;
- *   - nas demais requisições desses caminhos, os cabeçalhos entram na resposta.
+ *   - preflight (OPTIONS with Origin and Access-Control-Request-Method) on paths in
+ *     'paths' returns 204 with the headers, without reaching the handler or middleware;
+ *   - on the other requests to those paths, the headers are added to the response.
  *
- * Origem fora da lista não recebe Access-Control-Allow-Origin (o navegador bloqueia).
- * Com 'supports_credentials' => true, a origem é ecoada: nunca '*'.
+ * An origin not on the list does not get Access-Control-Allow-Origin (the browser blocks it).
+ * With 'supports_credentials' => true, the origin is echoed back: never '*'.
  *
- * O middleware 'cors' aplica a mesma política numa rota fora de 'paths'.
+ * The 'cors' middleware applies the same policy on a route outside 'paths'.
  */
 final class cors
 {
-    /** Valores usados quando config/cors.php não define a chave. */
+    /** Values used when config/cors.php does not set the key. */
     private const DEFAULTS = [
         'paths'                => [],
         'allowed_origins'      => [],
@@ -33,7 +33,7 @@ final class cors
     ];
 
     /**
-     * Configuração com os padrões aplicados; listas sempre como list<string>.
+     * Settings with the defaults applied; lists are always list<string>.
      *
      * @return array{paths: list<string>, allowed_origins: list<string>, allowed_methods: list<string>, allowed_headers: list<string>, exposed_headers: list<string>, max_age: int, supports_credentials: bool}
      */
@@ -60,13 +60,13 @@ final class cors
     }
 
     /**
-     * Decide a resposta CORS da requisição (sem enviar nada).
+     * Decides the CORS response for the request (sends nothing).
      *
-     * @param array<string, mixed>      $server   $_SERVER (ou um falso nos testes).
-     * @param array<string, mixed>|null $settings Configuração; null lê config/cors.php.
-     * @param bool                      $anyPath  true ignora 'paths' (middleware cors na rota).
+     * @param array<string, mixed>      $server   $_SERVER (or a fake one in tests).
+     * @param array<string, mixed>|null $settings Settings; null reads config/cors.php.
+     * @param bool                      $anyPath  true ignores 'paths' (cors middleware on the route).
      * @return array{preflight: bool, status: int|null, headers: array<string, string>}|null
-     *         null quando não é uma requisição CORS deste app (sem Origin ou fora de 'paths').
+     *         null when this is not a CORS request for this app (no Origin, or outside 'paths').
      */
     public static function resolve(array $server, ?array $settings = null, bool $anyPath = false): ?array
     {
@@ -85,7 +85,7 @@ final class cors
         $method    = strtoupper((string) ($server['REQUEST_METHOD'] ?? 'GET'));
         $preflight = $method === 'OPTIONS' && !empty($server['HTTP_ACCESS_CONTROL_REQUEST_METHOD']);
 
-        // Vary: o cache (CDN, navegador) não pode servir a resposta de uma origem para outra.
+        // Vary: a cache (CDN, browser) must not serve one origin's response to another.
         $headers = ['Vary' => $preflight ? 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers' : 'Origin'];
 
         if (!self::origin_allowed($origin, $settings['allowed_origins'])) {
@@ -128,8 +128,8 @@ final class cors
     }
 
     /**
-     * Chamado pelo kernel antes do roteador. Envia os cabeçalhos e, num preflight,
-     * o 204: devolve true para o kernel encerrar a requisição.
+     * Called by the kernel before the router. Sends the headers and, on a preflight,
+     * the 204: returns true so the kernel stops the request.
      */
     public static function intercept(?array $server = null): bool
     {
@@ -139,7 +139,7 @@ final class cors
     }
 
     /**
-     * Envia o resultado de resolve(). true quando foi um preflight (resposta encerrada).
+     * Sends the result of resolve(). true when it was a preflight (response finished).
      *
      * @param array{preflight: bool, status: int|null, headers: array<string, string>} $result
      */
@@ -147,7 +147,7 @@ final class cors
     {
         if (!headers::sent()) {
             foreach ($result['headers'] as $name => $value) {
-                // Vary soma ao que já existir; os demais substituem.
+                // Vary is appended to what is already there; the others replace.
                 headers::set($name . ': ' . $value, $name !== 'Vary');
             }
 
@@ -160,7 +160,7 @@ final class cors
     }
 
     /**
-     * 'api/*' pega /api e tudo abaixo; '*' pega qualquer caminho; sem '*', só o exato.
+     * 'api/*' matches /api and everything under it; '*' matches any path; without '*', only the exact path.
      *
      * @param list<string> $patterns
      */
@@ -190,8 +190,8 @@ final class cors
     }
 
     /**
-     * Origem na lista: igual (sem diferença de maiúsculas e sem barra final), '*', ou um
-     * curinga de subdomínio como 'https://*.empresa.com.br'.
+     * Origin on the list: equal (case-insensitive, no trailing slash), '*', or a
+     * subdomain wildcard such as 'https://*.example.com'.
      *
      * @param list<string> $allowed
      */
@@ -207,7 +207,7 @@ final class cors
             }
 
             if (str_contains($entry, '*')) {
-                // O curinga cobre só a parte do host: 'https://*.empresa.com' não aceita 'https://empresa.com.evil.io'.
+                // The wildcard covers only that part of the host: 'https://*.example.com' does not accept 'https://example.com.evil.io'.
                 $regex = '#^' . str_replace('\*', '[a-z0-9-]+(\.[a-z0-9-]+)*', preg_quote($entry, '#')) . '$#';
 
                 if (preg_match($regex, $origin)) {

@@ -6,13 +6,13 @@ use MUCRM\engine\support\log;
 use Throwable;
 
 /**
- * Base dos jobs da fila (tabela queue_jobs).
+ * Base for queue jobs (queue_jobs table).
  *
  *   class send_report_job extends job
  *   {
  *       public function schedule(): ?string
  *       {
- *           return '@daily';          // opcional: agendado pelo cron:run
+ *           return '@daily';          // optional: scheduled by cron:run
  *       }
  *
  *       public function handle(): void
@@ -24,73 +24,73 @@ use Throwable;
  *
  *   send_report_job::dispatch(['email' => 'admin@exemplo.com']);
  *
- * Os jobs são executados por php mucrm jobs:run e precisam estar em app/shared/jobs,
- * app/modules ou no namespace legado MUCRM\Jobs.
+ * Jobs are run by php mucrm jobs:run and need to live in app/shared/jobs,
+ * app/modules or the legacy MUCRM\Jobs namespace.
  *
- * Falhas: o worker respeita $tries e $backoff. Esgotadas as tentativas, move o job
- * para queue_failed_jobs e chama failed(). $timeout só é aplicado com a extensão
- * pcntl (Linux/macOS).
+ * Failures: the worker honors $tries and $backoff. Once the tries are used up, it
+ * moves the job to queue_failed_jobs and calls failed(). $timeout is applied only
+ * with the pcntl extension (Linux/macOS).
  */
 abstract class job
 {
     /**
-     * Dados do job, gravados em JSON na fila.
+     * Job data, stored as JSON on the queue.
      *
      * @var array<string, mixed>
      */
     protected array $data = [];
 
     /**
-     * Máximo de tentativas, contando a primeira execução.
+     * Maximum attempts, counting the first run.
      */
     public int $tries = 3;
 
     /**
-     * Espera, em segundos, antes de cada nova tentativa: o 1º item vale após a 1ª
-     * falha, o 2º após a 2ª, e assim por diante; o último item vale para as demais.
+     * Wait, in seconds, before each new attempt: the 1st item applies after the 1st
+     * failure, the 2nd after the 2nd, and so on; the last item applies to the rest.
      *
      * @var list<int>
      */
     public array $backoff = [10, 30, 120];
 
     /**
-     * Tempo máximo de execução, em segundos (0 = sem limite). Aplicado só com a extensão
-     * pcntl (Linux/macOS); sem ela, ignorado. Mantenha abaixo de 90 s: depois disso o
-     * worker considera a reserva abandonada e outro worker pode pegar o mesmo job.
+     * Maximum run time, in seconds (0 = no limit). Applied only with the pcntl
+     * extension (Linux/macOS); without it, ignored. Keep it under 90s: after that the
+     * worker treats the reservation as abandoned and another worker may take the same job.
      */
     public int $timeout = 60;
 
     /**
-     * Nome da fila, gravado na coluna queue.
+     * Queue name, stored in the queue column.
      */
     public string $queue = 'default';
 
     /**
-     * Não enfileira se já houver na fila um job com a mesma signature().
+     * Does not queue if a job with the same signature() is already on the queue.
      */
     public bool $unique = false;
 
     /**
-     * Com $unique, considera também os dados: jobs da mesma classe com dados
-     * diferentes não são duplicados.
+     * With $unique, also considers the data: jobs of the same class with different
+     * data are not treated as duplicates.
      */
     public bool $uniqueByPayload = false;
 
     /**
-     * Próximos jobs da cadeia (só o worker preenche / consome).
-     * Cada item: ['job' => FQCN, 'data' => array].
+     * Next jobs in the chain (only the worker fills / consumes this).
+     * Each item: ['job' => FQCN, 'data' => array].
      *
      * @var list<array{job: class-string, data: array<string, mixed>}>|null
      */
     public ?array $chain = null;
 
     /**
-     * ID do lote ao qual este job pertence (preenchido por queue::batch).
+     * Id of the batch this job belongs to (filled by queue::batch).
      */
     public ?string $batchId = null;
 
     /**
-     * @param array<string, mixed> $data Dados do job.
+     * @param array<string, mixed> $data Job data.
      */
     public function __construct(array $data = [])
     {
@@ -98,9 +98,9 @@ abstract class job
     }
 
     /**
-     * Expressão cron para o agendamento automático pelo cron:run (ex.: '0 3 * * *',
-     * '@daily'); null = executa só quando despachado. Apenas jobs de app/shared/jobs,
-     * de app/modules/{modulo}/jobs (e da pasta legada app/Jobs) são agendados.
+     * Cron expression for automatic scheduling by cron:run (e.g. '0 3 * * *',
+     * '@daily'); null = runs only when dispatched. Only jobs in app/shared/jobs,
+     * app/modules/{modulo}/jobs (and the legacy app/Jobs folder) are scheduled.
      */
     public function schedule(): ?string
     {
@@ -108,7 +108,7 @@ abstract class job
     }
 
     /**
-     * Dados gravados na fila.
+     * Data stored on the queue.
      *
      * @return array<string, mixed>
      */
@@ -118,8 +118,8 @@ abstract class job
     }
 
     /**
-     * Chave de duplicidade usada por $unique: a classe ou, com $uniqueByPayload,
-     * o hash da classe com os dados.
+     * Dedup key used by $unique: the class, or, with $uniqueByPayload,
+     * a hash of the class plus the data.
      */
     public function signature(): string
     {
@@ -135,13 +135,13 @@ abstract class job
     }
 
     /**
-     * Executa o job. Uma exceção faz o worker tentar novamente.
+     * Runs the job. An exception makes the worker try again.
      */
     abstract public function handle(): void;
 
     /**
-     * Chamado pelo worker quando o job falha definitivamente (após mover para
-     * queue_failed_jobs); por padrão registra no log.
+     * Called by the worker when the job fails for good (after moving it to
+     * queue_failed_jobs); by default it writes to the log.
      */
     public function failed(Throwable $e): void
     {
@@ -154,11 +154,11 @@ abstract class job
     }
 
     /**
-     * Cria o job com os dados e o coloca na fila.
+     * Creates the job with the data and puts it on the queue.
      *
-     * @param array<string, mixed> $data  Dados do job.
-     * @param int                  $delay Segundos até o job ficar disponível.
-     * @return bool false se o job for duplicado ($unique) ou a gravação falhar.
+     * @param array<string, mixed> $data  Job data.
+     * @param int                  $delay Seconds until the job becomes available.
+     * @return bool false if the job is a duplicate ($unique) or the write fails.
      */
     public static function dispatch(
         array $data = [],

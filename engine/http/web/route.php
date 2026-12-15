@@ -3,7 +3,7 @@
 namespace MUCRM\engine\http\web;
 
 /**
- * Rota registrada em http\web\router; permite nomear e adicionar middlewares.
+ * Route registered on http\web\router; lets you name it and add middleware.
  */
 final class route
 {
@@ -12,7 +12,7 @@ final class route
     {
     }
 
-    /** Dá um nome à rota. */
+    /** Names the route. */
     public function name(string $name): self
     {
         $this->route['name'] = $name;
@@ -21,7 +21,7 @@ final class route
     }
 
     /**
-     * Adiciona um middleware à rota.
+     * Adds a middleware to the route.
      *
      * @param class-string $middleware
      */
