@@ -73,7 +73,7 @@ PHP,
 
         [$code, $out] = temp_project::cli($this->root, ['lang:build']);
         $this->assertSame(0, $code, $out);
-        $this->assertStringContainsString('compilado', $out);
+        $this->assertStringContainsString('compiled', $out);
 
         $manifestPath = $this->root . '/public/build/lang/manifest.json';
         $this->assertFileExists($manifestPath);
@@ -101,8 +101,8 @@ PHP,
 
         [$code, $out] = temp_project::cli($this->root, ['lang:build']);
         $this->assertSame(0, $code, $out);
-        $this->assertStringContainsString('inalterado', $out);
-        $this->assertStringNotContainsString('compilado: pt_BR', $out);
+        $this->assertStringContainsString('unchanged', $out);
+        $this->assertStringNotContainsString('compiled: pt_BR', $out);
     }
 
     public function test_lang_clear_removes_bundles(): void
@@ -117,7 +117,7 @@ PHP,
         clearstatcache(true, $this->root . '/public/build/assets/lang');
         $this->assertDirectoryDoesNotExist($this->root . '/public/build/lang');
         $this->assertDirectoryDoesNotExist($this->root . '/public/build/assets/lang');
-        $this->assertStringContainsString('apagados', $out);
+        $this->assertStringContainsString('deleted', $out);
     }
 
     public function test_export_json_and_lang_php_bridge(): void
@@ -183,12 +183,12 @@ PHP,
 
         [$code, $out] = temp_project::cli($this->root, ['lang:publish', 'en']);
         $this->assertSame(0, $code, $out);
-        $this->assertStringContainsString('pulado', $out);
+        $this->assertStringContainsString('skipped', $out);
         $this->assertStringContainsString('CUSTOM', (string) file_get_contents($marker));
 
         [$code, $out] = temp_project::cli($this->root, ['lang:publish', 'en', '--force']);
         $this->assertSame(0, $code, $out);
-        $this->assertStringContainsString('atualizado', $out);
+        $this->assertStringContainsString('updated', $out);
         $this->assertStringNotContainsString('CUSTOM', (string) file_get_contents($marker));
     }
 

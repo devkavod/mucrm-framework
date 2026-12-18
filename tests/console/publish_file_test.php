@@ -29,7 +29,7 @@ class publish_file_test extends console_case
         [$code, $output] = $this->publish('publish:storage');
 
         $this->assertSame(0, $code, $output);
-        $this->assertStringContainsString('criado   config/storage.php', $output);
+        $this->assertStringContainsString('created  config/storage.php', $output);
 
         // Os mesmos valores do padrão do engine: publicar não muda nada.
         $storage = $this->load('config/storage.php');
@@ -81,7 +81,7 @@ class publish_file_test extends console_case
         [$code, $output] = $this->publish('publish:security');
 
         $this->assertSame(0, $code, $output);
-        $this->assertStringContainsString('criado   config/security.php', $output);
+        $this->assertStringContainsString('created  config/security.php', $output);
 
         $security = $this->load('config/security.php');
         $this->assertTrue($security['headers']['enabled']);
@@ -101,7 +101,7 @@ class publish_file_test extends console_case
 
         $this->assertSame(1, $code);
         $this->assertStringContainsString('config/storage.php', $output);
-        $this->assertStringContainsString('Nenhum arquivo foi alterado.', $output);
+        $this->assertStringContainsString('No file was changed.', $output);
         $this->assertSame("<?php return ['default' => 's3'];\n", $this->read('config/storage.php'));
     }
 

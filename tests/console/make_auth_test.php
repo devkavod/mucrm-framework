@@ -32,7 +32,7 @@ PHP;
         $this->assertSame(0, $code, $output);
 
         $handler = $this->read('app/http/web/handlers/auth_handler.php');
-        $this->assertStringContainsString("return \$this->view('auth.login')->title('Entrar');", $handler);
+        $this->assertStringContainsString("return \$this->view('auth.login')->title('Sign in');", $handler);
         $this->assertStringContainsString('login_data::validate()', $handler);
         $this->assertStringContainsString('too_many_attempts', $handler);
 
@@ -73,7 +73,7 @@ PHP;
         }
 
         $password = $this->read('app/http/web/handlers/password_handler.php');
-        $this->assertStringContainsString("return \$this->view('auth.forgot_password')->title('Esqueci a senha');", $password);
+        $this->assertStringContainsString("return \$this->view('auth.forgot_password')->title('Forgot password');", $password);
         $this->assertStringContainsString('password_reset::send_link(', $password);
         $this->assertStringContainsString('password_reset::reset(', $password);
         $this->assertStringContainsString('mailer::queue(', $password);
@@ -81,7 +81,7 @@ PHP;
         // A mesma mensagem com ou sem conta: o handler não olha o resultado do send_link.
         $this->assertStringNotContainsString("'unknown'", $password);
         $this->assertStringNotContainsString('$result = password_reset::send_link', $password);
-        $this->assertSame(1, substr_count($password, 'Se houver uma conta com este e-mail'));
+        $this->assertSame(1, substr_count($password, 'If there is an account with this email'));
 
         $verification = $this->read('app/http/web/handlers/verification_handler.php');
         $this->assertStringContainsString('email_verification::verify($user, $hash)', $verification);

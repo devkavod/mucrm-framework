@@ -24,7 +24,7 @@ class publish_view_test extends console_case
 
         $this->assertSame(0, $code, $output);
         $this->assertSame('original', $this->read('themes/default/modules/pv_blog/posts/show.mucrm.php'));
-        $this->assertStringContainsString('Para:    themes/default/modules/pv_blog/posts/show.mucrm.php', $output);
+        $this->assertStringContainsString('To:      themes/default/modules/pv_blog/posts/show.mucrm.php', $output);
 
         file_put_contents(base_path('themes/default/modules/pv_blog/posts/show.mucrm.php'), 'personalizada');
         $this->assertSame('personalizada', view::render('pv_blog.posts.show'));

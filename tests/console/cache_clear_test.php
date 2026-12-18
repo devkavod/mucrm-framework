@@ -18,7 +18,7 @@ class cache_clear_test extends console_case
         [$code, $output] = $this->run_command(cache_clear_command::class, 'cache:clear');
 
         $this->assertSame(0, $code, $output);
-        $this->assertStringContainsString('Cache limpo.', $output);
+        $this->assertStringContainsString('Cache cleared.', $output);
         $this->assertFileDoesNotExist(base_path('storage/framework/cache/top.cache'));
         $this->assertFileDoesNotExist(base_path('storage/framework/cache/scheduler/nested.cache'));
         $this->assertFileDoesNotExist(base_path('storage/cache/views/v.php'));

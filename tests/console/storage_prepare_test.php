@@ -20,7 +20,7 @@ class storage_prepare_test extends console_case
         [$code, $output] = $this->prepare();
 
         $this->assertSame(0, $code, $output);
-        $this->assertStringStartsWith('storage pronta:', $output);
+        $this->assertStringStartsWith('storage ready:', $output);
 
         foreach (['storage/app', 'storage/framework', 'storage/framework/cache', 'storage/logs'] as $directory) {
             $this->assertDirectoryExists(base_path($directory));
@@ -70,6 +70,6 @@ class storage_prepare_test extends console_case
         [$code, $output] = $this->prepare('--force');
 
         $this->assertSame(1, $code);
-        $this->assertStringContainsString('Uso: php mucrm storage:prepare', $output);
+        $this->assertStringContainsString('Usage: php mucrm storage:prepare', $output);
     }
 }

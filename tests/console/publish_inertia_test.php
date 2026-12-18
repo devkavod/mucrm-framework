@@ -49,11 +49,11 @@ class publish_inertia_test extends console_case
         // A stack vai para o config/system.php, logo depois do tema, com o EOL do arquivo.
         $this->assertSame(
             "<?php\r\n\r\nreturn [\r\n    // Tema ativo (pasta em themes/).\r\n    'theme' => 'default',\r\n"
-            . "    // Stack das views: php, vue ou react.\r\n    'stack' => 'vue',\r\n\r\n    'debug' => true,\r\n];\r\n",
+            . "    // View stack: php, vue or react.\r\n    'stack' => 'vue',\r\n\r\n    'debug' => true,\r\n];\r\n",
             $this->read('config/system.php')
         );
         $this->assertSame('vue', config::get('system.stack'));
-        $this->assertStringContainsString("Páginas: themes/default/vue/pages", $output);
+        $this->assertStringContainsString("Pages: themes/default/vue/pages", $output);
 
         exec('php -l ' . escapeshellarg(base_path('config/system.php')), $lint, $status);
         $this->assertSame(0, $status);
@@ -76,7 +76,7 @@ class publish_inertia_test extends console_case
         $this->assertStringContainsString('npm install -D @tailwindcss/vite@^4.3.0 tailwindcss@^4.3.0 @inertiajs/react@^3.11.0 @vitejs/plugin-react@^6.3.0 react-dom@^19.2.0', $output);
         $this->assertStringNotContainsString(' vite@', $output, 'vite já está no package.json: não duplica.');
         $this->assertStringContainsString('"build": "vite build"', $output);
-        $this->assertStringContainsString('.gitignore: acrescente /public/build, /public/hot', $output);
+        $this->assertStringContainsString('.gitignore: add /public/build, /public/hot', $output);
     }
 
     public function test_existing_inertia_config_is_kept(): void
@@ -121,10 +121,10 @@ class publish_inertia_test extends console_case
         [$code, $output] = $this->publish('vue');
 
         $this->assertSame(1, $code);
-        $this->assertStringStartsWith('Não foi possível gerar os arquivos.', $output);
+        $this->assertStringStartsWith('Could not generate the files.', $output);
         $this->assertStringContainsString('- vite.config.js', $output);
         $this->assertStringContainsString('- themes/default/php/app.mucrm.php', $output);
-        $this->assertStringEndsWith('Nenhum arquivo foi alterado.', $output);
+        $this->assertStringEndsWith('No file was changed.', $output);
 
         $this->assertSame('// meu', $this->read('vite.config.js'));
         $this->assertSame(self::SYSTEM, $this->read('config/system.php'));

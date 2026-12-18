@@ -61,14 +61,14 @@ PHP);
         $lines           = explode("\n", $output);
 
         $this->assertSame(0, $code, $output);
-        $this->assertMatchesRegularExpression('/^PERMISSÃO\s+RECEBE\s+ARQUIVO$/', $lines[0]);
-        $this->assertMatchesRegularExpression('/^\*\s+antes de todas\s+app\/permissions\.php$/', $lines[1]);
-        $this->assertMatchesRegularExpression('/^admin\.access\s+usuário\s+app\/permissions\.php$/', $lines[2]);
-        $this->assertMatchesRegularExpression('/^catalog\.view\s+visitante ou usuário\s+app\/permissions\.php$/', $lines[3]);
-        $this->assertMatchesRegularExpression('/^pl_shop\.\*\s+antes de pl_shop\.\*\s+app\/modules\/pl_shop\/permissions\.php$/', $lines[4]);
-        $this->assertMatchesRegularExpression('/^pl_shop\.order\.refund\s+usuário\s+app\/permissions\.php \(substitui app\/modules\/pl_shop\/permissions\.php\)$/', $lines[5]);
-        $this->assertMatchesRegularExpression('/^pl_shop\.product\.edit\s+usuário \+ product\s+app\/modules\/pl_shop\/permissions\.php$/', $lines[6]);
-        $this->assertSame('6 permissões.', end($lines));
+        $this->assertMatchesRegularExpression('/^PERMISSION\s+RECEIVES\s+FILE$/', $lines[0]);
+        $this->assertMatchesRegularExpression('/^\*\s+before every one\s+app\/permissions\.php$/', $lines[1]);
+        $this->assertMatchesRegularExpression('/^admin\.access\s+user\s+app\/permissions\.php$/', $lines[2]);
+        $this->assertMatchesRegularExpression('/^catalog\.view\s+guest or user\s+app\/permissions\.php$/', $lines[3]);
+        $this->assertMatchesRegularExpression('/^pl_shop\.\*\s+before pl_shop\.\*\s+app\/modules\/pl_shop\/permissions\.php$/', $lines[4]);
+        $this->assertMatchesRegularExpression('/^pl_shop\.order\.refund\s+user\s+app\/permissions\.php \(replaces app\/modules\/pl_shop\/permissions\.php\)$/', $lines[5]);
+        $this->assertMatchesRegularExpression('/^pl_shop\.product\.edit\s+user \+ product\s+app\/modules\/pl_shop\/permissions\.php$/', $lines[6]);
+        $this->assertSame('6 permissions.', end($lines));
     }
 
     public function test_filter_by_name(): void
@@ -76,10 +76,10 @@ PHP);
         [, $output] = $this->list('--name=pl_shop.*');
         $this->assertStringContainsString('pl_shop.product.edit', $output);
         $this->assertStringNotContainsString('admin.access', $output);
-        $this->assertStringEndsWith('3 permissões.', $output);
+        $this->assertStringEndsWith('3 permissions.', $output);
 
         [, $output] = $this->list('--name=nada');
-        $this->assertSame('Nenhuma permissão encontrada.', $output);
+        $this->assertSame('No permission found.', $output);
 
         $this->assertSame(1, $this->list('--force')[0]);
         $this->assertTrue((new application())->has('permission:list'));

@@ -360,7 +360,7 @@ class worker_daemon_test extends TestCase
     public function test_work_command_rejects_bad_numbers(): void
     {
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('--sleep precisa ser um número inteiro');
+        $this->expectExceptionMessage('--sleep must be an integer');
 
         jobs_work_command::parse(['--sleep=três']);
     }
@@ -368,7 +368,7 @@ class worker_daemon_test extends TestCase
     public function test_work_command_rejects_unknown_option(): void
     {
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('Opção desconhecida: --tries');
+        $this->expectExceptionMessage('Unknown option: --tries');
 
         jobs_work_command::parse(['--tries=3']);
     }
@@ -387,8 +387,8 @@ class worker_daemon_test extends TestCase
         $text = implode("\n", array_column($out->lines(), 'text'));
 
         $this->assertSame(0, $code);
-        $this->assertStringContainsString('jobs:work de pé (filas high > default)', $text);
-        $this->assertStringContainsString('jobs:work saiu: fila vazia', $text);
+        $this->assertStringContainsString('jobs:work up (queues high > default)', $text);
+        $this->assertStringContainsString('jobs:work exited: queue empty', $text);
         $this->assertSame(['h', 'd'], worker_probe::$ran);
     }
 

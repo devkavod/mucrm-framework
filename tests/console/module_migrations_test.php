@@ -31,7 +31,7 @@ class module_migrations_test extends console_case
         [$code, $output] = $this->run_command(make_migration_command::class, 'make:migration', '--create=x', '--module=mm_blog', '--path=db');
 
         $this->assertSame(1, $code);
-        $this->assertStringContainsString('não os dois', $output);
+        $this->assertStringContainsString('not both', $output);
 
         [$code] = $this->run_command(make_migration_command::class, 'make:migration', '--create=x', '--module=mm/blog');
         $this->assertSame(1, $code);

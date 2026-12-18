@@ -155,7 +155,7 @@ class auth_flow_server_test extends TestCase
         $phone  = $this->device();
         $verify = $this->get($phone, $this->path($links[0]));
         $this->assertSame(302, $verify['status']);
-        $this->assertSame('E-mail confirmado. Obrigado!', $this->home($phone)['flash']['message'] ?? null);
+        $this->assertSame('Email confirmed. Thank you!', $this->home($phone)['flash']['message'] ?? null);
 
         $this->assertNotNull($this->db()->query("SELECT email_verified_at FROM users WHERE email = '{$email}'")->fetchColumn());
 
@@ -186,10 +186,10 @@ class auth_flow_server_test extends TestCase
         $token  = $this->csrf($office);
         $resend = $this->post($office, '/email/resend', ['_token' => $token], '/email/verify');
         $this->assertSame(302, $resend['status']);
-        $this->assertSame(1, $this->mails('Confirme seu e-mail', $email));
+        $this->assertSame(1, $this->mails('Confirm your email', $email));
         $this->work();
         // O link novo pode sair igual ao primeiro (mesmo segundo, mesma assinatura): conta os e-mails.
-        $this->assertSame(2, $this->mails('Confirme seu e-mail', $email));
+        $this->assertSame(2, $this->mails('Confirm your email', $email));
     }
 
     public function test_reset_link_works_once_and_drops_the_other_session(): void
@@ -203,7 +203,7 @@ class auth_flow_server_test extends TestCase
         $home = $this->device();
         $this->forgot($home, $email);
         $this->assertSame(
-            'Se houver uma conta com este e-mail, enviamos um link para criar uma senha nova.',
+            'If there is an account with this email, we sent a link to create a new password.',
             $this->home($home)['flash']['message'] ?? null
         );
 
@@ -226,7 +226,7 @@ class auth_flow_server_test extends TestCase
         // O mesmo link de novo: não vale mais.
         $again = $this->reset($home, $links[0], $email, 'Outra2026senha');
         $this->assertSame(302, $again['status']);
-        $this->assertStringContainsString('Este link não vale mais', html_entity_decode($this->get($home, $this->path($links[0]))['body']));
+        $this->assertStringContainsString('This link is no longer valid', html_entity_decode($this->get($home, $this->path($links[0]))['body']));
 
         // O escritório, que estava logado com a senha antiga, caiu.
         $this->assertNull($this->home($office)['user']);
@@ -255,7 +255,7 @@ class auth_flow_server_test extends TestCase
 
         $reset = $this->reset($home, $link, $email, 'Nova2026senha');
         $this->assertSame(302, $reset['status']);
-        $this->assertStringContainsString('Este link expirou', html_entity_decode($this->get($home, $this->path($link))['body']));
+        $this->assertStringContainsString('This link expired', html_entity_decode($this->get($home, $this->path($link))['body']));
 
         // A senha continua a antiga, e o token vencido foi apagado.
         $this->assertTrue($this->login($this->device(), $email, 'Antiga2025'));

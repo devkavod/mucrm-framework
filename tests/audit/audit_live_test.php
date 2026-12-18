@@ -204,7 +204,7 @@ class audit_live_test extends TestCase
         // Pedido do titular: o arquivo e a anonimização.
         [$code, $out, $err] = temp_project::cli($this->root, ['privacy:export', '111.444.777-35']);
         $this->assertSame(0, $code, $out . $err);
-        $this->assertMatchesRegularExpression('/customer\s+1 registro/', $out);
+        $this->assertMatchesRegularExpression('/customer\s+1 record/', $out);
         $files = glob($this->root . '/storage/app/privacy/titular_*.json');
         $this->assertCount(1, $files);
         $this->assertStringContainsString('joana@exemplo.com.br', (string) file_get_contents($files[0]));
@@ -215,7 +215,7 @@ class audit_live_test extends TestCase
 
         [$code, $out, $err] = temp_project::cli($this->root, ['privacy:anonymize', '111.444.777-35', '--force']);
         $this->assertSame(0, $code, $out . $err);
-        $this->assertStringContainsString('1 anonimizados, 0 mantidos.', $out);
+        $this->assertStringContainsString('1 anonymized, 0 kept.', $out);
         $this->assertSame('Titular anonimizado', $db->query('SELECT name FROM customers WHERE id = 1')->fetchColumn());
         $this->assertSame('Carlos Lima', $db->query('SELECT name FROM customers WHERE id = 2')->fetchColumn());
         $this->assertStringNotContainsString('joana', strtolower((string) implode(' ', $db->query('SELECT CONCAT(COALESCE(old_values, ""), COALESCE(new_values, "")) FROM audits')->fetchAll(PDO::FETCH_COLUMN))));
@@ -223,7 +223,7 @@ class audit_live_test extends TestCase
         // Retenção: só o que passou do prazo.
         [$code, $out] = temp_project::cli($this->root, ['model:prune', '--pretend']);
         $this->assertSame(0, $code, $out);
-        $this->assertMatchesRegularExpression('/access_log\s+2 para apagar/', $out);
+        $this->assertMatchesRegularExpression('/access_log\s+2 to delete/', $out);
 
         [$code, $out] = temp_project::cli($this->root, ['model:prune']);
         $this->assertSame(0, $code, $out);

@@ -63,14 +63,14 @@ PHP);
         [$code, $out] = $this->run_command(permission_list_command::class, 'permission:list');
 
         $this->assertSame(0, $code, $out);
-        $this->assertMatchesRegularExpression('/catalog\.view\s+visitante ou usuário\s+app\/permissions\.php$/m', $out);
+        $this->assertMatchesRegularExpression('/catalog\.view\s+guest or user\s+app\/permissions\.php$/m', $out);
         $this->assertMatchesRegularExpression(
-            '/invoice\.approve\s+usuário\s+app\/permissions\.php \(também no banco: supervisor-vendas; a closure vence\)$/m',
+            '/invoice\.approve\s+user\s+app\/permissions\.php \(also in the database: supervisor-vendas; the closure wins\)$/m',
             $out
         );
-        $this->assertMatchesRegularExpression('/order\.discount\s+usuário\s+banco: financeiro, supervisor-vendas$/m', $out);
-        $this->assertMatchesRegularExpression('/customer\.\*\s+grupo de permissões\s+banco: supervisor-vendas$/m', $out);
-        $this->assertStringContainsString('4 permissões.', $out);
+        $this->assertMatchesRegularExpression('/order\.discount\s+user\s+database: financeiro, supervisor-vendas$/m', $out);
+        $this->assertMatchesRegularExpression('/customer\.\*\s+permission group\s+database: supervisor-vendas$/m', $out);
+        $this->assertStringContainsString('4 permissions.', $out);
 
         // Em ordem alfabética, misturando os dois.
         $this->assertLessThan(strpos($out, 'customer.*'), strpos($out, 'catalog.view'));
@@ -79,7 +79,7 @@ PHP);
         [, $out] = $this->run_command(permission_list_command::class, 'permission:list', '--name=order.*');
         $this->assertStringContainsString('order.discount', $out);
         $this->assertStringNotContainsString('catalog.view', $out);
-        $this->assertStringContainsString('1 permissão.', $out);
+        $this->assertStringContainsString('1 permission.', $out);
     }
 
     public function test_permission_list_without_roles_is_unchanged(): void
@@ -91,8 +91,8 @@ PHP);
 
         $this->assertSame(0, $code);
         $this->assertStringNotContainsString('order.discount', $out, 'sem has_roles, o banco não entra');
-        $this->assertStringNotContainsString('banco', $out);
-        $this->assertStringContainsString('2 permissões.', $out);
+        $this->assertStringNotContainsString('database', $out);
+        $this->assertStringContainsString('2 permissions.', $out);
     }
 
     public function test_permission_list_with_has_roles_but_without_the_tables(): void
@@ -102,14 +102,14 @@ PHP);
         [$code, $out] = $this->run_command(permission_list_command::class, 'permission:list');
 
         $this->assertSame(0, $code, $out);
-        $this->assertStringContainsString('2 permissões.', $out);
+        $this->assertStringContainsString('2 permissions.', $out);
     }
 
     public function test_publish_roles_creates_the_migration_once(): void
     {
         [$code, $out] = $this->run_command(publish_file_command::class, 'publish:roles');
         $this->assertSame(0, $code, $out);
-        $this->assertMatchesRegularExpression('#criado   database/migrations/\d{4}_\d{2}_\d{2}_\d{6}_create_roles_tables\.php#', $out);
+        $this->assertMatchesRegularExpression('#created  database/migrations/\d{4}_\d{2}_\d{2}_\d{6}_create_roles_tables\.php#', $out);
 
         $files = glob(base_path('database/migrations') . '/*_create_roles_tables.php');
         $this->assertCount(1, $files);
@@ -124,7 +124,7 @@ PHP);
 
         [$code, $out] = $this->run_command(publish_file_command::class, 'publish:roles');
         $this->assertSame(1, $code);
-        $this->assertStringContainsString('já tem a migration', $out);
+        $this->assertStringContainsString('already has the migration', $out);
 
         $app = new application();
         $this->assertTrue($app->has('publish:roles'));

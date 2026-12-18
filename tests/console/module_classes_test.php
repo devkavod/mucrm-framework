@@ -51,7 +51,7 @@ class module_classes_test extends console_case
         [$code, $output] = $this->run_command(make_model_command::class, 'make:model', 'modules/x', 'entry', '--module=y');
 
         $this->assertSame(1, $code);
-        $this->assertStringContainsString('não os dois', $output);
+        $this->assertStringContainsString('not both', $output);
     }
 
     public function test_module_middleware_alias_is_discovered(): void

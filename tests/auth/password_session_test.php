@@ -405,7 +405,7 @@ class password_session_test extends TestCase
         $this->assertStringStartsWith('https://portal.empresa.com.br/email/verify/' . $user->id . '/' . sha1('fiscal@empresa.com.br') . '?expires=', $url);
         $this->assertTrue(url_signer::valid($url));
         // Trocar o id na URL quebra a assinatura.
-        $this->assertFalse(url_signer::valid(str_replace('/verificar/' . $user->id . '/', '/verificar/999/', $url)));
+        $this->assertFalse(url_signer::valid(str_replace('/email/verify/' . $user->id . '/', '/email/verify/999/', $url)));
 
         $this->assertFalse(email_verification::is_verified($user));
         $this->assertFalse(email_verification::verify($user, sha1('outro@empresa.com.br')));

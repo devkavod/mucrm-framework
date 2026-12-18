@@ -46,8 +46,8 @@ test('caminho relativo com absolute = false', () => {
 })
 
 test('erros dizem o que falta', () => {
-    assert.throws(() => to('servers.show'), /precisa do parâmetro \[slug\]/)
-    assert.throws(() => to('nada'), /Rota \[nada\] não encontrada/)
+    assert.throws(() => to('servers.show'), /requires parameter \[slug\]/)
+    assert.throws(() => to('nada'), /Route \[nada\] not found/)
 
     delete globalThis.MUCRM
     assert.throws(() => to('home'), /data-mucrm/)

@@ -41,7 +41,7 @@ class seeders_test extends console_case
         [$code, $output] = $this->run_command(make_seeder_command::class, 'make:seeder', 'sd_brand');
 
         $this->assertSame(0, $code, $output);
-        $this->assertStringContainsString('Rode com: php mucrm db:seed --class=sd_brand_seeder', $output);
+        $this->assertStringContainsString('Run it with: php mucrm db:seed --class=sd_brand_seeder', $output);
 
         $contents = $this->read('database/seeders/sd_brand_seeder.php');
         $this->assertStringContainsString('namespace MUCRM\\database\\seeders;', $contents);
@@ -80,7 +80,7 @@ class seeders_test extends console_case
         $this->assertSame(['database_seeder', 'sd_first_seeder', 'sd_second_seeder'], $GLOBALS['sd_log']);
         $this->assertStringContainsString('Seeding: sd_first_seeder', $output);
         $this->assertMatchesRegularExpression('/Seeded:  sd_second_seeder \(\d+ ms\)/', $output);
-        $this->assertStringContainsString('Banco populado.', $output);
+        $this->assertStringContainsString('Database seeded.', $output);
     }
 
     public function test_db_seed_with_class_runs_only_it(): void
@@ -121,7 +121,7 @@ class seeders_test extends console_case
 
         [$code, $output] = $this->run_command(db_seed_command::class, 'db:seed', '--seed');
         $this->assertSame(1, $code);
-        $this->assertStringContainsString('Opção desconhecida: --seed', $output);
+        $this->assertStringContainsString('Unknown option: --seed', $output);
     }
 
     public function test_db_seed_needs_force_in_production(): void

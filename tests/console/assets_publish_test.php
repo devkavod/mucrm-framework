@@ -19,7 +19,7 @@ class assets_publish_test extends console_case
         [$code, $output] = $this->run_command(assets_publish_command::class, 'assets:publish');
 
         $this->assertSame(0, $code, $output);
-        $this->assertStringContainsString('assets publicados: 2 arquivos', $output);
+        $this->assertStringContainsString('Assets published: 2 files', $output);
         $this->assertSame('body{}', $this->read('public/themes/sakura/assets/css/site.css'));
         $this->assertSame('cart()', $this->read('public/modules/shop/assets/cart.js'));
         $this->assertFileDoesNotExist(base_path('public/themes/sakura/assets/notas.txt'));

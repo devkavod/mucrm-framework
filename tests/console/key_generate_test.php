@@ -19,7 +19,7 @@ class key_generate_test extends console_case
         [$code, $output] = $this->generate();
 
         $this->assertSame(0, $code, $output);
-        $this->assertSame('app_key gerada em config/system.php.', $output);
+        $this->assertSame('app_key written to config/system.php.', $output);
 
         $source = $this->read('config/system.php');
         $this->assertMatchesRegularExpression("/^    'app_key' => '[0-9a-f]{64}',\r$/m", $source);
@@ -38,7 +38,7 @@ class key_generate_test extends console_case
         [$code, $output] = $this->generate();
 
         $this->assertSame(1, $code);
-        $this->assertStringContainsString('já está definida', $output);
+        $this->assertStringContainsString('is already set', $output);
         $this->assertSame($original, $this->read('config/system.php'));
     }
 
@@ -81,7 +81,7 @@ class key_generate_test extends console_case
         [$code, $output] = $this->generate();
 
         $this->assertSame(0, $code, $output);
-        $this->assertSame('APP_KEY gerada no .env.', $output);
+        $this->assertSame('APP_KEY written to .env.', $output);
         $this->assertMatchesRegularExpression("/^APP_ENV=local\r\nAPP_KEY=[0-9a-f]{64}\r\nDB_HOST=127\\.0\\.0\\.1\r\n$/", $this->read('.env'));
         $this->assertSame(self::ENV_CONFIG, $this->read('config/system.php'));
     }
@@ -103,7 +103,7 @@ class key_generate_test extends console_case
         [$code, $output] = $this->generate();
 
         $this->assertSame(1, $code);
-        $this->assertStringContainsString('já está definida no .env', $output);
+        $this->assertStringContainsString('is already set in .env', $output);
         $this->assertSame("APP_KEY=\"minha-chave\"\n", $this->read('.env'));
     }
 

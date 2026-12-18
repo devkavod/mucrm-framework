@@ -30,13 +30,13 @@ class maintenance_test extends console_case
         [$code, $output] = $this->run_command(maintenance_command::class, 'up');
 
         $this->assertSame(0, $code);
-        $this->assertStringContainsString('voltou ao ar', $output);
+        $this->assertStringContainsString('is back up', $output);
         $this->assertFalse(maintenance::active());
 
         [$code, $output] = $this->run_command(maintenance_command::class, 'up');
 
         $this->assertSame(0, $code);
-        $this->assertStringContainsString('não estava em manutenção', $output);
+        $this->assertStringContainsString('was not in maintenance', $output);
     }
 
     public function test_down_options(): void
@@ -52,7 +52,7 @@ class maintenance_test extends console_case
         [$code, $output] = $this->run_command(maintenance_command::class, 'down', '--secret');
 
         $this->assertSame(0, $code, $output);
-        $this->assertStringContainsString('já estava em manutenção', $output);
+        $this->assertStringContainsString('was already in maintenance', $output);
         $this->assertMatchesRegularExpression('/^[0-9a-f]{32}$/', (string) maintenance::data()['secret']);
         $this->assertNull(maintenance::data()['retry']);
     }
@@ -131,7 +131,7 @@ class maintenance_test extends console_case
             [$code, $output] = $this->run_command($command, $name);
 
             $this->assertSame(0, $code, $name);
-            $this->assertStringContainsString('manutenção', $output, $name);
+            $this->assertStringContainsString('maintenance', $output, $name);
             $this->assertStringNotContainsString(' ok', $output, $name);
         }
     }

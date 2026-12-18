@@ -178,7 +178,7 @@ class error_pages_test extends console_case
 
         $this->assertSame(0, $code, $output);
         $this->assertSame('meu 404', $this->read('themes/default/errors/404.mucrm.php'));
-        $this->assertStringContainsString('Já existe: themes/default/errors/404.mucrm.php (mantida)', $output);
+        $this->assertStringContainsString('Already exists: themes/default/errors/404.mucrm.php (kept)', $output);
 
         foreach (['403', '405', '419', '500', '503', '4xx', '5xx', 'minimal'] as $name) {
             $this->assertFileExists(base_path("themes/default/errors/{$name}.mucrm.php"));
@@ -187,6 +187,6 @@ class error_pages_test extends console_case
         [$code, $output] = $this->run_command(publish_view_command::class, 'publish:view', 'errors');
 
         $this->assertSame(1, $code);
-        $this->assertStringContainsString('O tema já tem todas as views de errors/.', $output);
+        $this->assertStringContainsString('The theme already has every view in errors/.', $output);
     }
 }

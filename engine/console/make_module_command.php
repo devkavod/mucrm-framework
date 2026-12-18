@@ -53,7 +53,7 @@ final class make_module_command
             }
 
             $out->line();
-            $out->line("Rota: {$url} (to('{$module}.home'))");
+            $out->line("Route: {$url} (to('{$module}.home'))");
             $out->line("Permissions: names get the {$module}. prefix (e.g. can('{$module}.post.edit'))");
             $out->line("More files in the module: php mucrm make:handler Name --module={$module}");
             $out->line('  (also make:page, make:model, make:migration, make:job, make:data and make:middleware)');

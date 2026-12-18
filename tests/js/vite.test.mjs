@@ -44,7 +44,7 @@ test('input explícito e erros de entrada', () => {
     assert.deepEqual(config.build.rollupOptions.input, ['themes/loja/react/app.jsx'])
     assert.equal(config.base, '/')
     assert.equal(config.server.origin, 'http://localhost:5173')
-    assert.throws(() => mucrm({ input: 'themes/nada/vue/app.js' }), /não existe/)
+    assert.throws(() => mucrm({ input: 'themes/nada/vue/app.js' }), /does not exist/)
 })
 
 test('@/ aponta para a pasta do tema de quem importa', async () => {
@@ -79,5 +79,5 @@ test('a entrada do tema importa as rotas, e o HTML não as imprime', async () =>
 test('sem tema com entrada, explica o que fazer', () => {
     fs.rmSync(path.join(root, 'themes'), { recursive: true, force: true })
 
-    assert.throws(() => mucrm(), /nenhum tema com vue\/app\.js ou react\/app\.jsx/)
+    assert.throws(() => mucrm(), /no theme with vue\/app\.js or react\/app\.jsx/)
 })

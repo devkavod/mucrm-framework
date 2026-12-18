@@ -16,8 +16,8 @@ class make_factory_test extends console_case
         [$code, $out] = $this->run_command(make_factory_command::class, 'make:factory', 'Customer');
 
         $this->assertSame(0, $code, $out);
-        $this->assertStringContainsString('Factory criada: database/factories/customer_factory.php', $out);
-        $this->assertStringContainsString('O model MUCRM\\shared\\models\\customer ainda não existe: crie com php mucrm make:model customer', $out);
+        $this->assertStringContainsString('Factory created: database/factories/customer_factory.php', $out);
+        $this->assertStringContainsString('The model MUCRM\\shared\\models\\customer does not exist yet: create it with php mucrm make:model customer', $out);
         $this->assertStringContainsString('Use: customer::factory()->count(10)->create();', $out);
 
         $file = $this->read('database/factories/customer_factory.php');
@@ -38,12 +38,12 @@ class make_factory_test extends console_case
         [$code, $out] = $this->run_command(make_factory_command::class, 'make:factory', 'invoice', '--model=MUCRM\\Tests\\console\\mf_invoice');
 
         $this->assertSame(0, $code, $out);
-        $this->assertStringNotContainsString('ainda não existe', $out);
+        $this->assertStringNotContainsString('does not exist yet', $out);
 
         $file = $this->read('database/factories/invoice_factory.php');
 
         $expected = [
-            "'customer_id' => null, // ex.: customer::factory()",
+            "'customer_id' => null, // e.g. customer::factory()",
             "'number'      => \$this->fake->word(),",
             "'total'       => \$this->fake->decimal(10, 5000),",
             "'email'       => \$this->fake->email(),",
@@ -81,8 +81,8 @@ class make_factory_test extends console_case
         [$code, $out] = $this->run_command(make_factory_command::class, 'make:factory', 'order', '--module=Vendas');
 
         $this->assertSame(0, $code, $out);
-        $this->assertStringContainsString('Factory criada: app/modules/vendas/factories/order_factory.php', $out);
-        $this->assertStringContainsString('crie com php mucrm make:model order --module=vendas', $out);
+        $this->assertStringContainsString('Factory created: app/modules/vendas/factories/order_factory.php', $out);
+        $this->assertStringContainsString('create it with php mucrm make:model order --module=vendas', $out);
 
         $file = $this->read('app/modules/vendas/factories/order_factory.php');
         $this->assertStringContainsString('namespace MUCRM\\modules\\vendas\\factories;', $file);
@@ -101,7 +101,7 @@ class make_factory_test extends console_case
 
         [$code, $out] = $this->run_command(make_factory_command::class, 'make:factory', 'order', '--seed');
         $this->assertSame(1, $code);
-        $this->assertStringContainsString('Flag desconhecida: --seed', $out);
+        $this->assertStringContainsString('Unknown flag: --seed', $out);
     }
 
     public function test_guess_by_field_name(): void

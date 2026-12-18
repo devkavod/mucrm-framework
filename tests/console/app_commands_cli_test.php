@@ -62,8 +62,8 @@ class app_commands_cli_test extends TestCase
         // Uso errado: código 2, o problema e o uso em STDERR.
         [$code, $out, $err] = temp_project::cli($this->root, ['clientes:importar', 'clientes.csv', '--limit=1']);
         $this->assertSame(2, $code);
-        $this->assertStringStartsWith("Opção desconhecida: --limit\n", $err);
-        $this->assertStringContainsString('Uso: php mucrm clientes:importar <arquivo> [--dry-run] [--limite=]', $err);
+        $this->assertStringStartsWith("Unknown option: --limit\n", $err);
+        $this->assertStringContainsString('Usage: php mucrm clientes:importar <arquivo> [--dry-run] [--limite=]', $err);
 
         [$code, $out] = temp_project::cli($this->root, ['clientes:importar', '--help']);
         $this->assertSame(0, $code);
@@ -77,12 +77,12 @@ class app_commands_cli_test extends TestCase
         [$code, $out] = temp_project::cli($this->root, []);
 
         $this->assertSame(0, $code);
-        $this->assertStringContainsString("Comandos do app\n", $out);
+        $this->assertStringContainsString("App commands\n", $out);
         $this->assertMatchesRegularExpression('/^  clientes:importar       Importa a planilha de clientes \(CSV\)$/m', $out);
         $this->assertMatchesRegularExpression('/^  financeiro:fechar-mes   Fecha o mês do financeiro$/m', $out);
         $this->assertMatchesRegularExpression('/^  estoque:conferir$/m', $out);
         // O resto da ajuda continua lá.
-        $this->assertStringContainsString('make:command {nome}', $out);
+        $this->assertStringContainsString('make:command {name}', $out);
 
         // Comando do framework continua do framework.
         [$code, $out] = temp_project::cli($this->root, ['make:test', 'importacao_clientes']);
@@ -134,11 +134,11 @@ class app_commands_cli_test extends TestCase
 
         $failed = $db->query('SELECT exception FROM queue_failed_jobs')->fetchAll(PDO::FETCH_COLUMN);
         $this->assertCount(1, $failed);
-        $this->assertStringContainsString('estoque:conferir terminou com o código 1: Divergência na loja 3', $failed[0]);
+        $this->assertStringContainsString('estoque:conferir exited with code 1: Divergência na loja 3', $failed[0]);
 
         $log = implode('', array_map('file_get_contents', glob($this->root . '/storage/logs/*.log') ?: []));
-        $this->assertStringContainsString('Comando agendado financeiro:fechar-mes terminou.', $log);
-        $this->assertStringContainsString('Comando agendado estoque:conferir terminou com o código 1.', $log);
+        $this->assertStringContainsString('Scheduled command financeiro:fechar-mes finished.', $log);
+        $this->assertStringContainsString('Scheduled command estoque:conferir exited with code 1.', $log);
 
         // De novo no mesmo minuto: a trava não deixa repetir.
         temp_project::cli($this->root, ['cron:run']);

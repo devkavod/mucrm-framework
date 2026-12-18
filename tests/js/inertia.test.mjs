@@ -23,13 +23,13 @@ test('página de módulo: a sobrescrita do tema ganha da do módulo', async () =
 })
 
 test('página sem módulo não pega arquivo de dentro de app/modules', async () => {
-    await assert.rejects(resolvePage('Segredo', PAGES), /não encontrada/)
+    await assert.rejects(resolvePage('Segredo', PAGES), /not found/)
 })
 
 test('erro lista onde procurou e recusa nomes inválidos', async () => {
-    await assert.rejects(resolvePage('servers/Edit', PAGES), /Página Inertia \[servers\/Edit\] não encontrada\. Procurei em:/)
-    await assert.rejects(resolvePage('../segredo', PAGES), /Nome de página Inertia inválido/)
-    await assert.rejects(resolvePage('Shop::Index', PAGES), /Nome de página Inertia inválido/)
+    await assert.rejects(resolvePage('servers/Edit', PAGES), /Inertia page \[servers\/Edit\] not found\. Looked in:/)
+    await assert.rejects(resolvePage('../segredo', PAGES), /Invalid Inertia page name/)
+    await assert.rejects(resolvePage('Shop::Index', PAGES), /Invalid Inertia page name/)
 })
 
 test('chaves com barra invertida (Windows) também são encontradas', async () => {

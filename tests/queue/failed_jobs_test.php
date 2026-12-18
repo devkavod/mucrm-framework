@@ -403,7 +403,7 @@ class failed_jobs_test extends TestCase
         [$code, $text] = $this->command('jobs:failed');
 
         $this->assertSame(0, $code);
-        $this->assertSame('Nenhum job falho.', $text);
+        $this->assertSame('No failed jobs.', $text);
     }
 
     public function test_failed_command_lists(): void
@@ -414,7 +414,7 @@ class failed_jobs_test extends TestCase
         $lines         = explode("\n", $text);
 
         $this->assertSame(0, $code);
-        $this->assertMatchesRegularExpression('/^ID\s+FALHOU EM\s+FILA\s+JOB$/', $lines[0]);
+        $this->assertMatchesRegularExpression('/^ID\s+FAILED AT\s+QUEUE\s+JOB$/', $lines[0]);
         $this->assertMatchesRegularExpression('/^1\s+\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\s+email\s+' . preg_quote(recorded_job::class, '/') . '$/', $lines[1]);
         $this->assertStringContainsString('RuntimeException: Cliente sem e-mail', $lines[2]);
     }
@@ -427,7 +427,7 @@ class failed_jobs_test extends TestCase
 
         [, $text] = $this->command('jobs:failed', '--limit=1');
 
-        $this->assertStringContainsString('Mostrando 1 de 3 (use --limit=0 para ver todos).', $text);
+        $this->assertStringContainsString('Showing 1 of 3 (use --limit=0 to see every one).', $text);
     }
 
     public function test_retry_command(): void
@@ -438,14 +438,14 @@ class failed_jobs_test extends TestCase
         [$code, $text] = $this->command('jobs:retry', '1', '9');
 
         $this->assertSame(1, $code); // o 9 não existe
-        $this->assertStringContainsString('Job 1 devolvido à fila.', $text);
-        $this->assertStringContainsString('Job falho 9 não encontrado.', $text);
+        $this->assertStringContainsString('Job 1 put back on the queue.', $text);
+        $this->assertStringContainsString('Failed job 9 not found.', $text);
         $this->assertSame(1, failed_jobs::count());
 
         [$code, $text] = $this->command('jobs:retry', 'all');
 
         $this->assertSame(0, $code);
-        $this->assertSame('1 job(s) devolvido(s) à fila.', $text);
+        $this->assertSame('1 job(s) put back on the queue.', $text);
         $this->assertCount(2, $this->pending_payloads());
     }
 
@@ -454,7 +454,7 @@ class failed_jobs_test extends TestCase
         [$code, $text] = $this->command('jobs:retry');
 
         $this->assertSame(1, $code);
-        $this->assertStringContainsString('Uso: php mucrm jobs:retry {id|all}', $text);
+        $this->assertStringContainsString('Usage: php mucrm jobs:retry {id|all}', $text);
     }
 
     public function test_forget_command(): void
@@ -463,7 +463,7 @@ class failed_jobs_test extends TestCase
 
         [$code, $text] = $this->command('jobs:forget', '1');
         $this->assertSame(0, $code);
-        $this->assertSame('Job falho 1 apagado.', $text);
+        $this->assertSame('Failed job 1 deleted.', $text);
 
         [$code] = $this->command('jobs:forget', '1');
         $this->assertSame(1, $code);
@@ -489,9 +489,9 @@ class failed_jobs_test extends TestCase
         [$code, $text] = $this->command('jobs:flush', '--older=7d');
 
         $this->assertSame(0, $code);
-        $this->assertSame('1 job(s) falho(s) apagado(s) (falharam há mais de 7d).', $text);
+        $this->assertSame('1 failed job(s) deleted (failed more than 7d ago).', $text);
 
         [, $text] = $this->command('jobs:flush');
-        $this->assertSame('1 job(s) falho(s) apagado(s).', $text);
+        $this->assertSame('1 failed job(s) deleted.', $text);
     }
 }

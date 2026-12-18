@@ -105,11 +105,11 @@ PHP);
 PHP);
 
         $cases = [
-            [[], 'Falta o argumento <mes>.'],
-            [['2026-11', '--nao-existe'], 'Opção desconhecida: --nao-existe'],
-            [['2026-11', '--dry-run=sim'], 'A opção --dry-run não recebe valor.'],
-            [['2026-11', '--cliente'], 'A opção --cliente recebe um valor: --cliente=...'],
-            [['2026-11', 'extra', 'mais'], 'Argumento a mais: extra mais'],
+            [[], 'Missing argument <mes>.'],
+            [['2026-11', '--nao-existe'], 'Unknown option: --nao-existe'],
+            [['2026-11', '--dry-run=sim'], 'The option --dry-run does not take a value.'],
+            [['2026-11', '--cliente'], 'The option --cliente takes a value: --cliente=...'],
+            [['2026-11', 'extra', 'mais'], 'Unexpected argument: extra mais'],
         ];
 
         foreach ($cases as [$args, $message]) {
@@ -117,7 +117,7 @@ PHP);
 
             $this->assertSame(2, $code, $message);
             $this->assertSame($message, $errors[0] ?? null);
-            $this->assertContains('Uso: php mucrm faturas:enviar <mes> [--dry-run] [--cliente=]', $errors);
+            $this->assertContains('Usage: php mucrm faturas:enviar <mes> [--dry-run] [--cliente=]', $errors);
             $this->assertStringNotContainsString('rodou', $out);
         }
     }
@@ -144,7 +144,7 @@ PHP);
         $this->assertSame(0, $code);
         $this->assertStringNotContainsString('não deveria rodar', $out);
         $this->assertStringContainsString('folha:fechar — Fecha a folha de pagamento', $out);
-        $this->assertStringContainsString('Uso: php mucrm folha:fechar <competencia> [<empresa>] [--simular] [--banco=]', $out);
+        $this->assertStringContainsString('Usage: php mucrm folha:fechar <competencia> [<empresa>] [--simular] [--banco=]', $out);
         $this->assertMatchesRegularExpression('/^  competencia  Mês da folha$/m', $out);
         $this->assertMatchesRegularExpression('/^  empresa      CNPJ da filial$/m', $out);
         $this->assertMatchesRegularExpression('/^  --banco=   Banco do arquivo de remessa$/m', $out);
@@ -171,17 +171,17 @@ PHP);
         [$code, $out] = $this->cli();
         $this->assertSame(0, $code);
 
-        $this->assertStringContainsString("Comandos do app\n", $out);
+        $this->assertStringContainsString("App commands\n", $out);
         // estoque:contar repetido: vale o primeiro arquivo (stock_count_again, sem descrição).
         $this->assertMatchesRegularExpression('/^  estoque:contar$/m', $out);
         $this->assertMatchesRegularExpression('/^  estoque:relatorio   Relatório do estoque$/m', $out);
         $this->assertStringNotContainsString('Conta o estoque das lojas', $out);
-        $this->assertStringContainsString('! app/console/commands/fake_migrate_command.php: [migrate] já é um comando do framework (ignorado)', $out);
-        $this->assertStringContainsString('! app/console/commands/stock_count_command.php: [estoque:contar] repetido (vale o de app/console/commands/stock_count_again_command.php)', $out);
-        $this->assertStringContainsString('! app/console/commands/bad_name_command.php: nome inválido [Estoque Contar]', $out);
-        $this->assertStringContainsString('! app/console/commands/no_name_command.php: falta $name', $out);
-        $this->assertStringContainsString('! app/console/commands/optional_first_command.php: o argumento obrigatório <produto> vem depois do opcional <loja>', $out);
-        $this->assertStringContainsString('! app/console/commands/wrong_class_command.php: a classe MUCRM\\console\\commands\\wrong_class_command não foi encontrada no arquivo', $out);
+        $this->assertStringContainsString('! app/console/commands/fake_migrate_command.php: [migrate] is already a framework command (ignored)', $out);
+        $this->assertStringContainsString('! app/console/commands/stock_count_command.php: [estoque:contar] is repeated (keeping the one in app/console/commands/stock_count_again_command.php)', $out);
+        $this->assertStringContainsString('! app/console/commands/bad_name_command.php: invalid name [Estoque Contar]', $out);
+        $this->assertStringContainsString('! app/console/commands/no_name_command.php: missing $name', $out);
+        $this->assertStringContainsString('! app/console/commands/optional_first_command.php: required argument <produto> comes after optional <loja>', $out);
+        $this->assertStringContainsString('! app/console/commands/wrong_class_command.php: class MUCRM\\console\\commands\\wrong_class_command was not found in the file', $out);
         $this->assertStringNotContainsString('plain_helper', $out);
         $this->assertStringNotContainsString('base_stock', $out);
 
@@ -255,7 +255,7 @@ PHP);
 
         [$code, $out, $errors] = $this->cli_streams('pedidos:sincronizar', '--quebrar');
         $this->assertSame(1, $code);
-        $this->assertSame(['ERRO pedidos:sincronizar: ERP fora do ar'], $errors);
+        $this->assertSame(['ERROR pedidos:sincronizar: ERP fora do ar'], $errors);
 
         [$code, $out] = $this->cli('pedidos:sincronizar');
         $this->assertSame(3, $code, 'call() devolve o código do outro comando');
@@ -287,10 +287,10 @@ PHP);
 
         [$code, , $errors] = $this->cli_streams('erro:digitacao', 'a.csv');
         $this->assertSame(1, $code);
-        $this->assertSame(['ERRO erro:digitacao: Argumento [arquivoo] não declarado em $arguments.'], $errors);
+        $this->assertSame(['ERROR erro:digitacao: Argument [arquivoo] is not declared in $arguments.'], $errors);
 
         [, , $errors] = $this->cli_streams('erro:opcao');
-        $this->assertSame(['ERRO erro:opcao: Opção [--forcar] não declarada em $options.'], $errors);
+        $this->assertSame(['ERROR erro:opcao: Option [--forcar] is not declared in $options.'], $errors);
     }
 
     // ------------------------------------------------------------------
@@ -361,7 +361,7 @@ PHP);
             (new run_command_job(['command' => 'notas:reprocessar', 'arguments' => ['--falhar']]))->handle();
             $this->fail('Código diferente de 0 tinha que falhar o job.');
         } catch (\RuntimeException $e) {
-            $this->assertSame('notas:reprocessar terminou com o código 1: SEFAZ não respondeu', $e->getMessage());
+            $this->assertSame('notas:reprocessar exited with code 1: SEFAZ não respondeu', $e->getMessage());
         }
 
         // Comando do framework ou que não existe: nunca roda pela fila.
@@ -370,7 +370,7 @@ PHP);
                 (new run_command_job(['command' => $name]))->handle();
                 $this->fail("{$name} não podia rodar pela fila.");
             } catch (\RuntimeException $e) {
-                $this->assertSame("Comando do app não encontrado: [{$name}].", $e->getMessage());
+                $this->assertSame("App command not found: [{$name}].", $e->getMessage());
             }
         }
 
@@ -388,7 +388,7 @@ PHP);
         [$code, $out] = $this->run_command(make_command_command::class, 'make:command', 'ImportSuppliers', '--command=fornecedores:importar');
         $this->assertSame(0, $code, $out);
         $this->assertStringContainsString('app/console/commands/import_suppliers_command.php', str_replace('\\', '/', $out));
-        $this->assertStringContainsString('Rode: php mucrm fornecedores:importar --help', $out);
+        $this->assertStringContainsString('Run: php mucrm fornecedores:importar --help', $out);
 
         $file = 'app/console/commands/import_suppliers_command.php';
         $this->assert_php_lint($file);
@@ -400,7 +400,7 @@ PHP);
         // Já aparece e roda.
         [$code, $out] = $this->cli('fornecedores:importar');
         $this->assertSame(0, $code);
-        $this->assertSame('Pronto.', $out);
+        $this->assertSame('Done.', $out);
 
         // De novo: não sobrescreve.
         $this->assertSame(1, $this->run_command(make_command_command::class, 'make:command', 'import_suppliers')[0]);
@@ -418,11 +418,11 @@ PHP);
 
         [$code, $out] = $this->run_command(make_command_command::class, 'make:command', 'x', '--command=Clientes Importar');
         $this->assertSame(1, $code);
-        $this->assertStringContainsString('Nome no CLI inválido', $out);
+        $this->assertStringContainsString('Invalid CLI name', $out);
 
         [$code, $out] = $this->run_command(make_command_command::class, 'make:command', 'y', '--command=migrate');
         $this->assertSame(1, $code);
-        $this->assertStringContainsString('[migrate] já é um comando do framework', $out);
+        $this->assertStringContainsString('[migrate] is already a framework command', $out);
         $this->assertFileDoesNotExist(base_path('app/console/commands/y_command.php'));
 
         $this->assertSame(1, $this->run_command(make_command_command::class, 'make:command')[0]);
@@ -446,7 +446,7 @@ PHP);
         // A classe gerada funciona: monta a mensagem com a view do tema.
         require_once base_path('app/shared/mailers/invoice_paid_mail.php');
         $mail = new \MUCRM\shared\mailers\invoice_paid_mail(['name' => 'Mercado Bom Preço']);
-        $this->assertStringContainsString('Olá, Mercado Bom Preço.', $mail->render());
+        $this->assertStringContainsString('Hello, Mercado Bom Preço.', $mail->render());
 
         [$code] = $this->run_command(make_mail_command::class, 'make:mail', 'contract_signed', '--module=legal');
         $this->assertSame(0, $code);
@@ -473,7 +473,7 @@ PHP);
         $this->put('app/shared/mailers/payment_late_mail.php', "<?php // do projeto\n");
         [$code, $out] = $this->run_command(make_notification_command::class, 'make:notification', 'payment_late');
         $this->assertSame(0, $code, $out);
-        $this->assertStringContainsString('Usa o e-mail que já existe: app/shared/mailers/payment_late_mail.php', str_replace('\\', '/', $out));
+        $this->assertStringContainsString('Uses the email that already exists: app/shared/mailers/payment_late_mail.php', str_replace('\\', '/', $out));
         $this->assertSame("<?php // do projeto\n", $this->read('app/shared/mailers/payment_late_mail.php'));
         $this->assertFileDoesNotExist(base_path('themes/default/emails/payment_late.mucrm.php'));
 
@@ -514,8 +514,8 @@ PHP);
         }
 
         [, $out] = $this->cli();
-        $this->assertStringContainsString('make:command {nome} [--command=grupo:acao] [--module=]', $out);
-        $this->assertStringContainsString('make:auth                                           login, cadastro, sair, esqueci a senha', $out);
+        $this->assertStringContainsString('make:command {name} [--command=group:action] [--module=]', $out);
+        $this->assertStringContainsString('make:auth                                           login, register, logout, forgot password', $out);
     }
 
     // ------------------------------------------------------------------

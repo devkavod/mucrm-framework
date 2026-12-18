@@ -36,13 +36,13 @@ class route_list_test extends console_case
         $lines           = explode("\n", $output);
 
         $this->assertSame(0, $code);
-        $this->assertMatchesRegularExpression('/^MÉTODO\s+URI\s+NOME\s+HANDLER\s+MIDDLEWARE$/', $lines[0]);
+        $this->assertMatchesRegularExpression('/^METHOD\s+URI\s+NAME\s+HANDLER\s+MIDDLEWARE$/', $lines[0]);
         $this->assertMatchesRegularExpression('/^GET\s+\/\s+home\s+Closure$/', $lines[1]);
         $this->assertMatchesRegularExpression('/^GET\s+\/admin\/servers\s+admin\.servers\.index\s+http\\\\admin\\\\servers_handler\s+admin$/', $lines[2]);
         $this->assertMatchesRegularExpression('/^POST\s+\/admin\/servers\s+admin\.servers\.store\s+http\\\\admin\\\\servers_handler@store\s+admin$/', $lines[3]);
         $this->assertMatchesRegularExpression('/^GET\s+\/servers\/\{slug:string\}\s+servers\.show\s+http\\\\web\\\\handlers\\\\server_handler@show$/', $lines[4]);
-        $this->assertMatchesRegularExpression('/^POST\s+\/webhook\s+Closure\s+sem CSRF$/', $lines[5]);
-        $this->assertSame('5 rotas.', end($lines));
+        $this->assertMatchesRegularExpression('/^POST\s+\/webhook\s+Closure\s+no CSRF$/', $lines[5]);
+        $this->assertSame('5 routes.', end($lines));
     }
 
     public function test_filters(): void
@@ -50,16 +50,16 @@ class route_list_test extends console_case
         [, $output] = $this->list('--name=admin.*');
         $this->assertStringContainsString('admin.servers.index', $output);
         $this->assertStringNotContainsString('servers.show', $output);
-        $this->assertStringEndsWith('2 rotas.', $output);
+        $this->assertStringEndsWith('2 routes.', $output);
 
         [, $output] = $this->list('--method=post');
-        $this->assertStringEndsWith('2 rotas.', $output);
+        $this->assertStringEndsWith('2 routes.', $output);
 
         [, $output] = $this->list('--path=/servers*');
-        $this->assertStringEndsWith('1 rota.', $output);
+        $this->assertStringEndsWith('1 route.', $output);
 
         [, $output] = $this->list('--name=nada');
-        $this->assertSame('Nenhuma rota encontrada.', $output);
+        $this->assertSame('No route found.', $output);
 
         $this->assertSame(1, $this->list('--force')[0]);
     }

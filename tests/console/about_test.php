@@ -59,14 +59,14 @@ class about_test extends console_case
         [$code, $output] = $this->about();
 
         $this->assertSame(0, $code, $output);
-        $this->assertMatchesRegularExpression('/^  Ambiente \.+ production$/m', $output);
-        $this->assertMatchesRegularExpression('/^  Debug \.+ desligado$/m', $output);
-        $this->assertMatchesRegularExpression('/^  Driver \.+ \(nenhum\)$/m', $output);
-        $this->assertMatchesRegularExpression('/^  Disco de upload \.+ public$/m', $output);
-        $this->assertMatchesRegularExpression('/^  storage\/ \.+ gravável$/m', $output);
-        $this->assertMatchesRegularExpression('/^  public\/uploads\/ \.+ gravável$/m', $output);
-        $this->assertMatchesRegularExpression('/^  Faltam do \.env\.example \.+ nenhuma$/m', $output);
-        $this->assertStringEndsWith('Tudo certo.', $output);
+        $this->assertMatchesRegularExpression('/^  Environment \.+ production$/m', $output);
+        $this->assertMatchesRegularExpression('/^  Debug \.+ off$/m', $output);
+        $this->assertMatchesRegularExpression('/^  Driver \.+ \(none\)$/m', $output);
+        $this->assertMatchesRegularExpression('/^  Upload disk \.+ public$/m', $output);
+        $this->assertMatchesRegularExpression('/^  storage\/ \.+ writable$/m', $output);
+        $this->assertMatchesRegularExpression('/^  public\/uploads\/ \.+ writable$/m', $output);
+        $this->assertMatchesRegularExpression('/^  Missing from \.env\.example \.+ none$/m', $output);
+        $this->assertStringEndsWith('All good.', $output);
     }
 
     public function test_lists_what_needs_attention(): void
@@ -80,14 +80,14 @@ class about_test extends console_case
         [$code, $output] = $this->about();
 
         $this->assertSame(0, $code, $output);
-        $this->assertMatchesRegularExpression('/^  APP_KEY \.+ VAZIA$/m', $output);
-        $this->assertMatchesRegularExpression('/^  Faltam do \.env\.example \.+ MAIL_HOST, AWS_BUCKET$/m', $output);
-        $this->assertMatchesRegularExpression('/^  Manutenção \.+ LIGADA/m', $output);
-        $this->assertStringContainsString("Atenção:\n", $output);
-        $this->assertStringContainsString('  - debug ligado em produção: APP_DEBUG=false no .env', $output);
-        $this->assertStringContainsString('  - o site está em manutenção: php mucrm up', $output);
-        $this->assertStringContainsString('  - APP_KEY vazia: php mucrm key:generate', $output);
-        $this->assertStringContainsString('  - faltam no .env as chaves MAIL_HOST, AWS_BUCKET (veja o .env.example)', $output);
+        $this->assertMatchesRegularExpression('/^  APP_KEY \.+ EMPTY$/m', $output);
+        $this->assertMatchesRegularExpression('/^  Missing from \.env\.example \.+ MAIL_HOST, AWS_BUCKET$/m', $output);
+        $this->assertMatchesRegularExpression('/^  Maintenance \.+ ON/m', $output);
+        $this->assertStringContainsString("Attention:\n", $output);
+        $this->assertStringContainsString('  - debug is on in production: APP_DEBUG=false in .env', $output);
+        $this->assertStringContainsString('  - the site is in maintenance: php mucrm up', $output);
+        $this->assertStringContainsString('  - APP_KEY is empty: php mucrm key:generate', $output);
+        $this->assertStringContainsString('  - missing from .env: MAIL_HOST, AWS_BUCKET (see .env.example)', $output);
     }
 
     public function test_missing_uploads_folder_is_created_on_the_first_upload(): void
@@ -98,8 +98,8 @@ class about_test extends console_case
 
         config::set('storage.disks.public', null);
 
-        $this->assertMatchesRegularExpression('/^  public\/ab_uploads_test\/ \.+ criada no primeiro upload$/m', $output);
-        $this->assertStringNotContainsString('ab_uploads_test/ não existe', $output);
+        $this->assertMatchesRegularExpression('/^  public\/ab_uploads_test\/ \.+ created on the first upload$/m', $output);
+        $this->assertStringNotContainsString('ab_uploads_test/ does not exist', $output);
     }
 
     public function test_r2_without_public_domain(): void
@@ -112,8 +112,8 @@ class about_test extends console_case
 
         config::set('storage.disks.s3', null);
 
-        $this->assertMatchesRegularExpression('/^  Disco de upload \.+ s3 \(S3, bucket loja\)$/m', $output);
-        $this->assertStringContainsString('  - R2 sem AWS_URL: defina o domínio público do bucket', $output);
+        $this->assertMatchesRegularExpression('/^  Upload disk \.+ s3 \(S3, bucket loja\)$/m', $output);
+        $this->assertStringContainsString('  - R2 without AWS_URL: set the bucket public domain', $output);
     }
 
     public function test_missing_env_file(): void
@@ -122,8 +122,8 @@ class about_test extends console_case
 
         [, $output] = $this->about();
 
-        $this->assertMatchesRegularExpression('/^  Arquivo \.+ NÃO ENCONTRADO$/m', $output);
-        $this->assertStringContainsString('  - sem .env: cp .env.example .env e ajuste os valores', $output);
+        $this->assertMatchesRegularExpression('/^  File \.+ NOT FOUND$/m', $output);
+        $this->assertStringContainsString('  - no .env: cp .env.example .env and adjust the values', $output);
     }
 
     public function test_command_is_registered_and_takes_no_arguments(): void

@@ -41,7 +41,7 @@ class response_test extends inertia_case
         $this->assertSame(['default' => ['stats'], 'charts' => ['chart']], $page['deferredProps']);
         $this->assertSame(['feed'], $page['mergeProps']);
         $this->assertSame(['tree'], $page['deepMergeProps']);
-        $this->assertSame(['app'], $page['sharedProps']);
+        $this->assertSame(['app', 'locale', 'fallbackLocale'], $page['sharedProps']);
         $this->assertSame([], $page['flash']);
         $this->assertFalse($page['clearHistory']);
         $this->assertFalse($page['encryptHistory']);
@@ -87,7 +87,7 @@ class response_test extends inertia_case
 
         $page = inertia('Dashboard', ['users' => [1], 'posts' => [2]])->to_page();
 
-        $this->assertSame(['posts' => [2]], $page['props']);
+        $this->assertSame(['locale' => 'pt_BR', 'fallbackLocale' => 'pt_BR', 'posts' => [2]], $page['props']);
     }
 
     public function test_partial_reload_of_another_component_sends_everything(): void
@@ -100,7 +100,7 @@ class response_test extends inertia_case
 
         $page = inertia('Dashboard', ['users' => [1], 'posts' => [2]])->to_page();
 
-        $this->assertSame(['users' => [1], 'posts' => [2]], $page['props']);
+        $this->assertSame(['locale' => 'pt_BR', 'fallbackLocale' => 'pt_BR', 'users' => [1], 'posts' => [2]], $page['props']);
     }
 
     public function test_reset_header_removes_merge_prop(): void
@@ -159,7 +159,7 @@ class response_test extends inertia_case
         $page = json_decode($json, false, 512, JSON_THROW_ON_ERROR);
 
         $this->assertSame('Home', $page->component);
-        $this->assertEquals(new \stdClass(), $page->props);
+        $this->assertEquals((object) ['locale' => 'pt_BR', 'fallbackLocale' => 'pt_BR'], $page->props);
         $this->assertEquals(new \stdClass(), $page->flash);
     }
 

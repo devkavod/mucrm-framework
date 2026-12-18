@@ -78,7 +78,7 @@ class key_rotate_test extends console_case
         [$code, $output] = $this->rotate();
 
         $this->assertSame(0, $code, $output);
-        $this->assertStringContainsString('APP_KEY nova gravada no .env', $output);
+        $this->assertStringContainsString('New APP_KEY written to .env', $output);
         $this->assertStringContainsString('jobs:restart', $output);
 
         $source = $this->read('.env');
@@ -168,7 +168,7 @@ class key_rotate_test extends console_case
 
         [$code, $output] = $this->rotate();
         $this->assertSame(1, $code);
-        $this->assertStringContainsString('o .env não existe', $output);
+        $this->assertStringContainsString('.env does not exist', $output);
     }
 
     public function test_bad_options(): void
@@ -180,7 +180,7 @@ class key_rotate_test extends console_case
             [$code, $output] = $this->rotate($option);
 
             $this->assertSame(1, $code, $option);
-            $this->assertStringContainsString('Uso: php mucrm key:rotate [--keep=N]', $output);
+            $this->assertStringContainsString('Usage: php mucrm key:rotate [--keep=N]', $output);
         }
 
         $this->assertSame("APP_KEY=k\n", $this->read('.env'));
@@ -219,7 +219,7 @@ class key_rotate_test extends console_case
 
         [$code, $output] = $this->rotate();
         $this->assertSame(1, $code);
-        $this->assertStringContainsString('texto separado por vírgula', $output);
+        $this->assertStringContainsString('comma-separated text', $output);
         $this->assertSame($list, $this->read('config/system.php'));
 
         $empty = "<?php\nreturn [\n    'app_key' => '',\n    'previous_keys' => '',\n];\n";
@@ -246,7 +246,7 @@ class key_rotate_test extends console_case
         [$code, $output] = $this->run_command(jobs_restart_command::class, 'jobs:restart');
 
         $this->assertSame(0, $code);
-        $this->assertStringContainsString('Pedido de reinício enviado', $output);
+        $this->assertStringContainsString('Restart requested', $output);
         $this->assertTrue(worker::restart_requested_after($before));
 
         [$code] = $this->run_command(jobs_restart_command::class, 'jobs:restart', '--agora');

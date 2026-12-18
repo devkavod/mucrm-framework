@@ -24,7 +24,7 @@ class make_page_test extends console_case
 
         $this->assertStringContainsString("return \$this->view('admin.user_profile', [...]);", $view);
         $this->assertStringContainsString('<h1>User profile</h1>', $view);
-        $this->assertStringContainsString("No handler: return \$this->view('admin.user_profile', [...]);", $output);
+        $this->assertStringContainsString("In the handler: return \$this->view('admin.user_profile', [...]);", $output);
     }
 
     public function test_default_stack_is_php(): void
@@ -117,7 +117,7 @@ class make_page_test extends console_case
 
         $this->assertSame(1, $code);
         $this->assertStringContainsString('- themes/default/about.mucrm.php', $output);
-        $this->assertStringEndsWith('Nenhum arquivo foi alterado.', $output);
+        $this->assertStringEndsWith('No file was changed.', $output);
         $this->assertSame('minha', $this->read('themes/default/about.mucrm.php'));
     }
 

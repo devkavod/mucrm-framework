@@ -195,14 +195,14 @@ PHP);
 
         [$code, $out] = $this->run_command(model_prune_command::class, 'model:prune', '--pretend');
         $this->assertSame(0, $code, $out);
-        $this->assertMatchesRegularExpression('/mp_access_log\s+2 para apagar/', $out);
-        $this->assertStringContainsString('nada foi apagado', $out);
+        $this->assertMatchesRegularExpression('/mp_access_log\s+2 to delete/', $out);
+        $this->assertStringContainsString('nothing was deleted', $out);
         $this->assertSame(3, $this->logs());
 
         [$code, $out] = $this->run_command(model_prune_command::class, 'model:prune', '--chunk=1');
         $this->assertSame(0, $code, $out);
-        $this->assertMatchesRegularExpression('/mp_access_log\s+2 apagados/', $out);
-        $this->assertStringContainsString('Total: 2 apagados.', $out);
+        $this->assertMatchesRegularExpression('/mp_access_log\s+2 deleted/', $out);
+        $this->assertStringContainsString('Total: 2 deleted.', $out);
         $this->assertSame(1, $this->logs());
     }
 
@@ -219,16 +219,16 @@ PHP);
 
         [$code, $out] = $this->run_command(model_prune_command::class, 'model:prune', '--model=MUCRM\\shared\\models\\mq_order_log', '--pretend');
         $this->assertSame(0, $code, $out);
-        $this->assertMatchesRegularExpression('/mq_order_log\s+0 para apagar/', $out);
+        $this->assertMatchesRegularExpression('/mq_order_log\s+0 to delete/', $out);
 
         [$code, $out] = $this->run_command(model_prune_command::class, 'model:prune', '--model=cliente');
         $this->assertSame(1, $code);
-        $this->assertStringContainsString('model sem prunable: cliente', $out);
+        $this->assertStringContainsString('model without prunable: cliente', $out);
 
         foreach (['--chunk=0', '--chunk=abc', '--force', 'extra'] as $bad) {
             [$code, $out] = $this->run_command(model_prune_command::class, 'model:prune', $bad);
             $this->assertSame(1, $code, $bad);
-            $this->assertStringContainsString('Uso: php mucrm model:prune', $out);
+            $this->assertStringContainsString('Usage: php mucrm model:prune', $out);
         }
     }
 
@@ -236,7 +236,7 @@ PHP);
     {
         [$code, $out] = $this->run_command(model_prune_command::class, 'model:prune');
         $this->assertSame(0, $code);
-        $this->assertSame('Nenhum model com prunable.', $out);
+        $this->assertSame('No model with prunable.', $out);
 
         config::set('system.audit', ['retention_days' => 30]);
         clock::freeze('2026-12-13 09:00:00');
@@ -245,7 +245,7 @@ PHP);
 
         [$code, $out] = $this->run_command(model_prune_command::class, 'model:prune', '--model=audit');
         $this->assertSame(0, $code, $out);
-        $this->assertMatchesRegularExpression('/audit\s+1 apagados/', $out);
+        $this->assertMatchesRegularExpression('/audit\s+1 deleted/', $out);
         $this->assertSame(1, (int) $this->pdo->query('SELECT COUNT(*) FROM audits')->fetchColumn());
     }
 
@@ -259,10 +259,10 @@ PHP);
 
         [$code, $out] = $this->run_command(privacy_command::class, 'privacy:export', 'joana@exemplo.com.br');
         $this->assertSame(0, $code, $out);
-        $this->assertMatchesRegularExpression('/pe_customer\s+1 registro/', $out);
+        $this->assertMatchesRegularExpression('/pe_customer\s+1 record/', $out);
 
         $relative = 'storage/app/privacy/titular_' . substr(hash('sha256', 'joana@exemplo.com.br'), 0, 12) . '_20261213_140509.json';
-        $this->assertStringContainsString('Arquivo: ' . base_path($relative), $out);
+        $this->assertStringContainsString('File: ' . base_path($relative), $out);
 
         $data = json_decode($this->read($relative), true);
         $this->assertSame('joana@exemplo.com.br', $data['titular']);
@@ -277,7 +277,7 @@ PHP);
 
         [$code, $out] = $this->run_command(privacy_command::class, 'privacy:export', 'ninguem@exemplo.com.br');
         $this->assertSame(0, $code);
-        $this->assertSame('Nenhum dado encontrado para o titular.', $out);
+        $this->assertSame('No data found for the subject.', $out);
     }
 
     public function test_privacy_anonymize_needs_force(): void
@@ -287,31 +287,31 @@ PHP);
 
         [$code, $out] = $this->run_command(privacy_command::class, 'privacy:anonymize', 'joana@exemplo.com.br');
         $this->assertSame(0, $code, $out);
-        $this->assertMatchesRegularExpression('/pa_customer #5\s+será anonimizado/', $out);
-        $this->assertStringContainsString('Nada foi alterado: rode de novo com --force.', $out);
+        $this->assertMatchesRegularExpression('/pa_customer #5\s+will be anonymized/', $out);
+        $this->assertStringContainsString('Nothing was changed: run it again with --force.', $out);
         $this->assertSame('Joana Ribeiro', $this->pdo->query('SELECT name FROM au_customers WHERE id = 5')->fetchColumn());
 
         [$code, $out] = $this->run_command(privacy_command::class, 'privacy:anonymize', 'joana@exemplo.com.br', '--force');
         $this->assertSame(0, $code, $out);
-        $this->assertMatchesRegularExpression('/pa_customer #5\s+anonimizado/', $out);
-        $this->assertStringContainsString('1 anonimizados, 0 mantidos.', $out);
+        $this->assertMatchesRegularExpression('/pa_customer #5\s+anonymized/', $out);
+        $this->assertStringContainsString('1 anonymized, 0 kept.', $out);
         $this->assertSame('Titular anonimizado', $this->pdo->query('SELECT name FROM au_customers WHERE id = 5')->fetchColumn());
         $this->assertSame('anonymized', $this->pdo->query('SELECT event FROM audits')->fetchColumn());
 
         [$code, $out] = $this->run_command(privacy_command::class, 'privacy:anonymize', 'joana@exemplo.com.br', '--force');
-        $this->assertSame('Nenhum dado encontrado para o titular.', $out, 'de novo: o titular não existe mais');
+        $this->assertSame('No data found for the subject.', $out, 'de novo: o titular não existe mais');
     }
 
     public function test_privacy_commands_check_the_arguments(): void
     {
         [$code, $out] = $this->run_command(privacy_command::class, 'privacy:export');
         $this->assertSame(1, $code);
-        $this->assertStringContainsString('informe o titular', $out);
-        $this->assertStringContainsString('Uso: php mucrm privacy:export {titular} [--output=arquivo.json]', $out);
+        $this->assertStringContainsString('pass the subject', $out);
+        $this->assertStringContainsString('Usage: php mucrm privacy:export {subject} [--output=file.json]', $out);
 
         [$code, $out] = $this->run_command(privacy_command::class, 'privacy:anonymize', 'a@b.com', 'c@d.com');
         $this->assertSame(1, $code);
-        $this->assertStringContainsString('argumento inesperado: c@d.com', $out);
+        $this->assertStringContainsString('unexpected argument: c@d.com', $out);
 
         [$code, $out] = $this->run_command(privacy_command::class, 'privacy:export', 'a@b.com', '--force');
         $this->assertSame(1, $code, '--force é só do anonymize');
@@ -330,7 +330,7 @@ PHP);
 
         [$code, $out] = $this->run_command(privacy_command::class, 'privacy:export', 'joana@exemplo.com.br');
         $this->assertSame(1, $code);
-        $this->assertStringContainsString('nenhum model implementa personal_data', $out);
+        $this->assertStringContainsString('no model implements personal_data', $out);
     }
 
     // ─── publish:audits ─────────────────────────────────────────────────────
@@ -339,7 +339,7 @@ PHP);
     {
         [$code, $out] = $this->run_command(publish_file_command::class, 'publish:audits');
         $this->assertSame(0, $code, $out);
-        $this->assertMatchesRegularExpression('#criado   database/migrations/\d{4}_\d{2}_\d{2}_\d{6}_create_audits_table\.php#', $out);
+        $this->assertMatchesRegularExpression('#created  database/migrations/\d{4}_\d{2}_\d{2}_\d{6}_create_audits_table\.php#', $out);
         $this->assertStringContainsString('php mucrm migrate', $out);
 
         $files = glob(base_path('database/migrations') . '/*_create_audits_table.php');
@@ -354,7 +354,7 @@ PHP);
 
         [$code, $out] = $this->run_command(publish_file_command::class, 'publish:audits');
         $this->assertSame(1, $code);
-        $this->assertStringContainsString('o projeto já tem a migration: database/migrations/' . basename($files[0]), $out);
+        $this->assertStringContainsString('the project already has the migration: database/migrations/' . basename($files[0]), $out);
         $this->assertCount(1, glob(base_path('database/migrations') . '/*_create_audits_table.php'));
     }
 
@@ -380,9 +380,9 @@ PHP);
         $app->run(['mucrm'], $out);
         $help = implode("\n", array_column($out->lines(), 'text'));
 
-        $this->assertStringContainsString('Auditoria, LGPD e retenção', $help);
+        $this->assertStringContainsString('Audit, LGPD and retention', $help);
         $this->assertStringContainsString('model:prune [--model=] [--pretend] [--chunk=1000]', $help);
-        $this->assertStringContainsString('privacy:anonymize {titular} [--force]', $help);
+        $this->assertStringContainsString('privacy:anonymize {subject} [--force]', $help);
     }
 
     public function test_scheduler_queues_model_prune_only_when_there_is_something_to_prune(): void

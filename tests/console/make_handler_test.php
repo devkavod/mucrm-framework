@@ -38,8 +38,8 @@ class make_handler_test extends console_case
         $this->assertStringContainsString("return \$this->view('home', [])->title('Home');", $handler);
         $this->assertStringNotContainsString('protected string $layout', $handler, 'O layout padrão vem do handler base.');
         $this->assertStringContainsString('<h1>Home</h1>', $view);
-        $this->assertStringContainsString('Handler criado: app/http/home_handler.php', $output);
-        $this->assertStringContainsString('View criada:    themes/default/home.mucrm.php', $output);
+        $this->assertStringContainsString('Handler created: app/http/home_handler.php', $output);
+        $this->assertStringContainsString('View created:    themes/default/home.mucrm.php', $output);
 
         foreach (['app/http/home_handler.php', 'themes/default/home.mucrm.php'] as $file) {
             exec('php -l ' . escapeshellarg(base_path($file)), $lint, $status);
@@ -126,7 +126,7 @@ class make_handler_test extends console_case
 
         $this->assertStringContainsString("return inertia('admin/Dashboard', []);", $handler);
         $this->assertStringContainsString('<Head title="Dashboard" />', $page);
-        $this->assertStringContainsString('Página criada:  themes/default/vue/pages/admin/Dashboard.vue', $output);
+        $this->assertStringContainsString('Page created:   themes/default/vue/pages/admin/Dashboard.vue', $output);
     }
 
     public function test_react_stack_with_typescript(): void
@@ -200,10 +200,10 @@ class make_handler_test extends console_case
         $this->assertFileDoesNotExist(base_path('app/http/contact_handler.php'), 'Sem geração parcial.');
         $this->assertSame('minha view', $this->read('themes/default/contact.mucrm.php'));
         $this->assertSame(
-            "Não foi possível gerar os arquivos.\n\n"
-            . "Os seguintes arquivos já existem:\n\n"
+            "Could not generate the files.\n\n"
+            . "These files already exist:\n\n"
             . "- themes/default/contact.mucrm.php\n\n"
-            . 'Nenhum arquivo foi alterado.',
+            . 'No file was changed.',
             $output
         );
     }
