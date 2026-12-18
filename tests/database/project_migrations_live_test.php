@@ -32,7 +32,7 @@ class project_migrations_live_test extends TestCase
 
     private const TABLES = [
         'users', 'queue_jobs', 'queue_failed_jobs', 'api_tokens', 'password_reset_tokens',
-        'audits', 'roles', 'permission_role', 'role_user',
+        'audits', 'roles', 'permission_role', 'role_user', 'remember_tokens',
     ];
 
     private string $folder = '';
@@ -64,7 +64,7 @@ class project_migrations_live_test extends TestCase
         $migrator = new migrator($this->migrations_folder());
         $ran      = $migrator->run();
 
-        $this->assertCount(8, $ran, implode("\n", $migrator->notes()));
+        $this->assertCount(9, $ran, implode("\n", $migrator->notes()));
 
         foreach (self::TABLES as $table) {
             $this->assertTrue(schema::has_table($table), "Tabela {$table} não foi criada no {$driver}.");
@@ -82,7 +82,7 @@ class project_migrations_live_test extends TestCase
         }
 
         // E sobe de novo do zero (deploy novo num banco limpo).
-        $this->assertCount(8, $migrator->run());
+        $this->assertCount(9, $migrator->run());
         $this->assertSame([], $migrator->pending());
     }
 
@@ -169,6 +169,7 @@ class project_migrations_live_test extends TestCase
             '2024_02_01_000002_add_email_verified_at_to_users_table.php' => make_auth_stubs::email_verified_migration(),
             '2024_03_01_000001_create_audits_table.php'                  => (string) file_get_contents($stubs . '/create_audits_table.php'),
             '2024_03_01_000002_create_roles_tables.php'                  => (string) file_get_contents($stubs . '/create_roles_tables.php'),
+            '2024_03_01_000003_create_remember_tokens_table.php'         => (string) file_get_contents($stubs . '/create_remember_tokens_table.php'),
         ];
 
         foreach ($files as $name => $contents) {

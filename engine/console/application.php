@@ -40,6 +40,7 @@ final class application
         'publish:rate-limits' => publish_file_command::class,
         'publish:audits'      => publish_file_command::class,
         'publish:roles'       => publish_file_command::class,
+        'publish:remember'    => publish_file_command::class,
         'route:list'       => route_list_command::class,
         'permission:list'  => permission_list_command::class,
         'serve'            => serve_command::class,
@@ -104,7 +105,7 @@ final class application
      */
     private const WITHOUT_BOOT = [
         'cache:clear', 'key:generate', 'key:rotate', 'jobs:restart', 'storage:prepare', 'assets:publish', 'assets:clear', 'serve', 'down', 'up', 'publish:inertia', 'publish:view', 'inertia:install', 'inertia:publish',
-        'publish:storage', 'publish:auth', 'publish:permissions', 'publish:security', 'publish:cors', 'publish:rate-limits', 'publish:audits', 'publish:roles',
+        'publish:storage', 'publish:auth', 'publish:permissions', 'publish:security', 'publish:cors', 'publish:rate-limits', 'publish:audits', 'publish:roles', 'publish:remember',
         'make:page', 'make:module', 'make:auth', 'make:command', 'make:mail', 'make:notification', 'make:test', 'make:factory',
     ];
 
@@ -254,6 +255,7 @@ final class application
         $out->line('  publish:cors                  config/cors.php (origins that may call the API from another domain)');
         $out->line('  publish:rate-limits           app/http/rate_limits.php (named limiters: throttle:api)');
         $out->line('  publish:roles                 migration for database roles (roles, permission_role, role_user)');
+        $out->line('  publish:remember              migration for "stay signed in" (make:auth already creates it)');
         $out->line();
         $out->line('Frontend');
         $out->line('  publish:inertia {vue|react}   Inertia on the active theme and config/inertia.php; writes the stack');

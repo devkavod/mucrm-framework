@@ -5,6 +5,40 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [3.46.0] - 2026-12-18
+
+### Adicionado
+
+- "Continuar conectado" de verdade: com `auth::attempt(..., remember: true)`, o aparelho
+  volta logado depois que a sessão vence, por 30 dias sem uso (cada uso renova o prazo).
+  Vale por guard, e também em `auth::login($user, $guard, remember: true)`,
+  `auth::login_from_oidc(..., remember: true)` e no login com segundo fator, que só lembra
+  o aparelho depois do código.
+- Segurança do login lembrado: o banco guarda só o SHA-256 do segredo do cookie. Sair
+  esquece o aparelho; trocar a senha ou o segundo fator derruba os outros aparelhos. O
+  `session.absolute_minutes` continua sendo o limite máximo, com ou sem lembrar.
+- `config/auth.php`: bloco `remember` (`table`, `days`, `cookie`). `days => 0` desliga.
+- A tabela `remember_tokens` já vem no projeto novo (skeleton 2.5.0) e no `make:auth`. Num
+  projeto que já existe, `php mucrm publish:remember` cria a migration.
+- `remember_login::prune()` apaga os registros vencidos, para chamar num comando agendado.
+
+### Corrigido
+
+- `auth::attempt(..., true)` aceitava o "lembrar", mas não lembrava: o login caía junto com
+  a sessão.
+- `make:module` mostrava "Rota:" no meio das mensagens em inglês.
+- Os testes acompanham os textos em inglês da 3.44.0; o CI falhava desde então.
+
+### Como ligar num projeto que já existe
+
+Opcional: sem a tabela, o login segue como antes e um aviso vai para o log quando alguém
+marca "lembrar".
+
+```bash
+php mucrm publish:remember
+php mucrm migrate
+```
+
 ## [3.45.0] - 2026-12-15
 
 ### Alterado

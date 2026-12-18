@@ -94,6 +94,8 @@ entregues pelo framework. No deploy, `php mucrm assets:publish` copia esses arqu
 
 Os models ficam em `app/shared/models` (os de um módulo só, em `app/modules/{modulo}/models`).
 O login (`auth::attempt()`, `auth()`) usa `app/shared/models/user.php`.
+Com `auth::attempt($credentials, true)`, o aparelho continua conectado por 30 dias sem uso.
+O prazo fica em `remember.days`, no `config/auth.php`.
 
 No `composer.json` da aplicação, registre o autoload do seu código:
 
@@ -362,6 +364,7 @@ php mucrm                      # Lista os comandos disponíveis
 | `publish:view errors`                           | Copia todas as páginas de erro para o tema  |
 | `publish:storage`                               | Cria o `config/storage.php`, se o projeto não tiver (o skeleton já traz) |
 | `publish:auth`                                  | Gera o `config/auth.php` (model do login, tokens da API) |
+| `publish:remember`                              | Cria a migration do "continuar conectado" (o `make:auth` já traz) |
 | `publish:security`                              | Gera o `config/security.php` (CSP opcional, HSTS e cabeçalhos) |
 | `publish:permissions`                           | Cria o `app/permissions.php`, se o projeto não tiver (o skeleton já traz) |
 | `make:module {nome}`                            | Cria um módulo com rota, handler, view e `permissions.php` |
@@ -374,7 +377,7 @@ php mucrm                      # Lista os comandos disponíveis
 | `make:page {Nome} [--module=]`                  | Cria a view (ou página) da stack            |
 | `make:migration --create=tabela [--module=]`    | Cria uma migration                          |
 | `make:seeder {nome} [--module=]`                | Cria um seeder                              |
-| `make:auth`                                     | Login, cadastro e sair (`/entrar`, `/cadastro`, `/sair`) |
+| `make:auth`                                     | Login, cadastro e sair (`/login`, `/register`, `/logout`) |
 | `migrate [--seed]`                              | Executa as migrations pendentes (app e módulos) |
 | `migrate:rollback` / `reset` / `refresh` / `fresh` / `status` | Gerencia as migrations        |
 | `db:seed [--class=]`                            | Grava os dados dos seeders (`database_seeder`) |

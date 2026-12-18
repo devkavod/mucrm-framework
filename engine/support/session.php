@@ -134,9 +134,29 @@ class session
             session_regenerate_id(true);
         }
 
-        self::set('_token', bin2hex(random_bytes(32)));
+        self::use_token(bin2hex(random_bytes(32)));
+    }
+
+    /** Replaces the CSRF token and sends it again in the XSRF-TOKEN cookie. */
+    public static function use_token(string $token): void
+    {
+        self::set('_token', $token);
         self::$xsrf_shared = false;
         self::share_xsrf_cookie();
+    }
+
+    /** Cookie path: the site's folder, so two sites on the same domain do not share cookies. */
+    public static function cookie_path(): string
+    {
+        if (class_exists(url_manager::class)) {
+            $basePath = parse_url(url_manager::get_base_url(), PHP_URL_PATH);
+
+            if (is_string($basePath) && $basePath !== '' && $basePath !== '/') {
+                return rtrim($basePath, '/') . '/';
+            }
+        }
+
+        return '/';
     }
 
     /**
@@ -153,19 +173,9 @@ class session
 
         self::$xsrf_shared = true;
 
-        $path = '/';
-
-        if (class_exists(url_manager::class)) {
-            $basePath = parse_url(url_manager::get_base_url(), PHP_URL_PATH);
-
-            if (is_string($basePath) && $basePath !== '' && $basePath !== '/') {
-                $path = rtrim($basePath, '/') . '/';
-            }
-        }
-
         \MUCRM\engine\http\headers::cookie('XSRF-TOKEN', self::token(), [
             'expires'  => 0,
-            'path'     => $path,
+            'path'     => self::cookie_path(),
             'secure'   => \MUCRM\engine\http\trusted_proxy::is_secure(),
             'httponly' => false,
             'samesite' => 'Lax',

@@ -438,6 +438,12 @@ PHP;
 
     // Migrations
 
+    /** Same file that publish:remember copies. */
+    public static function remember_tokens_migration(): string
+    {
+        return (string) file_get_contents(dirname(__DIR__, 2) . '/stubs/database/migrations/create_remember_tokens_table.php');
+    }
+
     public static function password_tokens_migration(): string
     {
         return <<<'PHP'

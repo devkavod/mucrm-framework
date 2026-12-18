@@ -14,6 +14,7 @@ use MUCRM\engine\core\kernel;
  *   php mucrm publish:security      → config/security.php  (CSP, HSTS and headers)
  *   php mucrm publish:audits        → database/migrations/{date}_create_audits_table.php
  *   php mucrm publish:roles         → database/migrations/{date}_create_roles_tables.php
+ *   php mucrm publish:remember      → database/migrations/{date}_create_remember_tokens_table.php
  *
  * Without those files everything works with the same defaults; publishing does not change behavior.
  * It never overwrites a file that already exists. Does not boot the engine.
@@ -36,8 +37,9 @@ final class publish_file_command
      * It does not publish again if the project already has a migration with the same name.
      */
     public const MIGRATIONS = [
-        'publish:audits' => 'create_audits_table',
-        'publish:roles'  => 'create_roles_tables',
+        'publish:audits'   => 'create_audits_table',
+        'publish:roles'    => 'create_roles_tables',
+        'publish:remember' => 'create_remember_tokens_table',
     ];
 
     /**

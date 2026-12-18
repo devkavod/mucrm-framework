@@ -54,6 +54,15 @@ return [
         'throttle' => 60,
     ],
 
+    // "Stay signed in" (auth::attempt(..., remember: true)): table, days without use until the
+    // device has to sign in again (0 turns it off), and the cookie name (the guard goes at the
+    // end). The migration comes from make:auth or php mucrm publish:remember.
+    'remember' => [
+        'table'  => 'remember_tokens',
+        'days'   => 30,
+        'cookie' => 'mucrm_remember',
+    ],
+
     // Minutes the email confirmation link stays valid.
     'verification' => [
         'expire' => 60,

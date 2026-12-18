@@ -340,13 +340,7 @@ class auth_flow_server_test extends TestCase
         $this->register($office, 'Gabriel Alves', $email, 'Contrato2026');
         $this->assertSame($email, $this->home($office)['user']);
 
-        // Faz de conta que a última atividade foi há 31 minutos (o projeto usa 30).
-        $file = self::$root . '/storage/sessions/sess_' . $this->session_id($office);
-        $this->assertFileExists($file);
-        $data = (string) file_get_contents($file);
-        $data = (string) preg_replace_callback('/__last_activity\|i:(\d+);/', fn ($m) => '__last_activity|i:' . ((int) $m[1] - 31 * 60) . ';', $data, 1, $count);
-        $this->assertSame(1, $count);
-        file_put_contents($file, $data);
+        $this->leave_idle($office);
 
         $after = $this->home($office);
         $this->assertNull($after['user']);
@@ -357,9 +351,57 @@ class auth_flow_server_test extends TestCase
         $this->assertNull($this->home($office)['expired']);
     }
 
+    public function test_stay_signed_in_survives_the_idle_session_until_logout(): void
+    {
+        $counter = $this->device();
+        $email   = 'joana.reis@empresa.com.br';
+        $this->register($counter, 'Joana Reis', $email, 'Contrato2026');
+        $this->post($counter, '/logout', ['_token' => $this->csrf($counter)], '/');
+        $this->assertTrue($this->login($counter, $email, 'Contrato2026', true));
+
+        // O formulário estava aberto quando a sessão venceu: o envio vale, sem 419.
+        $open = $this->csrf($counter);
+        $this->leave_idle($counter);
+        $sent = $this->post($counter, '/email/resend', ['_token' => $open], '/email/verify');
+        $this->assertSame(302, $sent['status']);
+        $this->assertStringEndsNotWith('/login', $sent['location']);
+        $this->assertSame($email, $this->home($counter)['user']);
+
+        // Sem o arquivo da sessão (navegador reaberto, servidor limpo), também volta.
+        unlink(self::$root . '/storage/sessions/sess_' . $this->session_id($counter));
+        $back = $this->home($counter);
+        $this->assertSame($email, $back['user']);
+        $this->assertNull($back['expired']);
+
+        // Saiu: nem o cookie antigo entra.
+        $copy = $this->device();
+        copy($counter, $copy);
+        $this->post($counter, '/logout', ['_token' => $this->csrf($counter)], '/');
+        $this->assertNull($this->home($counter)['user']);
+        $this->leave_idle($copy, false);
+        $this->assertNull($this->home($copy)['user']);
+        $this->assertSame(0, (int) $this->db()->query('SELECT COUNT(*) FROM remember_tokens')->fetchColumn());
+    }
+
     // ------------------------------------------------------------------
     // Passos do fluxo
     // ------------------------------------------------------------------
+
+    /** Faz de conta que a última atividade foi há 31 minutos (o projeto usa 30). */
+    private function leave_idle(string $jar, bool $mustExist = true): void
+    {
+        $file = self::$root . '/storage/sessions/sess_' . $this->session_id($jar);
+
+        if (!$mustExist && !is_file($file)) {
+            return;
+        }
+
+        $this->assertFileExists($file);
+        $data = (string) file_get_contents($file);
+        $data = (string) preg_replace_callback('/__last_activity\|i:(\d+);/', fn ($m) => '__last_activity|i:' . ((int) $m[1] - 31 * 60) . ';', $data, 1, $count);
+        $this->assertSame(1, $count);
+        file_put_contents($file, $data);
+    }
 
     private function register(string $jar, string $name, string $email, string $password): void
     {
@@ -393,9 +435,10 @@ class auth_flow_server_test extends TestCase
         ], $this->path($link));
     }
 
-    private function login(string $jar, string $email, string $password): bool
+    private function login(string $jar, string $email, string $password, bool $remember = false): bool
     {
-        $this->post($jar, '/login', ['_token' => $this->csrf($jar), 'email' => $email, 'password' => $password], '/login');
+        $form = ['_token' => $this->csrf($jar), 'email' => $email, 'password' => $password] + ($remember ? ['remember' => '1'] : []);
+        $this->post($jar, '/login', $form, '/login');
 
         return $this->home($jar)['user'] === $email;
     }

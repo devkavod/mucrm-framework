@@ -21,6 +21,7 @@ use MUCRM\engine\support\stack;
  *   themes/{theme}/auth/*.mucrm.php                 (php stack)  or  pages/auth/*.vue / .jsx
  *   database/migrations/..._create_password_reset_tokens_table.php
  *   database/migrations/..._add_email_verified_at_to_users_table.php
+ *   database/migrations/..._create_remember_tokens_table.php
  * and adds the routes to routes/web.php.
  *
  * Uses the users table and the app/shared/models/user.php model that already ship with the project. Login
@@ -79,6 +80,7 @@ final class make_auth_command
             $migrations = [
                 'create_password_reset_tokens_table'   => make_auth_stubs::password_tokens_migration(),
                 'add_email_verified_at_to_users_table' => make_auth_stubs::email_verified_migration(),
+                'create_remember_tokens_table'         => make_auth_stubs::remember_tokens_migration(),
             ];
             $second = 0;
 

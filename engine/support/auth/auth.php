@@ -3,8 +3,8 @@
 namespace MUCRM\engine\support\auth;
 
 use MUCRM\engine\auth\oidc_identity;
+use MUCRM\engine\auth\remember_login;
 use MUCRM\engine\auth\two_factor;
-use MUCRM\engine\support\facades\cache;
 use MUCRM\engine\support\hash;
 use MUCRM\engine\support\session;
 
@@ -50,8 +50,22 @@ class auth
      *
      * @param object $user User model instance.
      * @param string $guard Session prefix (for example 'user', 'admin').
+     * @param bool $remember "Stay signed in": see auth\remember_login.
      */
-    public static function login(object $user, string $guard = 'user')
+    public static function login(object $user, string $guard = 'user', bool $remember = false)
+    {
+        self::open_session($user, $guard);
+
+        // Without it, a cookie left by another login must not come back later.
+        $remember ? remember_login::remember($user, $guard) : remember_login::forget($guard);
+    }
+
+    /**
+     * Opens the guard's session, with no change to the remembered device.
+     *
+     * @internal Use login().
+     */
+    public static function open_session(object $user, string $guard = 'user'): void
     {
         self::init();
 
@@ -149,8 +163,8 @@ class auth
      *   auth::attempt($credentials, 'admin');   // a string 2nd argument is the guard
      *
      * @param array{email: string, password: string} $credentials
-     * @param bool|string|null $remember Marks the login as "remember" (kept in cache for 30
-     *                                   days), or the guard name.
+     * @param bool|string|null $remember "Stay signed in" on this device (30 days from the last
+     *                                   use, see auth\remember_login), or the guard name.
      * @param string           $guard    Guard (session prefix).
      * @return bool false when the user does not exist or the password does not match.
      */
@@ -187,15 +201,12 @@ class auth
 
         // Password is fine, but 2FA is on: challenge, no session yet.
         if (two_factor::enabled($user)) {
-            two_factor::challenge($user, $guard);
-            cache::put($guard . '_remember', $remember, 60 * 24 * 30);
+            two_factor::challenge($user, $guard, $remember);
 
             return false;
         }
 
-        self::login($user, $guard);
-
-        cache::put($guard . '_remember', $remember, 60 * 24 * 30); // 30 days
+        self::login($user, $guard, $remember);
 
         return true;
     }
@@ -209,7 +220,8 @@ class auth
     public static function login_from_oidc(
         oidc_identity $identity,
         ?callable $resolve = null,
-        string $guard = 'user'
+        string $guard = 'user',
+        bool $remember = false
     ): bool {
         $user = $resolve !== null
             ? $resolve($identity)
@@ -220,12 +232,12 @@ class auth
         }
 
         if (two_factor::enabled($user)) {
-            two_factor::challenge($user, $guard);
+            two_factor::challenge($user, $guard, $remember);
 
             return false;
         }
 
-        self::login($user, $guard);
+        self::login($user, $guard, $remember);
 
         return true;
     }
@@ -252,7 +264,7 @@ class auth
     }
 
     /**
-     * Removes the user from the session (partial logout).
+     * Removes the user from the session (partial logout) and forgets this device.
      *
      * @param string $guard The session prefix.
      */
@@ -260,6 +272,7 @@ class auth
     {
         self::init();
 
+        remember_login::forget($guard);
         self::forget_guard($guard);
 
         session::regenerate();
@@ -301,6 +314,11 @@ class auth
         if (isset($_SESSION[$guard . '_id']) && (string) $_SESSION[$guard . '_id'] === (string) $user->{$key}) {
             $_SESSION[$guard . '_password'] = self::password_fingerprint($user);
             self::$cachedUsers[$guard]      = $user;
+
+            // The new password invalidated every remembered device: this one stays.
+            if (remember_login::remembered($guard)) {
+                remember_login::remember($user, $guard);
+            }
         }
     }
 

@@ -236,6 +236,9 @@ final class kernel
                 self::terminate();
             }
 
+            // "Stay signed in": before the router, which checks the CSRF token first.
+            \MUCRM\engine\auth\remember_login::resume();
+
             if (!$router->dispatch()) {
                 $errorCode = method_exists($router, 'get_error') ? $router->get_error() : 404;
 

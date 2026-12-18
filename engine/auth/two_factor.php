@@ -18,6 +18,9 @@ final class two_factor
 {
     private const SESSION_KEY = '__auth_2fa_pending';
 
+    /** "Stay signed in" asked on the password step, for when the code matches. */
+    private const REMEMBER_KEY = '__auth_2fa_remember';
+
     /**
      * Account with a confirmed secret (two_factor_secret + two_factor_confirmed_at).
      */
@@ -29,7 +32,7 @@ final class two_factor
         return is_string($secret) && $secret !== '' && $confirmed !== null && $confirmed !== '';
     }
 
-    public static function challenge(object $user, string $guard = 'user'): void
+    public static function challenge(object $user, string $guard = 'user', bool $remember = false): void
     {
         session::start();
 
@@ -40,7 +43,8 @@ final class two_factor
             return;
         }
 
-        $_SESSION[self::SESSION_KEY][$guard] = (string) $id;
+        $_SESSION[self::SESSION_KEY][$guard]  = (string) $id;
+        $_SESSION[self::REMEMBER_KEY][$guard] = $remember;
     }
 
     public static function pending(string $guard = 'user'): ?string
@@ -55,7 +59,7 @@ final class two_factor
     public static function clear(string $guard = 'user'): void
     {
         session::start();
-        unset($_SESSION[self::SESSION_KEY][$guard]);
+        unset($_SESSION[self::SESSION_KEY][$guard], $_SESSION[self::REMEMBER_KEY][$guard]);
     }
 
     /**
@@ -83,8 +87,10 @@ final class two_factor
             return false;
         }
 
+        $remember = (bool) ($_SESSION[self::REMEMBER_KEY][$guard] ?? false);
+
         self::clear($guard);
-        auth::login($user, $guard);
+        auth::login($user, $guard, $remember);
 
         return true;
     }

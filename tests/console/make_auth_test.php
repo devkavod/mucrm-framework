@@ -101,12 +101,13 @@ PHP;
         $this->assertStringContainsString('(int) $minutes', $mail);
         $this->assertStringContainsString("'emails.auth.reset_password'", $this->read('app/shared/mailers/reset_password_mail.php'));
 
-        // As duas migrations, em ordem.
+        // As três migrations, em ordem.
         $migrations = array_map('basename', glob(base_path('database/migrations') . '/*.php'));
         sort($migrations);
-        $this->assertCount(2, $migrations);
+        $this->assertCount(3, $migrations);
         $this->assertStringEndsWith('_create_password_reset_tokens_table.php', $migrations[0]);
         $this->assertStringEndsWith('_add_email_verified_at_to_users_table.php', $migrations[1]);
+        $this->assertStringEndsWith('_create_remember_tokens_table.php', $migrations[2]);
 
         foreach ($migrations as $migration) {
             $this->assert_php_lint('database/migrations/' . $migration);

@@ -62,9 +62,29 @@ class publish_file_test extends console_case
             'last_used_throttle_minutes' => 5,
             'password'                   => \MUCRM\engine\auth\password_policy::DEFAULTS,
             'passwords'                  => ['table' => 'password_reset_tokens', 'expire' => 60, 'throttle' => 60],
+            'remember'                   => ['table' => 'remember_tokens', 'days' => 30, 'cookie' => 'mucrm_remember'],
             'verification'               => ['expire' => 60],
             'roles_cache_minutes'        => 60,
         ], $this->load('config/auth.php'));
+    }
+
+    public function test_remember_publishes_the_migration_once(): void
+    {
+        [$code, $output] = $this->publish('publish:remember');
+
+        $this->assertSame(0, $code, $output);
+        $files = glob(base_path('database/migrations') . '/*_create_remember_tokens_table.php') ?: [];
+        $this->assertCount(1, $files);
+        $this->assertStringContainsString('php mucrm migrate', $output);
+        $this->assertStringContainsString("schema::create_if_not_exists('remember_tokens'", (string) file_get_contents($files[0]));
+
+        [$code, $output] = $this->publish('publish:remember');
+        $this->assertSame(1, $code);
+        $this->assertStringContainsString('already has the migration', $output);
+
+        $app = new application();
+        $this->assertTrue($app->has('publish:remember'));
+        $this->assertFalse($app->requires_boot('publish:remember'));
     }
 
     public function test_permissions_starts_empty_with_examples(): void
