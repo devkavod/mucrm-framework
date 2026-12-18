@@ -1,5 +1,8 @@
 const EXTENSION = /\.(vue|jsx|tsx|js|ts)$/
 
+// Chrome, Firefox, Safari and Vite's CSS preload. An error in the page's own code is not here.
+const NOT_LOADED = /dynamically imported module|importing a module script failed|unable to preload css/i
+
 /**
  * Finds the page the server asked for inside an import.meta.glob map.
  *
@@ -12,6 +15,9 @@ const EXTENSION = /\.(vue|jsx|tsx|js|ts)$/
  *       './modules/**\/*.vue',
  *       '/app/modules/*\/views/vue/**\/*.vue',
  *   ])),
+ *
+ * With js_recovery() in the root view, a page file that does not load (old tab after a
+ * deploy, for example) reloads the page instead of leaving it blank.
  */
 export async function resolvePage(name, pages) {
     const loader = find(String(name), pages || {})
@@ -20,9 +26,92 @@ export async function resolvePage(name, pages) {
         throw new Error(`Inertia page [${name}] not found. Looked in: ${candidates(String(name)).map(String).join(', ')}`)
     }
 
-    const module = typeof loader === 'function' ? await loader() : loader
+    const module = typeof loader === 'function' ? await load(loader) : loader
 
     return module?.default ?? module
+}
+
+/**
+ * Session that expired in the middle of a form (419). Without this, Inertia opens the error
+ * page in a white window over everything.
+ *
+ *   handleExpiredSession(router, toast.error)
+ *
+ * Signed in: the page is fetched again, with no full reload. If the login is over, the app
+ * goes to the login page; if not, what was typed stays. Guest: only the message, because the
+ * 419 response already brought a new session and the next submit works.
+ *
+ * @returns a function that turns it off
+ */
+export function handleExpiredSession(router, notify) {
+    let signedIn = false
+    let refreshing = false
+
+    const stops = [
+        router.on('navigate', (event) => {
+            signedIn = isSignedIn(event.detail.page)
+        }),
+        router.on('httpException', (event) => {
+            if (event.detail.response.status !== 419) {
+                return
+            }
+
+            event.preventDefault()
+
+            if (!signedIn) {
+                notify(text('stale'))
+                return
+            }
+
+            if (refreshing) {
+                return
+            }
+
+            refreshing = true
+            router.visit(window.location.href, {
+                replace: true,
+                preserveState: true,
+                preserveScroll: true,
+                onSuccess: (page) => notify(text(isSignedIn(page) ? 'stale' : 'expired')),
+                onFinish: () => {
+                    refreshing = false
+                },
+            })
+        }),
+    ]
+
+    return () => stops.forEach((stop) => stop())
+}
+
+/** props.auth has one key per guard: { user: {…}, admin: null }. */
+function isSignedIn(page) {
+    return Object.values(page?.props?.auth ?? {}).some(Boolean)
+}
+
+/** Texts come from js_recovery(), in the page's language. */
+function text(key) {
+    return globalThis.window?.__MUCRM_RECOVERY__?.text?.[key] || {
+        stale: 'The page was open for too long. Check the data and try again.',
+        expired: 'Your session expired. Sign in again to continue.',
+    }[key]
+}
+
+async function load(loader) {
+    try {
+        return await loader()
+    } catch (error) {
+        const retry = globalThis.window?.__MUCRM_RECOVERY__?.retry
+
+        if (!retry || !NOT_LOADED.test(String(error?.message))) {
+            throw error
+        }
+
+        console.error(error)
+        retry()
+
+        // The page is about to reload: the visit stays pending instead of failing.
+        return new Promise(() => {})
+    }
 }
 
 function find(name, pages) {

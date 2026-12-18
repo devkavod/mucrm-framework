@@ -568,6 +568,18 @@ if (!function_exists('js_lang')) {
     }
 }
 
+if (!function_exists('js_recovery')) {
+    /**
+     * Reloads the page when a build file fails to load, instead of leaving a blank screen,
+     * and carries the texts of handleExpiredSession() (@mucrm/inertia). Use it in the root
+     * view <head>, before vite().
+     */
+    function js_recovery(): string
+    {
+        return \MUCRM\engine\support\js_recovery::script();
+    }
+}
+
 if (!function_exists('stack_styles')) {
     /** Styles collected by push_style() (use in the layout <head>). */
     function stack_styles(): string

@@ -2,7 +2,7 @@ import './app.css'
 
 import { createInertiaApp, router } from '@inertiajs/react'
 import { createRoot } from 'react-dom/client'
-import { resolvePage } from '@mucrm/inertia'
+import { handleExpiredSession, resolvePage } from '@mucrm/inertia'
 import { Toaster, toast } from 'sonner'
 
 const appName = document.querySelector('meta[name="application-name"]')?.content || 'MUCRM'
@@ -32,6 +32,9 @@ createInertiaApp({
         color: '#60a5fa',
     },
 })
+
+// Session expired while the page was open: a message, with what was typed still there.
+handleExpiredSession(router, toast.error)
 
 // res()->success() / error() / warning() / info() → a standard toast.
 router.on('flash', (event) => {

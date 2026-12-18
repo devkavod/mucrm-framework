@@ -2,7 +2,7 @@ import './app.css'
 
 import { createApp, h } from 'vue'
 import { createInertiaApp, router } from '@inertiajs/vue3'
-import { resolvePage } from '@mucrm/inertia'
+import { handleExpiredSession, resolvePage } from '@mucrm/inertia'
 import { mucrm } from '@mucrm/vue'
 import { Toaster, toast } from 'vue-sonner'
 import 'vue-sonner/style.css'
@@ -32,6 +32,9 @@ createInertiaApp({
         color: '#60a5fa',
     },
 })
+
+// Session expired while the page was open: a message, with what was typed still there.
+handleExpiredSession(router, toast.error)
 
 // res()->success() / error() / warning() / info() → a standard toast.
 router.on('flash', (event) => {

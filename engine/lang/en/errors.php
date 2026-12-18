@@ -36,4 +36,11 @@ return [
         'title'   => 'Server error',
         'message' => 'The server could not respond right now. Try again in a moment.',
     ],
+    // Texts of js_recovery() and handleExpiredSession() (Inertia).
+    'recovery' => [
+        'failed'  => 'This page could not be opened.',
+        'retry'   => 'Try again',
+        'stale'   => 'The page was open for too long. Check the data and try again.',
+        'expired' => 'Your session expired. Sign in again to continue.',
+    ],
 ];

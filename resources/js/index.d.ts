@@ -1,5 +1,5 @@
 export { to, localeSwitchUrl } from './url'
 export type { To, RouteParams, LocaleSwitchOptions } from './url'
 export { asset, plugin_src, resource, src, storage_url, theme_asset, theme_src } from './asset'
-export { resolvePage } from './inertia'
+export { handleExpiredSession, resolvePage } from './inertia'
 export type { PageModules } from './inertia'

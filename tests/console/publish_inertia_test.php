@@ -30,6 +30,10 @@ class publish_inertia_test extends console_case
         $this->assertStringContainsString('<?= vite() ?>', $this->read('themes/default/app.mucrm.php'));
         $this->assertStringContainsString("resolvePage(name, import.meta.glob([", $this->read('themes/default/vue/app.js'));
         $this->assertStringContainsString('"@/*": ["themes/default/vue/*"]', $this->read('jsconfig.json'));
+
+        // Tela branca: o script vem antes do vite() e a sessão vencida vira aviso.
+        $this->assertMatchesRegularExpression('/js_recovery\(\) \?>\s+<\?= vite\(\)/', $this->read('themes/default/app.mucrm.php'));
+        $this->assertStringContainsString('handleExpiredSession(router, toast.error)', $this->read('themes/default/vue/app.js'));
         $this->assertStringContainsString('mucrm(),', $this->read('vite.config.js'));
 
         // O layout fica na página, não no app.js.
@@ -69,6 +73,7 @@ class publish_inertia_test extends console_case
         [$code, $output] = $this->publish('react');
 
         $this->assertSame(0, $code, $output);
+        $this->assertStringContainsString('handleExpiredSession(router, toast.error)', $this->read('themes/default/react/app.jsx'));
         $this->assertSame($package, $this->read('package.json'));
         $this->assertSame("/vendor/\n/node_modules\n", $this->read('.gitignore'));
         $this->assertFileExists(base_path('themes/default/react/pages/Welcome.jsx'));

@@ -5,6 +5,36 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [3.47.0] - 2026-12-18
+
+### Adicionado
+
+- Inertia (Vue e React) sem tela branca. Já vem em todo projeto novo (`publish:inertia`):
+  - `js_recovery()` na root view, antes do `vite()`: se um arquivo do build não carrega
+    (atualização no ar, aba antiga, internet ruim), a página recarrega sozinha, até 4 vezes.
+    Depois disso mostra um aviso com o botão "Tentar de novo". Com `npm run dev` não
+    recarrega, para o erro do Vite continuar na tela.
+  - `handleExpiredSession(router, toast.error)` de `@mucrm/inertia`: sessão vencida no meio
+    de um envio (419) vira um aviso, em vez da página de erro numa janela branca. Quem ainda
+    está logado continua com o que digitou; quem não está vai para o login.
+- Textos em `errors.recovery` (pt_BR e en); o projeto pode trocar em `lang/{idioma}/errors.php`.
+
+### Como ligar num projeto que já existe
+
+Opcional. Na root view (`themes/{tema}/app.mucrm.php`), antes do `vite()`:
+
+```php
+<?= js_recovery() ?>
+```
+
+No `app.js` ou `app.jsx`:
+
+```js
+import { handleExpiredSession, resolvePage } from '@mucrm/inertia'
+
+handleExpiredSession(router, toast.error)
+```
+
 ## [3.46.0] - 2026-12-18
 
 ### Adicionado

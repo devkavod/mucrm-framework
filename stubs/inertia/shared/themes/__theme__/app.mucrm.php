@@ -10,6 +10,7 @@
     <title><?= title() ?></title>
 
     <?= js_lang() ?>
+    <?= js_recovery() ?>
     <?= vite() ?>
 </head>
 
