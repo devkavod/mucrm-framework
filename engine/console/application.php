@@ -54,6 +54,7 @@ final class application
         'jobs:forget'      => jobs_failed_command::class,
         'jobs:flush'       => jobs_failed_command::class,
         'jobs:restart'     => jobs_restart_command::class,
+        'websocket:serve'  => websocket_serve_command::class,
         'key:generate'     => key_generate_command::class,
         'key:rotate'       => key_rotate_command::class,
         'lang:list'        => lang_list_command::class,
@@ -222,7 +223,8 @@ final class application
         $out->line('  jobs:retry {id|all}           puts a failed job back on the queue');
         $out->line('  jobs:forget {id}              deletes one failed job');
         $out->line('  jobs:flush [--older=7d]       deletes failed jobs (all of them, or the older ones)');
-        $out->line('  jobs:restart                  each jobs:work exits after the current job (the supervisor starts another)');
+        $out->line('  jobs:restart                  each jobs:work exits after the current job, and websocket:serve too (the supervisor starts another)');
+        $out->line('  websocket:serve [--host=] [--port=8090] [--max-connections=]   keeps the browsers connected to receive notifications');
         $out->line('  docker [--publish-only]   starts Redis + the database from system.database.default (PHP stays on the machine)');
         $out->line();
         $out->line('Application');

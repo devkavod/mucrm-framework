@@ -10,8 +10,9 @@
 
 return [
     // Paths this covers. Preflight (OPTIONS) on these paths returns 204 and never
-    // reaches the route. 'api/*' matches /api and everything under it.
-    'paths' => ['api/*'],
+    // reaches the route. 'api/*' matches /api and everything under it; '_websocket' is
+    // where the frontend asks for access to the notifications.
+    'paths' => ['api/*', '_websocket'],
 
     // Allowed origins, with scheme and port: 'https://app.empresa.com.br',
     // 'http://localhost:5173'. Subdomain wildcard: 'https://*.empresa.com.br'.

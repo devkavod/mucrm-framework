@@ -88,5 +88,6 @@ final class notifier
         self::$channels['mail'] ??= new mail_channel();
         self::$channels['database'] ??= new database_channel();
         self::$channels['webhook'] ??= new webhook_channel();
+        self::$channels['websocket'] ??= new websocket_channel();
     }
 }

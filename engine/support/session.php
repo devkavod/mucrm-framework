@@ -247,9 +247,33 @@ class session
         }
 
         $_SESSION['__started_at'] ??= $now;
-        $_SESSION['__last_activity'] = $now;
+
+        // The page renewing its WebSocket token is not someone using the site.
+        if (!isset($_SESSION['__last_activity']) || !\MUCRM\engine\websocket\endpoint::is_token_request()) {
+            $_SESSION['__last_activity'] = $now;
+        }
 
         return $reason;
+    }
+
+    /**
+     * Seconds until this session ends if nobody uses it again; null = no limit configured.
+     */
+    public static function remaining_seconds(?int $now = null): ?int
+    {
+        $now               = $now ?? time();
+        [$idle, $absolute] = self::limits();
+        $left              = [];
+
+        if ($idle > 0) {
+            $left[] = (int) self::get('__last_activity', $now) + $idle * 60 - $now;
+        }
+
+        if ($absolute > 0) {
+            $left[] = (int) self::get('__started_at', $now) + $absolute * 60 - $now;
+        }
+
+        return $left === [] ? null : max(0, min($left));
     }
 
     /**

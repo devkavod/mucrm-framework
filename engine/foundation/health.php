@@ -11,6 +11,7 @@ use MUCRM\engine\queue\reports_queue_stats;
 use MUCRM\engine\schema\schema;
 use MUCRM\engine\support\log;
 use MUCRM\engine\support\url_manager;
+use MUCRM\engine\websocket\websocket;
 
 /**
  * Health route: GET /up, for the deploy panel, the load balancer, and uptime monitors.
@@ -27,6 +28,8 @@ use MUCRM\engine\support\url_manager;
  *             queue_max_delay_seconds (300) becomes "alerta" (does not take /up down)
  *   storage   writes and deletes a file under storage/
  *   disk      free space on the storage disk below disk_min_free_mb (500) becomes "alerta"
+ *   websocket the websocket:serve process answers and is not near its limit; a problem is
+ *             only an "alerta" (hidden when the WebSocket is off)
  *
  * Project checks in app/health.php (or health::register() at boot):
  *
@@ -59,7 +62,7 @@ final class health
     /** Checks used when config does not name any: the previous set, plus cache and queue. */
     public const DEFAULT_CHECKS = ['database', 'cache', 'queue'];
 
-    public const BUILT_IN = ['database', 'cache', 'queue', 'storage', 'disk'];
+    public const BUILT_IN = ['database', 'cache', 'queue', 'storage', 'disk', 'websocket'];
 
     /** @var array<string, array{check: callable, critical: bool}> */
     private static array $registered = [];
@@ -377,6 +380,31 @@ final class health
         if ($freeMb < $minMb) {
             $result['status']  = self::WARN;
             $result['message'] = "Só {$freeMb} MB livres no disco do storage (mínimo {$minMb} MB).";
+        }
+
+        return $result;
+    }
+
+    /** Is websocket:serve up? The site works without it, so a problem is only a warning. */
+    public static function check_websocket(): array
+    {
+        if (!websocket::enabled()) {
+            return ['status' => self::SKIP];
+        }
+
+        try {
+            $server = websocket::status();
+        } catch (\Throwable $e) {
+            return ['status' => self::WARN, 'message' => 'O servidor WebSocket não respondeu (php mucrm websocket:serve): ' . $e->getMessage()];
+        }
+
+        $connections = (int) ($server['connections'] ?? 0);
+        $limit       = (int) ($server['limit'] ?? 0);
+        $result      = ['status' => self::OK, 'connections' => $connections, 'limit' => $limit];
+
+        if ($limit > 0 && $connections >= $limit * 0.9) {
+            $result['status']  = self::WARN;
+            $result['message'] = "WebSocket perto do limite: {$connections} de {$limit} conexões.";
         }
 
         return $result;

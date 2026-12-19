@@ -236,6 +236,12 @@ final class kernel
                 self::terminate();
             }
 
+            // GET /_websocket: address and token for the page to receive notifications.
+            if (\MUCRM\engine\websocket\endpoint::intercept()) {
+                self::$request['route'] = \MUCRM\engine\websocket\endpoint::PATH;
+                self::terminate();
+            }
+
             // "Stay signed in": before the router, which checks the CSRF token first.
             \MUCRM\engine\auth\remember_login::resume();
 

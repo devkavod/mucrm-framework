@@ -5,7 +5,7 @@ namespace MUCRM\engine\notification;
 use MUCRM\engine\mail\mail;
 
 /**
- * One message, one or more channels.
+ * One message, one or more channels: mail, database, webhook, websocket.
  *
  *   class order_shipped extends notification
  *   {
@@ -28,7 +28,7 @@ use MUCRM\engine\mail\mail;
 abstract class notification
 {
     /**
-     * true: channels that know how (mail, database, webhook) go through the queue.
+     * true: channels that know how (mail, database, webhook, websocket) go through the queue.
      * The content is built at send time; only data goes into the signed payload.
      */
     public bool $queue = false;
@@ -40,7 +40,7 @@ abstract class notification
     public int $delay = 0;
 
     /**
-     * Channels to use: mail, database, webhook (and any registered on notifier).
+     * Channels to use: mail, database, webhook, websocket (and any registered on notifier).
      *
      * @return list<string>
      */
@@ -59,6 +59,16 @@ abstract class notification
     public function to_array(object $notifiable): array
     {
         return [];
+    }
+
+    /**
+     * What the page receives on the websocket channel (onNotification()); null sends to_array().
+     *
+     * @return array<string, mixed>|null
+     */
+    public function to_websocket(object $notifiable): ?array
+    {
+        return null;
     }
 
     /**

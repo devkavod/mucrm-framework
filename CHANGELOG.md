@@ -5,6 +5,72 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [3.49.0] - 2026-12-18
+
+### Adicionado
+
+- WebSocket nativo: a notificação aparece na tela de quem está com o site aberto, sem
+  recarregar. Sem Node, sem pacote e sem serviço de fora: o servidor é o
+  `php mucrm websocket:serve`.
+  - Canal `websocket` nas notificações: `via()` devolve `['database', 'websocket']`. A página
+    recebe o `to_websocket()` ou, sem ele, o `to_array()`. Funciona na hora e pela fila.
+  - `websocket::send($user, 'order.updated', ['id' => $order->id])` para qualquer aviso, sem
+    notificação. Aceita uma lista de pessoas.
+  - Vue e React: `onNotification()` e `onMessage()` de `@mucrm/websocket`. Uma conexão por
+    página, que volta sozinha quando cai.
+  - PHP puro: `<?= js_websocket() ?>` no layout, e cada mensagem vira um evento
+    (`mucrm:notification`, `mucrm:order.updated`) no `window`. Sem npm e sem build.
+  - API: app de celular e site em outro domínio usam o token da API
+    (`connectToApi(url, token)` em JavaScript; em outra linguagem, `GET /_websocket` com o
+    Bearer devolve o endereço e o passe).
+  - Cada pessoa só recebe o que é dela: o passe é assinado pela `APP_KEY`, vale 60 segundos
+    e não vai na URL. A conexão acaba junto com a sessão ou com o token da API, e cai no
+    logout e na troca de senha.
+  - `websocket_fake` para os testes do projeto, e a checagem `websocket` no `GET /up`.
+  - Limite por processo: 992 conexões no Linux e 224 no Windows. Cheio, as próximas abas
+    tentam de novo mais tarde.
+
+### Corrigido
+
+- `auth:api` respondia 500 quando o token era válido: o `token_manager` declarava um tipo que
+  não existe. Agora tem teste.
+
+### Como ligar num projeto que já existe
+
+1. No `config/system.php`:
+
+   ```php
+   'websocket' => [
+       'enabled' => env('WEBSOCKET_ENABLED', false),
+       'host'    => env('WEBSOCKET_HOST', '127.0.0.1'),
+       'port'    => env('WEBSOCKET_PORT', 8090),
+       // Endereço para o navegador; vazio: ws://localhost:8090/ws em local e /ws no site em produção
+       'url'     => env('WEBSOCKET_URL', ''),
+   ],
+   ```
+
+2. No `.env`: `WEBSOCKET_ENABLED=true`.
+3. `php mucrm websocket:serve`, com Supervisor ou systemd no servidor (como o `jobs:work`).
+4. No servidor, o Nginx ou o Apache repassa o `/ws`. No Nginx, dentro do `server`:
+
+   ```nginx
+   location = /ws {
+       proxy_pass http://127.0.0.1:8090;
+       proxy_http_version 1.1;
+       proxy_set_header Upgrade $http_upgrade;
+       proxy_set_header Connection "upgrade";
+       proxy_set_header Host $host;
+   }
+   ```
+
+   No Apache, com `mod_proxy` e `mod_proxy_wstunnel`, dentro do `VirtualHost`:
+
+   ```apache
+   ProxyPass "/ws" "ws://127.0.0.1:8090/ws"
+   ```
+
+Para usar de outro domínio, ponha `'_websocket'` em `paths`, no `config/cors.php`.
+
 ## [3.48.0] - 2026-12-18
 
 ### Adicionado

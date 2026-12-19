@@ -7,6 +7,7 @@ use MUCRM\engine\auth\remember_login;
 use MUCRM\engine\auth\two_factor;
 use MUCRM\engine\support\hash;
 use MUCRM\engine\support\session;
+use MUCRM\engine\websocket\websocket;
 
 /**
  * Authenticates users and administrators in the MUCRM framework.
@@ -272,10 +273,17 @@ class auth
     {
         self::init();
 
+        $user = websocket::enabled() ? self::user($guard) : null;
+
         remember_login::forget($guard);
         self::forget_guard($guard);
 
         session::regenerate();
+
+        // The tabs left open stop receiving this person's notifications.
+        if ($user !== null) {
+            websocket::refresh($user);
+        }
     }
 
     /**
@@ -320,6 +328,8 @@ class auth
                 remember_login::remember($user, $guard);
             }
         }
+
+        websocket::refresh($user);
     }
 
     /**

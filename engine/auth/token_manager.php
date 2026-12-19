@@ -6,6 +6,7 @@ use DateTimeInterface;
 use MUCRM\engine\cache\cache_manager;
 use MUCRM\engine\eloquent\model;
 use MUCRM\engine\eloquent\relations\collection;
+use MUCRM\engine\websocket\websocket;
 
 /**
  * Central manager for personal API access tokens: creates, validates,
@@ -53,7 +54,7 @@ class token_manager
     /**
      * Finds a token by the Bearer plaintext (hashes it with SHA-256).
      */
-    public function find_by_plain_text(string $plain): ?PersonalAccessToken
+    public function find_by_plain_text(string $plain): ?personal_access_token
     {
         if ($plain === '') {
             return null;
@@ -65,7 +66,7 @@ class token_manager
     /**
      * Finds a token by its SHA-256 hash.
      */
-    public function find_by_hash(string $hash): ?PersonalAccessToken
+    public function find_by_hash(string $hash): ?personal_access_token
     {
         return personal_access_token::find_by_token_hash($hash);
     }
@@ -73,7 +74,7 @@ class token_manager
     /**
      * Finds a token by id.
      */
-    public function find_by_id(int|string $id): ?PersonalAccessToken
+    public function find_by_id(int|string $id): ?personal_access_token
     {
         return personal_access_token::find($id);
     }
@@ -101,9 +102,13 @@ class token_manager
             $this->invalidate_cache($token);
         }
 
-        return personal_access_token::where('tokenable_type', $tokenable::class)
+        $revoked = personal_access_token::where('tokenable_type', $tokenable::class)
             ->where('tokenable_id', (string) $tokenable->{$tokenable->get_primary_key()})
             ->destroy();
+
+        $this->refresh_connections($tokenable, count($tokens));
+
+        return $revoked;
     }
 
     /**
@@ -120,10 +125,22 @@ class token_manager
             $this->invalidate_cache($token);
         }
 
-        return personal_access_token::where('tokenable_type', $tokenable::class)
+        $revoked = personal_access_token::where('tokenable_type', $tokenable::class)
             ->where('tokenable_id', (string) $tokenable->{$tokenable->get_primary_key()})
             ->where('name', $name)
             ->destroy();
+
+        $this->refresh_connections($tokenable, count($tokens));
+
+        return $revoked;
+    }
+
+    /** The app that lost its token stops receiving notifications too. */
+    private function refresh_connections(model $tokenable, int $revoked): void
+    {
+        if ($revoked > 0) {
+            websocket::refresh($tokenable);
+        }
     }
 
     /**

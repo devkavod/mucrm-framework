@@ -568,6 +568,24 @@ if (!function_exists('js_lang')) {
     }
 }
 
+if (!function_exists('js_websocket')) {
+    /**
+     * Notifications with no page reload in .mucrm.php views (Vue and React import
+     * @mucrm/websocket instead). Put it in the layout; each message becomes an event:
+     *
+     *   <?= js_websocket() ?>
+     *   <script>
+     *       window.addEventListener('mucrm:notification', (event) => alert(event.detail.message))
+     *   </script>
+     *
+     * Prints nothing when nobody is logged in or the WebSocket is off.
+     */
+    function js_websocket(): string
+    {
+        return \MUCRM\engine\websocket\endpoint::script();
+    }
+}
+
 if (!function_exists('js_recovery')) {
     /**
      * Reloads the page when a build file fails to load, instead of leaving a blank screen,

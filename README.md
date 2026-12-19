@@ -393,6 +393,7 @@ php mucrm                      # Lista os comandos disponíveis
 | `cache:compile` / `cache:clear`                 | Compila ou limpa o cache                    |
 | `cron:run`                                      | Enfileira os jobs agendados para o momento  |
 | `jobs:run [--queue=nome]`                       | Processa os jobs da fila (ou de uma fila)   |
+| `websocket:serve [--host=] [--port=]`           | Servidor das notificações na tela, sem recarregar |
 
 ## Modo manutenção
 

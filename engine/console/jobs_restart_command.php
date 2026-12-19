@@ -10,6 +10,8 @@ use MUCRM\engine\queue\worker;
  *
  *   php mucrm jobs:restart
  *
+ * websocket:serve also restarts, and the browsers connect again by themselves.
+ *
  * Run it after a deploy or after changing .env. The request lives in
  * storage/framework/queue-restart: with several servers, run it on each one.
  */
