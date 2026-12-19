@@ -75,6 +75,7 @@ final class generator
     private const PLACES = [
         'models'        => ['app/shared/models', 'MUCRM\\shared\\models'],
         'jobs'          => ['app/shared/jobs', 'MUCRM\\shared\\jobs'],
+        'events'        => ['app/shared/events', 'MUCRM\\shared\\events'],
         'data'          => ['app/http/data', 'MUCRM\\http\\data'],
         'middlewares'   => ['app/http/middlewares', 'MUCRM\\http\\middlewares'],
         'seeders'       => ['database/seeders', 'MUCRM\\database\\seeders'],
@@ -84,7 +85,7 @@ final class generator
     ];
 
     /**
-     * Where a class of a kind is born (models, jobs, data, middlewares, seeders, commands,
+     * Where a class of a kind is born (models, jobs, events, data, middlewares, seeders, commands,
      * mailers, notifications): in the project,
      * or, with a module, in app/modules/{module}/{kind}.
      *

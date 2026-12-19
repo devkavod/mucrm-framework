@@ -5,6 +5,21 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [3.48.0] - 2026-12-18
+
+### Adicionado
+
+- `event::dispatch()`: o código que se repetia em vários lugares (e-mail, aviso, log) fica
+  numa classe só, chamada pelo alias. A classe tem o nome que você quiser, e o
+  `protected string $alias = 'invoice_paid'` diz como ela é chamada:
+  `event::dispatch('invoice_paid', $customer, $invoice)` entrega os dados ao `handle()`.
+  - As classes ficam em `app/shared/events` e `app/modules/{módulo}/events`.
+  - Roda na hora, e um erro no `handle()` chega a quem chamou. O que é pesado vai para a fila
+    dentro do `handle()` (`mailer::queue()` ou um job).
+  - Alias que não existe, ou repetido em duas classes, para com um erro claro.
+- `php mucrm make:event {nome} [--alias=] [--module=]` cria a classe. Sem `--alias`, o alias é o
+  nome da classe (num módulo, `finance.invoice_paid`).
+
 ## [3.47.0] - 2026-12-18
 
 ### Adicionado

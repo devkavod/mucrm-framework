@@ -68,6 +68,7 @@ final class application
         'make:handler'     => make_handler_command::class,
         'make:middleware'  => make_middleware_command::class,
         'make:job'         => make_job_command::class,
+        'make:event'       => make_event_command::class,
         'make:data'        => make_data_command::class,
         'make:page'        => make_page_command::class,
         'make:module'      => make_module_command::class,
@@ -106,7 +107,7 @@ final class application
     private const WITHOUT_BOOT = [
         'cache:clear', 'key:generate', 'key:rotate', 'jobs:restart', 'storage:prepare', 'assets:publish', 'assets:clear', 'serve', 'down', 'up', 'publish:inertia', 'publish:view', 'inertia:install', 'inertia:publish',
         'publish:storage', 'publish:auth', 'publish:permissions', 'publish:security', 'publish:cors', 'publish:rate-limits', 'publish:audits', 'publish:roles', 'publish:remember',
-        'make:page', 'make:module', 'make:auth', 'make:command', 'make:mail', 'make:notification', 'make:test', 'make:factory',
+        'make:page', 'make:module', 'make:auth', 'make:command', 'make:mail', 'make:notification', 'make:event', 'make:test', 'make:factory',
     ];
 
     /** Command name from a CLI-style argv (default: help). */
@@ -269,6 +270,7 @@ final class application
         $out->line('  make:handler {Folder/Name} --resource            CRUD: index/create/edit, one page per screen');
         $out->line('  make:middleware {name} [--alias=] [--module=]');
         $out->line('  make:job {name} [--module=]');
+        $out->line('  make:event {name} [--alias=] [--module=]            event: event::dispatch(\'alias\')');
         $out->line('  make:data {name} [--module=]');
         $out->line('  make:page {Name} | {Folder/Name}  [--module=]      view (php) or page (vue/react)');
         $out->line('  make:migration --create=table | add_x_to_users | --table=table  [--module=]');

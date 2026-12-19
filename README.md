@@ -373,6 +373,7 @@ php mucrm                      # Lista os comandos disponíveis
 | `make:handler {Pasta/Nome} --resource`          | Cadastro: handler + Index, Create e Edit    |
 | `make:middleware {nome} [--alias=] [--module=]` | Cria um middleware                          |
 | `make:job {nome} [--module=]`                   | Cria um job                                 |
+| `make:event {nome} [--alias=] [--module=]`      | Cria um evento: `event::dispatch('alias')`  |
 | `make:data {nome} [--module=]`                  | Cria um data object (saída e validação)     |
 | `make:page {Nome} [--module=]`                  | Cria a view (ou página) da stack            |
 | `make:migration --create=tabela [--module=]`    | Cria uma migration                          |

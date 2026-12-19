@@ -6,12 +6,14 @@ use MUCRM\engine\cache\array_cache;
 use MUCRM\engine\console\application;
 use MUCRM\engine\console\command_registry;
 use MUCRM\engine\console\make_command_command;
+use MUCRM\engine\console\make_event_command;
 use MUCRM\engine\console\make_mail_command;
 use MUCRM\engine\console\make_notification_command;
 use MUCRM\engine\console\make_test_command;
 use MUCRM\engine\console\output;
 use MUCRM\engine\console\run_command_job;
 use MUCRM\engine\core\config;
+use MUCRM\engine\event\event;
 use MUCRM\engine\queue\scheduler;
 use MUCRM\engine\queue\scheduler_lock;
 use MUCRM\engine\queue\worker;
@@ -482,6 +484,44 @@ PHP);
         $this->assertStringContainsString('use MUCRM\\modules\\legal_docs\\mailers\\contract_due_mail;', $this->read('app/modules/legal_docs/notifications/contract_due_notification.php'));
     }
 
+    public function test_make_event(): void
+    {
+        [$code, $out] = $this->run_command(make_event_command::class, 'make:event', 'StockLow');
+        $this->assertSame(0, $code, $out);
+        $this->assertStringContainsString("Fire it with: event::dispatch('stock_low');", $out);
+
+        $class = $this->read('app/shared/events/stock_low.php');
+        $this->assertStringContainsString('namespace MUCRM\\shared\\events;', $class);
+        $this->assertStringContainsString('class stock_low', $class);
+        $this->assertStringContainsString("protected string \$alias = 'stock_low';", $class);
+        $this->assert_php_lint('app/shared/events/stock_low.php');
+        $this->assertSame(1, $this->run_command(make_event_command::class, 'make:event', 'stock_low')[0], 'não sobrescreve');
+
+        // Nome da classe de um jeito, alias de outro.
+        [$code, $out] = $this->run_command(make_event_command::class, 'make:event', 'warn_the_buyer', '--alias=stock.empty');
+        $this->assertSame(0, $code, $out);
+        $this->assertStringContainsString("protected string \$alias = 'stock.empty';", $this->read('app/shared/events/warn_the_buyer.php'));
+
+        // No módulo, o alias já sai com o nome do módulo.
+        [$code, $out] = $this->run_command(make_event_command::class, 'make:event', 'contract_signed', '--module=legal');
+        $this->assertSame(0, $code, $out);
+        $this->assertStringContainsString("protected string \$alias = 'legal.contract_signed';", $this->read('app/modules/legal/events/contract_signed.php'));
+        $this->assertStringContainsString('namespace MUCRM\\modules\\legal\\events;', $this->read('app/modules/legal/events/contract_signed.php'));
+        $this->assert_php_lint('app/modules/legal/events/contract_signed.php');
+
+        // O que o comando cria, o event::dispatch() encontra (sem erro = rodou).
+        event::flush();
+        event::dispatch('stock_low');
+        event::dispatch('stock.empty');
+        event::dispatch('legal.contract_signed');
+        event::flush();
+
+        $this->assertSame(1, $this->run_command(make_event_command::class, 'make:event')[0]);
+        $this->assertSame(1, $this->run_command(make_event_command::class, 'make:event', 'bad_alias', "--alias=a'b")[0]);
+        $this->assertSame(1, $this->run_command(make_event_command::class, 'make:event', 'bad_alias', '--alias=')[0]);
+        $this->assertFileDoesNotExist(base_path('app/shared/events/bad_alias.php'));
+    }
+
     public function test_make_test(): void
     {
         [$code, $out] = $this->run_command(make_test_command::class, 'make:test', 'CustomerImport');
@@ -508,7 +548,7 @@ PHP);
     {
         $application = new application();
 
-        foreach (['make:command', 'make:mail', 'make:notification', 'make:test', 'make:factory'] as $name) {
+        foreach (['make:command', 'make:mail', 'make:notification', 'make:event', 'make:test', 'make:factory'] as $name) {
             $this->assertTrue($application->has($name), $name);
             $this->assertFalse($application->requires_boot($name), $name);
         }
