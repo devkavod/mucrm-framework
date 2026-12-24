@@ -1,6 +1,6 @@
 <p align="center">
   <a href="https://mucrm.com.br">
-    <img src="https://mucrm.com.br/docs/icon.png" alt="MUCRM" width="96">
+    <img src="https://cdn.mucrm.com.br/logo-oficial.png" alt="MUCRM" width="421">
   </a>
 </p>
 
