@@ -10,7 +10,7 @@ use MUCRM\engine\schema\schema;
  *
  * Columns: migration (file name), batch, and created_tables (the tables the
  * migration created, comma-separated). migrate:fresh drops exactly those tables:
- * a table that already existed before the migration (a game-server table in a
+ * a table that already existed before the migration (a legacy table in a
  * create_if_not_exists, for example) is not recorded and is never dropped.
  */
 final class repository

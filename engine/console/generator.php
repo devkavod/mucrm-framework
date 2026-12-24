@@ -418,7 +418,7 @@ PHP;
     private static function vue(string $name, string $component, bool $typescript): string
     {
         $script = $typescript ? '<script setup lang="ts">' : '<script setup>';
-        $props  = $typescript ? "defineProps<{\n    // server: { name: string }\n}>()" : "defineProps({\n    // server: Object,\n})";
+        $props  = $typescript ? "defineProps<{\n    // customer: { name: string }\n}>()" : "defineProps({\n    // server: Object,\n})";
 
         return <<<VUE
 {$script}
@@ -428,7 +428,7 @@ import AppLayout from '@/layouts/AppLayout.vue'
 // Layout around the page (e.g. AdminLayout on the admin pages).
 defineOptions({ layout: AppLayout })
 
-// Handler props: return inertia('{$name}', ['server' => \$server]);
+// Handler props: return inertia('{$name}', ['customer' => \$customer]);
 {$props}
 </script>
 
@@ -443,14 +443,14 @@ VUE;
 
     private static function react(string $name, string $component, bool $typescript): string
     {
-        $types     = $typescript ? "type Props = {\n    // server: { name: string }\n}\n\n" : '';
+        $types     = $typescript ? "type Props = {\n    // customer: { name: string }\n}\n\n" : '';
         $signature = $typescript ? 'props: Props' : 'props';
 
         return <<<JSX
 import { Head } from '@inertiajs/react'
 import AppLayout from '@/layouts/AppLayout'
 
-{$types}// Handler props: return inertia('{$name}', ['server' => \$server]);
+{$types}// Handler props: return inertia('{$name}', ['customer' => \$customer]);
 export default function {$component}({$signature}) {
     return (
         <>

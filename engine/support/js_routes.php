@@ -75,7 +75,7 @@ final class js_routes
     }
 
     /**
-     * name => {uri: '/servers/{slug:string}', methods: ['GET']}. Every route with ->name().
+     * name => {uri: '/customers/{slug:string}', methods: ['GET']}. Every route with ->name().
      *
      * @return array<string, array{uri: string, methods: list<string>}>
      */

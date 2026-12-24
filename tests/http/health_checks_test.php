@@ -146,7 +146,7 @@ class health_checks_test extends TestCase
         health::register('d_texto', fn () => 'ERP respondeu 500', critical: false);
         health::register('e_warning', fn () => ['status' => 'warning', 'message' => 'lento', 'ms_erp' => 1800]);
         health::register('f_ingles', fn () => ['status' => 'fail'], critical: false);
-        health::register('g_estranho', fn () => 42, critical: false);
+        health::register('c_estranho', fn () => 42, critical: false);
         health::register('h_ignorado', fn () => ['status' => 'skipped']);
         health::register('i_excecao', function (): bool {
             throw new \RuntimeException('Tempo esgotado no ERP');
@@ -155,7 +155,7 @@ class health_checks_test extends TestCase
         $results = health::run();
 
         $this->assertSame(
-            ['a_true' => 'ok', 'b_null' => 'ok', 'c_false' => 'falhou', 'd_texto' => 'falhou', 'e_warning' => 'alerta', 'f_ingles' => 'falhou', 'g_estranho' => 'falhou', 'i_excecao' => 'falhou'],
+            ['a_true' => 'ok', 'b_null' => 'ok', 'c_false' => 'falhou', 'd_texto' => 'falhou', 'e_warning' => 'alerta', 'f_ingles' => 'falhou', 'c_estranho' => 'falhou', 'i_excecao' => 'falhou'],
             array_map(static fn (array $r): string => $r['status'], $results)
         );
 

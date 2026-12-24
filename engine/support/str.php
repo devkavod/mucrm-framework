@@ -6,7 +6,7 @@ namespace MUCRM\engine\support;
  * Text and path helpers (also available through the helpers and through
  * str('text'), which returns a stringable).
  *
- *   str::slugfy('Espada Lendária');   // "espada-lendaria"
+ *   str::slugfy('Relatório Mensal');   // "relatorio-mensal"
  *   str::snake('ItemName');           // "item_name"
  *   str::uuid();                      // UUID v4
  */
@@ -52,7 +52,7 @@ class str
     }
 
     /**
-     * Builds a slug from text: "Espada Lendária" → "espada-lendaria".
+     * Builds a slug from text: "Relatório Mensal" → "relatorio-mensal".
      *
      * @param string $text    Original text.
      * @param string $divider Separator.

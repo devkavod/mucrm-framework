@@ -11,8 +11,8 @@ class assertions_test extends inertia_case
 
     private function page(): \MUCRM\engine\inertia\response
     {
-        return inertia('servers/Show', [
-            'server'  => ['name' => 'Flame', 'stats' => ['online' => 120], 'password' => null],
+        return inertia('customers/Show', [
+            'customer'  => ['name' => 'Acme', 'stats' => ['online' => 120], 'password' => null],
             'related' => fn () => [1, 2, 3],
             'logs'    => inertia()->optional(fn () => ['x']),
             'model'   => new class () implements \JsonSerializable {
@@ -26,16 +26,16 @@ class assertions_test extends inertia_case
 
     public function test_component_and_props(): void
     {
-        $page = $this->assert_inertia($this->page(), 'servers/Show', [
-            'server.name'         => 'Flame',
-            'server.stats.online' => 120,
-            'server.password'     => null,
+        $page = $this->assert_inertia($this->page(), 'customers/Show', [
+            'customer.name'         => 'Acme',
+            'customer.stats.online' => 120,
+            'customer.password'     => null,
             'related'             => fn (array $related) => count($related) === 3,
             'model.id'            => 7,
         ]);
 
-        $this->assert_inertia_has($page, 'server.stats', 'errors', 'auth.user', 'app.name');
-        $this->assert_inertia_missing($page, 'logs', 'server.email');
+        $this->assert_inertia_has($page, 'customer.stats', 'errors', 'auth.user', 'app.name');
+        $this->assert_inertia_missing($page, 'logs', 'customer.email');
         $this->assertSame('/', $page['url']);
     }
 
@@ -43,7 +43,7 @@ class assertions_test extends inertia_case
     {
         $page = $this->inertia_page($this->page(), [
             'X-Inertia'                   => 'true',
-            'X-Inertia-Partial-Component' => 'servers/Show',
+            'X-Inertia-Partial-Component' => 'customers/Show',
             'X-Inertia-Partial-Data'      => 'logs',
         ]);
 
@@ -53,40 +53,40 @@ class assertions_test extends inertia_case
     public function test_wrong_component_fails(): void
     {
         $this->expectException(AssertionFailedError::class);
-        $this->expectExceptionMessage('A página renderizada não é [servers/Index].');
+        $this->expectExceptionMessage('A página renderizada não é [customers/Index].');
 
-        $this->assert_inertia($this->page(), 'servers/Index');
+        $this->assert_inertia($this->page(), 'customers/Index');
     }
 
     public function test_wrong_value_fails(): void
     {
         $this->expectException(AssertionFailedError::class);
-        $this->expectExceptionMessage('A prop [server.name] tem outro valor.');
+        $this->expectExceptionMessage('A prop [customer.name] tem outro valor.');
 
-        $this->assert_inertia($this->page(), 'servers/Show', ['server.name' => 'Outro']);
+        $this->assert_inertia($this->page(), 'customers/Show', ['customer.name' => 'Outro']);
     }
 
     public function test_missing_prop_fails(): void
     {
         $this->expectException(AssertionFailedError::class);
-        $this->expectExceptionMessage('A prop [server.email] não existe');
+        $this->expectExceptionMessage('A prop [customer.email] não existe');
 
-        $this->assert_inertia($this->page(), 'servers/Show', ['server.email' => 'a@b.c']);
+        $this->assert_inertia($this->page(), 'customers/Show', ['customer.email' => 'a@b.c']);
     }
 
     public function test_closure_and_missing_fail(): void
     {
         try {
-            $this->assert_inertia($this->page(), 'servers/Show', ['related' => fn () => false]);
+            $this->assert_inertia($this->page(), 'customers/Show', ['related' => fn () => false]);
             $this->fail('A closure falsa deveria falhar.');
         } catch (AssertionFailedError $e) {
             $this->assertStringContainsString('A prop [related] não passou na checagem.', $e->getMessage());
         }
 
         $this->expectException(AssertionFailedError::class);
-        $this->expectExceptionMessage('A prop [server.name] não deveria ir');
+        $this->expectExceptionMessage('A prop [customer.name] não deveria ir');
 
-        $this->assert_inertia_missing($this->page(), 'server.name');
+        $this->assert_inertia_missing($this->page(), 'customer.name');
     }
 
     public function test_not_an_inertia_response_fails(): void

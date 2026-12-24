@@ -13,20 +13,20 @@ class string_helpers_test extends TestCase
         $this->assertInstanceOf(str::class, str());
         $this->assertMatchesRegularExpression('/^[0-9a-f-]{36}$/', str()->uuid());
 
-        $value = str('  Espada Lendária  ');
+        $value = str('  Relatório Mensal  ');
         $this->assertInstanceOf(stringable::class, $value);
-        $this->assertSame('espada-lendaria', $value->trim()->slug()->to_string());
-        $this->assertSame('  Espada Lendária  ', (string) $value, 'O wrapper deve ser imutável.');
-        $this->assertSame('ESPADA', str('espada')->upper()->to_string());
-        $this->assertTrue(str('MagoX')->starts_with('Mago'));
+        $this->assertSame('relatorio-mensal', $value->trim()->slug()->to_string());
+        $this->assertSame('  Relatório Mensal  ', (string) $value, 'O wrapper deve ser imutável.');
+        $this->assertSame('MESA', str('mesa')->upper()->to_string());
+        $this->assertTrue(str('MariaLima')->starts_with('Maria'));
         $this->assertSame(5, str('Ação!')->length());
         $this->assertSame('"abc"', json_encode(str('abc')));
     }
 
     public function test_slug(): void
     {
-        $this->assertSame('espada-do-dragao-1', slug('Espada do Dragão +1'));
-        $this->assertSame('espada_do_dragao', slug('Espada do Dragão', '_'));
+        $this->assertSame('nota-do-cartao-1', slug('Nota do Cartão +1'));
+        $this->assertSame('nota_do_cartao', slug('Nota do Cartão', '_'));
         $this->assertSame('n-a', slug('!!!'));
 
         // Hífen e sublinhado separam palavras: um slug pronto passa sem mudar.
@@ -52,7 +52,7 @@ class string_helpers_test extends TestCase
 
     public function test_limit_words_excerpt(): void
     {
-        $this->assertSame('Espad...', limit('Espada Lendária', 5));
+        $this->assertSame('Relat...', limit('Relatório Mensal', 5));
         $this->assertSame('Ação', limit('Ação', 10));
         $this->assertSame('Açã>', limit('Ação Rápida', 3, '>'));
         $this->assertSame('', limit(null));
@@ -61,9 +61,9 @@ class string_helpers_test extends TestCase
         $this->assertSame('Um dois', words('Um dois', 5));
         $this->assertSame('...', words('Um dois', 0));
 
-        $html = '<p>O <strong>Castle Siege</strong> começa   no domingo às 21h &amp; dura uma hora.</p>';
-        $this->assertSame('O Castle Siege começa no domingo às 21h & dura uma hora.', excerpt($html));
-        $this->assertSame('O Castle Siege começa no...', excerpt($html, 26));
+        $html = '<p>O <strong>Curso Online</strong> começa   no domingo às 21h &amp; dura uma hora.</p>';
+        $this->assertSame('O Curso Online começa no domingo às 21h & dura uma hora.', excerpt($html));
+        $this->assertSame('O Curso Online começa no...', excerpt($html, 26));
         $this->assertSame('', excerpt(null));
     }
 

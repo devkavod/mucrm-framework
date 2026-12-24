@@ -89,14 +89,14 @@ class pivot_and_count_test extends orm_case
     {
         $this->boot($driver);
 
-        $accounts = orm_account::query()->with_count(['chars', 'chars_binary', 'chars_padded'])->order_by('memb___id')->get()->get_items();
+        $accounts = orm_account::query()->with_count(['contacts', 'contacts_binary', 'contacts_padded'])->order_by('account_code')->get()->get_items();
         $counts   = [];
 
         foreach ($accounts as $account) {
-            $counts[$account->memb___id] = [(int) $account->chars_count, (int) $account->chars_binary_count, (int) $account->chars_padded_count];
+            $counts[$account->account_code] = [(int) $account->contacts_count, (int) $account->contacts_binary_count, (int) $account->contacts_padded_count];
         }
 
-        $this->assertSame(['admin' => [2, 1, 1], 'ghost' => [0, 0, 0], 'player' => [1, 1, 1]], $counts);
+        $this->assertSame(['admin' => [2, 1, 1], 'guest' => [0, 0, 0], 'partner' => [1, 1, 1]], $counts);
     }
 
     #[DataProvider('drivers')]

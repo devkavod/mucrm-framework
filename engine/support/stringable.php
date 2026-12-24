@@ -11,7 +11,7 @@ use JsonSerializable;
  * so the original value never changes. The transforms reuse
  * {@see str} — the logic is not copied here.
  *
- *   str('  Espada Lendária  ')->trim()->slug()->to_string();   // "espada-lendaria"
+ *   str('  Relatório Mensal  ')->trim()->slug()->to_string();   // "relatorio-mensal"
  *   (string) str('ItemName')->snake();                         // "item_name"
  */
 class stringable implements JsonSerializable, \Stringable
@@ -21,7 +21,7 @@ class stringable implements JsonSerializable, \Stringable
     {
     }
 
-    /** Slug: "Espada Lendária" → "espada-lendaria". */
+    /** Slug: "Relatório Mensal" → "relatorio-mensal". */
     public function slug(string $divider = '-'): self
     {
         return new self(str::slugfy($this->value, $divider));

@@ -4,10 +4,10 @@ import { to } from '../../resources/js/url.js'
 
 const ROUTES = {
     home: { uri: '/', methods: ['GET'] },
-    'servers.index': { uri: '/servidores', methods: ['GET'] },
-    'servers.store': { uri: '/servidores', methods: ['POST'] },
-    'servers.show': { uri: '/servidores/{slug:string}', methods: ['GET'] },
-    'servers.logs': { uri: '/servidores/{id:number}/logs', methods: ['GET'] },
+    'customers.index': { uri: '/clientes', methods: ['GET'] },
+    'customers.store': { uri: '/clientes', methods: ['POST'] },
+    'customers.show': { uri: '/clientes/{slug:string}', methods: ['GET'] },
+    'customers.logs': { uri: '/clientes/{id:number}/logs', methods: ['GET'] },
     'admin.dashboard': '/admin',
 }
 
@@ -22,31 +22,31 @@ beforeEach(() => {
 
 test('monta a URL absoluta com a subpasta do site', () => {
     assert.equal(to('home'), 'http://127.0.0.1/app/')
-    assert.equal(to('servers.index'), 'http://127.0.0.1/app/servidores')
+    assert.equal(to('customers.index'), 'http://127.0.0.1/app/clientes')
     assert.equal(to('admin.dashboard'), 'http://127.0.0.1/app/admin')
 })
 
 test('parâmetros por nome, posicionais e codificados', () => {
-    assert.equal(to('servers.show', { slug: 'flame' }), 'http://127.0.0.1/app/servidores/flame')
-    assert.equal(to('servers.show', 'flame'), 'http://127.0.0.1/app/servidores/flame')
-    assert.equal(to('servers.show', ['flame']), 'http://127.0.0.1/app/servidores/flame')
-    assert.equal(to('servers.show', { slug: 'a b/c' }), 'http://127.0.0.1/app/servidores/a%20b%2Fc')
+    assert.equal(to('customers.show', { slug: 'acme' }), 'http://127.0.0.1/app/clientes/acme')
+    assert.equal(to('customers.show', 'acme'), 'http://127.0.0.1/app/clientes/acme')
+    assert.equal(to('customers.show', ['acme']), 'http://127.0.0.1/app/clientes/acme')
+    assert.equal(to('customers.show', { slug: 'a b/c' }), 'http://127.0.0.1/app/clientes/a%20b%2Fc')
 })
 
 test('o que sobra dos parâmetros vira query string', () => {
     assert.equal(
-        to('servers.index', { page: 2, tags: ['pvp', 'rpg'], ativo: true, vazio: null }),
-        'http://127.0.0.1/app/servidores?page=2&tags%5B%5D=pvp&tags%5B%5D=rpg&ativo=1',
+        to('customers.index', { page: 2, tags: ['novo', 'vip'], ativo: true, vazio: null }),
+        'http://127.0.0.1/app/clientes?page=2&tags%5B%5D=novo&tags%5B%5D=vip&ativo=1',
     )
-    assert.equal(to('servers.index', { filtro: { tipo: 'pvp' } }), 'http://127.0.0.1/app/servidores?filtro%5Btipo%5D=pvp')
+    assert.equal(to('customers.index', { filtro: { tipo: 'novo' } }), 'http://127.0.0.1/app/clientes?filtro%5Btipo%5D=novo')
 })
 
 test('caminho relativo com absolute = false', () => {
-    assert.equal(to('servers.show', { slug: 'flame' }, false), '/app/servidores/flame')
+    assert.equal(to('customers.show', { slug: 'acme' }, false), '/app/clientes/acme')
 })
 
 test('erros dizem o que falta', () => {
-    assert.throws(() => to('servers.show'), /requires parameter \[slug\]/)
+    assert.throws(() => to('customers.show'), /requires parameter \[slug\]/)
     assert.throws(() => to('nada'), /Route \[nada\] not found/)
 
     delete globalThis.MUCRM
@@ -54,33 +54,33 @@ test('erros dizem o que falta', () => {
 })
 
 test('to.has', () => {
-    assert.equal(to.has('servers.show'), true)
+    assert.equal(to.has('customers.show'), true)
     assert.equal(to.has('nada'), false)
 })
 
 test('to.current e to.params pela URL atual', () => {
-    visit('/app/servidores/flame')
+    visit('/app/clientes/acme')
 
-    assert.equal(to.current(), 'servers.show')
-    assert.equal(to.current('servers.show'), true)
-    assert.equal(to.current('servers.*'), true)
+    assert.equal(to.current(), 'customers.show')
+    assert.equal(to.current('customers.show'), true)
+    assert.equal(to.current('customers.*'), true)
     assert.equal(to.current('admin.*'), false)
-    assert.equal(to.current('servers.show', { slug: 'flame' }), true)
-    assert.equal(to.current('servers.show', { slug: 'outro' }), false)
-    assert.deepEqual(to.params(), { slug: 'flame' })
+    assert.equal(to.current('customers.show', { slug: 'acme' }), true)
+    assert.equal(to.current('customers.show', { slug: 'outro' }), false)
+    assert.deepEqual(to.params(), { slug: 'acme' })
 })
 
 test('to.current respeita o tipo do parâmetro e ignora barra no fim', () => {
-    visit('/app/servidores/7/logs/')
-    assert.equal(to.current(), 'servers.logs')
+    visit('/app/clientes/7/logs/')
+    assert.equal(to.current(), 'customers.logs')
 
-    visit('/app/servidores/sete/logs')
+    visit('/app/clientes/sete/logs')
     assert.equal(to.current(), null)
 })
 
 test('com GET e POST na mesma URL, a rota atual é a GET', () => {
-    visit('/app/servidores')
-    assert.equal(to.current(), 'servers.index')
+    visit('/app/clientes')
+    assert.equal(to.current(), 'customers.index')
 })
 
 test('fora do navegador não há rota atual', () => {

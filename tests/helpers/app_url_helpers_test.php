@@ -66,9 +66,9 @@ class app_url_helpers_test extends TestCase
 
     public function test_current_url(): void
     {
-        $_SERVER['REQUEST_URI'] = '/rankings/guild?page=2';
+        $_SERVER['REQUEST_URI'] = '/relatorios/company?page=2';
 
-        $this->assertSame('http://127.0.0.1/rankings/guild', current_url());
+        $this->assertSame('http://127.0.0.1/relatorios/company', current_url());
 
         unset($_SERVER['REQUEST_URI']);
         $this->assertSame(url_manager::get_base_url(), current_url());
@@ -117,10 +117,10 @@ class app_url_helpers_test extends TestCase
 
     public function test_query_string(): void
     {
-        $_SERVER['QUERY_STRING'] = 'page=2&search=mago x&order=desc';
+        $_SERVER['QUERY_STRING'] = 'page=2&search=maria x&order=desc';
 
-        $this->assertSame('page=2&search=mago%20x&order=desc', query_string());
-        $this->assertSame('page=3&search=mago%20x', query_string(['page' => 3, 'order' => null]));
+        $this->assertSame('page=2&search=maria%20x&order=desc', query_string());
+        $this->assertSame('page=3&search=maria%20x', query_string(['page' => 3, 'order' => null]));
 
         $_SERVER['QUERY_STRING'] = '';
         $this->assertSame('', query_string());

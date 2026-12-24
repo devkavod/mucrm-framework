@@ -281,7 +281,7 @@
         <header>
             <div class="badge-row">
                 <span class="badge">500 | FATAL ERROR</span>
-                <span class="engine-version">MUCRM Game Framework</span>
+                <span class="engine-version">MUCRM Framework</span>
             </div>
             <h1><?= htmlspecialchars((string) $exceptionMessage) ?></h1>
             <div class="file-info">
@@ -335,8 +335,8 @@
         </div>
 
         <footer>
-            <span>MUCRM GAME FRAMEWORK</span>
-            <span>POWERED BY MUCRM Game Framework</span>
+            <span>MUCRM FRAMEWORK</span>
+            <span>POWERED BY MUCRM Framework</span>
         </footer>
     </main>
 

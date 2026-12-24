@@ -113,7 +113,7 @@ trait queries_relationships
     {
         if (empty($bindings) && (str_contains($sql, '$') || str_contains($sql, "' ."))) {
             throw new Exception(
-                "MUCRM Game Framework Security: O método whereRaw não permite variáveis diretas. " .
+                "MUCRM Framework Security: O método whereRaw não permite variáveis diretas. " .
                 "Utilize '?' e passe os valores via array de bindings para evitar SQL Injection."
             );
         }

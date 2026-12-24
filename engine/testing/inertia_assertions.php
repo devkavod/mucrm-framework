@@ -10,23 +10,23 @@ use PHPUnit\Framework\Assert;
  *
  *   use MUCRM\engine\testing\inertia_assertions;
  *
- *   class server_handler_test extends TestCase
+ *   class customer_handler_test extends TestCase
  *   {
  *       use inertia_assertions;
  *
  *       public function test_show(): void
  *       {
- *           $page = $this->assert_inertia((new server_handler())->show('flame'), 'servers/Show', [
- *               'server.name' => 'Flame',
+ *           $page = $this->assert_inertia((new customer_handler())->show('acme'), 'customers/Show', [
+ *               'customer.name' => 'Acme',
  *               'related'     => fn (array $related) => count($related) === 3,
  *           ]);
  *
- *           $this->assert_inertia_missing($page, 'server.password');
+ *           $this->assert_inertia_missing($page, 'customer.password');
  *       }
  *   }
  *
  * Props are checked the way the browser receives them: closures run, models and
- * to() already as JSON. Dotted keys walk into arrays (server.name).
+ * to() already as JSON. Dotted keys walk into arrays (customer.name).
  */
 trait inertia_assertions
 {
@@ -50,7 +50,7 @@ trait inertia_assertions
     /**
      * Checks the component and the props (an expected value, or a closure that returns true).
      *
-     * @param array<string, mixed> $props 'server.name' => 'Flame' or 'servers' => fn ($v) => count($v) === 3
+     * @param array<string, mixed> $props 'customer.name' => 'Acme' or 'customers' => fn ($v) => count($v) === 3
      * @return array<string, mixed> The page, for other asserts without building it again.
      */
     protected function assert_inertia(mixed $response, string $component, array $props = []): array

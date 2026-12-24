@@ -9,8 +9,8 @@ use PHPUnit\Framework\TestCase;
 class array_helpers_test extends TestCase
 {
     private array $data = [
-        'user'  => ['name' => 'MagoX', 'guild' => ['name' => 'MUCRM', 'score' => 0]],
-        'coins' => null,
+        'user'  => ['name' => 'MariaLima', 'company' => ['name' => 'MUCRM', 'score' => 0]],
+        'balance' => null,
         'a.b'   => 'chave com ponto',
     ];
 
@@ -22,23 +22,23 @@ class array_helpers_test extends TestCase
 
     public function test_array_get(): void
     {
-        $this->assertSame('MUCRM', array_get($this->data, 'user.guild.name'));
-        $this->assertSame(0, array_get($this->data, 'user.guild.score'));
-        $this->assertNull(array_get($this->data, 'coins', 'padrão'), 'Chave existente com null não usa o padrão.');
+        $this->assertSame('MUCRM', array_get($this->data, 'user.company.name'));
+        $this->assertSame(0, array_get($this->data, 'user.company.score'));
+        $this->assertNull(array_get($this->data, 'balance', 'padrão'), 'Chave existente com null não usa o padrão.');
         $this->assertSame('chave com ponto', array_get($this->data, 'a.b'));
         $this->assertSame('padrão', array_get($this->data, 'user.missing', 'padrão'));
         $this->assertSame('lazy', array_get($this->data, 'x', fn () => 'lazy'));
         $this->assertSame($this->data, array_get($this->data, null));
-        $this->assertSame('MagoX', array_get(new ArrayObject(['user' => ['name' => 'MagoX']]), 'user.name'));
+        $this->assertSame('MariaLima', array_get(new ArrayObject(['user' => ['name' => 'MariaLima']]), 'user.name'));
         $this->assertSame('padrão', array_get(null, 'a', 'padrão'));
     }
 
     public function test_array_set(): void
     {
         $data   = ['user' => ['name' => 'A']];
-        $result = array_set($data, 'user.guild.name', 'MUCRM');
+        $result = array_set($data, 'user.company.name', 'MUCRM');
 
-        $this->assertSame('MUCRM', $data['user']['guild']['name']);
+        $this->assertSame('MUCRM', $data['user']['company']['name']);
         $this->assertSame($data, $result);
 
         array_set($data, 'user.name', 'B');
@@ -51,8 +51,8 @@ class array_helpers_test extends TestCase
 
     public function test_array_has(): void
     {
-        $this->assertTrue(array_has($this->data, 'user.guild.name'));
-        $this->assertTrue(array_has($this->data, ['user.name', 'coins']));
+        $this->assertTrue(array_has($this->data, 'user.company.name'));
+        $this->assertTrue(array_has($this->data, ['user.name', 'balance']));
         $this->assertFalse(array_has($this->data, ['user.name', 'user.level']));
         $this->assertFalse(array_has($this->data, []));
         $this->assertFalse(array_has('texto', 'a'));
@@ -60,9 +60,9 @@ class array_helpers_test extends TestCase
 
     public function test_array_except_and_only(): void
     {
-        $this->assertSame(['coins' => null, 'a.b' => 'chave com ponto'], array_except($this->data, 'user'));
-        $this->assertSame(['name' => 'MagoX', 'guild' => ['name' => 'MUCRM']], array_except($this->data, ['user.guild.score', 'coins', 'a.b', 'nada.aqui'])['user']);
-        $this->assertSame(['coins' => null], array_only($this->data, ['coins', 'inexistente']));
+        $this->assertSame(['balance' => null, 'a.b' => 'chave com ponto'], array_except($this->data, 'user'));
+        $this->assertSame(['name' => 'MariaLima', 'company' => ['name' => 'MUCRM']], array_except($this->data, ['user.company.score', 'balance', 'a.b', 'nada.aqui'])['user']);
+        $this->assertSame(['balance' => null], array_only($this->data, ['balance', 'inexistente']));
     }
 
     public function test_array_flatten(): void

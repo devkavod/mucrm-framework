@@ -32,7 +32,7 @@ class dblib_connection_test extends TestCase
     {
         config::set('system.database.dblib.connection', []);
 
-        $this->assertSame('dblib:host=db:1433;dbname=MuOnline;charset=UTF-8', connection::dblib_dsn('db', '1433', 'MuOnline'));
+        $this->assertSame('dblib:host=db:1433;dbname=Vendas;charset=UTF-8', connection::dblib_dsn('db', '1433', 'Vendas'));
     }
 
     public function test_dsn_accepts_charset_and_tds_version_from_config(): void
@@ -40,8 +40,8 @@ class dblib_connection_test extends TestCase
         config::set('system.database.dblib.connection', ['charset' => 'CP1252', 'version' => '7.3']);
 
         $this->assertSame(
-            'dblib:host=db:1433;dbname=MuOnline;charset=CP1252;version=7.3',
-            connection::dblib_dsn('db', '1433', 'MuOnline')
+            'dblib:host=db:1433;dbname=Vendas;charset=CP1252;version=7.3',
+            connection::dblib_dsn('db', '1433', 'Vendas')
         );
     }
 
@@ -49,7 +49,7 @@ class dblib_connection_test extends TestCase
     {
         config::set('system.database.dblib.connection', ['charset' => '']);
 
-        $this->assertSame('dblib:host=db:1433;dbname=MuOnline', connection::dblib_dsn('db', '1433', 'MuOnline'));
+        $this->assertSame('dblib:host=db:1433;dbname=Vendas', connection::dblib_dsn('db', '1433', 'Vendas'));
     }
 
     public function test_dsn_rejects_values_that_would_open_another_option(): void
@@ -58,7 +58,7 @@ class dblib_connection_test extends TestCase
 
         $this->expectException(InvalidArgumentException::class);
 
-        connection::dblib_dsn('db', '1433', 'MuOnline');
+        connection::dblib_dsn('db', '1433', 'Vendas');
     }
 
     public function test_dblib_options(): void

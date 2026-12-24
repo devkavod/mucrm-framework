@@ -5,7 +5,7 @@ import { asset, plugin_src, resource, src, storage_url, theme_asset, theme_src }
  * Plugin Vue: to(), src() e os demais helpers direto no template.
  *
  *   createApp(...).use(plugin).use(mucrm).mount(el)
- *   <Link :href="to('servers.show', { slug })">
+ *   <Link :href="to('customers.show', { slug })">
  */
 export const mucrm = {
     install(app) {

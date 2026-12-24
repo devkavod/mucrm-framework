@@ -10,7 +10,10 @@ export default function Welcome({ framework }) {
         <>
             <Head title={t('app.welcome')} />
 
-            <img src={src('images/logo.png')} alt="MUCRM Game Framework" className="mb-8 w-72 max-w-full" />
+            <div className="mb-8 flex items-center gap-3">
+                <img src={src('images/icon.png')} alt="" className="size-12" />
+                <span className="text-2xl font-bold text-slate-50">MUCRM</span>
+            </div>
 
             <h1 className="mb-2 text-2xl font-semibold text-slate-50">{t('app.tagline')}</h1>
             <p className="mb-8 text-slate-400">

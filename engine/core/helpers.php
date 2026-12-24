@@ -459,9 +459,9 @@ if (!function_exists('view')) {
      * Renders a view.
      *
      * Examples:
-     *   view('boss')
-     *   view('boss', '_layouts.app')
-     *   view('boss', ['foo' => 1], '_layouts.app')
+     *   view('invoice')
+     *   view('invoice', '_layouts.app')
+     *   view('invoice', ['foo' => 1], '_layouts.app')
      *
      * @param string                      $path   View name ('news.index').
      * @param array<string, mixed>|string $data   View data, or the layout when it is a string.

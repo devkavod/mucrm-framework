@@ -58,11 +58,11 @@ class make_page_test extends console_case
         config::set('system.stack', 'vue');
         $this->put('themes/default/vue/app.js', '');
 
-        [$code, $output] = $this->make('servers/show_item');
-        $page = $this->read('themes/default/vue/pages/servers/ShowItem.vue');
+        [$code, $output] = $this->make('customers/show_item');
+        $page = $this->read('themes/default/vue/pages/customers/ShowItem.vue');
 
         $this->assertSame(0, $code, $output);
-        $this->assertStringContainsString("return inertia('servers/ShowItem', [...]);", $output);
+        $this->assertStringContainsString("return inertia('customers/ShowItem', [...]);", $output);
         $this->assertStringStartsWith("<script setup>\nimport { Head } from '@inertiajs/vue3'", $page);
         $this->assertStringContainsString('defineProps({', $page);
     }

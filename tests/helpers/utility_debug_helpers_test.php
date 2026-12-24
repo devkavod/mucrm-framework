@@ -38,18 +38,18 @@ class utility_debug_helpers_test extends TestCase
 
     public function test_optional(): void
     {
-        $user = (object) ['name' => 'MagoX', 'guild' => null];
+        $user = (object) ['name' => 'MariaLima', 'company' => null];
 
-        $this->assertSame('MagoX', optional($user)->name);
+        $this->assertSame('MariaLima', optional($user)->name);
         $this->assertNull(optional(null)->name);
         $this->assertNull(optional($user)->inexistente);
         $this->assertNull(optional(null)->qualquer_metodo());
-        $this->assertSame('MUCRM', optional(['guild' => 'MUCRM'])['guild']);
-        $this->assertNull(optional(null)['guild']);
+        $this->assertSame('MUCRM', optional(['company' => 'MUCRM'])['company']);
+        $this->assertNull(optional(null)['company']);
         $this->assertFalse(isset(optional(null)->name));
         $this->assertInstanceOf(optional::class, optional(null));
 
-        $this->assertSame('MAGOX', optional('magox', fn ($value) => strtoupper($value)));
+        $this->assertSame('MARIALIMA', optional('marialima', fn ($value) => strtoupper($value)));
         $this->assertNull(optional(null, fn ($value) => strtoupper($value)));
     }
 

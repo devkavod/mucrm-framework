@@ -21,12 +21,12 @@ class raw_expressions_test extends query_builder_case
     public function test_collate_keeps_the_column_escaped_and_the_collation_outside(): void
     {
         $sql = $this->query('sqlsrv')
-            ->join('Guild', 'Guild.G_Name', '=', 'Character.Name COLLATE DATABASE_DEFAULT')
+            ->join('Company', 'Company.TradeName', '=', 'Customer.Name COLLATE DATABASE_DEFAULT')
             ->to_sql();
 
-        // Antes: [Character].[NameCOLLATEDATABASE_DEFAULT]
+        // Antes: [Customer].[NameCOLLATEDATABASE_DEFAULT]
         $this->assertSame(
-            'SELECT * FROM [Character] INNER JOIN [Guild] ON [Guild].[G_Name] = [Character].[Name] COLLATE DATABASE_DEFAULT',
+            'SELECT * FROM [Customer] INNER JOIN [Company] ON [Company].[TradeName] = [Customer].[Name] COLLATE DATABASE_DEFAULT',
             $sql
         );
     }
@@ -34,32 +34,32 @@ class raw_expressions_test extends query_builder_case
     public function test_collate_in_select_where_order_and_group(): void
     {
         $query = $this->query('sqlsrv')
-            ->select('Character.Name COLLATE DATABASE_DEFAULT as Name', 'cLevel')
-            ->where('Character.Name COLLATE Latin1_General_CS_AS', 'MagoX')
-            ->group_by('Character.Name COLLATE DATABASE_DEFAULT', 'cLevel')
+            ->select('Customer.Name COLLATE DATABASE_DEFAULT as Name', 'Credit')
+            ->where('Customer.Name COLLATE Latin1_General_CS_AS', 'MariaLima')
+            ->group_by('Customer.Name COLLATE DATABASE_DEFAULT', 'Credit')
             ->order_by('Name COLLATE Latin1_General_CS_AS', 'desc');
 
         $this->assertSame(
-            'SELECT [Character].[Name] COLLATE DATABASE_DEFAULT AS [Name], [cLevel] FROM [Character]'
-            . ' WHERE [Character].[Name] COLLATE Latin1_General_CS_AS = ?'
-            . ' GROUP BY [Character].[Name] COLLATE DATABASE_DEFAULT, [cLevel]'
+            'SELECT [Customer].[Name] COLLATE DATABASE_DEFAULT AS [Name], [Credit] FROM [Customer]'
+            . ' WHERE [Customer].[Name] COLLATE Latin1_General_CS_AS = ?'
+            . ' GROUP BY [Customer].[Name] COLLATE DATABASE_DEFAULT, [Credit]'
             . ' ORDER BY [Name] COLLATE Latin1_General_CS_AS DESC',
             $query->to_sql()
         );
-        $this->assertSame(['MagoX'], $query->get_bindings());
+        $this->assertSame(['MariaLima'], $query->get_bindings());
     }
 
     public function test_collate_uses_the_syntax_of_each_driver(): void
     {
         $this->assertSame(
-            'SELECT * FROM `Character` WHERE `Character`.`Name` COLLATE utf8mb4_bin = ?',
-            $this->query('mysql')->where('Character.Name COLLATE utf8mb4_bin', 'MagoX')->to_sql()
+            'SELECT * FROM `Customer` WHERE `Customer`.`Name` COLLATE utf8mb4_bin = ?',
+            $this->query('mysql')->where('Customer.Name COLLATE utf8mb4_bin', 'MariaLima')->to_sql()
         );
 
         // PostgreSQL: a collation é um identificador e vai entre aspas.
         $this->assertSame(
-            'SELECT * FROM "Character" WHERE "Character"."Name" COLLATE "C" = ?',
-            $this->query('pgsql')->where('Character.Name COLLATE C', 'MagoX')->to_sql()
+            'SELECT * FROM "Customer" WHERE "Customer"."Name" COLLATE "C" = ?',
+            $this->query('pgsql')->where('Customer.Name COLLATE C', 'MariaLima')->to_sql()
         );
     }
 
@@ -74,8 +74,8 @@ class raw_expressions_test extends query_builder_case
     {
         // Nome de coluna que contém "collate" não é tratado como COLLATE.
         $this->assertSame(
-            'SELECT [Character].[collate_name] FROM [Character]',
-            $this->query('sqlsrv')->select('Character.collate_name')->to_sql()
+            'SELECT [Customer].[collate_name] FROM [Customer]',
+            $this->query('sqlsrv')->select('Customer.collate_name')->to_sql()
         );
     }
 
@@ -85,15 +85,15 @@ class raw_expressions_test extends query_builder_case
     public function test_conventional_join_and_left_join_are_unchanged(string $driver): void
     {
         $sql = $this->query($driver)
-            ->join('Guild', 'Guild.G_Name', '=', 'Character.GuildName')
-            ->left_join('AccountCharacter as ac', 'ac.Id', '=', 'Character.AccountID')
+            ->join('Company', 'Company.TradeName', '=', 'Customer.CompanyName')
+            ->left_join('AccountCustomer as ac', 'ac.Id', '=', 'Customer.AccountID')
             ->to_sql();
 
         $this->assertSame(
-            'SELECT * FROM ' . $this->q($driver, 'Character')
-            . ' INNER JOIN ' . $this->q($driver, 'Guild') . ' ON ' . $this->q($driver, 'Guild.G_Name') . ' = ' . $this->q($driver, 'Character.GuildName')
-            . ' LEFT JOIN ' . $this->q($driver, 'AccountCharacter') . ' AS ' . $this->q($driver, 'ac')
-            . ' ON ' . $this->q($driver, 'ac.Id') . ' = ' . $this->q($driver, 'Character.AccountID'),
+            'SELECT * FROM ' . $this->q($driver, 'Customer')
+            . ' INNER JOIN ' . $this->q($driver, 'Company') . ' ON ' . $this->q($driver, 'Company.TradeName') . ' = ' . $this->q($driver, 'Customer.CompanyName')
+            . ' LEFT JOIN ' . $this->q($driver, 'AccountCustomer') . ' AS ' . $this->q($driver, 'ac')
+            . ' ON ' . $this->q($driver, 'ac.Id') . ' = ' . $this->q($driver, 'Customer.AccountID'),
             $sql
         );
     }
@@ -101,11 +101,11 @@ class raw_expressions_test extends query_builder_case
     public function test_left_join_accepts_raw_on_either_side(): void
     {
         $sql = $this->query('sqlsrv')
-            ->left_join('Guild', new expression('UPPER([Guild].[G_Name])'), '=', 'Character.GuildName')
+            ->left_join('Company', new expression('UPPER([Company].[TradeName])'), '=', 'Customer.CompanyName')
             ->to_sql();
 
         $this->assertSame(
-            'SELECT * FROM [Character] LEFT JOIN [Guild] ON UPPER([Guild].[G_Name]) = [Character].[GuildName]',
+            'SELECT * FROM [Customer] LEFT JOIN [Company] ON UPPER([Company].[TradeName]) = [Customer].[CompanyName]',
             $sql
         );
     }
@@ -113,11 +113,11 @@ class raw_expressions_test extends query_builder_case
     public function test_raw_helper_works_in_join(): void
     {
         $sql = $this->query('sqlsrv')
-            ->join('Guild', 'Guild.G_Name', '=', raw('[Character].[GuildName] COLLATE Latin1_General_CI_AS'))
+            ->join('Company', 'Company.TradeName', '=', raw('[Customer].[CompanyName] COLLATE Latin1_General_CI_AS'))
             ->to_sql();
 
         $this->assertSame(
-            'SELECT * FROM [Character] INNER JOIN [Guild] ON [Guild].[G_Name] = [Character].[GuildName] COLLATE Latin1_General_CI_AS',
+            'SELECT * FROM [Customer] INNER JOIN [Company] ON [Company].[TradeName] = [Customer].[CompanyName] COLLATE Latin1_General_CI_AS',
             $sql
         );
     }
@@ -125,13 +125,13 @@ class raw_expressions_test extends query_builder_case
     public function test_join_raw_escapes_the_table_and_keeps_the_on_literal(): void
     {
         $query = $this->query('sqlsrv')
-            ->join_raw('GuildMember', '[GuildMember].[Name] = [Character].[Name] COLLATE DATABASE_DEFAULT AND [GuildMember].[G_Status] = ?', [1])
-            ->left_join_raw('Guild as g', '[g].[G_Name] = [GuildMember].[G_Name]');
+            ->join_raw('CompanyMember', '[CompanyMember].[Name] = [Customer].[Name] COLLATE DATABASE_DEFAULT AND [CompanyMember].[Status] = ?', [1])
+            ->left_join_raw('Company as g', '[g].[TradeName] = [CompanyMember].[TradeName]');
 
         $this->assertSame(
-            'SELECT * FROM [Character]'
-            . ' INNER JOIN [GuildMember] ON [GuildMember].[Name] = [Character].[Name] COLLATE DATABASE_DEFAULT AND [GuildMember].[G_Status] = ?'
-            . ' LEFT JOIN [Guild] AS [g] ON [g].[G_Name] = [GuildMember].[G_Name]',
+            'SELECT * FROM [Customer]'
+            . ' INNER JOIN [CompanyMember] ON [CompanyMember].[Name] = [Customer].[Name] COLLATE DATABASE_DEFAULT AND [CompanyMember].[Status] = ?'
+            . ' LEFT JOIN [Company] AS [g] ON [g].[TradeName] = [CompanyMember].[TradeName]',
             $query->to_sql()
         );
         $this->assertSame([1], $query->get_final_bindings());
@@ -141,18 +141,18 @@ class raw_expressions_test extends query_builder_case
     {
         $this->expectException(InvalidArgumentException::class);
 
-        $this->query('sqlsrv')->join_raw('Guild', '   ');
+        $this->query('sqlsrv')->join_raw('Company', '   ');
     }
 
     public function test_join_identifiers_are_still_escaped(): void
     {
         $sql = $this->query('sqlsrv')
-            ->join('Guild]; DROP TABLE Character --', 'Guild.G_Name', '=', 'Character.GuildName')
-            ->join_raw('Guild2"; DELETE', '1 = 1')
+            ->join('Company]; DROP TABLE Customer --', 'Company.TradeName', '=', 'Customer.CompanyName')
+            ->join_raw('Company2"; DELETE', '1 = 1')
             ->to_sql();
 
-        $this->assertStringContainsString('INNER JOIN [GuildDROPTABLECharacter] ON', $sql);
-        $this->assertStringContainsString('INNER JOIN [Guild2DELETE] ON 1 = 1', $sql);
+        $this->assertStringContainsString('INNER JOIN [CompanyDROPTABLECustomer] ON', $sql);
+        $this->assertStringContainsString('INNER JOIN [Company2DELETE] ON 1 = 1', $sql);
         $this->assertStringNotContainsString('DROP TABLE', $sql);
     }
 
@@ -160,7 +160,7 @@ class raw_expressions_test extends query_builder_case
     {
         $this->expectException(InvalidArgumentException::class);
 
-        $this->query('sqlsrv')->join('Guild', 'Guild.G_Name', '= 1; --', 'Character.GuildName');
+        $this->query('sqlsrv')->join('Company', 'Company.TradeName', '= 1; --', 'Customer.CompanyName');
     }
 
     // ─── Ordem dos bindings: SELECT → JOIN → WHERE ───────────────────────────
@@ -169,9 +169,9 @@ class raw_expressions_test extends query_builder_case
     {
         $query = $this->query('sqlsrv')
             ->select_raw('? AS tag', ['x'])
-            ->join_raw('GuildMember', '[GuildMember].[Name] = [Character].[Name] AND [GuildMember].[G_Status] = ?', [1])
-            ->where('cLevel', '>=', 100)
-            ->where_in('Class', [0, 16]);
+            ->join_raw('CompanyMember', '[CompanyMember].[Name] = [Customer].[Name] AND [CompanyMember].[Status] = ?', [1])
+            ->where('Credit', '>=', 100)
+            ->where_in('Segment', [0, 16]);
 
         $this->assertSame(['x', 1, 100, 0, 16], $query->get_final_bindings());
         $this->assertSame([100, 0, 16], $query->get_where_bindings());
@@ -182,11 +182,11 @@ class raw_expressions_test extends query_builder_case
         $this->seed('sqlsrv');
 
         $query = $this->query('sqlsrv')
-            ->join_raw('GuildMember', '[GuildMember].[Name] = [Character].[Name] AND [GuildMember].[G_Status] = ?', [1]);
+            ->join_raw('CompanyMember', '[CompanyMember].[Name] = [Customer].[Name] AND [CompanyMember].[Status] = ?', [1]);
         $query->get();
 
         $this->assertSame([], $query->get_final_bindings());
-        $this->assertSame('SELECT * FROM [Character]', $query->to_sql());
+        $this->assertSame('SELECT * FROM [Customer]', $query->to_sql());
     }
 
     // ─── Execução (SQLite aceita [colchetes], `crases` e COLLATE NOCASE) ─────
@@ -198,18 +198,18 @@ class raw_expressions_test extends query_builder_case
 
         // Sem COLLATE o SQLite compara em binário: 'mucrm' ≠ 'MUCRM'.
         $plain = $this->query($driver)
-            ->select('Character.Name')
-            ->join('Guild', 'Guild.G_Name', '=', 'Character.GuildName')
+            ->select('Customer.Name')
+            ->join('Company', 'Company.TradeName', '=', 'Customer.CompanyName')
             ->get()->pluck('Name');
 
         $collated = $this->query($driver)
-            ->select('Character.Name')
-            ->join('Guild', 'Guild.G_Name', '=', 'Character.GuildName COLLATE NOCASE')
-            ->order_by('Character.Name')
+            ->select('Customer.Name')
+            ->join('Company', 'Company.TradeName', '=', 'Customer.CompanyName COLLATE NOCASE')
+            ->order_by('Customer.Name')
             ->get()->pluck('Name');
 
         $this->assertSame([], array_values($plain));
-        $this->assertSame(['DLCorno', 'MagoX'], array_values($collated));
+        $this->assertSame(['DaviRocha', 'MariaLima'], array_values($collated));
     }
 
     #[DataProvider('drivers')]
@@ -218,14 +218,14 @@ class raw_expressions_test extends query_builder_case
         $this->seed($driver);
 
         $rows = $this->query($driver)
-            ->select('Character.Name')
+            ->select('Customer.Name')
             ->select_raw('? AS tag', ['vip'])
-            ->join_raw('GuildMember', $this->q($driver, 'GuildMember.Name') . ' = ' . $this->q($driver, 'Character.Name') . ' AND ' . $this->q($driver, 'GuildMember.G_Status') . ' = ?', [1])
-            ->where('Character.cLevel', '>=', 100)
-            ->order_by('Character.Name')
+            ->join_raw('CompanyMember', $this->q($driver, 'CompanyMember.Name') . ' = ' . $this->q($driver, 'Customer.Name') . ' AND ' . $this->q($driver, 'CompanyMember.Status') . ' = ?', [1])
+            ->where('Customer.Credit', '>=', 100)
+            ->order_by('Customer.Name')
             ->get();
 
-        $this->assertSame(['MagoX'], array_values($rows->pluck('Name')));
+        $this->assertSame(['MariaLima'], array_values($rows->pluck('Name')));
         $this->assertSame(['vip'], array_values($rows->pluck('tag')));
     }
 
@@ -235,13 +235,13 @@ class raw_expressions_test extends query_builder_case
         $this->seed($driver);
 
         $rows = $this->query($driver)
-            ->select('Character.Name', 'GuildMember.G_Status')
-            ->left_join_raw('GuildMember', $this->q($driver, 'GuildMember.Name') . ' = ' . $this->q($driver, 'Character.Name') . ' AND ' . $this->q($driver, 'GuildMember.G_Status') . ' = ?', [1])
-            ->order_by('Character.Name')
+            ->select('Customer.Name', 'CompanyMember.Status')
+            ->left_join_raw('CompanyMember', $this->q($driver, 'CompanyMember.Name') . ' = ' . $this->q($driver, 'Customer.Name') . ' AND ' . $this->q($driver, 'CompanyMember.Status') . ' = ?', [1])
+            ->order_by('Customer.Name')
             ->get();
 
-        $this->assertSame(['DLCorno', 'LevelUP', 'MagoX'], array_values($rows->pluck('Name')));
-        $this->assertSame([null, null, 1], array_map(static fn ($v) => $v === null ? null : (int) $v, array_values($rows->pluck('G_Status'))));
+        $this->assertSame(['DaviRocha', 'LucasReis', 'MariaLima'], array_values($rows->pluck('Name')));
+        $this->assertSame([null, null, 1], array_map(static fn ($v) => $v === null ? null : (int) $v, array_values($rows->pluck('Status'))));
     }
 
     #[DataProvider('drivers')]
@@ -250,8 +250,8 @@ class raw_expressions_test extends query_builder_case
         $this->seed($driver);
 
         $build = fn () => $this->query($driver)
-            ->join_raw('GuildMember', $this->q($driver, 'GuildMember.Name') . ' = ' . $this->q($driver, 'Character.Name') . ' AND ' . $this->q($driver, 'GuildMember.G_Status') . ' = ?', [0])
-            ->where('Character.cLevel', '>', 50)
+            ->join_raw('CompanyMember', $this->q($driver, 'CompanyMember.Name') . ' = ' . $this->q($driver, 'Customer.Name') . ' AND ' . $this->q($driver, 'CompanyMember.Status') . ' = ?', [0])
+            ->where('Customer.Credit', '>', 50)
             ->set_primary_key('Name');
 
         $this->assertSame(1, $build()->count());
@@ -267,27 +267,27 @@ class raw_expressions_test extends query_builder_case
         $this->seed('mysql');
 
         $row = $this->query('mysql')
-            ->select('Character.Name')
-            ->join_raw('GuildMember', '`GuildMember`.`Name` = `Character`.`Name` AND `GuildMember`.`G_Status` = ?', [0])
+            ->select('Customer.Name')
+            ->join_raw('CompanyMember', '`CompanyMember`.`Name` = `Customer`.`Name` AND `CompanyMember`.`Status` = ?', [0])
             ->first();
 
-        $this->assertSame('DLCorno', $row->Name);
+        $this->assertSame('DaviRocha', $row->Name);
     }
 
     /**
-     * Character.GuildName em minúsculas e Guild.G_Name em maiúsculas: o JOIN
+     * Customer.CompanyName em minúsculas e Company.TradeName em maiúsculas: o JOIN
      * só casa com COLLATE NOCASE.
      */
     private function seed(string $driver): void
     {
         $pdo = $this->connection($driver);
 
-        $pdo->exec('CREATE TABLE Character (Name TEXT PRIMARY KEY, GuildName TEXT, cLevel INTEGER)');
-        $pdo->exec('CREATE TABLE Guild (G_Name TEXT PRIMARY KEY)');
-        $pdo->exec('CREATE TABLE GuildMember (Name TEXT, G_Name TEXT, G_Status INTEGER)');
+        $pdo->exec('CREATE TABLE Customer (Name TEXT PRIMARY KEY, CompanyName TEXT, Credit INTEGER)');
+        $pdo->exec('CREATE TABLE Company (TradeName TEXT PRIMARY KEY)');
+        $pdo->exec('CREATE TABLE CompanyMember (Name TEXT, TradeName TEXT, Status INTEGER)');
 
-        $pdo->exec("INSERT INTO Character VALUES ('MagoX', 'mucrm', 400), ('DLCorno', 'mucrm', 120), ('LevelUP', NULL, 30)");
-        $pdo->exec("INSERT INTO Guild VALUES ('MUCRM')");
-        $pdo->exec("INSERT INTO GuildMember VALUES ('MagoX', 'MUCRM', 1), ('DLCorno', 'MUCRM', 0)");
+        $pdo->exec("INSERT INTO Customer VALUES ('MariaLima', 'mucrm', 400), ('DaviRocha', 'mucrm', 120), ('LucasReis', NULL, 30)");
+        $pdo->exec("INSERT INTO Company VALUES ('MUCRM')");
+        $pdo->exec("INSERT INTO CompanyMember VALUES ('MariaLima', 'MUCRM', 1), ('DaviRocha', 'MUCRM', 0)");
     }
 }

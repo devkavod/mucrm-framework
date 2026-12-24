@@ -8,28 +8,28 @@ use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
-/** Conta com chave CHAR (como MEMB_INFO.memb___id). */
+/** Conta com chave CHAR (como accounts.account_code). */
 class live_account extends model
 {
     protected string $table = 'mucrm_t_account';
-    protected string $primaryKey = 'memb___id';
+    protected string $primaryKey = 'account_code';
     protected bool $timestamps = false;
 
-    public function chars()
+    public function contacts()
     {
-        return $this->has_many(live_char::class, 'AccountID', 'memb___id');
+        return $this->has_many(live_contact::class, 'AccountID', 'account_code');
     }
 }
 
-class live_char extends model
+class live_contact extends model
 {
-    protected string $table = 'mucrm_t_char';
+    protected string $table = 'mucrm_t_contact';
     protected string $primaryKey = 'Name';
     protected bool $timestamps = false;
 
     public function account()
     {
-        return $this->belongs_to(live_account::class, 'AccountID', 'memb___id');
+        return $this->belongs_to(live_account::class, 'AccountID', 'account_code');
     }
 }
 
@@ -86,10 +86,10 @@ class live_database_relations_test extends TestCase
         // PostgreSQL guarda nome sem aspas em minúsculas; com aspas, Name continua Name.
         $q = static fn (string $column): string => $driver === 'pgsql' ? "\"{$column}\"" : $column;
 
-        $this->pdo->exec("CREATE {$temporary}TABLE mucrm_t_account (memb___id CHAR(10) PRIMARY KEY, memb_name VARCHAR(20))");
-        $this->pdo->exec("CREATE {$temporary}TABLE mucrm_t_char ({$q('Name')} VARCHAR(10) PRIMARY KEY, {$q('AccountID')} CHAR(10), {$q('cLevel')} INT)");
-        $this->pdo->exec("INSERT INTO mucrm_t_account VALUES ('admin', 'Admin'), ('player', 'Player'), ('ghost', 'Ghost')");
-        $this->pdo->exec("INSERT INTO mucrm_t_char VALUES ('MagoX', 'ADMIN', 400), ('Elf', 'admin', 300), ('Knight', 'player', 200)");
+        $this->pdo->exec("CREATE {$temporary}TABLE mucrm_t_account (account_code CHAR(10) PRIMARY KEY, account_name VARCHAR(20))");
+        $this->pdo->exec("CREATE {$temporary}TABLE mucrm_t_contact ({$q('Name')} VARCHAR(10) PRIMARY KEY, {$q('AccountID')} CHAR(10), {$q('Credit')} INT)");
+        $this->pdo->exec("INSERT INTO mucrm_t_account VALUES ('admin', 'Admin'), ('partner', 'Partner'), ('guest', 'Guest')");
+        $this->pdo->exec("INSERT INTO mucrm_t_contact VALUES ('MariaLima', 'ADMIN', 400), ('Elisa', 'admin', 300), ('Karina', 'partner', 200)");
     }
 
     protected function tearDown(): void
@@ -112,19 +112,19 @@ class live_database_relations_test extends TestCase
     {
         $this->connect($driver);
 
-        $eager = live_account::query()->with('chars')->with_count('chars')->order_by('memb___id')->get()->get_items();
+        $eager = live_account::query()->with('contacts')->with_count('contacts')->order_by('account_code')->get()->get_items();
 
         foreach ($eager as $account) {
-            $lazy = live_account::query()->where('memb___id', $account->memb___id)->first();
+            $lazy = live_account::query()->where('account_code', $account->account_code)->first();
 
-            $lazyNames  = array_map(fn ($c) => $c->Name, $lazy->chars->get_items());
-            $eagerNames = array_map(fn ($c) => $c->Name, $account->chars->get_items());
+            $lazyNames  = array_map(fn ($c) => $c->Name, $lazy->contacts->get_items());
+            $eagerNames = array_map(fn ($c) => $c->Name, $account->contacts->get_items());
 
             sort($lazyNames);
             sort($eagerNames);
 
-            $this->assertSame($lazyNames, $eagerNames, 'Conta ' . $this->key($account->memb_name));
-            $this->assertSame(count($lazyNames), (int) $account->chars_count);
+            $this->assertSame($lazyNames, $eagerNames, 'Conta ' . $this->key($account->account_name));
+            $this->assertSame(count($lazyNames), (int) $account->contacts_count);
         }
     }
 
@@ -133,12 +133,12 @@ class live_database_relations_test extends TestCase
     {
         $this->connect($driver);
 
-        $chars = live_char::query()->with('account')->order_by('Name')->get()->get_items();
+        $contacts = live_contact::query()->with('account')->order_by('Name')->get()->get_items();
 
-        foreach ($chars as $char) {
-            $lazy = live_char::query()->where('Name', $char->Name)->first();
+        foreach ($contacts as $char) {
+            $lazy = live_contact::query()->where('Name', $char->Name)->first();
 
-            $this->assertSame($this->key($lazy->account?->memb___id), $this->key($char->account?->memb___id), $char->Name);
+            $this->assertSame($this->key($lazy->account?->account_code), $this->key($char->account?->account_code), $char->Name);
         }
     }
 
@@ -148,8 +148,8 @@ class live_database_relations_test extends TestCase
         $this->connect($driver);
         model::strict_mode(true);
 
-        $account = live_account::query()->where('memb___id', 'player')->first();
+        $account = live_account::query()->where('account_code', 'partner')->first();
 
-        $this->assertCount(1, $account->chars);
+        $this->assertCount(1, $account->contacts);
     }
 }

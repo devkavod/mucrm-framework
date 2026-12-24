@@ -21,14 +21,14 @@ class shared_props_test extends inertia_case
 
     public function test_every_page_gets_errors_auth_and_app_without_setup(): void
     {
-        config::set('app.server.name', 'Flame');
+        config::set('app.server.name', 'Acme');
         $_SESSION['__flash_errors'] = ['email' => ['Obrigatório.', 'Outro']];
 
         $page = inertia('Home')->to_page();
 
         $this->assertSame(['email' => 'Obrigatório.'], $page['props']['errors']);
         $this->assertSame(['user' => null], $page['props']['auth']);
-        $this->assertSame(['name' => 'Flame'], $page['props']['app']);
+        $this->assertSame(['name' => 'Acme'], $page['props']['app']);
         $this->assertSame(['errors', 'auth', 'app', 'can', 'locale', 'fallbackLocale'], $page['sharedProps']);
 
         $this->assertEquals(new \stdClass(), inertia('Home')->to_page()['props']['errors']);
@@ -83,16 +83,16 @@ class shared_props_test extends inertia_case
         $this->login('admin', (object) ['id' => 7, 'name' => 'Ana']);
 
         // Ex.: o middleware do painel acrescenta dados dentro de auth.
-        inertia()->share('auth.permissions', fn () => ['servers.edit']);
-        inertia()->share(['stats.servers' => 3, 'stats.online' => fn () => 120, 'menu' => ['Home']]);
+        inertia()->share('auth.permissions', fn () => ['customers.edit']);
+        inertia()->share(['stats.customers' => 3, 'stats.online' => fn () => 120, 'menu' => ['Home']]);
 
         $page = inertia('Home', ['title' => 'Início'])->to_page();
 
         $this->assertSame(
-            ['user' => null, 'admin' => ['id' => 7, 'name' => 'Ana'], 'permissions' => ['servers.edit']],
+            ['user' => null, 'admin' => ['id' => 7, 'name' => 'Ana'], 'permissions' => ['customers.edit']],
             $page['props']['auth']
         );
-        $this->assertSame(['servers' => 3, 'online' => 120], $page['props']['stats']);
+        $this->assertSame(['customers' => 3, 'online' => 120], $page['props']['stats']);
         $this->assertSame(['Home'], $page['props']['menu']);
         $this->assertSame('Início', $page['props']['title']);
         $this->assertSame(['errors', 'auth', 'app', 'can', 'locale', 'fallbackLocale', 'menu', 'stats'], $page['sharedProps']);
@@ -139,9 +139,9 @@ class shared_props_test extends inertia_case
         $this->assertFalse(inertia()->version_conflict());
 
         unset($_SERVER['HTTP_X_INERTIA']);
-        $this->request([], 'GET', '/servidores?page=2');
+        $this->request([], 'GET', '/clientes?page=2');
         $this->assertFalse(inertia()->version_conflict());
-        $this->assertSame('http://127.0.0.1/servidores?page=2', \MUCRM\engine\inertia\manager::full_url());
+        $this->assertSame('http://127.0.0.1/clientes?page=2', \MUCRM\engine\inertia\manager::full_url());
     }
 
     private function login(string $guard, object $user): void

@@ -7,7 +7,7 @@ use MUCRM\engine\database\migrations\migration_creator;
 /**
  * make:migration — creates a migration file in database/migrations.
  *
- *   php mucrm make:migration --create=players          → create_players_table (create)
+ *   php mucrm make:migration --create=customers        → create_customers_table (create)
  *   php mucrm make:migration add_score_to_users        → alter (table guessed from the name)
  *   php mucrm make:migration --table=users             → update_users_table (alter)
  *
@@ -53,8 +53,8 @@ final class make_migration_command
 
         if (!is_string($name) || trim($name) === '') {
             $out->error("Usage:");
-            $out->error("  php mucrm make:migration --create=players");
-            $out->error("  php mucrm make:migration create_players_table");
+            $out->error("  php mucrm make:migration --create=customers");
+            $out->error("  php mucrm make:migration create_customers_table");
             $out->error("  php mucrm make:migration add_score_to_users");
             $out->error("  php mucrm make:migration add_score_to_users --table=users");
             $out->error("  php mucrm make:migration --table=users");

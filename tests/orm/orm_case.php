@@ -40,10 +40,10 @@ abstract class orm_case extends TestCase
         $this->pdo->exec('CREATE TABLE comments (id INTEGER PRIMARY KEY, post_id INTEGER, body TEXT)');
         $this->pdo->exec('CREATE TABLE roles (id INTEGER PRIMARY KEY, name TEXT)');
         $this->pdo->exec('CREATE TABLE role_user (id INTEGER PRIMARY KEY, user_id INTEGER, role_id INTEGER, level INTEGER)');
-        $this->pdo->exec('CREATE TABLE accounts (memb___id TEXT PRIMARY KEY, memb_name TEXT)');
-        $this->pdo->exec('CREATE TABLE chars (Name TEXT PRIMARY KEY, AccountID TEXT COLLATE NOCASE, cLevel INTEGER)');
-        $this->pdo->exec('CREATE TABLE chars_binary (Name TEXT PRIMARY KEY, AccountID TEXT, cLevel INTEGER)');
-        $this->pdo->exec('CREATE TABLE chars_padded (Name TEXT PRIMARY KEY, AccountID TEXT COLLATE RTRIM, cLevel INTEGER)');
+        $this->pdo->exec('CREATE TABLE accounts (account_code TEXT PRIMARY KEY, account_name TEXT)');
+        $this->pdo->exec('CREATE TABLE contacts (Name TEXT PRIMARY KEY, AccountID TEXT COLLATE NOCASE, Credit INTEGER)');
+        $this->pdo->exec('CREATE TABLE contacts_binary (Name TEXT PRIMARY KEY, AccountID TEXT, Credit INTEGER)');
+        $this->pdo->exec('CREATE TABLE contacts_padded (Name TEXT PRIMARY KEY, AccountID TEXT COLLATE RTRIM, Credit INTEGER)');
 
         $this->pdo->exec("INSERT INTO users VALUES (1, 'Ana'), (2, 'Bia'), (3, 'Caio')");
         $this->pdo->exec("INSERT INTO profiles VALUES (1, 1, 'bio ana'), (2, 2, 'bio bia')");
@@ -52,13 +52,13 @@ abstract class orm_case extends TestCase
         $this->pdo->exec("INSERT INTO roles VALUES (1, 'admin'), (2, 'mod'), (3, 'vip')");
         // ids da pivô diferentes dos ids de roles: detecta o "id" da pivô sobrescrevendo o do role.
         $this->pdo->exec('INSERT INTO role_user VALUES (10, 1, 1, 5), (11, 1, 3, 1), (12, 2, 2, 2)');
-        $this->pdo->exec("INSERT INTO accounts VALUES ('admin', 'Admin'), ('player', 'Player'), ('ghost', 'Ghost')");
+        $this->pdo->exec("INSERT INTO accounts VALUES ('admin', 'Admin'), ('partner', 'Partner'), ('guest', 'Guest')");
 
-        foreach (['chars', 'chars_binary'] as $table) {
-            $this->pdo->exec("INSERT INTO {$table} VALUES ('MagoX', 'ADMIN', 400), ('Elf', 'admin', 300), ('Knight', 'player', 200)");
+        foreach (['contacts', 'contacts_binary'] as $table) {
+            $this->pdo->exec("INSERT INTO {$table} VALUES ('MariaLima', 'ADMIN', 400), ('Elisa', 'admin', 300), ('Karina', 'partner', 200)");
         }
 
-        $this->pdo->exec("INSERT INTO chars_padded VALUES ('Pad', 'admin   ', 100), ('Knight', 'player', 200)");
+        $this->pdo->exec("INSERT INTO contacts_padded VALUES ('Pad', 'admin   ', 100), ('Karina', 'partner', 200)");
 
         $this->pdo->reset_statements();
 

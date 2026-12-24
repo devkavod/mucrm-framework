@@ -48,7 +48,7 @@ class uuid_values_test extends TestCase
         $pdo  = $this->seed($driver);
         $uuid = str::uuid();
 
-        $this->owners($pdo)->insert(['id' => $uuid, 'name' => 'MagoX']);
+        $this->owners($pdo)->insert(['id' => $uuid, 'name' => 'MariaLima']);
 
         $query = $this->owners($pdo)->where('id', $uuid);
         $this->assertSame([$uuid], $query->get_final_bindings());
@@ -75,7 +75,7 @@ class uuid_values_test extends TestCase
         $this->owners($pdo)->insert(['id' => $a, 'name' => 'A']);
         $this->owners($pdo)->insert(['id' => $b, 'name' => 'B']);
 
-        foreach ([[1, $a, 'espada'], [2, $a, 'escudo'], [3, $b, 'anel']] as [$id, $owner, $title]) {
+        foreach ([[1, $a, 'mesa'], [2, $a, 'cadeira'], [3, $b, 'armário']] as [$id, $owner, $title]) {
             (new builder($pdo, 'uuid_items'))->insert(['id' => $id, 'owner_id' => $owner, 'title' => $title]);
         }
 
@@ -86,11 +86,11 @@ class uuid_values_test extends TestCase
             ->order_by('uuid_items.id')
             ->get();
 
-        $this->assertSame(['espada', 'escudo'], array_values($rows->pluck('title')));
+        $this->assertSame(['mesa', 'cadeira'], array_values($rows->pluck('title')));
         $this->assertSame([$a, $a], array_values($rows->pluck('owner_uuid')));
 
         $in = (new builder($pdo, 'uuid_items'))->where_in('owner_id', [$b])->get();
-        $this->assertSame(['anel'], array_values($in->pluck('title')));
+        $this->assertSame(['armário'], array_values($in->pluck('title')));
     }
 
     /**

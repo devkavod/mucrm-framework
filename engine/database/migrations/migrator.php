@@ -263,8 +263,8 @@ final class migrator
      * everything again (without calling down()).
      *
      * Each migration records the tables it created, under any name (see
-     * repository). Tables that already existed before the migration stay (a game
-     * server table created with create_if_not_exists, for example), as do tables from other systems.
+     * repository). Tables that already existed before the migration stay (a
+     * legacy table created with create_if_not_exists, for example), as do tables from other systems.
      *
      * @return list<string> Names of the migrations that ran.
      */
@@ -403,7 +403,7 @@ final class migrator
      * Tables of a migration recorded before the created_tables column, which has no
      * tables written down. Without that note, only the ones that are certainly its own count: those from
      * schema::create() (which fails if the table already exists) and those with the mucrm_ prefix. One from
-     * create_if_not_exists without the prefix may have come from before (the game, for example) and stays.
+     * create_if_not_exists without the prefix may have come from before (a legacy system, for example) and stays.
      * A migrate:refresh records them all again, this time with the tables written down.
      *
      * @return list<string>

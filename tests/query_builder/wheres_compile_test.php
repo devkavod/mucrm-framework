@@ -18,30 +18,30 @@ class wheres_compile_test extends query_builder_case
     #[DataProvider('drivers')]
     public function test_where_basic_and_operator(string $driver): void
     {
-        $query = $this->query($driver)->where('Name', 'MagoX')->where('cLevel', '>=', 400);
+        $query = $this->query($driver)->where('Name', 'MariaLima')->where('Credit', '>=', 400);
 
         $this->assertSame(
-            $this->select_where($driver, $this->q($driver, 'Name') . ' = ? AND ' . $this->q($driver, 'cLevel') . ' >= ?'),
+            $this->select_where($driver, $this->q($driver, 'Name') . ' = ? AND ' . $this->q($driver, 'Credit') . ' >= ?'),
             $query->to_sql()
         );
-        $this->assertSame(['MagoX', 400], $query->get_bindings());
+        $this->assertSame(['MariaLima', 400], $query->get_bindings());
     }
 
     #[DataProvider('drivers')]
     public function test_where_qualified_column(string $driver): void
     {
-        $query = $this->query($driver)->where('Character.Name', 'MagoX');
+        $query = $this->query($driver)->where('Customer.Name', 'MariaLima');
 
-        $this->assertSame($this->select_where($driver, $this->q($driver, 'Character.Name') . ' = ?'), $query->to_sql());
+        $this->assertSame($this->select_where($driver, $this->q($driver, 'Customer.Name') . ' = ?'), $query->to_sql());
     }
 
     #[DataProvider('drivers')]
     public function test_where_array_adds_and_conditions(string $driver): void
     {
-        $query = $this->query($driver)->where(['Class' => 16, 'CtlCode' => 0]);
+        $query = $this->query($driver)->where(['Segment' => 16, 'Flags' => 0]);
 
         $this->assertSame(
-            $this->select_where($driver, $this->q($driver, 'Class') . ' = ? AND ' . $this->q($driver, 'CtlCode') . ' = ?'),
+            $this->select_where($driver, $this->q($driver, 'Segment') . ' = ? AND ' . $this->q($driver, 'Flags') . ' = ?'),
             $query->to_sql()
         );
         $this->assertSame([16, 0], $query->get_bindings());
@@ -51,10 +51,10 @@ class wheres_compile_test extends query_builder_case
     public function test_where_null_value_is_bound_not_converted(string $driver): void
     {
         // Segurança: variável nula NÃO vira IS NULL implicitamente (use where_null()).
-        $query = $this->query($driver)->where('Guild', null)->where('cLevel', '>', null);
+        $query = $this->query($driver)->where('Company', null)->where('Credit', '>', null);
 
         $this->assertSame(
-            $this->select_where($driver, $this->q($driver, 'Guild') . ' = ? AND ' . $this->q($driver, 'cLevel') . ' > ?'),
+            $this->select_where($driver, $this->q($driver, 'Company') . ' = ? AND ' . $this->q($driver, 'Credit') . ' > ?'),
             $query->to_sql()
         );
         $this->assertSame([null, null], $query->get_bindings());
@@ -63,10 +63,10 @@ class wheres_compile_test extends query_builder_case
     #[DataProvider('drivers')]
     public function test_where_in_operator_delegates_to_where_in(string $driver): void
     {
-        $query = $this->query($driver)->where('Class', 'IN', [0, 16])->where('Class', 'not in', [32]);
+        $query = $this->query($driver)->where('Segment', 'IN', [0, 16])->where('Segment', 'not in', [32]);
 
         $this->assertSame(
-            $this->select_where($driver, $this->q($driver, 'Class') . ' IN (?, ?) AND ' . $this->q($driver, 'Class') . ' NOT IN (?)'),
+            $this->select_where($driver, $this->q($driver, 'Segment') . ' IN (?, ?) AND ' . $this->q($driver, 'Segment') . ' NOT IN (?)'),
             $query->to_sql()
         );
         $this->assertSame([0, 16, 32], $query->get_bindings());
@@ -124,26 +124,26 @@ class wheres_compile_test extends query_builder_case
     #[DataProvider('drivers')]
     public function test_identifier_injection_is_neutralized(string $driver): void
     {
-        $sql = $this->query($driver)->where('Name`]; DROP TABLE Character; --', 1)->to_sql();
+        $sql = $this->query($driver)->where('Name`]; DROP TABLE Customer; --', 1)->to_sql();
 
         $this->assertStringNotContainsString(';', $sql);
         $this->assertStringNotContainsString('--', $sql);
-        $this->assertSame($this->select_where($driver, $this->q($driver, 'NameDROPTABLECharacter') . ' = ?'), $sql);
+        $this->assertSame($this->select_where($driver, $this->q($driver, 'NameDROPTABLECustomer') . ' = ?'), $sql);
     }
 
     #[DataProvider('drivers')]
     public function test_where_column(string $driver): void
     {
         $query = $this->query($driver)
-            ->where_column('Character.Name', 'GuildMember.Name')
-            ->where_column('cLevel', '>', 'MinLevel')
+            ->where_column('Customer.Name', 'CompanyMember.Name')
+            ->where_column('Credit', '>', 'MinLevel')
             ->or_where_column('A', 'B');
 
         $this->assertSame(
             $this->select_where(
                 $driver,
-                $this->q($driver, 'Character.Name') . ' = ' . $this->q($driver, 'GuildMember.Name')
-                . ' AND ' . $this->q($driver, 'cLevel') . ' > ' . $this->q($driver, 'MinLevel')
+                $this->q($driver, 'Customer.Name') . ' = ' . $this->q($driver, 'CompanyMember.Name')
+                . ' AND ' . $this->q($driver, 'Credit') . ' > ' . $this->q($driver, 'MinLevel')
                 . ' OR ' . $this->q($driver, 'A') . ' = ' . $this->q($driver, 'B')
             ),
             $query->to_sql()
@@ -164,11 +164,11 @@ class wheres_compile_test extends query_builder_case
     public function test_where_in_and_not_in(string $driver): void
     {
         $query = $this->query($driver)
-            ->where_in('Class', [0, 1, null, '', 16])
+            ->where_in('Segment', [0, 1, null, '', 16])
             ->where_not_in('Name', ['GM', 'ADM']);
 
         $this->assertSame(
-            $this->select_where($driver, $this->q($driver, 'Class') . ' IN (?, ?, ?) AND ' . $this->q($driver, 'Name') . ' NOT IN (?, ?)'),
+            $this->select_where($driver, $this->q($driver, 'Segment') . ' IN (?, ?, ?) AND ' . $this->q($driver, 'Name') . ' NOT IN (?, ?)'),
             $query->to_sql()
         );
         $this->assertSame([0, 1, 16, 'GM', 'ADM'], $query->get_bindings());
@@ -177,7 +177,7 @@ class wheres_compile_test extends query_builder_case
     #[DataProvider('drivers')]
     public function test_where_in_empty_arrays(string $driver): void
     {
-        $query = $this->query($driver)->where_in('Class', [])->or_where_not_in('Class', [null, '']);
+        $query = $this->query($driver)->where_in('Segment', [])->or_where_not_in('Segment', [null, '']);
 
         $this->assertSame($this->select_where($driver, '1 = 0 OR 1 = 1'), $query->to_sql());
         $this->assertSame([], $query->get_bindings());
@@ -214,14 +214,14 @@ class wheres_compile_test extends query_builder_case
     public function test_where_between_and_not_between(string $driver): void
     {
         $query = $this->query($driver)
-            ->where_between('cLevel', [100, 400])
+            ->where_between('Credit', [100, 400])
             ->where_not_between('ResetCount', ['min' => 1, 'max' => 5])
             ->or_where_between('Money', [0, 10]);
 
         $this->assertSame(
             $this->select_where(
                 $driver,
-                $this->q($driver, 'cLevel') . ' BETWEEN ? AND ? AND ' . $this->q($driver, 'ResetCount') . ' NOT BETWEEN ? AND ? OR '
+                $this->q($driver, 'Credit') . ' BETWEEN ? AND ? AND ' . $this->q($driver, 'ResetCount') . ' NOT BETWEEN ? AND ? OR '
                 . $this->q($driver, 'Money') . ' BETWEEN ? AND ?'
             ),
             $query->to_sql()
@@ -233,7 +233,7 @@ class wheres_compile_test extends query_builder_case
     {
         foreach ([[1], [1, 2, 3], [null, 2]] as $values) {
             try {
-                $this->query('mysql')->where_between('cLevel', $values);
+                $this->query('mysql')->where_between('Credit', $values);
                 $this->fail('where_between aceitou valores inválidos.');
             } catch (InvalidArgumentException) {
                 $this->addToAssertionCount(1);
@@ -288,7 +288,7 @@ class wheres_compile_test extends query_builder_case
         );
 
         $pgsql = $this->query('pgsql')->where_month('d', 12);
-        $this->assertSame('SELECT * FROM "Character" WHERE EXTRACT(MONTH FROM "d") = ?', $pgsql->to_sql());
+        $this->assertSame('SELECT * FROM "Customer" WHERE EXTRACT(MONTH FROM "d") = ?', $pgsql->to_sql());
     }
 
     public function test_where_date_parts_accept_datetime(): void
@@ -318,29 +318,29 @@ class wheres_compile_test extends query_builder_case
     #[DataProvider('drivers')]
     public function test_where_raw_keeps_binding_position(string $driver): void
     {
-        $query = $this->query($driver)->where('A', 1)->where_raw('cLevel + ? > ?', [10, 400])->where('B', 2);
+        $query = $this->query($driver)->where('A', 1)->where_raw('Credit + ? > ?', [10, 400])->where('B', 2);
 
         $this->assertSame([1, 10, 400, 2], $query->get_bindings());
-        $this->assertStringContainsString('AND cLevel + ? > ? AND', $query->to_sql());
+        $this->assertStringContainsString('AND Credit + ? > ? AND', $query->to_sql());
     }
 
     #[DataProvider('drivers')]
     public function test_where_nested_groups_conditions(string $driver): void
     {
         $query = $this->query($driver)
-            ->where('CtlCode', 0)
+            ->where('Flags', 0)
             ->where_nested(function (builder $q) {
-                $q->where('Class', 16)->or_where('Class', 17);
+                $q->where('Segment', 16)->or_where('Segment', 17);
             })
             ->or_where(function (builder $q) {
-                $q->where('Name', 'GM')->where_null('Guild');
+                $q->where('Name', 'GM')->where_null('Company');
             });
 
         $this->assertSame(
             $this->select_where(
                 $driver,
-                $this->q($driver, 'CtlCode') . ' = ? AND (' . $this->q($driver, 'Class') . ' = ? OR ' . $this->q($driver, 'Class') . ' = ?)'
-                . ' OR (' . $this->q($driver, 'Name') . ' = ? AND ' . $this->q($driver, 'Guild') . ' IS NULL)'
+                $this->q($driver, 'Flags') . ' = ? AND (' . $this->q($driver, 'Segment') . ' = ? OR ' . $this->q($driver, 'Segment') . ' = ?)'
+                . ' OR (' . $this->q($driver, 'Name') . ' = ? AND ' . $this->q($driver, 'Company') . ' IS NULL)'
             ),
             $query->to_sql()
         );
@@ -381,18 +381,18 @@ class wheres_compile_test extends query_builder_case
     public function test_where_exists_with_closure_keeps_binding_order(string $driver): void
     {
         $query = $this->query($driver)
-            ->where('CtlCode', 0)
+            ->where('Flags', 0)
             ->where_exists(function (builder $q) {
-                $q->table('GuildMember')->where_column('GuildMember.Name', 'Character.Name')->where('G_Status', 128);
+                $q->table('CompanyMember')->where_column('CompanyMember.Name', 'Customer.Name')->where('Status', 128);
             })
-            ->where('cLevel', '>', 300);
+            ->where('Credit', '>', 300);
 
         $this->assertSame(
             $this->select_where(
                 $driver,
-                $this->q($driver, 'CtlCode') . ' = ? AND EXISTS (SELECT * FROM ' . $this->q($driver, 'GuildMember') . ' WHERE '
-                . $this->q($driver, 'GuildMember.Name') . ' = ' . $this->q($driver, 'Character.Name') . ' AND '
-                . $this->q($driver, 'G_Status') . ' = ?) AND ' . $this->q($driver, 'cLevel') . ' > ?'
+                $this->q($driver, 'Flags') . ' = ? AND EXISTS (SELECT * FROM ' . $this->q($driver, 'CompanyMember') . ' WHERE '
+                . $this->q($driver, 'CompanyMember.Name') . ' = ' . $this->q($driver, 'Customer.Name') . ' AND '
+                . $this->q($driver, 'Status') . ' = ?) AND ' . $this->q($driver, 'Credit') . ' > ?'
             ),
             $query->to_sql()
         );
@@ -404,15 +404,15 @@ class wheres_compile_test extends query_builder_case
     #[DataProvider('drivers')]
     public function test_where_not_exists_with_builder(string $driver): void
     {
-        $sub   = $this->query($driver, 'GuildMember')->where_column('GuildMember.Name', 'Character.Name');
-        $query = $this->query($driver)->where_not_exists($sub)->or_where_exists($this->query($driver, 'Guild')->where('G_Master', 'X'));
+        $sub   = $this->query($driver, 'CompanyMember')->where_column('CompanyMember.Name', 'Customer.Name');
+        $query = $this->query($driver)->where_not_exists($sub)->or_where_exists($this->query($driver, 'Company')->where('Owner', 'X'));
 
         $this->assertSame(
             $this->select_where(
                 $driver,
-                'NOT EXISTS (SELECT * FROM ' . $this->q($driver, 'GuildMember') . ' WHERE ' . $this->q($driver, 'GuildMember.Name') . ' = '
-                . $this->q($driver, 'Character.Name') . ') OR EXISTS (SELECT * FROM ' . $this->q($driver, 'Guild') . ' WHERE '
-                . $this->q($driver, 'G_Master') . ' = ?)'
+                'NOT EXISTS (SELECT * FROM ' . $this->q($driver, 'CompanyMember') . ' WHERE ' . $this->q($driver, 'CompanyMember.Name') . ' = '
+                . $this->q($driver, 'Customer.Name') . ') OR EXISTS (SELECT * FROM ' . $this->q($driver, 'Company') . ' WHERE '
+                . $this->q($driver, 'Owner') . ' = ?)'
             ),
             $query->to_sql()
         );
@@ -432,11 +432,11 @@ class wheres_compile_test extends query_builder_case
     public function test_exists_inside_nested_group(string $driver): void
     {
         $query = $this->query($driver)->where('A', 1)->or_where(function (builder $q) {
-            $q->where('B', 2)->where_exists(fn (builder $s) => $s->table('Guild')->where('G_Score', '>', 3));
+            $q->where('B', 2)->where_exists(fn (builder $s) => $s->table('Company')->where('Score', '>', 3));
         });
 
         $this->assertStringContainsString(
-            '(' . $this->q($driver, 'B') . ' = ? AND EXISTS (SELECT * FROM ' . $this->q($driver, 'Guild') . ' WHERE ' . $this->q($driver, 'G_Score') . ' > ?))',
+            '(' . $this->q($driver, 'B') . ' = ? AND EXISTS (SELECT * FROM ' . $this->q($driver, 'Company') . ' WHERE ' . $this->q($driver, 'Score') . ' > ?))',
             $query->to_sql()
         );
         $this->assertSame([1, 2, 3], $query->get_final_bindings());
@@ -447,19 +447,19 @@ class wheres_compile_test extends query_builder_case
     {
         $query = $this->query($driver)
             ->where('A', 1)
-            ->where_sub('cLevel', '>', function (builder $q) {
-                $q->table('Character')->select_raw('AVG(cLevel) + ?', [5])->where('Class', 16);
+            ->where_sub('Credit', '>', function (builder $q) {
+                $q->table('Customer')->select_raw('AVG(Credit) + ?', [5])->where('Segment', 16);
             })
-            ->or_where_sub('Name', 'IN', $this->query($driver, 'GuildMember')->select('Name')->where('G_Name', 'MUCRM'))
+            ->or_where_sub('Name', 'IN', $this->query($driver, 'CompanyMember')->select('Name')->where('TradeName', 'MUCRM'))
             ->where('B', 2);
 
         $this->assertSame(
             $this->select_where(
                 $driver,
-                $this->q($driver, 'A') . ' = ? AND ' . $this->q($driver, 'cLevel') . ' > (SELECT AVG(cLevel) + ? FROM '
-                . $this->q($driver, 'Character') . ' WHERE ' . $this->q($driver, 'Class') . ' = ?) OR ' . $this->q($driver, 'Name')
-                . ' IN (SELECT ' . $this->q($driver, 'Name') . ' FROM ' . $this->q($driver, 'GuildMember') . ' WHERE '
-                . $this->q($driver, 'G_Name') . ' = ?) AND ' . $this->q($driver, 'B') . ' = ?'
+                $this->q($driver, 'A') . ' = ? AND ' . $this->q($driver, 'Credit') . ' > (SELECT AVG(Credit) + ? FROM '
+                . $this->q($driver, 'Customer') . ' WHERE ' . $this->q($driver, 'Segment') . ' = ?) OR ' . $this->q($driver, 'Name')
+                . ' IN (SELECT ' . $this->q($driver, 'Name') . ' FROM ' . $this->q($driver, 'CompanyMember') . ' WHERE '
+                . $this->q($driver, 'TradeName') . ' = ?) AND ' . $this->q($driver, 'B') . ' = ?'
             ),
             $query->to_sql()
         );
@@ -477,21 +477,21 @@ class wheres_compile_test extends query_builder_case
 
     public function test_where_like_per_driver(): void
     {
-        $mysql = $this->query('mysql')->where_like('Name', 'Mago%')->where_not_like('Name', '%GM%')->or_where_like('Name', 'A%', true);
+        $mysql = $this->query('mysql')->where_like('Name', 'Maria%')->where_not_like('Name', '%GM%')->or_where_like('Name', 'A%', true);
         $this->assertSame(
             $this->select_where('mysql', '`Name` LIKE ? AND `Name` NOT LIKE ? OR CAST(`Name` AS BINARY) LIKE CAST(? AS BINARY)'),
             $mysql->to_sql()
         );
-        $this->assertSame(['Mago%', '%GM%', 'A%'], $mysql->get_bindings());
+        $this->assertSame(['Maria%', '%GM%', 'A%'], $mysql->get_bindings());
 
-        $sqlsrv = $this->query('sqlsrv')->where_like('Name', 'Mago%')->where_not_like('Name', 'X%', 'AND', true);
+        $sqlsrv = $this->query('sqlsrv')->where_like('Name', 'Maria%')->where_not_like('Name', 'X%', 'AND', true);
         $this->assertSame(
             $this->select_where('sqlsrv', '[Name] LIKE ? AND [Name] COLLATE Latin1_General_CS_AS NOT LIKE ?'),
             $sqlsrv->to_sql()
         );
 
-        $pgsql = $this->query('pgsql')->where_like('Name', 'mago%')->or_where_not_like('Name', 'X%', true);
-        $this->assertSame('SELECT * FROM "Character" WHERE "Name" ILIKE ? OR "Name" NOT LIKE ?', $pgsql->to_sql());
+        $pgsql = $this->query('pgsql')->where_like('Name', 'maria%')->or_where_not_like('Name', 'X%', true);
+        $this->assertSame('SELECT * FROM "Customer" WHERE "Name" ILIKE ? OR "Name" NOT LIKE ?', $pgsql->to_sql());
     }
 
     public function test_where_like_rejects_null(): void
@@ -507,8 +507,8 @@ class wheres_compile_test extends query_builder_case
     public function test_where_any_all_none(string $driver): void
     {
         $query = $this->query($driver)
-            ->where('CtlCode', 0)
-            ->where_any(['Name', 'AccountID'], 'LIKE', '%mago%')
+            ->where('Flags', 0)
+            ->where_any(['Name', 'AccountID'], 'LIKE', '%maria%')
             ->where_all(['Strength', 'Dexterity'], '>=', 100)
             ->where_none(['Name', 'AccountID'], 'admin');
 
@@ -518,12 +518,12 @@ class wheres_compile_test extends query_builder_case
         $this->assertSame(
             $this->select_where(
                 $driver,
-                $this->q($driver, 'CtlCode') . " = ? AND ({$name} LIKE ? OR {$acc} LIKE ?) AND ("
+                $this->q($driver, 'Flags') . " = ? AND ({$name} LIKE ? OR {$acc} LIKE ?) AND ("
                 . $this->q($driver, 'Strength') . ' >= ? AND ' . $this->q($driver, 'Dexterity') . " >= ?) AND NOT ({$name} = ? OR {$acc} = ?)"
             ),
             $query->to_sql()
         );
-        $this->assertSame([0, '%mago%', '%mago%', 100, 100, 'admin', 'admin'], $query->get_bindings());
+        $this->assertSame([0, '%maria%', '%maria%', 100, 100, 'admin', 'admin'], $query->get_bindings());
     }
 
     #[DataProvider('drivers')]
@@ -562,12 +562,12 @@ class wheres_compile_test extends query_builder_case
 
     public function test_sql_server_top_and_pagination_with_wheres(): void
     {
-        $top = $this->query('sqlsrv')->where_in('Class', [1, 2])->limit(5);
-        $this->assertSame('SELECT TOP 5 * FROM [Character] WHERE [Class] IN (?, ?)', $top->to_sql());
+        $top = $this->query('sqlsrv')->where_in('Segment', [1, 2])->limit(5);
+        $this->assertSame('SELECT TOP 5 * FROM [Customer] WHERE [Segment] IN (?, ?)', $top->to_sql());
 
         $paged = $this->query('sqlsrv')->select('Name')->where_like('Name', 'A%')->order_by('Name')->limit(10)->offset(20);
         $this->assertSame(
-            'SELECT [Name] FROM (SELECT [Name], ROW_NUMBER() OVER (ORDER BY [Name] ASC) AS [__row_num__] FROM [Character] WHERE [Name] LIKE ?)'
+            'SELECT [Name] FROM (SELECT [Name], ROW_NUMBER() OVER (ORDER BY [Name] ASC) AS [__row_num__] FROM [Customer] WHERE [Name] LIKE ?)'
             . ' AS [__paged__] WHERE [__row_num__] BETWEEN 21 AND 30 ORDER BY [__row_num__] ASC',
             $paged->to_sql()
         );
@@ -575,8 +575,8 @@ class wheres_compile_test extends query_builder_case
 
     public function test_mysql_limit_offset_with_wheres(): void
     {
-        $sql = $this->query('mysql')->where_not_null('Guild')->limit(10)->offset(20)->to_sql();
+        $sql = $this->query('mysql')->where_not_null('Company')->limit(10)->offset(20)->to_sql();
 
-        $this->assertSame('SELECT * FROM `Character` WHERE `Guild` IS NOT NULL LIMIT 10 OFFSET 20', $sql);
+        $this->assertSame('SELECT * FROM `Customer` WHERE `Company` IS NOT NULL LIMIT 10 OFFSET 20', $sql);
     }
 }

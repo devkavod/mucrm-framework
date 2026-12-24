@@ -424,13 +424,13 @@ class enterprise_live_test extends TestCase
         live_product::upsert([
             ['sku' => 'SKU-00001', 'name' => 'Cadeira', 'price' => '350.00', 'stock' => 999],
             ['sku' => 'SKU-09999', 'name' => 'Mesa', 'price' => '900.00', 'stock' => 3],
-            ['sku' => 'SKU-00001', 'name' => 'Cadeira gamer', 'price' => '399.90', 'stock' => 999],
+            ['sku' => 'SKU-00001', 'name' => 'Cadeira preta', 'price' => '399.90', 'stock' => 999],
         ], ['sku'], ['name', 'price']);
 
         $this->assertSame(1201, (int) $this->pdo->query("SELECT COUNT(*) FROM {$table}")->fetchColumn());
 
         $row = $this->pdo->query("SELECT name, price, stock, created_at, updated_at FROM {$table} WHERE sku = 'SKU-00001'")->fetch(PDO::FETCH_ASSOC);
-        $this->assertSame('Cadeira gamer', $row['name']);
+        $this->assertSame('Cadeira preta', $row['name']);
         $this->assertSame('399.90', (string) $row['price']);
         $this->assertSame(1, (int) $row['stock'], 'stock fora da lista de atualização');
         $this->assertStringStartsWith('2020-01-01', (string) $row['created_at']);

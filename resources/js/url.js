@@ -11,10 +11,10 @@ const PATTERNS = {
  * Named-route URL, same idea as PHP to().
  *
  *   to('home')                                  // http://site.com/
- *   to('servers.show', { slug: 'flame' })        // http://site.com/servers/flame
- *   to('servers.show', 'flame')                  // positional param
- *   to('servers.index', { page: 2 })             // leftover becomes query: ?page=2
- *   to('servers.index', {}, false)               // path only: /servers
+ *   to('customers.show', { slug: 'acme' })        // http://site.com/customers/acme
+ *   to('customers.show', 'acme')                  // positional param
+ *   to('customers.index', { page: 2 })             // leftover becomes query: ?page=2
+ *   to('customers.index', {}, false)               // path only: /customers
  */
 export function to(name, params = {}, absolute = true) {
     const definition = find(name)
@@ -92,7 +92,7 @@ to.current = function current(name, params) {
     return Object.entries(params).every(([key, value]) => String(found.params[key]) === String(value))
 }
 
-/** Params for the current route ({ slug: 'flame' }). */
+/** Params for the current route ({ slug: 'acme' }). */
 to.params = function params() {
     const found = currentRoute()
 

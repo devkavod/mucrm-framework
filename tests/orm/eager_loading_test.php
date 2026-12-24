@@ -4,7 +4,7 @@ namespace MUCRM\Tests\orm;
 
 use MUCRM\engine\eloquent\builder;
 use MUCRM\engine\eloquent\relations\collection;
-use MUCRM\Tests\orm\models\{orm_account, orm_char, orm_comment, orm_post, orm_profile, orm_role, orm_user};
+use MUCRM\Tests\orm\models\{orm_account, orm_contact, orm_comment, orm_post, orm_profile, orm_role, orm_user};
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
@@ -150,28 +150,28 @@ class eager_loading_test extends orm_case
     {
         $this->boot($driver);
 
-        $accounts = orm_account::query()->with('chars', 'chars_binary', 'chars_padded')->order_by('memb___id')->get()->get_items();
+        $accounts = orm_account::query()->with('contacts', 'contacts_binary', 'contacts_padded')->order_by('account_code')->get()->get_items();
         $byId     = [];
 
         foreach ($accounts as $account) {
-            $byId[$account->memb___id] = $account;
+            $byId[$account->account_code] = $account;
         }
 
         // Coluna NOCASE (como *_ci / CI_AS): 'ADMIN' e 'admin' pertencem à conta 'admin'.
-        $this->assertSame(['MagoX', 'Elf'], $this->names($byId['admin']->chars, 'Name'));
+        $this->assertSame(['MariaLima', 'Elisa'], $this->names($byId['admin']->contacts, 'Name'));
         // Coluna binária: só a grafia exata.
-        $this->assertSame(['Elf'], $this->names($byId['admin']->chars_binary, 'Name'));
+        $this->assertSame(['Elisa'], $this->names($byId['admin']->contacts_binary, 'Name'));
         // Coluna que ignora espaços à direita (CHAR no SQL Server): 'admin   ' = 'admin'.
-        $this->assertSame(['Pad'], $this->names($byId['admin']->chars_padded, 'Name'));
-        $this->assertCount(0, $byId['ghost']->chars);
+        $this->assertSame(['Pad'], $this->names($byId['admin']->contacts_padded, 'Name'));
+        $this->assertCount(0, $byId['guest']->contacts);
 
         // O eager devolve exatamente o mesmo que o lazy, conta a conta.
         foreach ($byId as $id => $eager) {
-            $lazy = orm_account::query()->where('memb___id', $id)->get()->first();
+            $lazy = orm_account::query()->where('account_code', $id)->get()->first();
 
-            $this->assertSame($this->names($lazy->chars, 'Name'), $this->names($eager->chars, 'Name'));
-            $this->assertSame($this->names($lazy->chars_binary, 'Name'), $this->names($eager->chars_binary, 'Name'));
-            $this->assertSame($this->names($lazy->chars_padded, 'Name'), $this->names($eager->chars_padded, 'Name'));
+            $this->assertSame($this->names($lazy->contacts, 'Name'), $this->names($eager->contacts, 'Name'));
+            $this->assertSame($this->names($lazy->contacts_binary, 'Name'), $this->names($eager->contacts_binary, 'Name'));
+            $this->assertSame($this->names($lazy->contacts_padded, 'Name'), $this->names($eager->contacts_padded, 'Name'));
         }
     }
 
@@ -179,13 +179,13 @@ class eager_loading_test extends orm_case
     {
         $this->boot('mysql');
 
-        // accounts.memb___id é binária: 'ADMIN' não encontra 'admin' — nem no lazy, nem no eager.
-        $eager = orm_char::query()->with('account')->order_by('Name')->get()->get_items();
+        // accounts.account_code é binária: 'ADMIN' não encontra 'admin' — nem no lazy, nem no eager.
+        $eager = orm_contact::query()->with('account')->order_by('Name')->get()->get_items();
 
         foreach ($eager as $char) {
-            $lazy = orm_char::query()->where('Name', $char->Name)->first();
+            $lazy = orm_contact::query()->where('Name', $char->Name)->first();
 
-            $this->assertSame($lazy->account?->memb___id, $char->account?->memb___id, "Divergência em {$char->Name}");
+            $this->assertSame($lazy->account?->account_code, $char->account?->account_code, "Divergência em {$char->Name}");
         }
     }
 

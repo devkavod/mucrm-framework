@@ -1,4 +1,4 @@
-/** Route params by name ({ slug: 'flame' }) or positional ('flame', ['flame', 2]). */
+/** Route params by name ({ slug: 'acme' }) or positional ('acme', ['acme', 2]). */
 export type RouteParams =
     | Record<string, unknown>
     | string
@@ -11,8 +11,8 @@ export interface To {
     /**
      * Named-route URL, same idea as PHP to(). Leftover params become the query string.
      *
-     *   to('servers.show', { slug: 'flame' })   // http://site.com/servers/flame
-     *   to('servers.index', {}, false)           // path only: /servers
+     *   to('customers.show', { slug: 'acme' }) // http://site.com/customers/acme
+     *   to('customers.index', {}, false)         // path only: /customers
      *
      * @throws Error when the route is missing or a required param is absent.
      */
@@ -27,7 +27,7 @@ export interface To {
     /** Whether the current URL matches this route. Supports wildcards ('admin.*') and optional param checks. */
     current(name: string, params?: Record<string, unknown>): boolean
 
-    /** Params for the current route: { slug: 'flame' }. */
+    /** Params for the current route: { slug: 'acme' }. */
     params(): Record<string, string>
 }
 

@@ -5,7 +5,7 @@ import { handleExpiredSession, resolvePage } from '../../resources/js/inertia.js
 // Mesmo formato do import.meta.glob: lazy (função) ou eager (módulo).
 const PAGES = {
     './pages/Home.vue': async () => ({ default: 'HOME' }),
-    './pages/servers/Show.vue': { default: 'SHOW' },
+    './pages/customers/Show.vue': { default: 'SHOW' },
     './modules/shop/Index.vue': async () => ({ default: 'SHOP_DO_TEMA' }),
     '/app/modules/shop/views/vue/Index.vue': async () => ({ default: 'SHOP_DO_MODULO' }),
     '/app/modules/blog/views/vue/admin/Post.vue': async () => ({ default: 'BLOG_POST' }),
@@ -14,7 +14,7 @@ const PAGES = {
 
 test('páginas do tema, lazy e eager', async () => {
     assert.equal(await resolvePage('Home', PAGES), 'HOME')
-    assert.equal(await resolvePage('servers/Show', PAGES), 'SHOW')
+    assert.equal(await resolvePage('customers/Show', PAGES), 'SHOW')
 })
 
 test('página de módulo: a sobrescrita do tema ganha da do módulo', async () => {
@@ -27,7 +27,7 @@ test('página sem módulo não pega arquivo de dentro de app/modules', async () 
 })
 
 test('erro lista onde procurou e recusa nomes inválidos', async () => {
-    await assert.rejects(resolvePage('servers/Edit', PAGES), /Inertia page \[servers\/Edit\] not found\. Looked in:/)
+    await assert.rejects(resolvePage('customers/Edit', PAGES), /Inertia page \[customers\/Edit\] not found\. Looked in:/)
     await assert.rejects(resolvePage('../segredo', PAGES), /Invalid Inertia page name/)
     await assert.rejects(resolvePage('Shop::Index', PAGES), /Invalid Inertia page name/)
 })

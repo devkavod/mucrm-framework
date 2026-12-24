@@ -109,52 +109,52 @@ class orm_role extends model
 class orm_account extends model
 {
     protected string $table = 'accounts';
-    protected string $primaryKey = 'memb___id';
+    protected string $primaryKey = 'account_code';
     protected bool $timestamps = false;
     protected array $guarded = [];
 
-    public function chars()
+    public function contacts()
     {
-        return $this->has_many(orm_char::class, 'AccountID', 'memb___id');
+        return $this->has_many(orm_contact::class, 'AccountID', 'account_code');
     }
 
-    public function chars_binary()
+    public function contacts_binary()
     {
-        return $this->has_many(orm_char_binary::class, 'AccountID', 'memb___id');
+        return $this->has_many(orm_contact_binary::class, 'AccountID', 'account_code');
     }
 
-    public function chars_padded()
+    public function contacts_padded()
     {
-        return $this->has_many(orm_char_padded::class, 'AccountID', 'memb___id');
+        return $this->has_many(orm_contact_padded::class, 'AccountID', 'account_code');
     }
 }
 
-class orm_char extends model
+class orm_contact extends model
 {
-    protected string $table = 'chars';
+    protected string $table = 'contacts';
     protected string $primaryKey = 'Name';
     protected bool $timestamps = false;
     protected array $guarded = [];
 
     public function account()
     {
-        return $this->belongs_to(orm_account::class, 'AccountID', 'memb___id');
+        return $this->belongs_to(orm_account::class, 'AccountID', 'account_code');
     }
 }
 
-/** Mesma tabela de personagens, coluna com comparação binária (case-sensitive). */
-class orm_char_binary extends model
+/** Mesma tabela de contatos, coluna com comparação binária (case-sensitive). */
+class orm_contact_binary extends model
 {
-    protected string $table = 'chars_binary';
+    protected string $table = 'contacts_binary';
     protected string $primaryKey = 'Name';
     protected bool $timestamps = false;
     protected array $guarded = [];
 }
 
 /** Coluna que ignora espaços à direita (como CHAR(10) no SQL Server). */
-class orm_char_padded extends model
+class orm_contact_padded extends model
 {
-    protected string $table = 'chars_padded';
+    protected string $table = 'contacts_padded';
     protected string $primaryKey = 'Name';
     protected bool $timestamps = false;
     protected array $guarded = [];

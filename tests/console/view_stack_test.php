@@ -76,11 +76,11 @@ class view_stack_test extends console_case
 
     public function test_active_theme_override_before_default(): void
     {
-        \MUCRM\engine\core\config::set('system.theme', 'vs_castle');
-        $this->put('app/modules/vs_donate/views/home.mucrm.php', 'module');
-        $this->put('themes/default/modules/vs_donate/home.mucrm.php', 'default');
-        $this->put('themes/vs_castle/modules/vs_donate/home.mucrm.php', 'castle');
+        \MUCRM\engine\core\config::set('system.theme', 'vs_dark');
+        $this->put('app/modules/vs_billing/views/home.mucrm.php', 'module');
+        $this->put('themes/default/modules/vs_billing/home.mucrm.php', 'default');
+        $this->put('themes/vs_dark/modules/vs_billing/home.mucrm.php', 'dark');
 
-        $this->assertSame('castle', view::render('vs_donate.home'));
+        $this->assertSame('dark', view::render('vs_billing.home'));
     }
 }

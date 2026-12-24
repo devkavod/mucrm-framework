@@ -5,6 +5,18 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [3.49.1] - 2026-12-24
+
+### Alterado
+
+- O pacote se apresenta como o que é, um framework PHP para qualquer tipo de projeto: descrição
+  e palavras-chave do `composer.json`, README, página de erro, mensagens e exemplos. Os dados
+  dos testes falam de clientes, empresas e contatos.
+- A página `Welcome` do `publish:inertia` mostra o ícone (`images/icon.png`) com o nome em
+  texto, e não usa mais a `images/logo.png`.
+- As exceções do ORM começam com `MUCRM Framework`. Só muda o texto: nenhum método,
+  configuração ou comportamento mudou.
+
 ## [3.49.0] - 2026-12-18
 
 ### Adicionado
@@ -952,7 +964,7 @@ php mucrm migrate
 
 ### Removido
 
-- `uploaded_file::store_as_guild_mark_bmp()`: era regra de um jogo específico e não
+- O método de `uploaded_file` que gravava um BMP no formato de um projeto específico: não
   pertence ao framework. O equivalente genérico é
   `$file->image()->cover(16, 12)->bmp()->save($caminho)`.
 
@@ -1398,7 +1410,7 @@ VPS (nginx com `try_files $uri $uri/ /index.php?$query_string;`) funciona sem aj
 - `migrate:fresh` apaga todas as tabelas que as migrations criaram, com qualquer nome. Cada
   migration anota em `migration_history` (coluna nova `created_tables`, criada sozinha) as
   tabelas que surgiram no banco enquanto ela rodava. Uma
-  tabela que já existia antes (ex.: do servidor do jogo, num `create_if_not_exists`) não é
+  tabela que já existia antes (ex.: de um sistema legado, num `create_if_not_exists`) não é
   anotada e nunca é apagada. Migrations registradas antes da coluna seguem a regra antiga
   (tabelas de `schema::create()` e as `mucrm_*`) até um `migrate:refresh`.
 - `layout()` chamado dentro da view envolve a própria view, como o `@extends` do Blade, e vale
@@ -1522,8 +1534,8 @@ VPS (nginx com `try_files $uri $uri/ /index.php?$query_string;`) funciona sem aj
 - Tipos TypeScript (`.d.ts`) de `@mucrm/url`, `@mucrm/asset`, `@mucrm/inertia`, `@mucrm/vue`
   e do plugin do Vite. No Vue, `to()`, `src()` e os outros helpers ganham autocomplete e
   checagem nos templates.
-- Trait `inertia_assertions` para testes: `assert_inertia($response, 'servers/Show',
-  ['server.name' => 'Flame'])`, `assert_inertia_has()`, `assert_inertia_missing()` e
+- Trait `inertia_assertions` para testes: `assert_inertia($response, 'customers/Show',
+  ['customer.name' => 'Acme'])`, `assert_inertia_has()`, `assert_inertia_missing()` e
   `inertia_page()` (simula partial reloads).
 - Testes do runtime JavaScript com `node:test` (`composer test:js`), também no CI.
 
@@ -1547,7 +1559,7 @@ VPS (nginx com `try_files $uri $uri/ /index.php?$query_string;`) funciona sem aj
 
 ### Alterado
 
-- No JavaScript, `route()` passa a se chamar `to()`, igual ao PHP: `to('servers.show', { slug })`,
+- No JavaScript, `route()` passa a se chamar `to()`, igual ao PHP: `to('customers.show', { slug })`,
   `to.current('admin.*')`, `to.has()`, `to.params()`. O módulo `@mucrm/route` vira `@mucrm/url`
   e, no Vue, o helper global do template é `to`. Troque `route(` por `to(` e
   `@mucrm/route` por `@mucrm/url`.

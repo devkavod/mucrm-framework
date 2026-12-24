@@ -280,7 +280,7 @@ trait decorates_results
         $result = $this->first();
 
         if (!$result) {
-            throw new \Exception("MUCRM Game Framework: Registro não encontrado para os critérios informados.");
+            throw new \Exception("MUCRM Framework: Registro não encontrado para os critérios informados.");
         }
 
         return $result;

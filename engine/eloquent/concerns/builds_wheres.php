@@ -609,7 +609,7 @@ trait builds_wheres
     /**
      * WHERE column LIKE ?.
      *
-     * Wildcards (% and _) are part of the value: `where_like('Name', 'Mago%')`.
+     * Wildcards (% and _) are part of the value: `where_like('Name', 'Maria%')`.
      *
      * Case sensitivity:
      *   - $case_sensitive = false (default): MySQL and SQL Server use the column collation

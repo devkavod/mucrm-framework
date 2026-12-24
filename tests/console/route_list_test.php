@@ -14,10 +14,10 @@ class route_list_test extends console_case
 
         $router = new router('http://127.0.0.1/app');
         $router->get('/', fn () => '')->name('home');
-        $router->get('/servers/{slug:string}', ['MUCRM\\http\\web\\handlers\\server_handler', 'show'])->name('servers.show');
+        $router->get('/customers/{slug:string}', ['MUCRM\\http\\web\\handlers\\customer_handler', 'show'])->name('customers.show');
         $router->group(['prefix' => 'admin', 'middleware' => ['admin']], function () use ($router) {
-            $router->get('/servers', 'MUCRM\\http\\admin\\servers_handler')->name('admin.servers.index');
-            $router->post('/servers', 'MUCRM\\http\\admin\\servers_handler:store')->name('admin.servers.store');
+            $router->get('/customers', 'MUCRM\\http\\admin\\customers_handler')->name('admin.customers.index');
+            $router->post('/customers', 'MUCRM\\http\\admin\\customers_handler:store')->name('admin.customers.store');
         });
         $router->post('/webhook', fn () => '')->without_csrf();
 
@@ -38,9 +38,9 @@ class route_list_test extends console_case
         $this->assertSame(0, $code);
         $this->assertMatchesRegularExpression('/^METHOD\s+URI\s+NAME\s+HANDLER\s+MIDDLEWARE$/', $lines[0]);
         $this->assertMatchesRegularExpression('/^GET\s+\/\s+home\s+Closure$/', $lines[1]);
-        $this->assertMatchesRegularExpression('/^GET\s+\/admin\/servers\s+admin\.servers\.index\s+http\\\\admin\\\\servers_handler\s+admin$/', $lines[2]);
-        $this->assertMatchesRegularExpression('/^POST\s+\/admin\/servers\s+admin\.servers\.store\s+http\\\\admin\\\\servers_handler@store\s+admin$/', $lines[3]);
-        $this->assertMatchesRegularExpression('/^GET\s+\/servers\/\{slug:string\}\s+servers\.show\s+http\\\\web\\\\handlers\\\\server_handler@show$/', $lines[4]);
+        $this->assertMatchesRegularExpression('/^GET\s+\/admin\/customers\s+admin\.customers\.index\s+http\\\\admin\\\\customers_handler\s+admin$/', $lines[2]);
+        $this->assertMatchesRegularExpression('/^POST\s+\/admin\/customers\s+admin\.customers\.store\s+http\\\\admin\\\\customers_handler@store\s+admin$/', $lines[3]);
+        $this->assertMatchesRegularExpression('/^GET\s+\/customers\/\{slug:string\}\s+customers\.show\s+http\\\\web\\\\handlers\\\\customer_handler@show$/', $lines[4]);
         $this->assertMatchesRegularExpression('/^POST\s+\/webhook\s+Closure\s+no CSRF$/', $lines[5]);
         $this->assertSame('5 routes.', end($lines));
     }
@@ -48,14 +48,14 @@ class route_list_test extends console_case
     public function test_filters(): void
     {
         [, $output] = $this->list('--name=admin.*');
-        $this->assertStringContainsString('admin.servers.index', $output);
-        $this->assertStringNotContainsString('servers.show', $output);
+        $this->assertStringContainsString('admin.customers.index', $output);
+        $this->assertStringNotContainsString('customers.show', $output);
         $this->assertStringEndsWith('2 routes.', $output);
 
         [, $output] = $this->list('--method=post');
         $this->assertStringEndsWith('2 routes.', $output);
 
-        [, $output] = $this->list('--path=/servers*');
+        [, $output] = $this->list('--path=/customers*');
         $this->assertStringEndsWith('1 route.', $output);
 
         [, $output] = $this->list('--name=nada');

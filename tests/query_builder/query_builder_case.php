@@ -31,7 +31,7 @@ abstract class query_builder_case extends TestCase
         return $this->connections[$driver] ??= new fake_pdo($driver);
     }
 
-    protected function query(string $driver, string $table = 'Character'): builder
+    protected function query(string $driver, string $table = 'Customer'): builder
     {
         return new builder($this->connection($driver), $table);
     }
@@ -53,7 +53,7 @@ abstract class query_builder_case extends TestCase
     /**
      * SQL esperado: "SELECT * FROM <tabela> WHERE <condições>".
      */
-    protected function select_where(string $driver, string $conditions, string $table = 'Character'): string
+    protected function select_where(string $driver, string $conditions, string $table = 'Customer'): string
     {
         return 'SELECT * FROM ' . $this->q($driver, $table) . ' WHERE ' . $conditions;
     }

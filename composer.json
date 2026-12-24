@@ -1,6 +1,6 @@
 {
     "name": "devkavod/mucrm-framework",
-    "description": "O MUCRM Framework.",
+    "description": "Framework PHP full stack: rotas, ORM, migrations, filas, agendador, WebSocket, templates e Inertia (Vue e React).",
     "type": "library",
     "license": "MIT",
     "homepage": "https://mucrm.com.br",
@@ -38,14 +38,11 @@
         "cli",
         "mysql",
         "sql-server",
-        "game",
-        "game-framework",
-        "game-server",
-        "mmorpg",
-        "mu-online",
-        "cms",
-        "web-panel",
-        "admin-panel"
+        "postgresql",
+        "redis",
+        "websocket",
+        "notifications",
+        "testing"
     ],
     "autoload": {
         "psr-4": {

@@ -14,10 +14,10 @@ class js_routes_test extends inertia_case
 
         $router = new router('http://127.0.0.1/app');
         $router->get('/', fn () => '')->name('home');
-        $router->get('/servidores/{slug:string}', fn () => '')->name('servers.show');
+        $router->get('/clientes/{slug:string}', fn () => '')->name('customers.show');
         $router->group(['prefix' => 'admin'], function () use ($router) {
-            $router->get('/servidores', fn () => '')->name('admin.servers.index');
-            $router->post('/servidores', fn () => '')->name('admin.servers.store');
+            $router->get('/clientes', fn () => '')->name('admin.customers.index');
+            $router->post('/clientes', fn () => '')->name('admin.customers.store');
         });
         $router->get('/sem-nome', fn () => '');
 
@@ -30,10 +30,10 @@ class js_routes_test extends inertia_case
 
         $this->assertSame('http://127.0.0.1/app', $payload['url']);
         $this->assertEquals((object) [
-            'admin.servers.index' => ['uri' => '/admin/servidores', 'methods' => ['GET']],
-            'admin.servers.store' => ['uri' => '/admin/servidores', 'methods' => ['POST']],
+            'admin.customers.index' => ['uri' => '/admin/clientes', 'methods' => ['GET']],
+            'admin.customers.store' => ['uri' => '/admin/clientes', 'methods' => ['POST']],
             'home'                => ['uri' => '/', 'methods' => ['GET']],
-            'servers.show'        => ['uri' => '/servidores/{slug:string}', 'methods' => ['GET']],
+            'customers.show'        => ['uri' => '/clientes/{slug:string}', 'methods' => ['GET']],
         ], $payload['routes']);
         $this->assertSame([
             'public'   => 'http://127.0.0.1/app',
@@ -46,11 +46,11 @@ class js_routes_test extends inertia_case
 
     public function test_to_url_is_a_string_in_json_and_props(): void
     {
-        $url = 'http://127.0.0.1/app/servidores/flame';
+        $url = 'http://127.0.0.1/app/clientes/acme';
 
-        $this->assertSame(json_encode(['url' => $url]), json_encode(['url' => to('servers.show', ['slug' => 'flame'])]));
+        $this->assertSame(json_encode(['url' => $url]), json_encode(['url' => to('customers.show', ['slug' => 'acme'])]));
 
-        $page = inertia('Home', ['link' => to('servers.show', ['slug' => 'flame'])])->to_page();
+        $page = inertia('Home', ['link' => to('customers.show', ['slug' => 'acme'])])->to_page();
         $this->assertSame($url, json_decode(json_encode($page), true)['props']['link']);
     }
 
@@ -62,6 +62,6 @@ class js_routes_test extends inertia_case
         $json = json_decode(js_routes::client_json(), true, 512, JSON_THROW_ON_ERROR);
 
         $this->assertSame('/', $json['home']['uri']);
-        $this->assertArrayHasKey('admin.servers.index', $json);
+        $this->assertArrayHasKey('admin.customers.index', $json);
     }
 }

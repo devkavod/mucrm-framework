@@ -269,12 +269,12 @@ class volume_test extends TestCase
 
         // Segunda importação: muda preço e estoque, entra um produto novo.
         $this->table('products')->upsert([
-            ['sku' => 'CAD-01', 'name' => 'Cadeira gamer', 'price' => '399.90', 'stock' => 99],
+            ['sku' => 'CAD-01', 'name' => 'Cadeira preta', 'price' => '399.90', 'stock' => 99],
             ['sku' => 'ARM-03', 'name' => 'Armário', 'price' => '1200.00', 'stock' => 1],
         ], 'sku', ['name', 'price']);
 
         $this->assertSame(
-            [['ARM-03', 'Armário', '1200.00', 1], ['CAD-01', 'Cadeira gamer', '399.90', 10], ['MES-02', 'Mesa', '900.00', 3]],
+            [['ARM-03', 'Armário', '1200.00', 1], ['CAD-01', 'Cadeira preta', '399.90', 10], ['MES-02', 'Mesa', '900.00', 3]],
             $this->pdo->query('SELECT sku, name, price, stock FROM products ORDER BY sku')->fetchAll(\PDO::FETCH_NUM),
             'stock fora de $update não muda'
         );

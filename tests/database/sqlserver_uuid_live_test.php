@@ -95,7 +95,7 @@ class sqlserver_uuid_live_test extends TestCase
         $this->connect($driver);
         $uuid = str::uuid();
 
-        $this->owners()->insert(['id' => $uuid, 'Name' => 'MagoX']);
+        $this->owners()->insert(['id' => $uuid, 'Name' => 'MariaLima']);
 
         $row = $this->owners()->where('id', $uuid)->get()->first();
 
@@ -141,7 +141,7 @@ class sqlserver_uuid_live_test extends TestCase
 
         $this->owners()->insert(['id' => $a, 'Name' => 'A']);
         $this->owners()->insert(['id' => $b, 'Name' => 'B']);
-        $this->items()->insert(['id' => 1, 'owner_id' => $a, 'owner_name' => 'a', 'title' => 'espada']);
+        $this->items()->insert(['id' => 1, 'owner_id' => $a, 'owner_name' => 'a', 'title' => 'mesa']);
         $this->items()->insert(['id' => 2, 'owner_id' => $b, 'owner_name' => 'b', 'title' => 'anel']);
 
         $rows = $this->items()
@@ -150,7 +150,7 @@ class sqlserver_uuid_live_test extends TestCase
             ->where('mucrm_t_owner.id', $a)
             ->get();
 
-        $this->assertSame(['espada'], array_values($rows->pluck('title')));
+        $this->assertSame(['mesa'], array_values($rows->pluck('title')));
         $this->assertSame(strtolower($a), strtolower($rows->first()->owner_uuid));
     }
 
@@ -158,15 +158,15 @@ class sqlserver_uuid_live_test extends TestCase
     public function test_join_with_collate_database_default(string $driver): void
     {
         $this->connect($driver);
-        $this->owners()->insert(['id' => str::uuid(), 'Name' => 'MagoX']);
-        $this->items()->insert(['id' => 1, 'owner_id' => null, 'owner_name' => 'MagoX', 'title' => 'espada']);
+        $this->owners()->insert(['id' => str::uuid(), 'Name' => 'MariaLima']);
+        $this->items()->insert(['id' => 1, 'owner_id' => null, 'owner_name' => 'MariaLima', 'title' => 'mesa']);
 
         $rows = $this->items()
             ->select('mucrm_t_item.title')
             ->join('mucrm_t_owner', 'mucrm_t_owner.Name', '=', 'mucrm_t_item.owner_name COLLATE DATABASE_DEFAULT')
             ->get();
 
-        $this->assertSame(['espada'], array_values($rows->pluck('title')));
+        $this->assertSame(['mesa'], array_values($rows->pluck('title')));
 
         // Sem COLLATE o SQL Server recusa: "Cannot resolve the collation conflict".
         $this->expectException(PDOException::class);
@@ -179,8 +179,8 @@ class sqlserver_uuid_live_test extends TestCase
         $this->connect($driver);
         $uuid = str::uuid();
 
-        $this->owners()->insert(['id' => $uuid, 'Name' => 'MagoX']);
-        $this->items()->insert(['id' => 1, 'owner_id' => $uuid, 'owner_name' => 'MagoX', 'title' => 'espada']);
+        $this->owners()->insert(['id' => $uuid, 'Name' => 'MariaLima']);
+        $this->items()->insert(['id' => 1, 'owner_id' => $uuid, 'owner_name' => 'MariaLima', 'title' => 'mesa']);
         $this->items()->insert(['id' => 2, 'owner_id' => null, 'owner_name' => 'Outro', 'title' => 'anel']);
 
         $rows = $this->items()
@@ -189,14 +189,14 @@ class sqlserver_uuid_live_test extends TestCase
             ->left_join_raw(
                 'mucrm_t_owner',
                 '[mucrm_t_owner].[id] = [mucrm_t_item].[owner_id] AND [mucrm_t_owner].[Name] = ? COLLATE DATABASE_DEFAULT',
-                ['MagoX']
+                ['MariaLima']
             )
             ->where('mucrm_t_item.id', '>', 0)
             ->order_by('mucrm_t_item.id')
             ->get();
 
-        $this->assertSame(['espada', 'anel'], array_values($rows->pluck('title')));
-        $this->assertSame(['MagoX', null], array_values($rows->pluck('Name')));
+        $this->assertSame(['mesa', 'anel'], array_values($rows->pluck('title')));
+        $this->assertSame(['MariaLima', null], array_values($rows->pluck('Name')));
         $this->assertSame(['vip', 'vip'], array_values($rows->pluck('tag')));
     }
 
@@ -205,16 +205,16 @@ class sqlserver_uuid_live_test extends TestCase
     {
         $this->connect($driver);
         $uuid = str::uuid();
-        $this->owners()->insert(['id' => $uuid, 'Name' => 'MagoX']);
+        $this->owners()->insert(['id' => $uuid, 'Name' => 'MariaLima']);
 
         foreach (range(1, 5) as $id) {
-            $this->items()->insert(['id' => $id, 'owner_id' => $uuid, 'owner_name' => 'MagoX', 'title' => "item{$id}"]);
+            $this->items()->insert(['id' => $id, 'owner_id' => $uuid, 'owner_name' => 'MariaLima', 'title' => "item{$id}"]);
         }
 
         // ROW_NUMBER() do SQL Server 2008: os bindings do JOIN ficam antes dos do WHERE.
         $page = $this->items()
             ->select('title')
-            ->join_raw('mucrm_t_owner', '[mucrm_t_owner].[id] = [mucrm_t_item].[owner_id] AND [mucrm_t_owner].[Name] = ?', ['MagoX'])
+            ->join_raw('mucrm_t_owner', '[mucrm_t_owner].[id] = [mucrm_t_item].[owner_id] AND [mucrm_t_owner].[Name] = ?', ['MariaLima'])
             ->where('mucrm_t_item.id', '>', 1)
             ->order_by('mucrm_t_item.id')
             ->paginate(2, 2);

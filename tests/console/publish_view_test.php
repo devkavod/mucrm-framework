@@ -42,12 +42,12 @@ class publish_view_test extends console_case
 
     public function test_legacy_theme_without_php_folder_uses_theme_root(): void
     {
-        config::set('system.theme', 'pv_castle');
-        $this->put('themes/pv_castle/home.mucrm.php', '');
-        $this->put('app/modules/pv_donate/views/home.mucrm.php', 'original');
+        config::set('system.theme', 'pv_dark');
+        $this->put('themes/pv_dark/home.mucrm.php', '');
+        $this->put('app/modules/pv_billing/views/home.mucrm.php', 'original');
 
-        $this->assertSame(0, $this->publish('pv_donate.home')[0]);
-        $this->assertSame('original', $this->read('themes/pv_castle/modules/pv_donate/home.mucrm.php'));
+        $this->assertSame(0, $this->publish('pv_billing.home')[0]);
+        $this->assertSame('original', $this->read('themes/pv_dark/modules/pv_billing/home.mucrm.php'));
     }
 
     public function test_engine_view_and_theme_error_page_wins(): void

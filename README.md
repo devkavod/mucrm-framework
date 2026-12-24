@@ -1,13 +1,13 @@
 <p align="center">
   <a href="https://mucrm.com.br">
-    <img src="https://mucrm.com.br/logo.png" alt="MUCRM" width="220">
+    <img src="https://mucrm.com.br/docs/icon.png" alt="MUCRM" width="96">
   </a>
 </p>
 
 <h1 align="center">MUCRM Framework</h1>
 
 <p align="center">
-  Framework PHP para portais, painéis e serviços de servidores MMORPG.
+  Framework PHP full stack: rotas, ORM, migrations, filas, agendador, WebSocket, templates e Inertia (Vue e React).
 </p>
 
 <p align="center">
@@ -236,13 +236,13 @@ O handler devolve a página e as props; a página fica em `themes/{tema}/vue/pag
 `app/modules/{modulo}/views/{vue|react}/`.
 
 ```php
-return inertia('servers/Show', [
-    'server' => $server,
-    'stats'  => inertia()->defer(fn () => server::stats($id)),   // carregada depois
-    'logs'   => inertia()->optional(fn () => $server->logs()),   // só em partial reload
+return inertia('customers/Show', [
+    'customer' => $customer,
+    'stats'    => inertia()->defer(fn () => customer::stats($id)),   // carregada depois
+    'logs'     => inertia()->optional(fn () => $customer->logs()),   // só em partial reload
 ]);
 
-res()->success('Servidor salvo.')->to('servers.index');          // chega em page.flash
+res()->success('Cliente salvo.')->to('customers.index');         // chega em page.flash
 inertia_location('https://pagamento.com/...');                    // sai do Inertia
 ```
 
@@ -293,14 +293,14 @@ version) e não a lista de rotas. No `npm run dev` e no `npm run build`, o plugi
 `res()->success()` / `error()` / `warning()` / `info()` chegam em `page.flash`. Para mostrar, leia
 `$page.flash` no template; para toasts, ouça `router.on('flash', ...)` uma vez no `app.js`.
 
-No JavaScript, `to('servers.show', { slug })`, `to.current('admin.*')`, `src()` e
+No JavaScript, `to('customers.show', { slug })`, `to.current('admin.*')`, `src()` e
 `theme_src()` vêm de `@mucrm/url` e `@mucrm/asset` (no Vue, também direto no template).
 As rotas nomeadas saem do router: nada é declarado à mão.
 
-`php mucrm make:page servers/Show` cria a página no tema ativo, na stack do projeto. Com
+`php mucrm make:page customers/Show` cria a página no tema ativo, na stack do projeto. Com
 `app.ts` / `app.tsx` no tema, a página nasce em TypeScript, e os tipos de `@mucrm/*` já vêm
 no pacote. Para testar handlers, o trait `inertia_assertions` traz
-`assert_inertia($response, 'servers/Show', ['server.name' => 'Flame'])`.
+`assert_inertia($response, 'customers/Show', ['customer.name' => 'Acme'])`.
 
 O `vite.config.js` usa o plugin do framework
 (`vendor/devkavod/mucrm-framework/resources/js/vite.js`): `npm run dev` grava a URL do dev

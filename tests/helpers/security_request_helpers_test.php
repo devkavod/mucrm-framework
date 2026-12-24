@@ -21,11 +21,11 @@ class security_request_helpers_test extends TestCase
 
     public function test_encrypt_and_decrypt(): void
     {
-        $payload = encrypt(['id' => 7, 'name' => 'MagoX']);
+        $payload = encrypt(['id' => 7, 'name' => 'MariaLima']);
 
         $this->assertIsString($payload);
-        $this->assertStringNotContainsString('MagoX', $payload);
-        $this->assertSame(['id' => 7, 'name' => 'MagoX'], decrypt($payload));
+        $this->assertStringNotContainsString('MariaLima', $payload);
+        $this->assertSame(['id' => 7, 'name' => 'MariaLima'], decrypt($payload));
         $this->assertSame('texto', decrypt(encrypt('texto')));
     }
 
@@ -52,16 +52,16 @@ class security_request_helpers_test extends TestCase
     {
         $_SESSION = [];
         $_GET     = ['page' => '2', 'filters' => ['class' => ' 16 ']];
-        $_POST    = ['name' => '  MagoX  '];
+        $_POST    = ['name' => '  MariaLima  '];
 
         $field = csrf_field();
         $this->assertSame(csrf(), $field);
         $this->assertStringStartsWith('<input type="hidden" name="_token" value="', $field);
 
-        $this->assertSame('MagoX', input('name'));
+        $this->assertSame('MariaLima', input('name'));
         $this->assertSame('16', input('filters.class'));
         $this->assertSame('padrão', input('inexistente', 'padrão'));
-        $this->assertSame(['page' => '2', 'filters' => ['class' => ' 16 '], 'name' => '  MagoX  '], input());
+        $this->assertSame(['page' => '2', 'filters' => ['class' => ' 16 '], 'name' => '  MariaLima  '], input());
     }
 
     public function test_cookie(): void
