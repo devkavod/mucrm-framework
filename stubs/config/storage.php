@@ -15,8 +15,8 @@ return [
     'default' => env('FILESYSTEM_DISK', 'public'),
 
     'disks' => [
-        // Folder under public/: the web server serves the files, with no symlink or extra command.
-        // A relative 'root' starts at the project root; a relative 'url' is prefixed with the site URL.
+        // Folder inside public/: the web server delivers the files directly, with no extra command.
+        // 'root' without a full path starts at the project root; the site address is added to 'url'.
         'public' => [
             'driver' => 'local',
             'root'   => 'public/uploads',
@@ -29,8 +29,8 @@ return [
             'root'   => 'storage/app',
         ],
 
-        // S3, Cloudflare R2, DigitalOcean Spaces, MinIO. No SDK: the framework signs
-        // the requests itself (needs the curl extension). To use it as the default:
+        // S3, Cloudflare R2, DigitalOcean Spaces, MinIO. No extra package: the framework talks to
+        // them directly (needs PHP's curl extension). To use it as the default disk:
         // FILESYSTEM_DISK=s3 in .env.
         's3' => [
             'driver'   => 's3',

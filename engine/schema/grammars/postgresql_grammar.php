@@ -8,10 +8,10 @@ use MUCRM\engine\schema\column_definition;
 use MUCRM\engine\schema\foreign_key_definition;
 
 /**
- * PostgreSQL DDL grammar.
+ * Writes the PostgreSQL SQL that creates and changes tables.
  *
- * UNSIGNED is ignored (it does not exist on PostgreSQL). virtual_as, set, after/first/before,
- * and use_current_on_update raise an explicit error. stored_as → GENERATED ALWAYS AS (...) STORED.
+ * unsigned() has no effect, because PostgreSQL does not have it. virtual_as, set, after, first, before
+ * and use_current_on_update throw an error. stored_as becomes GENERATED ALWAYS AS (...) STORED.
  */
 final class postgresql_grammar extends grammar
 {
@@ -20,6 +20,7 @@ final class postgresql_grammar extends grammar
         return '"' . str_replace('"', '""', $value) . '"';
     }
 
+    /** SQL that creates the table, with its indexes and foreign keys. */
     protected function compile_create(blueprint $blueprint): array
     {
         $segments = [];
@@ -55,20 +56,14 @@ final class postgresql_grammar extends grammar
         return $statements;
     }
 
+    /** SQL that changes an existing table. */
     protected function compile_table(blueprint $blueprint): array
     {
         $statements = [];
 
         foreach ($blueprint->columns as $column) {
             if ($column->change) {
-                // A generated column cannot be altered in place — compile_column_definition refuses.
-                if ($this->generated_expression($column) !== null) {
-                    $this->compile_column_definition($column);
-                }
-
-                $statements[] = 'ALTER TABLE ' . $this->wrap_table($blueprint->table)
-                    . ' ALTER COLUMN ' . $this->wrap($column->name)
-                    . ' TYPE ' . $this->compile_column_type($column);
+                $statements[] = $this->compile_change($blueprint, $column);
             } else {
                 $statements[] = 'ALTER TABLE ' . $this->wrap_table($blueprint->table)
                     . ' ADD COLUMN ' . $this->compile_column_definition($column);
@@ -96,12 +91,58 @@ final class postgresql_grammar extends grammar
         return $statements;
     }
 
+    /**
+     * SQL that changes a column. change() describes the whole column, as in MySQL: without
+     * nullable() it becomes NOT NULL, and without default() it has no default.
+     */
+    private function compile_change(blueprint $blueprint, column_definition $column): string
+    {
+        // Throws an error for what does not exist here (after(), a calculated column...).
+        $this->compile_column_definition($column);
+
+        $table  = 'ALTER TABLE ' . $this->wrap_table($blueprint->table);
+        $name   = $this->wrap($column->name);
+        $alter  = "ALTER COLUMN {$name}";
+        $type   = $this->compile_column_type($column);
+        $serial = ['SERIAL' => 'INTEGER', 'BIGSERIAL' => 'BIGINT', 'SMALLSERIAL' => 'SMALLINT'][$type] ?? null;
+
+        // An auto-increment column keeps counting from where it was: only the size changes.
+        if ($serial !== null) {
+            return "{$table} {$alter} TYPE {$serial}";
+        }
+
+        // Converting straight to VARCHAR(5) would cut a longer text without warning; through TEXT it is an error.
+        $cast  = preg_match('/^(VAR)?CHAR\(/', $type) === 1 ? 'TEXT' : $type;
+        $check = $this->wrap("{$blueprint->table}_{$column->name}_check");
+        $steps = [
+            // Name that PostgreSQL gives to the CHECK (rule of accepted values) of an enum().
+            "DROP CONSTRAINT IF EXISTS {$check}",
+            "{$alter} DROP DEFAULT",
+            "{$alter} TYPE {$type} USING {$name}::{$cast}",
+            $alter . (empty($column->attributes['nullable']) ? ' SET' : ' DROP') . ' NOT NULL',
+        ];
+
+        $default = $this->default_expression($column, 'CURRENT_TIMESTAMP');
+
+        if ($default !== null) {
+            $steps[] = "{$alter} SET DEFAULT {$default}";
+        }
+
+        if ($column->type === 'enum') {
+            $steps[] = "ADD CONSTRAINT {$check} " . $this->enum_check($column);
+        }
+
+        return "{$table} " . implode(', ', $steps);
+    }
+
+    /** SQL that renames the table. */
     protected function compile_rename(blueprint $blueprint): string
     {
         return 'ALTER TABLE ' . $this->wrap_table($blueprint->table)
             . ' RENAME TO ' . $this->wrap_table((string) $blueprint->renameTo);
     }
 
+    /** SQL that drops the table. */
     protected function compile_drop(blueprint $blueprint, bool $ifExists): string
     {
         return 'DROP TABLE ' . ($ifExists ? 'IF EXISTS ' : '') . $this->wrap_table($blueprint->table);
@@ -147,7 +188,7 @@ final class postgresql_grammar extends grammar
         $serial = $this->is_serial_type($column);
         $sql    = $this->wrap($column->name) . ' ' . $this->compile_column_type($column);
 
-        // SERIAL / BIGSERIAL already imply NOT NULL and a sequence.
+        // SERIAL and BIGSERIAL (columns that number themselves) are already NOT NULL.
         if (!$serial) {
             $nullable = array_key_exists('nullable', $column->attributes)
                 ? (bool) $column->attributes['nullable']
@@ -157,14 +198,10 @@ final class postgresql_grammar extends grammar
         }
 
         if (!$serial) {
-            if (!empty($column->attributes['useCurrent'])) {
-                $sql .= ' DEFAULT CURRENT_TIMESTAMP';
-            } elseif (!empty($column->attributes['defaultRaw'])) {
-                $sql .= ' DEFAULT ' . (string) $column->attributes['defaultRaw'];
-            } elseif (array_key_exists('default', $column->attributes)) {
-                $sql .= ' DEFAULT ' . $this->format_default($column->attributes['default']);
-            } elseif ($this->should_auto_uuid_default($column)) {
-                $sql .= ' DEFAULT ' . (string) $this->auto_uuid_default($column);
+            $default = $this->default_expression($column, 'CURRENT_TIMESTAMP');
+
+            if ($default !== null) {
+                $sql .= ' DEFAULT ' . $default;
             }
         }
 
@@ -177,9 +214,7 @@ final class postgresql_grammar extends grammar
         }
 
         if ($column->type === 'enum') {
-            $allowed = $column->attributes['allowed'] ?? [];
-            $list    = implode(', ', array_map(fn ($value) => $this->quote_string((string) $value), $allowed));
-            $sql .= ' CHECK (' . $this->wrap($column->name) . ' IN (' . $list . '))';
+            $sql .= ' ' . $this->enum_check($column);
         }
 
         return $sql;
@@ -192,6 +227,8 @@ final class postgresql_grammar extends grammar
     }
 
     /**
+     * SQL that creates an index.
+     *
      * @param array{type: string, columns: list<string>, name: ?string} $index
      */
     private function compile_index_statement(blueprint $blueprint, array $index): string
@@ -235,6 +272,8 @@ final class postgresql_grammar extends grammar
     }
 
     /**
+     * SQL of a change that is not a column, index or key to create (drop, rename...).
+     *
      * @param array<int, mixed> $command
      * @return list<string>
      */
@@ -258,12 +297,9 @@ final class postgresql_grammar extends grammar
                 'DROP INDEX IF EXISTS ' . $this->wrap($this->resolve_index_name($blueprint, $command[1], $type)),
             ],
             'dropPrimary' => [
-                'ALTER TABLE ' . $this->wrap_table($blueprint->table)
-                . ' DROP CONSTRAINT ' . $this->wrap(
-                    is_string($command[1] ?? null)
-                        ? $command[1]
-                        : $this->index_name($blueprint, ['id'], 'primary')
-                ),
+                is_string($command[1] ?? null)
+                    ? 'ALTER TABLE ' . $this->wrap_table($blueprint->table) . ' DROP CONSTRAINT ' . $this->wrap($command[1])
+                    : $this->compile_drop_unnamed_primary($blueprint->table),
             ],
             'dropForeign' => [
                 'ALTER TABLE ' . $this->wrap_table($blueprint->table)
@@ -274,6 +310,8 @@ final class postgresql_grammar extends grammar
     }
 
     /**
+     * Name of the index to drop: the given name, or the default name built from the columns.
+     *
      * @param list<string>|string $index
      */
     private function resolve_index_name(blueprint $blueprint, array|string $index, string $type): string
@@ -287,7 +325,6 @@ final class postgresql_grammar extends grammar
             'dropUnique' => 'unique',
             'dropFullText' => 'fullText',
             'dropSpatialIndex' => 'spatialIndex',
-            'foreign' => 'index',
         ];
 
         if ($type === 'foreign') {
@@ -297,6 +334,19 @@ final class postgresql_grammar extends grammar
         return $this->index_name($blueprint, $index, $map[$type] ?? 'index');
     }
 
+    /** SQL for drop_primary() without a name: the key's name depends on how it was created, so the database is asked for it. */
+    private function compile_drop_unnamed_primary(string $table): string
+    {
+        $name = $this->quote_string($table);
+
+        return 'DO $mucrm$ DECLARE pk text; BEGIN'
+            . " SELECT conname INTO STRICT pk FROM pg_constraint WHERE contype = 'p' AND conrelid = "
+            . $this->quote_string($this->wrap_table($table)) . '::regclass;'
+            . " EXECUTE format('ALTER TABLE %I DROP CONSTRAINT %I', {$name}, pk);"
+            . ' END $mucrm$';
+    }
+
+    /** The default value as SQL. */
     protected function format_default(mixed $value): string
     {
         if (is_bool($value)) {
@@ -487,6 +537,7 @@ final class postgresql_grammar extends grammar
         return 'UUID';
     }
 
+    /** SQL that makes PostgreSQL create the uuid. */
     protected function auto_uuid_default(column_definition $column): ?string
     {
         return 'gen_random_uuid()';
@@ -494,7 +545,7 @@ final class postgresql_grammar extends grammar
 
     protected function type_enum(column_definition $column): string
     {
-        // CHECK is emitted in compile_column_definition.
+        // The accepted values become a CHECK, written in compile_column_definition().
         return 'VARCHAR(255)';
     }
 

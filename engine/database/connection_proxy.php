@@ -11,25 +11,32 @@ use PDOException;
  * One database connection: the object the ORM, the query builder, and the DB facade use.
  *
  * Each named connection (system.database.connections) has its own proxy, with its own
- * driver, grammar, replicas, and lock timeout:
+ * driver, SQL grammar, replicas (read-only copies of the database) and lock timeout:
  *
  *   DB::table('customers')->get();                        // default connection
  *   DB::connection('erp')->table('TB_CLIENTES')->get();   // another connection
  *   DB::connection('erp')->transaction(fn () => ...);     // a transaction on ERP only
  *
- * prepare() and query() pick read or write from the SQL; inside a transaction everything
- * goes to the primary. Methods the proxy does not define are forwarded to the write PDO.
+ * prepare() and query() choose the read or the write database by looking at the SQL; inside a
+ * transaction everything goes to the primary (the main database). Methods that do not exist
+ * here are called on the write PDO.
  */
 final class connection_proxy
 {
     use manages_transactions;
 
+    /** Something was already written: reads stay on the primary, because a replica takes a moment to receive it. */
+    private bool $wrote = false;
+
+    /** Receives the SQL of the writes while --pretend is on (null = off). */
+    private static ?\Closure $pretendRecorder = null;
+
     /**
      * @param PDO           $pdo           Write PDO (primary).
-     * @param list<PDO>     $reads         Read PDOs; empty = the primary.
+     * @param array<int, PDO|\Closure> $reads         Read PDOs, or closures that open one on the first read; empty = the primary.
      * @param string        $driver        mysql, sqlsrv, dblib, or pgsql.
      * @param string        $name          Connection name ('default' for the default one).
-     * @param \Closure|null $repair        SQL Server ANSI_NULLS repair (one attempt).
+     * @param \Closure|null $repair        Fixes a SQL Server table created with ANSI_NULLS off (tries once).
      * @param int           $lockTimeoutMs Max wait for a lock inside a transaction; 0 turns it off.
      */
     public function __construct(
@@ -54,6 +61,31 @@ final class connection_proxy
         return $this->driver;
     }
 
+    /**
+     * Turns --pretend on (or off, with null) for every connection: writes are handed to
+     * $recorder and do not run; reads still run. SQL sent straight to getPdo() is not covered.
+     *
+     * @param \Closure(string): void|null $recorder
+     */
+    public static function pretend(?\Closure $recorder): void
+    {
+        self::$pretendRecorder = $recorder;
+    }
+
+    /** From now on, reads go to the primary too (migrations, for example). */
+    public function use_write_connection(): self
+    {
+        $this->wrote = true;
+
+        return $this;
+    }
+
+    /** Lets reads go to the replicas again: a new request or a new job started. */
+    public function forget_writes(): void
+    {
+        $this->wrote = false;
+    }
+
     /** Another connection by name: DB::connection('erp'). */
     public function connection(?string $name = null): self
     {
@@ -72,7 +104,7 @@ final class connection_proxy
         return $this->pick_read();
     }
 
-    /** SQL grammar for this connection's driver. */
+    /** The object that writes SQL in the way of this connection's database. */
     public function grammar(): object
     {
         return match ($this->driver) {
@@ -94,7 +126,7 @@ final class connection_proxy
     }
 
     /**
-     * Creates a raw SQL expression, inserted into the query without escaping.
+     * Creates a piece of SQL that goes into the query as it is, without escaping. Never put user input in it.
      *
      * @param string $value SQL expression (e.g. "SUM(price) as total").
      */
@@ -104,7 +136,7 @@ final class connection_proxy
     }
 
     /**
-     * Runs SQL with bindings (parameterized INSERT/UPDATE/DELETE/DDL).
+     * Runs SQL with its values sent separately (INSERT, UPDATE, DELETE or a table change).
      */
     public function statement(string $sql, array $bindings = []): bool
     {
@@ -116,23 +148,24 @@ final class connection_proxy
     }
 
     /**
-     * Runs SQL without prepare (multi-statement DDL when the driver requires it).
+     * Runs SQL without prepare, for when the driver needs it (several commands at once, for example).
      */
     public function unprepared(string $sql): bool
     {
-        return $this->attempt(function () use ($sql): bool {
-            return $this->pdo->exec($sql) !== false;
-        });
+        return $this->attempt(fn (): bool => $this->exec($sql) !== false);
     }
 
     /**
-     * SELECT with bindings; returns a list of objects.
+     * Runs a SELECT with its values sent separately and returns a list of objects.
      *
+     * @param bool $primary Reads from the primary even when there are replicas.
      * @return list<object>
      */
-    public function select(string $sql, array $bindings = []): array
+    public function select(string $sql, array $bindings = [], bool $primary = false): array
     {
-        $statement = $this->prepare($sql);
+        $statement = $primary
+            ? connection::trace_statement($this->pdo->prepare($sql), $sql)
+            : $this->prepare($sql);
 
         if ($statement === false) {
             return [];
@@ -152,17 +185,28 @@ final class connection_proxy
     }
 
     /**
-     * prepare() picks read or write from the SQL.
+     * Prepares the SQL on the read or on the write database, depending on what it does.
      */
-    public function prepare(string $query, array $options = []): \PDOStatement|traced_statement|false
+    public function prepare(string $query, array $options = []): \PDOStatement|traced_statement|pretend_statement|false
     {
+        $this->assert_not_broken();
+
+        if ($this->pretended($query)) {
+            return new pretend_statement();
+        }
         $stmt = $this->pdo_for_sql($query)->prepare($query, $options);
 
         return connection::trace_statement($stmt, $query);
     }
 
-    public function query(string $query, ?int $fetchMode = null, mixed ...$fetchModeArgs): \PDOStatement|false
+    /** Runs the SQL directly, on the read or on the write database, depending on what it does. */
+    public function query(string $query, ?int $fetchMode = null, mixed ...$fetchModeArgs): \PDOStatement|pretend_statement|false
     {
+        $this->assert_not_broken();
+
+        if ($this->pretended($query)) {
+            return new pretend_statement();
+        }
         return connection::measure_query(
             $query,
             function () use ($query, $fetchMode, $fetchModeArgs) {
@@ -177,21 +221,50 @@ final class connection_proxy
         );
     }
 
+    /** Runs the SQL on the write database and returns how many rows changed. */
     public function exec(string $statement): int|false
     {
-        return $this->pdo->exec($statement);
+        $this->assert_not_broken();
+
+        if ($this->pretended($statement)) {
+            return 0;
+        }
+
+        $this->wrote = true;
+
+        return $this->driver === 'dblib' ? $this->exec_dblib($statement) : $this->pdo->exec($statement);
     }
 
-    /** Forwards methods the proxy does not define to the write PDO. */
+    /**
+     * Runs the SQL and reads every answer. With several commands at once, FreeTDS only shows an error of
+     * the second one when its answer is read; unread, it also blocks the next command.
+     */
+    private function exec_dblib(string $statement): int
+    {
+        $result = $this->pdo->query($statement);
+        $rows   = $result->rowCount();
+
+        try {
+            while ($result->nextRowset()) {
+                $rows = max($rows, $result->rowCount());
+            }
+        } finally {
+            $result->closeCursor();
+        }
+
+        return max(0, $rows);
+    }
+
+    /** Calls on the write PDO the methods that do not exist here. */
     public function __call(string $method, array $args): mixed
     {
         return $this->pdo->{$method}(...$args);
     }
 
-    // Transaction: hooks from manages_transactions
+    // Transaction: methods called by manages_transactions
 
     /**
-     * Lock timeout on the outer transaction.
+     * Sets how long the outermost transaction may wait for a locked row.
      *
      * SQL Server: SET LOCK_TIMEOUT {ms}
      * MySQL:      innodb_lock_wait_timeout {s}
@@ -204,7 +277,7 @@ final class connection_proxy
 
         try {
             if (in_array($this->driver, ['sqlsrv', 'dblib'], true)) {
-                // ms — SQL Server's default is -1 (infinite)
+                // In ms. SQL Server's default is -1 (wait forever).
                 $this->pdo->exec('SET LOCK_TIMEOUT ' . $this->lockTimeoutMs);
 
                 return true;
@@ -212,7 +285,10 @@ final class connection_proxy
 
             if ($this->driver === 'mysql') {
                 $seconds = max(1, (int) ceil($this->lockTimeoutMs / 1000));
-                $this->pdo->exec('SET SESSION innodb_lock_wait_timeout = ' . $seconds);
+                // Keeps the previous value in a MySQL variable, for after_outer_transaction() to put back.
+                $this->pdo->exec(
+                    'SET @mucrm_lock_wait = @@SESSION.innodb_lock_wait_timeout, SESSION innodb_lock_wait_timeout = ' . $seconds
+                );
 
                 return true;
             }
@@ -227,22 +303,32 @@ final class connection_proxy
         return false;
     }
 
+    /** Puts back the lock wait that the connection had before the transaction. */
     protected function after_outer_transaction(): void
     {
         try {
             if (in_array($this->driver, ['sqlsrv', 'dblib'], true)) {
                 $this->pdo->exec('SET LOCK_TIMEOUT -1');
             } elseif ($this->driver === 'mysql') {
-                $this->pdo->exec('SET SESSION innodb_lock_wait_timeout = 50');
+                $this->pdo->exec('SET SESSION innodb_lock_wait_timeout = @mucrm_lock_wait');
             }
         } catch (\Throwable) {
-            // The connection may already be gone after a timeout — ignore.
+            // After a timeout the connection may already be closed: nothing to put back.
         }
     }
 
+    /** PostgreSQL: sets the lock wait with SET LOCAL, which ends together with the transaction. */
+    protected function after_outer_begin(): void
+    {
+        if ($this->driver === 'pgsql' && $this->lockTimeoutMs > 0) {
+            $this->pdo->exec('SET LOCAL lock_timeout = ' . $this->lockTimeoutMs);
+        }
+    }
+
+    /** Changes a lock wait error into one with a clear message; other errors stay as they are. */
     protected function normalize_transaction_exception(\Throwable $e): \Throwable
     {
-        // With no lock timeout (the test connection, for example), the error bubbles up as it came.
+        // Without a lock timeout (test connection, for example), the error stays as it came.
         if ($this->lockTimeoutMs <= 0 || !$this->is_lock_timeout($e)) {
             return $e;
         }
@@ -260,7 +346,7 @@ final class connection_proxy
         $code = (int) $e->getCode();
         $msg  = strtolower($e->getMessage());
 
-        // SQL Server 1222 | MySQL 1205 | Postgres lock timeouts
+        // Lock wait codes: 1222 on SQL Server, 1205 on MySQL; PostgreSQL has its own.
         if (in_array($code, [1222, 1205], true)) {
             return true;
         }
@@ -274,15 +360,15 @@ final class connection_proxy
         return str_contains($msg, 'lock request time out')
             || str_contains($msg, 'lock wait timeout')
             || str_contains($msg, 'could not obtain lock')
+            || str_contains($msg, 'due to lock timeout')
             || str_contains($msg, 'deadlock');
     }
 
     // Internals
 
     /**
-     * If SQL Server rejects the index because the table was created with ANSI_NULLS
-     * off, rebuilds the table on the current session (which has the option on)
-     * and tries the statement again. Once.
+     * Runs the statement. If SQL Server refuses an index because the table was created with
+     * ANSI_NULLS off, creates the table again with the option on and tries once more.
      */
     private function attempt(callable $run): mixed
     {
@@ -299,19 +385,46 @@ final class connection_proxy
 
     private function pick_read(): PDO
     {
-        if ($this->reads === []) {
-            return $this->pdo;
+        while (!$this->wrote && $this->reads !== []) {
+            $index = array_rand($this->reads);
+
+            if ($this->reads[$index] instanceof PDO) {
+                return $this->reads[$index];
+            }
+
+            try {
+                return $this->reads[$index] = ($this->reads[$index])();
+            } catch (PDOException $e) {
+                log::error('Réplica de leitura fora do ar: a leitura vai para outra réplica ou para o principal', [
+                    'connection' => $this->name,
+                    'message'    => $e->getMessage(),
+                ]);
+
+                unset($this->reads[$index]);
+            }
         }
 
-        return $this->reads[array_rand($this->reads)];
+        return $this->pdo;
     }
 
     private function pdo_for_sql(string $sql): PDO
     {
-        if ($this->pdo->inTransaction()) {
-            return $this->pdo;
+        if (!connection::is_read_sql($sql)) {
+            $this->wrote = true;
         }
 
-        return connection::is_read_sql($sql) ? $this->pick_read() : $this->pdo;
+        return $this->pdo->inTransaction() ? $this->pdo : $this->pick_read();
+    }
+
+    /** With --pretend on, records the write and returns true: it must not run. */
+    private function pretended(string $sql): bool
+    {
+        if (self::$pretendRecorder === null || connection::is_read_sql($sql)) {
+            return false;
+        }
+
+        (self::$pretendRecorder)(trim($sql));
+
+        return true;
     }
 }

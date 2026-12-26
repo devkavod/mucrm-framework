@@ -41,6 +41,16 @@ class view_stack_test extends console_case
         $this->assertSame('dark', view::render('vs_page'));
     }
 
+    public function test_layout_by_its_name_only(): void
+    {
+        $this->put('themes/default/_layouts/vs_dashboard.mucrm.php', '[painel <?= $content ?>]');
+        // Uma página com o mesmo nome não é confundida com o layout.
+        $this->put('themes/default/vs_dashboard.mucrm.php', 'pedidos');
+
+        $this->assertSame('[painel pedidos]', view::render('vs_dashboard', [], 'vs_dashboard'));
+        $this->assertSame('[painel pedidos]', view::render('vs_dashboard', [], '_layouts.vs_dashboard'));
+    }
+
     public function test_layout_in_php_folder(): void
     {
         $this->put('themes/default/php/_layouts/vs_app.mucrm.php', '[<?= $content ?>]');

@@ -6,7 +6,7 @@ use MUCRM\engine\cache\array_cache;
 use MUCRM\engine\cache\cache_manager;
 
 /**
- * Stand-in for the cache: every store becomes an in-memory array_cache.
+ * Replaces the cache in tests: everything stays in memory.
  *
  *   cache_fake::fake();
  *   cache()->put('k', 'v', 10);
@@ -17,17 +17,20 @@ final class cache_fake
 {
     private static bool $active = false;
 
+    /** Starts using the memory cache. */
     public static function fake(): void
     {
         self::$active = true;
         cache_manager::use_array_stores();
     }
 
+    /** Is the fake on? */
     public static function active(): bool
     {
         return self::$active;
     }
 
+    /** Goes back to the real cache. */
     public static function clear(): void
     {
         self::$active = false;
@@ -35,6 +38,7 @@ final class cache_fake
         cache_manager::use_array_stores(false);
     }
 
+    /** Fails if the key is not in the cache. */
     public static function assert_has(string $key, string $store = 'default'): void
     {
         if (cache_manager::store($store)->get($key) === null) {
@@ -42,6 +46,7 @@ final class cache_fake
         }
     }
 
+    /** Fails if the key is in the cache. */
     public static function assert_missing(string $key, string $store = 'default'): void
     {
         if (cache_manager::store($store)->get($key) !== null) {
@@ -50,6 +55,8 @@ final class cache_fake
     }
 
     /**
+     * Fails if the key does not have exactly this value.
+     *
      * @param mixed $value
      */
     public static function assert_same(string $key, mixed $value, string $store = 'default'): void

@@ -13,7 +13,7 @@ class about_test extends console_case
 
     private const KEYS = [
         'system.environment', 'system.debug', 'system.app_key', 'system.database.default',
-        'system.theme', 'storage.default',
+        'system.theme', 'system.url', 'storage.default',
     ];
 
     protected function setUp(): void
@@ -29,6 +29,7 @@ class about_test extends console_case
         config::set('system.environment', 'production');
         config::set('system.debug', false);
         config::set('system.app_key', 'chave-de-teste');
+        config::set('system.url', 'https://www.empresa.com.br');
         config::set('storage.default', 'public');
 
         @mkdir(base_path('storage'), 0777, true);
@@ -88,6 +89,29 @@ class about_test extends console_case
         $this->assertStringContainsString('  - the site is in maintenance: php mucrm up', $output);
         $this->assertStringContainsString('  - APP_KEY is empty: php mucrm key:generate', $output);
         $this->assertStringContainsString('  - missing from .env: MAIL_HOST, AWS_BUCKET (see .env.example)', $output);
+    }
+
+    public function test_site_address_is_required_outside_local(): void
+    {
+        $saved   = config::get('system.url');
+        $problem = '  - the site address is empty: APP_URL in .env';
+
+        try {
+            config::set('system.url', '');
+            $this->assertStringContainsString($problem, $this->about()[1]);
+
+            config::set('system.environment', 'staging');
+            $this->assertStringContainsString($problem, $this->about()[1]);
+
+            config::set('system.environment', 'local');
+            $this->assertStringNotContainsString($problem, $this->about()[1]);
+
+            config::set('system.environment', 'production');
+            config::set('system.url', 'https://www.empresa.com.br');
+            $this->assertStringNotContainsString($problem, $this->about()[1]);
+        } finally {
+            config::set('system.url', $saved);
+        }
     }
 
     public function test_missing_uploads_folder_is_created_on_the_first_upload(): void

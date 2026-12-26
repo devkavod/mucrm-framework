@@ -8,15 +8,15 @@ use MUCRM\engine\mail\message;
 use MUCRM\engine\support\aws_signature;
 
 /**
- * Sends through an HTTP API, no SDK, using the engine's http client. system.mail.http:
+ * Sends through the HTTP API of an email service, with no extra package. system.mail.http:
  *
  *   'provider' => 'postmark',   // postmark, resend or ses
  *   'token'    => '...',        // postmark and resend
  *   'key', 'secret', 'region'   // ses (SES region, e.g. sa-east-1)
  *   'endpoint' => null,         // another API address (proxy, test environment)
- *   'message_stream' => null,   // postmark: stream (default outbound)
+ *   'message_stream' => null,   // postmark: which stream to use (default: outbound)
  *
- * Attachments go as base64 in the JSON (Postmark and Resend) or in the MIME (SES).
+ * Attachments go inside the message as base64 (text that represents the bytes of the file).
  */
 final class http_driver implements mail_driver
 {
@@ -27,6 +27,7 @@ final class http_driver implements mail_driver
     {
     }
 
+    /** Sends the message through the service in 'provider'. */
     public function send(message $message): void
     {
         if ($message->from === null) {
@@ -116,8 +117,9 @@ final class http_driver implements mail_driver
     }
 
     /**
-     * SES v2, with the email as MIME (Raw): blind copy goes only in Destination,
-     * never in the header. Signed with AWS Signature V4.
+     * SES v2 receives the whole email as text (MIME, the format emails have on the network). The
+     * blind copies go only in Destination, never in the text. The request is signed with AWS
+     * Signature V4.
      */
     private function send_ses(message $message): void
     {
@@ -129,7 +131,7 @@ final class http_driver implements mail_driver
 
         $region = (string) ($this->config['region'] ?? 'us-east-1') ?: 'us-east-1';
 
-        // MIME built by PHPMailer as if it were SMTP: no Bcc header.
+        // PHPMailer writes the MIME text the same way as for SMTP: without the Bcc line.
         $mime = smtp_driver::compose($message);
         $mime->isSMTP();
         $mime->preSend();

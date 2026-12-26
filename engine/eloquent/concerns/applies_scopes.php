@@ -8,10 +8,10 @@ use LogicException;
 /**
  * Trait applies_scopes
  *
- * Model scopes on the builder.
+ * Model scopes: ready-made filters that the queries of a model can use.
  *
- * Local scope: a scope_{name}($query, ...) method on the model becomes ->{name}(...)
- * on the query. It is the builder's only "magic" method.
+ * Local scope: a scope_{name}($query, ...) method on the model can be called as
+ * ->{name}(...) on the query.
  *
  *   class invoice extends model
  *   {
@@ -28,9 +28,9 @@ use LogicException;
  *
  *   invoice::paid()->issued_in(2026)->sum('total');
  *
- * Global scope: a condition that joins every query on the model (get, first, find,
- * count, paginate, aggregates, bulk update/destroy, where_has, eager load, and
- * with_count), registered in the model's booted():
+ * Global scope: a condition added by itself to every query of the model (get, first, find,
+ * count, paginate, totals, update and destroy of many rows, where_has, with, and
+ * with_count). It is registered in the model's booted():
  *
  *   protected static function booted(): void
  *   {
@@ -39,10 +39,10 @@ use LogicException;
  *
  *   invoice::without_global_scope('company')->count();   // head-office report
  *
- * Each global scope's conditions sit in parentheses, ahead of the query's own
- * conditions, which are parenthesized too: an or_where() on the query never
- * slips past the company filter. save() and delete() of a model by key do not
- * go through the scopes (same as soft delete).
+ * The conditions of each global scope go in parentheses, before the query's own
+ * conditions, which also get parentheses: an or_where() in the query never
+ * returns rows of another company. save() and delete() of one model use its key and do
+ * not go through the scopes (the same happens with soft delete).
  *
  * Used only by {@see \MUCRM\engine\eloquent\builder}.
  */
@@ -63,7 +63,7 @@ trait applies_scopes
     protected array $removedScopes = [];
 
     /**
-     * Attaches the model's global scopes to this query and applies their conditions.
+     * Gives this query the model's global scopes and applies their conditions.
      * Called by model::new_query().
      *
      * @param array<string, callable> $scopes
@@ -111,7 +111,7 @@ trait applies_scopes
         $names = [];
 
         foreach ($this->wheres as $where) {
-            if (isset($where['scope'])) {
+            if (isset($where['scope']) && $where['scope'] !== self::PARENT_LINK) {
                 $names[] = $where['scope'];
             }
         }
@@ -121,8 +121,8 @@ trait applies_scopes
 
     /**
      * Applies the global scopes that were not removed. Each one becomes a group of
-     * conditions marked with 'scope'. The groups stay at the front of the conditions:
-     * called when the query is created and after every reset.
+     * conditions marked with 'scope', always before the others. Called when the query is
+     * created and each time it is cleared.
      */
     protected function apply_global_scopes(): void
     {
@@ -162,7 +162,7 @@ trait applies_scopes
     }
 
     /**
-     * Removes the scope groups (null = all of them) and their bindings.
+     * Removes the conditions of the scopes (null = all of them) and their values.
      *
      * @param list<string>|null $names
      */
@@ -198,10 +198,10 @@ trait applies_scopes
     }
 
     /**
-     * Splits global-scope conditions (always at the front) from the query's own.
+     * Separates the conditions of the global scopes (always the first ones) from the query's own.
      *
      * @return array{0: list<array>, 1: list<mixed>, 2: list<array>, 3: list<mixed>}
-     *         [scope conditions, their bindings, query conditions, their bindings]
+     *         [scope conditions, their values, query conditions, their values]
      */
     protected function split_scope_wheres(): array
     {
@@ -228,14 +228,14 @@ trait applies_scopes
     }
 
     /**
-     * True when the query has a condition besides the global scopes. Bulk update(),
-     * destroy(), and increment() require one: the company scope alone does not
-     * authorize changing every row that belongs to it.
+     * Does the query have a condition besides the global scopes? update(), destroy() and
+     * increment() of many rows require one: the company filter alone is not enough
+     * to change all the rows of that company.
      */
     public function has_user_wheres(): bool
     {
         foreach ($this->wheres as $where) {
-            if (!isset($where['scope'])) {
+            if (!isset($where['scope']) || $where['scope'] === self::PARENT_LINK) {
                 return true;
             }
         }
@@ -244,22 +244,113 @@ trait applies_scopes
     }
 
     /**
-     * Local scope: ->paid() calls the model's scope_paid($query). The scope may
-     * be public or protected; whatever it returns continues the chain (with no
-     * return, the query itself continues).
+     * @internal Marks the conditions added from position $from on as the link to one parent
+     * (WHERE customer_id = 5). Like a global scope, they stay before the query's own
+     * conditions, and an OR in those does not bring rows of another parent.
+     */
+    public function mark_parent_link(int $from, int $bindingsBefore): void
+    {
+        $count = count($this->bindings) - $bindingsBefore;
+
+        for ($i = $from; $i < count($this->wheres); $i++) {
+            $this->wheres[$i]['scope']         = self::PARENT_LINK;
+            $this->wheres[$i]['binding_count'] = $count;
+
+            // The first condition keeps all the values of the link.
+            $count = 0;
+        }
+    }
+
+    /**
+     * @internal Removes the link to one parent and keeps the rest. The relation's own conditions
+     * go in parentheses, so whatever is added later applies to all of them.
+     */
+    public function remove_parent_link(): void
+    {
+        $this->remove_global_scopes([self::PARENT_LINK]);
+        unset($this->removedScopes[self::PARENT_LINK]);
+
+        [, , $userWheres] = $this->split_scope_wheres();
+
+        if (self::has_or($userWheres)) {
+            $this->nest_existing_wheres();
+        }
+    }
+
+    /**
+     * Runs $callback and, if it adds an OR, puts what it added in parentheses, so the OR
+     * does not affect the conditions that were already there.
+     *
+     * @internal
+     * @param string|null $boolean How the group joins the previous conditions (AND/OR); null = the way its first condition asked.
+     */
+    public function grouped(callable $callback, ?string $boolean = null): mixed
+    {
+        [, , $before]  = $this->split_scope_wheres();
+        $result        = $callback($this);
+        [$scopeWheres, $scopeBindings, $wheres, $bindings] = $this->split_scope_wheres();
+
+        $added = array_slice($wheres, count($before));
+
+        if (!self::has_or($added)) {
+            return $result;
+        }
+
+        $inner         = new static($this->db, $this->table, $this->modelClass);
+        $inner->wheres = $added;
+
+        $group = [
+            'type'    => 'nested',
+            'query'   => $inner,
+            'not'     => false,
+            'boolean' => $boolean ?? ($added[0]['boolean'] ?? 'AND'),
+        ];
+
+        $this->wheres   = array_merge($scopeWheres, array_slice($wheres, 0, count($before)), [$group]);
+        $this->bindings = array_merge($scopeBindings, $bindings);
+
+        return $result;
+    }
+
+    private static function has_or(array $wheres): bool
+    {
+        foreach ($wheres as $where) {
+            if (strtoupper((string) ($where['boolean'] ?? 'AND')) === 'OR') {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Removes the query's own conditions. The global scopes and the link to the parent stay:
+     * $customer->orders()->destroy($id) only deletes an order of that customer.
+     */
+    protected function forget_user_wheres(): void
+    {
+        [$this->wheres, $this->bindings] = $this->split_scope_wheres();
+    }
+
+    /**
+     * PHP calls this when the method does not exist here: ->paid() runs the model's
+     * scope_paid($query). The scope may be public or protected. If it returns something, the next
+     * methods are called on that; if not, on the query.
      */
     public function __call(string $method, array $parameters): mixed
     {
         $scope = 'scope_' . $method;
 
         if ($this->modelClass !== \stdClass::class && method_exists($this->modelClass, $scope)) {
-            // exists = true: skips fill (and the fillable check).
+            // exists = true: creates the model without checking $fillable.
             $model = new $this->modelClass([], true);
             $query = $this;
 
-            $result = (function () use ($scope, $query, $parameters) {
+            $run = (function () use ($scope, $query, $parameters) {
                 return $this->$scope($query, ...$parameters);
-            })->call($model);
+            })->bindTo($model, $model);
+
+            $result = $this->grouped($run);
 
             return $result ?? $this;
         }

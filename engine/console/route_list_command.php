@@ -12,12 +12,14 @@ use MUCRM\engine\eloquent\container;
  *   php mucrm route:list --method=POST
  *   php mucrm route:list --path=/api*       only URIs that match the pattern
  *
- * Shows method, URI, name (what goes in to()), handler and middlewares. "no CSRF" marks
- * routes with without_csrf().
+ * Shows method, URI, name (what goes in to()), handler and middlewares. "no CSRF" marks the
+ * routes with without_csrf(), which accept forms without the security token.
  */
 final class route_list_command
 {
     /**
+     * Runs the command and returns the exit code: 0 when all went well.
+     *
      * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
      */
     public function handle(array $argv, output $out): int
@@ -66,6 +68,8 @@ final class route_list_command
     }
 
     /**
+     * Builds the table lines of the routes that pass the filters.
+     *
      * @param array{name: ?string, method: ?string, path: ?string} $filters
      * @return list<list<string>>
      */
@@ -111,7 +115,7 @@ final class route_list_command
         return $rows;
     }
 
-    /** [class, method], "class:method", invokable class or closure → short text. */
+    /** Short text for the handler: [class, method], "class:method", a class with __invoke() or a function. */
     private function handler(mixed $handler): string
     {
         if ($handler instanceof \Closure) {
@@ -136,6 +140,8 @@ final class route_list_command
     }
 
     /**
+     * Builds one line of the table, with aligned columns.
+     *
      * @param list<string> $cells
      * @param list<int>    $widths
      */

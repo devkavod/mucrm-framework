@@ -48,6 +48,45 @@ class notifier_test extends TestCase
         $this->assertCount(1, mail_fake::sent());
     }
 
+    public function test_queue_that_refuses_the_notification_is_a_failure_of_the_channel(): void
+    {
+        \MUCRM\engine\queue\queue::set_driver(new class implements \MUCRM\engine\queue\queue_driver {
+            public function push(\MUCRM\engine\queue\job $job, int $delay = 0): bool
+            {
+                return false;
+            }
+
+            public function reserve(?string $queueName): ?object
+            {
+                return null;
+            }
+
+            public function delete(object $jobRow): void
+            {
+            }
+
+            public function release(object $jobRow, int $delaySeconds, string $error): void
+            {
+            }
+
+            public function fail(object $jobRow, string $error): bool
+            {
+                return false;
+            }
+        });
+
+        try {
+            $notification        = new probe_notification();
+            $notification->queue = true;
+            (new probe_user('ana@exemplo.com'))->notify($notification);
+
+            $this->assertSame(['mail', 'webhook'], array_column(notifier::failures(), 'channel'));
+            $this->assertStringContainsString('A fila recusou', notifier::failures()[0]['error']);
+        } finally {
+            \MUCRM\engine\queue\queue::set_driver(null);
+        }
+    }
+
     public function test_channel_failure_does_not_stop_others(): void
     {
         mail_fake::fake();

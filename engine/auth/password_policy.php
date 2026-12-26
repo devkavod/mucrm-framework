@@ -19,10 +19,10 @@ use MUCRM\engine\support\log;
  *       'uncompromised' => true,    // refuse a password that showed up in a breach
  *   ],
  *
- * The breach check uses k-anonymity (Have I Been Pwned): only the first 5
- * characters of the password's SHA-1 leave the server; the password and the full hash never do. If the
- * service does not answer, the password is accepted (and a warning is logged): signup does not stop
- * because of an outside service.
+ * The breach check (Have I Been Pwned) does not reveal the password: only the first 5
+ * characters of its SHA-1 leave the server, and the comparison is done here. If the service does
+ * not answer, the password is accepted and a warning goes to the log, so an outside service
+ * never stops a signup.
  */
 final class password_policy
 {
@@ -138,7 +138,7 @@ final class password_policy
         $suffix = substr($hash, 5);
 
         try {
-            // Add-Padding: the response includes dummy lines, so the size does not reveal the prefix.
+            // Add-Padding: the response comes with fake lines, so its size does not show what was asked.
             $response = http::with_headers(['Add-Padding' => 'true', 'User-Agent' => 'MUCRM-Framework'])
                 ->timeout(5)
                 ->get(self::endpoint() . $prefix);
@@ -166,6 +166,8 @@ final class password_policy
     }
 
     /**
+     * Turns every option into the expected type, with sensible minimums.
+     *
      * @param array<string, mixed> $policy
      * @return array{min: int, max: int, letters: bool, mixed_case: bool, numbers: bool, symbols: bool, uncompromised: bool}
      */

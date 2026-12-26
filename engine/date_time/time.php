@@ -5,18 +5,24 @@ namespace MUCRM\engine\date_time;
 use DateTime;
 use Exception;
 use JsonSerializable;
+use MUCRM\engine\support\translator;
 
 /**
+ * Date and time with short methods to add, subtract, compare and format.
+ *
+ *   time::now()->add_days(7)->to_br();   // '31/12/2026 18:30:00'
+ *
+ * The add_*, sub_*, start_of_* and end_of_* methods change this same object and return it, so
+ * the calls can be chained. To keep the original date, use clone first.
+ *
  * @method self modify(string $modifier)
- * @method bool before($date)
- * @method bool after($date)
  */
 class time extends DateTime implements JsonSerializable
 {
     /**
-     * Cria uma instância com o tempo atual.
-     * @param mixed $timezone Timezone opcional.
-     * @return self Instância de Time com o tempo atual.
+     * The current date and time.
+     *
+     * @param mixed $timezone Time zone (optional).
      */
     public static function now($timezone = null): self
     {
@@ -24,10 +30,11 @@ class time extends DateTime implements JsonSerializable
     }
 
     /**
-     * Cria uma instância a partir de uma string (ex: do SQL Server).
-     * @param mixed $time String para parsear.
-     * @param mixed $timezone Timezone opcional.
-     * @return self Instância de Time parseada.
+     * Builds a date from a text (e.g. a value read from the database) or from another DateTime.
+     *
+     * @param mixed $time     Text or DateTime.
+     * @param mixed $timezone Time zone (optional; a DateTime keeps its own).
+     * @return self|null null when the value is null or is not a valid date.
      */
     public static function parse($time, $timezone = null): ?self
     {
@@ -45,9 +52,7 @@ class time extends DateTime implements JsonSerializable
     }
 
     /**
-     * Adiciona dias à data atual.
-     * @param int $days Número de dias para adicionar.
-     * @return self Instância de Time com os dias adicionados.
+     * Adds days to this date.
      */
     public function add_days(int $days): self
     {
@@ -57,9 +62,7 @@ class time extends DateTime implements JsonSerializable
     }
 
     /**
-     * Subtrai dias da data atual.
-     * @param int $days Número de dias para subtrair.
-     * @return self Instância de Time com os dias subtraídos.
+     * Subtracts days from this date.
      */
     public function sub_days(int $days): self
     {
@@ -69,9 +72,8 @@ class time extends DateTime implements JsonSerializable
     }
 
     /**
-     * Adiciona meses à data atual.
-     * @param int $months Número de meses para adicionar.
-     * @return self Instância de Time com os meses adicionados.
+     * Adds months to this date. A day that does not exist in the new month moves to the next one
+     * (January 31 + 1 month = March 3).
      */
     public function add_months(int $months): self
     {
@@ -81,9 +83,8 @@ class time extends DateTime implements JsonSerializable
     }
 
     /**
-     * Subtrai meses da data atual.
-     * @param int $months Número de meses para subtrair.
-     * @return self Instância de Time com os meses subtraídos.
+     * Subtracts months from this date. A day that does not exist in the new month moves to the next one
+     * (March 31 - 1 month = March 3).
      */
     public function sub_months(int $months): self
     {
@@ -93,9 +94,7 @@ class time extends DateTime implements JsonSerializable
     }
 
     /**
-     * Adiciona anos à data atual.
-     * @param int $years Número de anos para adicionar.
-     * @return self Instância de Time com os anos adicionados.
+     * Adds years to this date.
      */
     public function add_years(int $years): self
     {
@@ -105,9 +104,7 @@ class time extends DateTime implements JsonSerializable
     }
 
     /**
-     * Subtrai anos da data atual.
-     * @param int $years Número de anos para subtrair.
-     * @return self Instância de Time com os anos subtraídos.
+     * Subtracts years from this date.
      */
     public function sub_years(int $years): self
     {
@@ -117,9 +114,7 @@ class time extends DateTime implements JsonSerializable
     }
 
     /**
-     * Adiciona horas à data atual.
-     * @param int $hours Número de horas para adicionar.
-     * @return self Instância de Time com as horas adicionadas.
+     * Adds hours to this date.
      */
     public function add_hours(int $hours): self
     {
@@ -129,9 +124,7 @@ class time extends DateTime implements JsonSerializable
     }
 
     /**
-     * Subtrai horas da data atual.
-     * @param int $hours Número de horas para subtrair.
-     * @return self Instância de Time com as horas subtraídas.
+     * Subtracts hours from this date.
      */
     public function sub_hours(int $hours): self
     {
@@ -141,9 +134,7 @@ class time extends DateTime implements JsonSerializable
     }
 
     /**
-     * Adiciona minutos à data atual.
-     * @param int $minutes Número de minutos para adicionar.
-     * @return self Instância de Time com os minutos adicionados.
+     * Adds minutes to this date.
      */
     public function add_minutes(int $minutes): self
     {
@@ -153,9 +144,7 @@ class time extends DateTime implements JsonSerializable
     }
 
     /**
-     * Subtrai minutos da data atual.
-     * @param int $minutes Número de minutos para subtrair.
-     * @return self Instância de Time com os minutos subtraídos.
+     * Subtracts minutes from this date.
      */
     public function sub_minutes(int $minutes): self
     {
@@ -165,8 +154,7 @@ class time extends DateTime implements JsonSerializable
     }
 
     /**
-     * Define a data para o início do dia (00:00:00).
-     * @return self Instância de Time no início do dia.
+     * Moves this date to the start of the day (00:00:00).
      */
     public function start_of_day(): self
     {
@@ -176,8 +164,7 @@ class time extends DateTime implements JsonSerializable
     }
 
     /**
-     * Define a data para o final do dia (23:59:59).
-     * @return self Instância de Time no final do dia.
+     * Moves this date to the end of the day (23:59:59).
      */
     public function end_of_day(): self
     {
@@ -187,8 +174,7 @@ class time extends DateTime implements JsonSerializable
     }
 
     /**
-     * Define a data para o início da semana (segunda-feira 00:00:00).
-     * @return self Instância de Time no início da semana.
+     * Moves this date to the start of the week (Monday, 00:00:00).
      */
     public function start_of_week(): self
     {
@@ -198,8 +184,7 @@ class time extends DateTime implements JsonSerializable
     }
 
     /**
-     * Define a data para o final da semana (domingo 23:59:59).
-     * @return self Instância de Time no final da semana.
+     * Moves this date to the end of the week (Sunday, 23:59:59).
      */
     public function end_of_week(): self
     {
@@ -209,8 +194,7 @@ class time extends DateTime implements JsonSerializable
     }
 
     /**
-     * Define a data para o início do mês (primeiro dia 00:00:00).
-     * @return self Instância de Time no início do mês.
+     * Moves this date to the first day of the month (00:00:00).
      */
     public function start_of_month(): self
     {
@@ -220,8 +204,7 @@ class time extends DateTime implements JsonSerializable
     }
 
     /**
-     * Define a data para o final do mês (último dia 23:59:59).
-     * @return self Instância de Time no final do mês.
+     * Moves this date to the last day of the month (23:59:59).
      */
     public function end_of_month(): self
     {
@@ -231,10 +214,10 @@ class time extends DateTime implements JsonSerializable
     }
 
     /**
-     * Verifica se a data atual está entre duas datas.
-     * @param mixed $start Data inicial (pode ser string ou objeto DateTime).
-     * @param mixed $end Data final (pode ser string ou objeto DateTime).
-     * @return bool Retorna true se a data atual estiver entre as datas de início e fim (inclusive), false caso contrário.
+     * Is this date between the two dates? A date equal to one of them counts.
+     *
+     * @param mixed $start First date (text or DateTime).
+     * @param mixed $end   Last date (text or DateTime).
      */
     public function is_between($start, $end): bool
     {
@@ -245,8 +228,7 @@ class time extends DateTime implements JsonSerializable
     }
 
     /**
-     * Verifica se a data atual é passada.
-     * @return bool Retorna true se a data atual for passada, false caso contrário.
+     * Is this date before now?
      */
     public function is_past(): bool
     {
@@ -254,8 +236,7 @@ class time extends DateTime implements JsonSerializable
     }
 
     /**
-     * Verifica se a data atual é futura.
-     * @return bool Retorna true se a data atual for futura, false caso contrário.
+     * Is this date after now?
      */
     public function is_future(): bool
     {
@@ -263,8 +244,7 @@ class time extends DateTime implements JsonSerializable
     }
 
     /**
-     * Verifica se a data atual é hoje.
-     * @return bool Retorna true se a data atual for hoje, false caso contrário.
+     * Is this date today (at any time of the day)?
      */
     public function is_today(): bool
     {
@@ -272,8 +252,7 @@ class time extends DateTime implements JsonSerializable
     }
 
     /**
-     * Retorna a data atual em formato SQL (Y-m-d\TH:i:s).
-     * @return string Data atual em formato SQL.
+     * The date in the format the database accepts: '2026-12-31T18:30:00'.
      */
     public function to_sql(): string
     {
@@ -281,8 +260,7 @@ class time extends DateTime implements JsonSerializable
     }
 
     /**
-     * Retorna a data atual em formato Brasileiro (d/m/Y H:i:s).
-     * @return string Data atual em formato Brasileiro.
+     * Date and time in the Brazilian format: '31/12/2026 18:30:00'.
      */
     public function to_br(): string
     {
@@ -290,8 +268,7 @@ class time extends DateTime implements JsonSerializable
     }
 
     /**
-     * Retorna a data atual em formato Brasileiro (d/m/Y).
-     * @return string Data atual em formato Brasileiro.
+     * Only the date, in the Brazilian format: '31/12/2026'.
      */
     public function to_date_br(): string
     {
@@ -299,8 +276,7 @@ class time extends DateTime implements JsonSerializable
     }
 
     /**
-     * Retorna a hora atual em formato (H:i:s).
-     * @return string Hora atual em formato (H:i:s).
+     * Only the time: '18:30:00'.
      */
     public function to_time(): string
     {
@@ -308,46 +284,34 @@ class time extends DateTime implements JsonSerializable
     }
 
     /**
-     * Calcula a diferença entre a data atual e a data atual em formato amigável.
-     * @return string Diferença entre a data atual e a data atual em formato amigável.
+     * How long until this date, or since it, in words and in the current language (the texts are in
+     * lang/{language}/dates.php): "2 days ago", "in 3 hours", "yesterday".
      */
     public function diff_for_humans(): string
     {
-        $now    = new DateTime();
-        $diff   = $now->diff($this);
-        $isPast = $this < $now;
-        $prefix = $isPast ? 'há ' : 'em ';
+        $now       = new DateTime();
+        $diff      = $now->diff($this);
+        $direction = $this < $now ? 'past' : 'future';
 
-        if ($diff->y > 0) {
-            return $prefix . $diff->y . ' ano' . ($diff->y > 1 ? 's' : '');
-        }
+        $units = ['year' => $diff->y, 'month' => $diff->m, 'day' => $diff->d, 'hour' => $diff->h, 'minute' => $diff->i];
 
-        if ($diff->m > 0) {
-            return $prefix . $diff->m . ' mê' . ($diff->m > 1 ? 'ses' : 's');
-        }
-
-        if ($diff->d > 0) {
-            if ($diff->d === 1) {
-                return $isPast ? 'ontem' : 'amanhã';
+        foreach ($units as $unit => $count) {
+            if ($count === 0) {
+                continue;
             }
 
-            return $prefix . $diff->d . ' dia' . ($diff->d > 1 ? 's' : '');
+            if ($unit === 'day' && $count === 1) {
+                return translator::get($direction === 'past' ? 'dates.yesterday' : 'dates.tomorrow');
+            }
+
+            return translator::choice("dates.{$direction}.{$unit}", $count);
         }
 
-        if ($diff->h > 0) {
-            return $prefix . $diff->h . ' hora' . ($diff->h > 1 ? 's' : '');
-        }
-
-        if ($diff->i > 0) {
-            return $prefix . $diff->i . ' minuto' . ($diff->i > 1 ? 's' : '');
-        }
-
-        return 'agora mesmo';
+        return translator::get('dates.now');
     }
 
     /**
-     * Retorna a data atual em formato SQL.
-     * @return string Data atual em formato SQL.
+     * Used when the date is printed or joined to a text: the same format as to_sql().
      */
     public function __toString(): string
     {
@@ -355,8 +319,7 @@ class time extends DateTime implements JsonSerializable
     }
 
     /**
-     * Retorna a data atual em formato SQL.
-     * @return string Data atual em formato SQL.
+     * Used by json_encode(): the same format as to_sql().
      */
     public function jsonSerialize(): mixed
     {

@@ -6,8 +6,8 @@ use MUCRM\engine\http\status;
 use MUCRM\engine\support\url_signer;
 
 /**
- * Middleware signed: the route opens only through a signed URL (to('route')->signed())
- * and within the deadline. A tampered or expired link returns 403.
+ * Middleware signed: the route opens only with a link created by to('route')->signed(), before
+ * it expires. The signature shows that nobody changed the link. Changed or expired: 403.
  *
  *   uri::get('/newsletter/{customer}/leave', [newsletter_handler::class, 'leave'])
  *       ->name('newsletter.leave')
@@ -21,6 +21,7 @@ class signed extends middleware
 {
     protected string $alias = 'signed';
 
+    /** Checks the signature and the expiry of the link. */
     public function handle(): bool
     {
         $result = url_signer::check_request();
@@ -39,8 +40,7 @@ class signed extends middleware
      */
     private static function reject(string $message): void
     {
-        $path      = \MUCRM\engine\support\url_manager::request_path();
-        $wantsJson = $path === '/api' || str_starts_with($path, '/api/')
+        $wantsJson = \MUCRM\engine\support\url_manager::is_api_path()
             || (function_exists('request') && request()->expects_json());
 
         if (!\MUCRM\engine\http\headers::sent()) {

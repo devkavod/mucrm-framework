@@ -154,7 +154,7 @@ use MUCRM\http\web\handlers\home_handler;
 
 uri::get('/', [home_handler::class, 'index'])->name('home');
 
-uri::group(['prefix' => 'admin', 'middleware' => ['admin']], function () {
+uri::group(['prefix' => 'admin', 'middleware' => ['auth:user']], function () {
     // rotas protegidas
 });
 ```
@@ -203,7 +203,7 @@ mostra as seis rotas prontas para colar no `routes/web.php`.
 
 Pastas e arquivos PHP em `snake_case`; componentes Vue/React em `PascalCase`. Na stack php, as
 views `.mucrm.php` ficam na raiz do tema (e em `app/modules/{modulo}/views/` nos módulos); só
-vue e react usam pasta própria. A pasta `php/` das versões 2.3 a 2.5 continua sendo lida. Nenhum gerador sobrescreve: se um dos
+vue e react usam pasta própria. Nenhum gerador sobrescreve: se um dos
 arquivos já existir, nada é criado e o comando lista os que existem.
 
 ## Inertia (Vue ou React)
@@ -318,9 +318,10 @@ As configurações ficam em `config/`. As principais chaves de `config/system.ph
 
 | Chave                          | Descrição                                               |
 |--------------------------------|---------------------------------------------------------|
-| `app_key`                      | Chave secreta da aplicação (assinatura da fila)         |
+| `app_key`                      | Chave secreta: cifra dados e assina a fila e as URLs    |
+| `url`                          | Endereço do site. Obrigatória em produção               |
 | `environment`                  | `local` ou `production`                                 |
-| `timestamp`                    | Fuso horário da aplicação (ex.: `America/Sao_Paulo`)    |
+| `timezone`                     | Fuso horário da aplicação (ex.: `America/Sao_Paulo`)    |
 | `database.default`             | Driver padrão: `sqlsrv`, `dblib`, `mysql` ou `pgsql`    |
 | `database.{driver}.connection` | Host, porta, banco, usuário e senha                     |
 
@@ -415,8 +416,9 @@ php mucrm about    # versão, ambiente, banco (conecta?), cache, pastas graváve
 O `about` termina com o que precisa de atenção: banco que não conecta, `APP_KEY` vazia,
 debug ligado em produção, chaves do `.env.example` que faltam no `.env`, site em manutenção.
 
-`GET /up` responde `200 {"status":"ok","database":"ok"}` quando o site e o banco estão no ar,
-e `503` quando o banco não responde. Use no monitor de uptime e no painel de deploy. Não
+`GET /up` responde `200` quando está tudo no ar e `503` quando uma checagem essencial falha
+(banco, cache em Redis, fila, storage, disco e WebSocket, conforme `system.health.checks`).
+Use no monitor de uptime e no painel de deploy. Não
 precisa registrar nada; uma rota `/up` do próprio projeto vale no lugar dela.
 
 ## Permissões por módulo
@@ -512,9 +514,11 @@ composer test
 
 Os testes ficam em `tests/` e rodam no GitHub Actions a cada push e pull request.
 
-Os testes de banco real (`live_database`) só rodam com as variáveis de ambiente
-`MUCRM_TEST_MYSQL_DSN` / `MUCRM_TEST_SQLSRV_DSN` (e `_USER` / `_PASS`). Use um banco
-descartável: eles criam tabelas `mucrm_t_*`.
+Os testes com serviços reais só rodam com as variáveis de ambiente do serviço:
+`MUCRM_TEST_MYSQL_*`, `MUCRM_TEST_PGSQL_*`, `MUCRM_TEST_SQLSRV_*` e `MUCRM_TEST_DBLIB_*`
+(`DSN`, `USER`, `PASS`), `MUCRM_TEST_REDIS_*` (`HOST`, `PORT`) e `MUCRM_TEST_S3_*`. O
+[ci.yml](.github/workflows/ci.yml) mostra todas preenchidas. Use serviços descartáveis: os
+testes criam e apagam bancos `mucrm_t_*`.
 
 ## Documentação
 

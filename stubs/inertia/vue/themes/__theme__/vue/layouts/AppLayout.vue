@@ -2,8 +2,8 @@
 import { Link, usePage } from '@inertiajs/vue3'
 import { bootFromPage, hydrateFromWindow } from '@mucrm/lang.js'
 
-// MUCRM Translator Initialization: bootFromPage + hydrateFromWindow.
-// Pages only import { t }. Flash: Toaster + router.on('flash') in app.js.
+// bootFromPage() sets the language, and hydrateFromWindow() loads the texts that came in the HTML.
+// The pages only need import { t }. The messages of res()->success() and the others are shown by app.js.
 const page = usePage()
 bootFromPage(page.props)
 hydrateFromWindow()

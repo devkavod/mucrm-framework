@@ -144,13 +144,21 @@ PHP);
             'timeout'       => 10,
         ]]);
 
-        $body = (string) @file_get_contents("http://127.0.0.1:{$port}{$path}", false, $context);
+        // Os cabeçalhos vêm do stream: a variável $http_response_header é obsoleta no PHP 8.5.
+        $stream = @fopen("http://127.0.0.1:{$port}{$path}", 'r', false, $context);
+        $head   = [];
+        $body   = '';
 
-        /** @var list<string> $http_response_header */
-        $status   = (int) (explode(' ', $http_response_header[0] ?? 'HTTP/1.1 0')[1] ?? 0);
+        if ($stream !== false) {
+            $head = stream_get_meta_data($stream)['wrapper_data'] ?? [];
+            $body = (string) stream_get_contents($stream);
+            fclose($stream);
+        }
+
+        $status   = (int) (explode(' ', $head[0] ?? 'HTTP/1.1 0')[1] ?? 0);
         $received = [];
 
-        foreach (array_slice($http_response_header, 1) as $line) {
+        foreach (array_slice($head, 1) as $line) {
             if (str_contains($line, ':')) {
                 [$name, $value] = explode(':', $line, 2);
                 $received[strtolower(trim($name))] = trim($value);

@@ -136,7 +136,7 @@ final class asset_server
         return self::TYPES[strtolower(pathinfo($file, PATHINFO_EXTENSION))] ?? 'application/octet-stream';
     }
 
-    /** Sends the file with browser cache (ETag and Last-Modified, answers 304). */
+    /** Sends the file and lets the browser keep a copy; when the copy is still good, answers 304. */
     private static function send(string $file, bool $head): void
     {
         $modified = (int) filemtime($file);

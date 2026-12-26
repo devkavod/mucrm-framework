@@ -3,8 +3,8 @@
 namespace MUCRM\engine\support;
 
 /**
- * Stops the app from treating static files as routes.
- * Runs before routing so asset paths are not handled as dynamic routes.
+ * Answers 404 for a static file (image, CSS, JavaScript) that does not exist.
+ * Runs before the router, so the app does not look for a route for it.
  */
 class asset_guard
 {
@@ -23,12 +23,10 @@ class asset_guard
     private static ?array $flattened = null;
 
     /**
-     * Checks the request path.
+     * Checks the address of the request. If it ends in one of the extensions above, answers
+     * 404 and ends the script.
      *
-     * If the path ends in a protected extension, the script stops with a 404.
-     * That keeps the router from spending memory on files that are missing or static.
-     *
-     * @param string $path Path (URI) of the current request.
+     * @param string $path Path of the current request (/images/logo.png).
      */
     public static function enforce(string $path): void
     {

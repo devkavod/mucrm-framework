@@ -5,19 +5,22 @@ namespace MUCRM\engine\console;
 use MUCRM\engine\queue\worker;
 
 /**
- * jobs:restart — asks each running jobs:work to exit after the current job. The
- * supervisor (or systemd) starts another one, already on the new code and config.
+ * jobs:restart — asks each running jobs:work to stop after the current job. The
+ * program that keeps it running (supervisor, systemd) starts another one, with the new code
+ * and config.
  *
  *   php mucrm jobs:restart
  *
  * websocket:serve also restarts, and the browsers connect again by themselves.
  *
- * Run it after a deploy or after changing .env. The request lives in
+ * Run it after a deploy or after changing .env. The request is written in
  * storage/framework/queue-restart: with several servers, run it on each one.
  */
 final class jobs_restart_command
 {
     /**
+     * Runs the command and returns the exit code: 0 when all went well.
+     *
      * @param list<string> $argv
      */
     public function handle(array $argv, output $out): int

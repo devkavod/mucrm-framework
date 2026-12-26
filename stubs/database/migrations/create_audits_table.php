@@ -5,7 +5,7 @@ use MUCRM\engine\schema\blueprint;
 use MUCRM\engine\schema\schema;
 
 /**
- * Audit trail (auditable trait): who changed what, when, and from where.
+ * Change history (auditable trait): who changed what, when, and from where.
  * Read by the MUCRM\engine\audit\audit model and by $record->audits.
  */
 return new class extends migration

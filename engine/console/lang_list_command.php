@@ -5,13 +5,15 @@ namespace MUCRM\engine\console;
 use MUCRM\engine\support\translator;
 
 /**
- * lang:list — locales discovered under engine/lang and lang/.
+ * lang:list — lists the languages found in engine/lang and in the project's lang/.
  *
  *   php mucrm lang:list
  */
 final class lang_list_command
 {
     /**
+     * Runs the command and returns the exit code: 0 when all went well.
+     *
      * @param list<string> $argv
      */
     public function handle(array $argv, output $out): int

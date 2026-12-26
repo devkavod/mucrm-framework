@@ -1,6 +1,6 @@
 /**
- * url and assets come from the page's data-mucrm div.
- * routes come from the bundle (virtual:mucrm-routes), not the HTML.
+ * Prepares window.MUCRM. The site addresses come from the data-mucrm div of the page, and the
+ * routes come with the built JavaScript (virtual:mucrm-routes), not in the HTML.
  */
 export function boot(routes) {
     const fromDom = readRoot()

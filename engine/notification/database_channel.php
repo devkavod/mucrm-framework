@@ -6,22 +6,25 @@ use MUCRM\engine\database\connection;
 use RuntimeException;
 
 /**
- * Writes a row to the notifications table (id, type, notifiable_type,
- * notifiable_id, data, created_at). The migration lives in the app.
- * With $queue = true, the row is built now and written by the worker.
+ * Saves the notification in the notifications table (id, type, notifiable_type, notifiable_id,
+ * data, created_at). The migration belongs to the app.
+ * With $queue = true, the row is prepared now and the worker saves it.
  */
 final class database_channel implements queueable_channel
 {
+    /** Saves the notification now. */
     public function send(object $notifiable, notification $notification): void
     {
         $this->deliver(self::prepare($notifiable, $notification));
     }
 
+    /** Prepares the row and leaves the saving to the worker. */
     public function queue(object $notifiable, notification $notification): void
     {
         send_notification_job::push_for('database', self::prepare($notifiable, $notification), $notification);
     }
 
+    /** Saves the row prepared by send() or queue(). */
     public function deliver(array $prepared): void
     {
         connection::get_instance()->statement(

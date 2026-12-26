@@ -1,23 +1,23 @@
-/** URL de um arquivo em public/ (igual ao src() do PHP). */
+/** URL of a file in public/ (same as src() in PHP). */
 export declare function src(file?: string): string
 
-/** Mesmo que src(). */
+/** Same as src(). */
 export declare function asset(file?: string): string
 
 /**
- * URL de um arquivo enviado (upload), no disco padrão do config/storage.php (public/uploads,
- * R2, S3...). Igual ao storage_url() do PHP. Link completo volta como está; vazio devolve ''.
+ * URL of an uploaded file, on the default disk of config/storage.php (public/uploads, R2,
+ * S3...). Same as storage_url() in PHP. A full link comes back as it is; empty returns ''.
  */
 export declare function storage_url(path?: string | null): string
 
-/** URL de um arquivo em public/assets/. */
+/** URL of a file in public/assets/. */
 export declare function resource(file?: string): string
 
-/** URL de um arquivo em themes/{tema ativo}/assets/. */
+/** URL of a file in themes/{active theme}/assets/. */
 export declare function theme_src(file?: string): string
 
-/** Mesmo que theme_src(). */
+/** Same as theme_src(). */
 export declare function theme_asset(file?: string): string
 
-/** URL de um arquivo em app/modules/{módulo}/views/assets/ (/modules/{módulo}/assets/...). */
+/** URL of a file in app/modules/{module}/views/assets/ (/modules/{module}/assets/...). */
 export declare function plugin_src(plugin: string, file?: string): string

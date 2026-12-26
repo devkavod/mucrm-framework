@@ -11,7 +11,7 @@ namespace MUCRM\engine\database\factories;
  *   $this->fake->cnpj();           // "11.222.333/0001-81" (passes the cnpj rule)
  *   $this->fake->decimal(10, 500); // "237.40"
  *
- * With a seed, the same values on every run (a failing test fails the same way):
+ * With a seed (a starting number), every run gives the same values, so a failing test fails the same way:
  *
  *   new fake(2026)
  */
@@ -59,18 +59,18 @@ final class fake
     ];
 
     /**
-     * Seeded generator state (32-bit xorshift, local to this object: it does not touch
-     * the rest of the app's mt_rand()). null: no seed, uses random_int().
+     * Current number of the generator used with a seed. It is kept only in this object, so it does
+     * not affect mt_rand() in the rest of the app. null: no seed, uses random_int().
      */
     private ?int $state = null;
 
-    /** Counter for unique values (emails) across the whole process: two factories do not collide. */
+    /** Counter that makes the emails unique in the whole process, even between two factories. */
     private static int $unique = 0;
 
     public function __construct(?int $seed = null)
     {
         if ($seed !== null) {
-            // Mixes the seed so 0, 1, 2... do not start out looking alike (and never 0).
+            // Mixes the seed so that close numbers (0, 1, 2...) do not give similar values. It is never 0.
             $this->state = (($seed * 2654435761) ^ 0x9E3779B9) & 0xFFFFFFFF ?: 1;
         }
     }
@@ -83,7 +83,7 @@ final class fake
         return $this->int($min, $max);
     }
 
-    /** Value with decimal places, as text (like the decimal cast: no lost cents). */
+    /** Number with decimal places, as text, so no cents are lost. */
     public function decimal(float|int $min = 0, float|int $max = 1000, int $places = 2): string
     {
         $scale = 10 ** $places;
@@ -116,7 +116,7 @@ final class fake
         return $items[$this->int(0, count($items) - 1)];
     }
 
-    /** Digit sequence (zero-padded). */
+    /** Text with this many random digits (it may start with zero). */
     public function digits(int $length): string
     {
         $digits = '';
@@ -130,21 +130,25 @@ final class fake
 
     // People and companies
 
+    /** A first name. */
     public function first_name(): string
     {
         return $this->element(self::FIRST_NAMES);
     }
 
+    /** A last name. */
     public function last_name(): string
     {
         return $this->element(self::LAST_NAMES);
     }
 
+    /** First and last name. */
     public function name(): string
     {
         return $this->first_name() . ' ' . $this->last_name();
     }
 
+    /** A company name, such as "Mercado Bom Preço Ltda". */
     public function company(): string
     {
         return $this->element(self::COMPANY_KINDS) . ' ' . $this->element(self::COMPANY_NAMES)
@@ -214,7 +218,7 @@ final class fake
             : $base;
     }
 
-    /** Mobile number with a capital-city area code: (11) 98765-4321. */
+    /** Mobile number with the area code of a state capital: (11) 98765-4321. */
     public function phone(): string
     {
         $ddd = $this->element(self::CITIES)[2];
@@ -224,16 +228,19 @@ final class fake
 
     // Address
 
+    /** Postal code: 01234-567. */
     public function cep(): string
     {
         return (string) $this->int(10000, 99999) . '-' . $this->digits(3);
     }
 
+    /** Street and number. */
     public function street_address(): string
     {
         return $this->element(self::STREETS) . ', ' . $this->int(10, 2999);
     }
 
+    /** Name of a city. */
     public function city(): string
     {
         return $this->element(self::CITIES)[0];
@@ -247,11 +254,13 @@ final class fake
 
     // Text
 
+    /** One word. */
     public function word(): string
     {
         return $this->element(self::WORDS);
     }
 
+    /** A sentence with this many words. */
     public function sentence(int $words = 6): string
     {
         $list = [];
@@ -301,7 +310,7 @@ final class fake
         return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($bytes), 4));
     }
 
-    /** Integer between $min and $max: random_int() without a seed; xorshift with one. */
+    /** Integer between $min and $max: from random_int() or, with a seed, from next(). */
     private function int(int $min, int $max): int
     {
         if ($min > $max) {
@@ -314,13 +323,13 @@ final class fake
 
         $range = $max - $min + 1;
 
-        // A range wider than 31 bits (dates in seconds, for example): combine two draws.
+        // One draw has 32 bits. For a very wide range (dates in seconds, for example), join two.
         $value = $range > 0x7FFFFFFF ? (($this->next() << 30) ^ $this->next()) : $this->next();
 
         return $min + ($value % $range);
     }
 
-    /** Next xorshift number (32 bits). */
+    /** Next number of the generator with a seed (xorshift, a simple calculation on 32 bits). */
     private function next(): int
     {
         $x = (int) $this->state;

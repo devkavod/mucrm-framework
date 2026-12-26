@@ -3,7 +3,7 @@
 namespace MUCRM\engine\support\validation;
 
 /**
- * Text format: regex, uuid, ip, json, date_format, and digits.
+ * Rules for the format of a text: regex (a pattern), uuid, ip, json, date_format, and digits.
  *
  *   'code'       => ['required', 'regex:/^[A-Z]{3}-\d{4}$/'],   // regex with | or ,: use a list
  *   'birth_date' => 'required|date_format:d/m/Y',
@@ -11,19 +11,19 @@ namespace MUCRM\engine\support\validation;
  */
 trait format_rules
 {
-    /** Matches the expression (regex:/^[A-Z]+$/). An invalid expression is the author's mistake. */
+    /** Matches the pattern (regex:/^[A-Z]+$/). An invalid pattern throws an error. */
     private function rule_regex(mixed $value, array $params, string $path): bool
     {
         return $this->match_regex($value, $params[0] ?? '') === 1;
     }
 
-    /** Does not match the expression. */
+    /** Does not match the pattern. */
     private function rule_not_regex(mixed $value, array $params, string $path): bool
     {
         return $this->match_regex($value, $params[0] ?? '') === 0;
     }
 
-    /** UUID as text (any version): 8-4-4-4-12 hex digits. */
+    /** UUID (any version): 32 digits (0-9, a-f) in groups of 8-4-4-4-12. */
     private function rule_uuid(mixed $value, array $params, string $path): bool
     {
         return is_string($value)
@@ -63,7 +63,7 @@ trait format_rules
 
     /**
      * A date in exactly that format (date_format:d/m/Y). 31/02/2026 does not pass: PHP
-     * would turn it into 03/03, and the rule checks that the parsed date prints back as the same text.
+     * would turn it into 03/03, so the rule writes the date again and compares it with the original text.
      */
     private function rule_date_format(mixed $value, array $params, string $path): bool
     {
@@ -80,7 +80,10 @@ trait format_rules
         return is_string($value) && ctype_digit($value) && strlen($value) === (int) ($params[0] ?? 0);
     }
 
-    /** 1 matched, 0 did not (a value that is not text does not match). */
+    /**
+     * Returns 1 when the value matches the pattern and 0 when it does not. A value that is not text
+     * does not match.
+     */
     private function match_regex(mixed $value, string $pattern): int
     {
         if (!is_string($value) && !is_int($value) && !is_float($value)) {
@@ -96,14 +99,14 @@ trait format_rules
         return $result;
     }
 
-    /** Parses the date in the exact format, or null. */
+    /** Reads the date in this exact format; null when it does not follow it. */
     private static function parse_date_format(string $value, string $format): ?\DateTimeImmutable
     {
         if ($format === '') {
             return null;
         }
 
-        // '!' zeroes the parts the format does not include (time 00:00, not the current time).
+        // '!' sets what the format does not have to zero. Without it, the time would be the current one.
         $date   = \DateTimeImmutable::createFromFormat('!' . $format, $value);
         $errors = \DateTimeImmutable::getLastErrors();
 

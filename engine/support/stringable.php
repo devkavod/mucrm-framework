@@ -5,11 +5,11 @@ namespace MUCRM\engine\support;
 use JsonSerializable;
 
 /**
- * Fluent, immutable wrapper for string work.
+ * Text with methods you can chain.
  *
  * Created by the str('text') helper. Each method returns a NEW instance,
- * so the original value never changes. The transforms reuse
- * {@see str} — the logic is not copied here.
+ * so the original value never changes. The work is done by
+ * {@see str}.
  *
  *   str('  Relatório Mensal  ')->trim()->slug()->to_string();   // "relatorio-mensal"
  *   (string) str('ItemName')->snake();                         // "item_name"
@@ -51,19 +51,19 @@ class stringable implements JsonSerializable, \Stringable
         return new self(str::kebab($this->value));
     }
 
-    /** Limits the character count, appending $end when it cuts. */
+    /** Cuts at this number of characters and adds $end when it cuts. */
     public function limit(int $limit = 100, string $end = '...'): self
     {
         return new self(str::limit($this->value, $limit, $end));
     }
 
-    /** Limits the word count, appending $end when it cuts. */
+    /** Cuts at this number of words and adds $end when it cuts. */
     public function words(int $words = 100, string $end = '...'): self
     {
         return new self(str::words($this->value, $words, $end));
     }
 
-    /** Plain-text summary: strips HTML and cuts without breaking words. */
+    /** Short summary: removes the HTML and cuts between words. */
     public function excerpt(int $length = 160, string $end = '...'): self
     {
         return new self(str::excerpt($this->value, $length, $end));
@@ -93,7 +93,7 @@ class stringable implements JsonSerializable, \Stringable
         return new self(trim($this->value, $characters));
     }
 
-    /** Replaces occurrences (like str_replace()). */
+    /** Replaces one text with another (like str_replace()). */
     public function replace(string|array $search, string|array $replace): self
     {
         return new self(str_replace($search, $replace, $this->value));
@@ -111,25 +111,25 @@ class stringable implements JsonSerializable, \Stringable
         return new self(implode('', $values) . $this->value);
     }
 
-    /** Whether the text contains the snippet (an empty snippet returns false). */
+    /** Whether the text contains $needle (an empty $needle returns false). */
     public function contains(string $needle): bool
     {
         return $needle !== '' && str_contains($this->value, $needle);
     }
 
-    /** Whether the text starts with the snippet. */
+    /** Whether the text starts with $needle. */
     public function starts_with(string $needle): bool
     {
         return str_starts_with($this->value, $needle);
     }
 
-    /** Whether the text ends with the snippet. */
+    /** Whether the text ends with $needle. */
     public function ends_with(string $needle): bool
     {
         return str_ends_with($this->value, $needle);
     }
 
-    /** Character count. */
+    /** Number of characters. */
     public function length(): int
     {
         return mb_strlen($this->value);
@@ -159,7 +159,7 @@ class stringable implements JsonSerializable, \Stringable
         return $this->value;
     }
 
-    /** Serializes as the text itself. */
+    /** In JSON, becomes plain text. */
     public function jsonSerialize(): string
     {
         return $this->value;

@@ -59,6 +59,23 @@ class env_test extends TestCase
         $this->assertNull(env('9INVALIDO'));
     }
 
+    public function test_byte_order_mark_does_not_hide_the_first_variable(): void
+    {
+        $this->load("\u{FEFF}DB_HOST=10.0.0.5\r\nDB_PORT=3306");
+
+        $this->assertSame('10.0.0.5', env('DB_HOST'));
+        $this->assertSame('3306', env('DB_PORT'));
+    }
+
+    public function test_empty_value_with_a_comment_is_empty(): void
+    {
+        $this->load("DB_PASSWORD= # sem senha\nCOLOR=#fff\nTITLE=  Loja # nome");
+
+        $this->assertSame('', env('DB_PASSWORD', 'padrão'));
+        $this->assertSame('#fff', env('COLOR'));
+        $this->assertSame('Loja', env('TITLE'));
+    }
+
     public function test_special_words_become_php_values(): void
     {
         $this->load("A=true\nB=(false)\nC=null\nD=empty\nE=True\n");

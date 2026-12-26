@@ -4,7 +4,7 @@ namespace MUCRM\engine\support;
 
 /**
  * Text and path helpers (also available through the helpers and through
- * str('text'), which returns a stringable).
+ * str('text'), which lets you chain them).
  *
  *   str::slugfy('Relatório Mensal');   // "relatorio-mensal"
  *   str::snake('ItemName');           // "item_name"
@@ -12,7 +12,9 @@ namespace MUCRM\engine\support;
  */
 class str
 {
-    /** Latin accents → ASCII, used by slugfy() when the intl extension is missing. */
+    /**
+     * Accented letters and the plain ones that replace them. Used by slugfy() when PHP has no intl extension.
+     */
     public const LATIN_ASCII = [
         'À' => 'A', 'Á' => 'A', 'Â' => 'A', 'Ã' => 'A', 'Ä' => 'A', 'Å' => 'A', 'Æ' => 'AE', 'Ç' => 'C',
         'È' => 'E', 'É' => 'E', 'Ê' => 'E', 'Ë' => 'E', 'Ì' => 'I', 'Í' => 'I', 'Î' => 'I', 'Ï' => 'I',
@@ -26,7 +28,7 @@ class str
     ];
 
     /**
-     * Generates a UUID (version 4).
+     * Creates a UUID, a random id that does not repeat (version 4).
      */
     public static function uuid(): string
     {
@@ -40,8 +42,8 @@ class str
     }
 
     /**
-     * Whether the value is a UUID in text (8-4-4-4-12 hex digits), upper
-     * or lower case: SQL Server returns UNIQUEIDENTIFIER in upper case.
+     * Tells whether the value is a UUID: 32 digits (0-9, a-f) in groups of 8-4-4-4-12. Upper and
+     * lower case are accepted, because SQL Server returns it in upper case.
      *
      *   str::is_uuid('6f9619ff-8b86-d011-b42d-00c04fc964ff'); // true
      */
@@ -52,44 +54,43 @@ class str
     }
 
     /**
-     * Builds a slug from text: "Relatório Mensal" → "relatorio-mensal".
+     * Turns text into a slug, the form used in addresses: "Relatório Mensal" → "relatorio-mensal".
      *
      * @param string $text    Original text.
-     * @param string $divider Separator.
+     * @param string $divider What goes between the words.
      */
     public static function slugfy(string $text, string $divider = '-'): string
     {
-        // Folds accents to ASCII and lowercases.
-        // Example: "Água" -> "agua". Without the intl extension (common on shared hosting),
-        // it uses the Latin accent table.
+        // Remove the accents and use lower case: "Água" -> "agua". Without the intl extension
+        // (common on shared hosting), use the table above.
         $text = function_exists('transliterator_transliterate')
             ? (string) \transliterator_transliterate('Any-Latin; Latin-ASCII; Lower()', $text)
             : strtolower(strtr($text, self::LATIN_ASCII));
 
-        // Hyphen, underscore, and the divider itself separate words, like a space: they become a space
-        // before cleanup, so "galaxy-s24" stays "galaxy-s24" and does not become "galaxys24".
+        // Hyphen, underscore, and the divider separate words, so they become spaces first.
+        // Otherwise "galaxy-s24" would turn into "galaxys24".
         $text = str_replace(['-', '_', $divider], ' ', $text);
 
-        // Drops any character that is not a letter, a digit, or a space.
+        // Remove what is not a letter, a digit, or a space.
         $text = preg_replace('~[^\\pL\d\s]+~u', '', $text);
 
-        // Trim (clears spaces at the ends).
+        // Remove the spaces at the ends.
         $text = trim($text);
 
-        // Replaces runs of spaces with a single divider.
+        // Put one divider in place of each group of spaces.
         $text = preg_replace('~\\s+~', $divider, $text);
 
-        // Removes leftover dividers at the ends (for example "-text-").
+        // Remove dividers left at the ends (for example "-text-").
         $text = trim($text, $divider);
 
-        // Returns the cleaned text, or 'n-a' when it is empty.
+        // Text with no letter or digit gives 'n-a'.
         return empty($text) ? 'n-a' : $text;
     }
 
     /**
-     * Builds an absolute URL for a file inside the /public directory.
+     * Returns the full address of a file in the public folder.
      *
-     * @param string $file Path relative to the public directory (for example 'css/style.css').
+     * @param string $file Path inside the public folder (for example 'css/style.css').
      *
      * @return string Full URL for <link>, <script>, or <img> tags.
      */
@@ -99,10 +100,10 @@ class str
     }
 
     /**
-     * Builds an absolute URL for a static file in public/ (the site root):
+     * Returns the full address of a file in the public folder:
      * src('images/logo.png') → https://site.example/images/logo.png.
      *
-     * @param string $file Path relative to the public directory (for example 'css/style.css').
+     * @param string $file Path inside the public folder (for example 'css/style.css').
      */
     public static function src(string $file): string
     {
@@ -110,7 +111,7 @@ class str
     }
 
     /**
-     * Asset URL of the active theme (themes/{theme}/assets/...): /themes/{theme}/assets/...
+     * Returns the address of a file of the active theme (themes/{theme}/assets/...): /themes/{theme}/assets/...
      * Served by the asset_server (or the web server, after assets:publish).
      */
     public static function theme_src(?string $path = null): string
@@ -127,8 +128,9 @@ class str
     }
 
     /**
-     * Asset URL of a module (app/modules/{module}/views/assets/...): /modules/{module}/assets/...
-     * Served by the asset_server (or the web server, after assets:publish).
+     * Returns the address of a file of a module (app/modules/{module}/views/assets/...):
+     * /modules/{module}/assets/... Served by the asset_server (or the web server, after
+     * assets:publish).
      */
     public static function plugin_src(string $plugin, ?string $path = null): string
     {
@@ -144,7 +146,7 @@ class str
     }
 
     /**
-     * Builds an absolute URL for a file inside public/assets.
+     * Returns the full address of a file in public/assets.
      *
      * @param string $file Relative path (for example 'images/logo.png').
      */
@@ -154,7 +156,7 @@ class str
     }
 
     /**
-     * Finds and runs a module handler method.
+     * Runs a method of a module handler and returns its result.
      *
      * Format: module::handler@method (all lowercase snake_case)
      * Example: plug('post::web@index') → MUCRM\modules\post\handlers\web_handler::index()
@@ -205,7 +207,7 @@ class str
         return [];
     }
 
-    // Text transforms
+    // Changing text
 
     /**
      * Converts to StudlyCase: "item name" / "item_name" → "ItemName".
@@ -240,7 +242,8 @@ class str
             return '';
         }
 
-        // Splits words stuck together in camel/Studly (including acronyms: "HTMLParser" → "HTML Parser").
+        // Separate words written together, with capital letters: "ItemName" → "Item Name",
+        // "HTMLParser" → "HTML Parser".
         $value = preg_replace('/(\p{Ll}|\d)(\p{Lu})/u', '$1 $2', $value);
         $value = preg_replace('/(\p{Lu}+)(\p{Lu}\p{Ll})/u', '$1 $2', $value);
 
@@ -258,7 +261,7 @@ class str
     }
 
     /**
-     * Limits the number of characters (multibyte-safe).
+     * Cuts the text at this number of characters. A letter with an accent counts as one.
      */
     public static function limit(string $value, int $limit = 100, string $end = '...'): string
     {
@@ -270,7 +273,7 @@ class str
     }
 
     /**
-     * Limits the number of words.
+     * Cuts the text at this number of words.
      */
     public static function words(string $value, int $words = 100, string $end = '...'): string
     {
@@ -290,7 +293,7 @@ class str
     }
 
     /**
-     * Plain-text excerpt: strips HTML, normalizes spaces, and cuts without breaking words.
+     * Makes a short summary: removes the HTML and extra spaces, and cuts between words.
      */
     public static function excerpt(?string $text, int $length = 160, string $end = '...'): string
     {
@@ -312,7 +315,8 @@ class str
     }
 
     /**
-     * Generates a ULID (26 characters, time-sortable, Crockford base32).
+     * Creates a ULID: a random id with 26 letters and digits that starts with the time, so
+     * sorting by it puts the oldest first.
      */
     public static function ulid(): string
     {
@@ -339,7 +343,7 @@ class str
     }
 
     /**
-     * Cryptographically secure random alphanumeric string.
+     * Creates random text with letters and digits, safe for passwords and tokens.
      */
     public static function random(int $length = 16): string
     {
@@ -359,6 +363,8 @@ class str
     }
 
     /**
+     * Lists the class names plug() tries for this module and handler.
+     *
      * @return list<string>
      */
     private static function plug_handler_classes(string $module, string $handler): array

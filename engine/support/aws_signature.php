@@ -3,12 +3,13 @@
 namespace MUCRM\engine\support;
 
 /**
- * AWS Signature V4, with no SDK. Used by the S3 client and the SES mail driver.
+ * Signs requests to Amazon (AWS Signature V4) without installing the Amazon package. The
+ * signature proves who is calling. Used by the S3 client and the SES mail driver.
  *
  *   $auth = aws_signature::authorization($key, $secret, 'sa-east-1', 'ses',
  *       'POST', '/v2/email/outbound-emails', '', $headers, hash('sha256', $body), time());
  *
- *   // Presigned link (S3): the signature goes on the query, not the header.
+ *   // Presigned link (S3): the signature goes in the address itself, so a browser can open it.
  *   $query = aws_signature::presigned_query($key, $secret, 'us-east-1', 's3',
  *       'GET', 'minha-loja.s3.amazonaws.com', '/notas/0042.pdf', [], 600, time());
  */
@@ -18,11 +19,11 @@ final class aws_signature
     public const MAX_EXPIRES = 604800;
 
     /**
-     * Authorization header.
+     * Builds the Authorization header of a request.
      *
      * @param array<string, string> $headers Signed headers (include host and x-amz-date).
-     * @param string                $uri     Already-encoded path.
-     * @param string                $query   Canonical query string ('' when there is none).
+     * @param string                $uri     Path, already encoded for a URL.
+     * @param string                $query   Query string from canonical_query() ('' when there is none).
      */
     public static function authorization(
         string $key,
@@ -42,8 +43,8 @@ final class aws_signature
     }
 
     /**
-     * Query string of a presigned link (X-Amz-Algorithm ... X-Amz-Signature), already
-     * sorted and encoded. Only the host is signed and the body stays UNSIGNED-PAYLOAD,
+     * Builds the query string of a presigned link (X-Amz-Algorithm ... X-Amz-Signature), already
+     * sorted and encoded. Of the headers, only the host is signed, and the body is not (UNSIGNED-PAYLOAD),
      * as AWS requires for browser links.
      *
      * @param array<string, string> $params  Extra parameters signed along with it
@@ -82,7 +83,8 @@ final class aws_signature
     }
 
     /**
-     * Canonical query: keys and values encoded (RFC 3986) and sorted.
+     * Builds the query string the way AWS wants it for the signature: names and values encoded
+     * (RFC 3986) and in alphabetical order.
      *
      * @param array<string, string> $params
      */
@@ -106,10 +108,10 @@ final class aws_signature
     }
 
     /**
-     * Signature, scope, and the list of signed headers.
+     * Calculates the signature.
      *
      * @param array<string, string> $headers
-     * @return array{0: string, 1: string, 2: string}
+     * @return array{0: string, 1: string, 2: string} Signature, scope (date/region/service), and the signed header names.
      */
     private static function sign(
         string $secret,
@@ -144,7 +146,7 @@ final class aws_signature
             hash('sha256', $canonicalRequest),
         ]);
 
-        // Derived key: date -> region -> service -> 'aws4_request'.
+        // The signing key is made in steps, each one signing the next: date, region, service, 'aws4_request'.
         $signingKey = hash_hmac('sha256', 'aws4_request',
             hash_hmac('sha256', $service,
                 hash_hmac('sha256', $region,

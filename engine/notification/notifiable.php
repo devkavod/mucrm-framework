@@ -3,7 +3,7 @@
 namespace MUCRM\engine\notification;
 
 /**
- * Shortcut for models and objects that receive notifications.
+ * Adds notify() to a model or object that receives notifications.
  *
  *   class user {
  *       use notifiable;
@@ -14,6 +14,7 @@ namespace MUCRM\engine\notification;
  */
 trait notifiable
 {
+    /** Sends the notification to this object. */
     public function notify(notification $notification): void
     {
         notifier::send($this, $notification);

@@ -3,7 +3,7 @@
 namespace MUCRM\engine\support\validation;
 
 /**
- * An app validation rule, passed as an object in the rules list.
+ * Model for a validation rule of the app. The object goes in the list of rules.
  *
  *   final class active_customer implements rule
  *   {
@@ -23,12 +23,14 @@ namespace MUCRM\engine\support\validation;
 interface rule
 {
     /**
+     * Tells whether the value is valid.
+     *
      * @param mixed                $value     Field value.
      * @param string               $attribute Field path (e.g. 'items.0.price').
      * @param array<string, mixed> $data      All data being validated.
      */
     public function passes(mixed $value, string $attribute, array $data): bool;
 
-    /** Error message; accepts :attribute. */
+    /** Returns the error message. :attribute becomes the field name. */
     public function message(): string;
 }

@@ -33,6 +33,28 @@ class storage_image_test extends TestCase
         storage::flush();
     }
 
+    public function test_image_that_does_not_fit_in_memory_is_refused_without_ending_the_request(): void
+    {
+        if (GD_BUNDLED !== 1) {
+            $this->markTestSkipped('Esta GD não usa o memory_limit.');
+        }
+
+        // Só o cabeçalho de um PNG de 6000 x 6000: abrir pediria 144 MB.
+        $header = 'IHDR' . pack('NNC5', 6000, 6000, 8, 6, 0, 0, 0);
+        file_put_contents($this->temp . '/grande.png', "\x89PNG\r\n\x1a\n" . pack('N', 13) . $header . pack('N', crc32($header)));
+
+        $limit = ini_set('memory_limit', (string) (memory_get_usage(true) + 64 * 1024 * 1024));
+
+        try {
+            image::open($this->temp . '/grande.png');
+            $this->fail('A imagem deveria ter sido recusada.');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('memory_limit', $e->getMessage());
+        } finally {
+            ini_set('memory_limit', (string) $limit);
+        }
+    }
+
     protected function tearDown(): void
     {
         $this->remove($this->uploads);

@@ -6,9 +6,10 @@ use MUCRM\engine\eloquent\builder;
 use MUCRM\engine\eloquent\container;
 use MUCRM\engine\support\auth\auth;
 use MUCRM\engine\support\hash;
+use MUCRM\engine\support\url_manager;
 
 /**
- * Password recovery: a single-use token, stored only as a hash, with a short lifetime.
+ * Password recovery: a token that works once and for a short time. The database keeps only its hash.
  *
  *   // POST /forgot-password: the same answer whether the account exists or not.
  *   password_reset::send_link($email, function (object $user, string $token): void {
@@ -31,16 +32,19 @@ use MUCRM\engine\support\hash;
  */
 final class password_reset
 {
+    /** Table that stores the tokens. */
     public static function table(): string
     {
         return (string) (config('auth.passwords.table') ?: 'password_reset_tokens');
     }
 
+    /** Minutes the link works. */
     public static function expire_minutes(): int
     {
         return max(1, (int) (config('auth.passwords.expire') ?: 60));
     }
 
+    /** Seconds before another email can be sent to the same account. */
     public static function throttle_seconds(): int
     {
         $configured = config('auth.passwords.throttle');
@@ -57,6 +61,9 @@ final class password_reset
      */
     public static function send_link(string $email, callable $send, ?int $now = null): string
     {
+        // Before looking for the user: this error must not reveal whether the account exists.
+        url_manager::require_fixed_url('O link de redefinição de senha');
+
         $now   = $now ?? time();
         $email = self::normalize($email);
         $user  = $email === '' ? null : self::find_user($email);
@@ -70,6 +77,7 @@ final class password_reset
         if ($row !== null && $now - self::created_at($row) < self::throttle_seconds()) {
             return 'throttled';
         }
+
 
         $send($user, self::create_token($user, $now));
 
@@ -100,8 +108,8 @@ final class password_reset
     }
 
     /**
-     * Is the token valid for the email? true, 'invalid', or 'expired' (never false; bool|string
-     * instead of true|string because the true type only exists from PHP 8.2 on).
+     * Is the token valid for the email? Returns true, 'invalid', or 'expired'; never false. The type
+     * is bool|string because PHP 8.1 does not accept true|string.
      */
     public static function check(string $email, string $token, ?int $now = null): bool|string
     {
@@ -120,7 +128,7 @@ final class password_reset
 
     /**
      * Changes the password and deletes the token (single use). true, 'invalid', or 'expired'.
-     * The user's other sessions drop on the next request.
+     * The user's other sessions drop on the next request, and their API tokens are deleted.
      */
     public static function reset(string $email, string $token, string $password, ?int $now = null): bool|string
     {
@@ -128,7 +136,7 @@ final class password_reset
         $result = self::check($email, $token, $now);
 
         if ($result !== true) {
-            // An expired link is no longer useful.
+            // The link expired: delete the token.
             if ($result === 'expired') {
                 self::delete($email);
             }
@@ -151,6 +159,7 @@ final class password_reset
 
         auth::force_fill($user, ['password' => hash::make($password)]);
         $user->save();
+        auth::revoke_tokens($user);
 
         return true;
     }

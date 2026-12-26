@@ -3,9 +3,9 @@ import { to } from '@mucrm/url'
 import { bootFromPage, hydrateFromWindow } from '@mucrm/lang.js'
 
 /**
- * MUCRM Translator Initialization: bootFromPage + hydrateFromWindow.
- * Pages only import { t } from '@mucrm/lang.js'.
- * Flash: Toaster + router.on('flash') in app.jsx (sonner).
+ * bootFromPage() sets the language, and hydrateFromWindow() loads the texts that came in the HTML.
+ * The pages only need: import { t } from '@mucrm/lang.js'.
+ * The messages of res()->success() and the others are shown by app.jsx (sonner).
  */
 export default function AppLayout({ children }) {
     const page = usePage()

@@ -499,6 +499,58 @@ class validator_test extends TestCase
         $this->assertSame(['contract' => 'O campo Contract deve ser um arquivo enviado.'], $result->errors());
     }
 
+    public function test_star_in_the_other_field_is_the_same_item(): void
+    {
+        $data = ['periods' => [
+            ['start' => '2026-01-01', 'end' => '2026-01-31', 'kind' => 'a', 'note' => ''],
+            ['start' => '2026-03-01', 'end' => '2026-02-01', 'kind' => 'b', 'note' => ''],
+        ]];
+
+        $errors = validator::validate($data, [
+            'periods.*.end'  => 'required|after:periods.*.start',
+            'periods.*.note' => 'required_if:periods.*.kind,b',
+        ])->errors();
+
+        $this->assertSame(['periods.1.end', 'periods.1.note'], array_keys($errors));
+
+        $data   = ['orders' => [['items' => [['min' => 1, 'max' => 5], ['min' => 9, 'max' => 5]]], ['items' => [['min' => 6, 'max' => 5]]]]];
+        $errors = validator::validate($data, ['orders.*.items.*.max' => 'gte:orders.*.items.*.min'])->errors();
+        $this->assertSame(['orders.0.items.1.max', 'orders.1.items.0.max'], array_keys($errors));
+
+        $data   = ['contacts' => [['email' => 'a@b.c', 'phone' => ''], ['email' => '', 'phone' => '']]];
+        $errors = validator::validate($data, ['contacts.*.phone' => 'required_with:contacts.*.email'])->errors();
+        $this->assertSame(['contacts.0.phone'], array_keys($errors));
+    }
+
+    public function test_between_with_decimals(): void
+    {
+        $passes = static fn (string $value, string $rule): bool => validator::validate(['v' => $value], ['v' => $rule])->passes();
+
+        $this->assertTrue($passes('0.75', 'between:0.5,1.5'));
+        $this->assertFalse($passes('0.4', 'between:0.5,1.5'));
+        $this->assertFalse($passes('1.51', 'between:0.5,1.5'));
+        $this->assertTrue($passes('10', 'between:1,10'));
+        $this->assertFalse($passes('11', 'between:1,10'));
+        $this->assertTrue($passes('-2', 'between:-5,-1'));
+    }
+
+    public function test_check_returns_the_field_of_a_nested_rule(): void
+    {
+        $input    = new \ReflectionProperty(\MUCRM\engine\support\request::class, 'data');
+        $original = $input->getValue(request());
+
+        try {
+            $input->setValue(request(), ['items' => [['price' => 10]], 'address' => ['city' => 'Recife'], 'admin' => 1]);
+
+            $this->assertSame(
+                ['items' => [['price' => 10]], 'address' => ['city' => 'Recife']],
+                request()->check(['items.*.price' => 'required|numeric', 'address.city' => 'required'])
+            );
+        } finally {
+            $input->setValue(request(), $original);
+        }
+    }
+
     public function test_request_check_accepts_attributes_and_list_rules(): void
     {
         $input    = new \ReflectionProperty(\MUCRM\engine\support\request::class, 'data');

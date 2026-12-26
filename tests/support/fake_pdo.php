@@ -30,6 +30,9 @@ class fake_pdo extends PDO
     {
         $this->statements[] = $query;
 
+        // O SQLite não conhece TOP: executa o mesmo SELECT com LIMIT.
+        $query = preg_replace('/^SELECT (DISTINCT )?TOP (\d+) (.*)$/s', 'SELECT $1$3 LIMIT $2', $query);
+
         return parent::prepare($query, $options);
     }
 

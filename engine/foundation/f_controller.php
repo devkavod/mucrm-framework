@@ -17,8 +17,8 @@ use MUCRM\engine\template\view;
  *       }
  *   }
  *
- * The view is rendered once, by send_response() or automatically when the
- * handler is destroyed.
+ * The view is printed once: when send_response() is called or, without that call, when PHP
+ * destroys the handler.
  */
 abstract class f_controller
 {
@@ -31,6 +31,7 @@ abstract class f_controller
 
     protected string $layout = '_layouts.app';
 
+    /** Chooses the view and its data. It is printed later, by send_response(). */
     protected function view(string $view, array $data = []): static
     {
         $this->viewPath   = $view;
@@ -40,6 +41,7 @@ abstract class f_controller
         return $this;
     }
 
+    /** Layout to use: the handler's $layout property, or the default one when it is empty. */
     protected function resolve_handler_layout(): string
     {
         $reflection = new \ReflectionObject($this);
@@ -57,6 +59,15 @@ abstract class f_controller
         $layout = trim((string) $property->getValue($this));
 
         return $layout !== '' ? $layout : $this->viewLayout;
+    }
+
+    /**
+     * Theme written in $layout: 'dashboard._layouts.app' is the dashboard theme. Null when $layout has
+     * only the layout ('dashboard' or '_layouts.app').
+     */
+    public function layout_theme(): ?string
+    {
+        return preg_match('/^([A-Za-z0-9_-]+)\._?layouts\./', $this->resolve_handler_layout(), $found) === 1 ? $found[1] : null;
     }
 
     /**

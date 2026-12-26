@@ -53,6 +53,27 @@ test('erros dizem o que falta', () => {
     assert.throws(() => to('home'), /data-mucrm/)
 })
 
+test('parâmetro opcional: com, sem e reconhecido na página atual', () => {
+    globalThis.MUCRM.routes = {
+        blog: { uri: '/blog/{page:int?}', methods: ['GET'] },
+        site: { uri: '/{lang?}', methods: ['GET'] },
+    }
+
+    assert.equal(to('blog'), 'http://127.0.0.1/app/blog')
+    assert.equal(to('blog', { page: null, q: 'a' }), 'http://127.0.0.1/app/blog?q=a')
+    assert.equal(to('blog', 3), 'http://127.0.0.1/app/blog/3')
+
+    visit('/app/blog')
+    assert.equal(to.current(), 'blog')
+    assert.deepEqual(to.params(), {})
+
+    visit('/app/blog/3')
+    assert.deepEqual(to.params(), { page: '3' })
+
+    visit('/app/')
+    assert.equal(to.current(), 'site')
+})
+
 test('to.has', () => {
     assert.equal(to.has('customers.show'), true)
     assert.equal(to.has('nada'), false)

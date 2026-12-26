@@ -1,4 +1,4 @@
-/** Route params by name ({ slug: 'acme' }) or positional ('acme', ['acme', 2]). */
+/** Route parameters by name ({ slug: 'acme' }) or in order ('acme', ['acme', 2]). */
 export type RouteParams =
     | Record<string, unknown>
     | string
@@ -9,25 +9,25 @@ export type RouteParams =
 
 export interface To {
     /**
-     * Named-route URL, same idea as PHP to(). Leftover params become the query string.
+     * URL of a named route, same as to() in PHP. Parameters the route does not have go after the "?".
      *
      *   to('customers.show', { slug: 'acme' }) // http://site.com/customers/acme
      *   to('customers.index', {}, false)         // path only: /customers
      *
-     * @throws Error when the route is missing or a required param is absent.
+     * @throws Error when the route does not exist or a required parameter is missing.
      */
     (name: string, params?: RouteParams, absolute?: boolean): string
 
-    /** Whether the route exists and was exposed to JavaScript. */
+    /** Does the route exist in JavaScript? */
     has(name: string): boolean
 
     /** Current URL route name, or null. */
     current(): string | null
 
-    /** Whether the current URL matches this route. Supports wildcards ('admin.*') and optional param checks. */
+    /** Is the page on this route? Accepts '*' ('admin.*') and can also compare the parameters. */
     current(name: string, params?: Record<string, unknown>): boolean
 
-    /** Params for the current route: { slug: 'acme' }. */
+    /** Parameters of the current route: { slug: 'acme' }. */
     params(): Record<string, string>
 }
 
@@ -37,14 +37,14 @@ export declare const to: To
 export interface LocaleSwitchOptions {
     /** Route name (default: locale.switch). */
     route?: string
-    /** Return path/URL; default: browser pathname + search. */
+    /** Where to go back to; default: the current page. */
     redirect?: string
     /** Absolute URL (default: true). */
     absolute?: boolean
 }
 
 /**
- * Locale-switch route URL with a redirect back to the current page.
- * PHP resolves it with intended_url() and keeps you on the same URL.
+ * URL that changes the language and comes back to the current page
+ * (PHP reads the return address with intended_url()).
  */
 export declare function localeSwitchUrl(locale: string, options?: LocaleSwitchOptions): string

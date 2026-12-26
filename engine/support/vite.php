@@ -3,16 +3,19 @@
 namespace MUCRM\engine\support;
 
 /**
- * <script>/<link> tags for the Vite entries.
+ * Writes the <script>/<link> tags of the files Vite builds (Vite is the tool that prepares
+ * the project's JavaScript and CSS).
  *
- *   <?= vite() ?>                              // entry of the active theme (vue/app.js or react/app.jsx)
- *   <?= vite('themes/default/vue/extra.js') ?> // another entry
+ *   <?= vite() ?>                              // main file of the active theme (vue/app.js or react/app.jsx)
+ *   <?= vite('themes/default/vue/extra.js') ?> // another file
  *
- * With the dev server running (npm run dev writes its URL to public/hot), it points
- * at the dev server, with HMR. Without it, it reads public/build/manifest.json (npm run build).
- * If the dev server died without deleting public/hot (the process was killed), the
- * stale file is discarded and pages go back to the build.
- * .jsx/.tsx entries also get the React Refresh preamble in dev.
+ * While npm run dev is running, its address is in public/hot and the tags point to it: what
+ * you change shows up in the browser right away. Otherwise the tags come from
+ * public/build/manifest.json, the list of files made by npm run build.
+ *
+ * If npm run dev was closed without deleting public/hot, the file is deleted here and the
+ * pages use the build again. For .jsx/.tsx files, npm run dev also needs a small React script
+ * (React Refresh), which is included.
  */
 final class vite
 {
@@ -23,15 +26,20 @@ final class vite
     /** @var array<string, array<string, mixed>> Manifests already read, by path. */
     private static array $manifests = [];
 
-    /** @var array<string, bool> Dev servers already tested on this request, by URL. */
+    /** @var array<string, bool> npm run dev addresses already tested in this request, and whether they answered. */
     private static array $alive = [];
 
-    /** Entries searched in each theme, in this order. */
+    /** Main files looked for in each theme, in this order. */
     public const THEME_ENTRIES = ['vue/app.js', 'vue/app.ts', 'react/app.jsx', 'react/app.tsx', 'react/app.js'];
 
+    /** Main file of the page being printed, when it is not the active theme's (see use_entry()). */
+    private static ?string $entry = null;
+
     /**
+     * Returns the tags of these files.
+     *
      * @param string|list<string>|null $entries Paths relative to the project root, as in the
-     *                                          vite.config.js input. Empty: the active theme's entry.
+     *                                          vite.config.js input. Empty: the main file of the active theme.
      */
     public static function tags(string|array|null $entries = null): string
     {
@@ -50,21 +58,22 @@ final class vite
     }
 
     /**
-     * JavaScript entry of the active theme (config system.theme, including theme previews):
+     * Finds the main JavaScript file of the active theme (config system.theme, including theme previews):
      * themes/{theme}/vue/app.js or themes/{theme}/react/app.jsx. Without one, it uses the default theme's.
-     * With 'stack' => 'vue' (or 'react') in config/system.php, only that stack's entries count.
+     * With 'stack' => 'vue' (or 'react') in config/system.php, only the files of that stack count.
      *
-     * @throws \RuntimeException When none of the themes has an entry.
+     * @throws \RuntimeException When none of the themes has one.
      */
     public static function theme_entry(): string
     {
         $themes = \MUCRM\engine\template\view::theme_stack();
-        $only   = stack::configured();
-        $found  = stack::entry_in($themes, $only === stack::PHP ? null : $only);
+        $entry  = self::$entry ?? self::entry_of($themes);
 
-        if ($found !== null) {
-            return $found[1];
+        if ($entry !== null) {
+            return $entry;
         }
+
+        $only = stack::configured();
 
         $hint = $only === stack::REACT ? 'react/app.jsx' : 'vue/app.js';
 
@@ -74,17 +83,35 @@ final class vite
         );
     }
 
-    /** npm run dev is running (public/hot exists). */
+    /**
+     * Main JavaScript file of the first of these themes that has one, or null.
+     *
+     * @param list<string> $themes
+     */
+    public static function entry_of(array $themes): ?string
+    {
+        $only = stack::configured();
+
+        return stack::entry_in($themes, $only === stack::PHP ? null : $only)[1] ?? null;
+    }
+
+    /** Makes vite() use this main file until it is called again with null. */
+    public static function use_entry(?string $entry): void
+    {
+        self::$entry = $entry;
+    }
+
+    /** Tells whether npm run dev is running. */
     public static function is_running_hot(): bool
     {
         return self::hot_url() !== null;
     }
 
     /**
-     * Dev server URL written in public/hot.
+     * Returns the address of npm run dev, written in public/hot, or null when it is not running.
      *
-     * When the URL is local (localhost, 127.0.0.1, [::1]) and nothing answers on the port, the
-     * dev server was stopped without clearing the file: it is deleted and the return is null.
+     * When the address is on this machine (localhost, 127.0.0.1, [::1]) and nothing answers there,
+     * npm run dev was closed without deleting the file: it is deleted here.
      */
     public static function hot_url(): ?string
     {
@@ -109,7 +136,9 @@ final class vite
         return $url;
     }
 
-    /** Hash of the production manifest (asset version), or null with no build. */
+    /**
+     * Returns a code that changes with each build (used as the version of the files), or null with no build.
+     */
     public static function manifest_hash(): ?string
     {
         $path = self::manifest_path();
@@ -123,12 +152,13 @@ final class vite
         return is_string($hash) ? $hash : null;
     }
 
+    /** Path of the list of built files: public/build/manifest.json. */
     public static function manifest_path(): string
     {
         return self::public_file(self::BUILD_DIRECTORY . '/manifest.json');
     }
 
-    /** URL of a file processed by Vite (for example an image imported by the app). */
+    /** Returns the address of one file processed by Vite (for example an image imported by the app). */
     public static function asset(string $entry): string
     {
         $entry = ltrim(str_replace('\\', '/', $entry), '/');
@@ -141,7 +171,7 @@ final class vite
         return self::build_url((string) self::chunk(self::manifest(), $entry)['file']);
     }
 
-    /** Drops the manifest cache (tests, or after a build in the same process). */
+    /** Forgets the list of files already read (tests, or after a build in the same process). */
     public static function flush(): void
     {
         self::$manifests = [];
@@ -149,7 +179,7 @@ final class vite
     }
 
     /**
-     * Does the dev server at this URL accept connections? Only local addresses are tested; on other hosts
+     * Tells whether npm run dev answers at this address. Only this machine is tested: with another host
      * (Docker, a remote machine) PHP may not reach what the browser can reach.
      */
     private static function is_alive(string $url): bool
@@ -181,7 +211,11 @@ final class vite
         return self::$alive[$url] = false;
     }
 
-    /** @param list<string> $entries */
+    /**
+     * Tags for npm run dev.
+     *
+     * @param list<string> $entries
+     */
     private static function dev_tags(string $hot, array $entries): string
     {
         $tags = [];
@@ -204,7 +238,11 @@ final class vite
         return implode("\n", $tags);
     }
 
-    /** @param list<string> $entries */
+    /**
+     * Tags for the files made by npm run build.
+     *
+     * @param list<string> $entries
+     */
     private static function build_tags(array $entries): string
     {
         $manifest = self::manifest();
@@ -237,7 +275,7 @@ final class vite
     }
 
     /**
-     * CSS of the entry and of the chunks it imports (static).
+     * Lists the CSS of a file and of the files it imports. $seen avoids reading the same one twice.
      *
      * @param array<string, mixed> $manifest
      * @param array<string, bool>  $seen
@@ -260,7 +298,8 @@ final class vite
     }
 
     /**
-     * Files of the imported chunks (static), for modulepreload.
+     * Lists the JavaScript files this one imports, so the browser can start downloading them early
+     * (modulepreload).
      *
      * @param array<string, mixed> $manifest
      * @param array<string, bool>  $seen
@@ -285,7 +324,11 @@ final class vite
         return $files;
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * Reads public/build/manifest.json, the list of built files.
+     *
+     * @return array<string, mixed>
+     */
     private static function manifest(): array
     {
         $path = self::manifest_path();
@@ -311,6 +354,8 @@ final class vite
     }
 
     /**
+     * Returns what the list says about one file.
+     *
      * @param array<string, mixed> $manifest
      * @return array<string, mixed>
      */

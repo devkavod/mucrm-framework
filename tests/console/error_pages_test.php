@@ -168,6 +168,50 @@ class error_pages_test extends console_case
         $this->assertSame('loja', view::render_error(500, ['message' => 'x']));
     }
 
+    // ─── Variáveis e buffers da view ────────────────────────────────────────
+
+    public function test_view_sees_only_its_own_variables(): void
+    {
+        $this->put('themes/default/ep_page.mucrm.php', "<?= implode(',', array_keys(get_defined_vars())) ?>");
+
+        $this->assertSame('__path,__data,data,view,layout', view::render('ep_page', ['view' => 'lista', 'layout' => 'grade']));
+    }
+
+    public function test_variables_named_like_the_engine_ones_reach_the_view(): void
+    {
+        $this->put('themes/default/ep_page.mucrm.php', '<?= $view ?>|<?= $layout ?>|<?= $nested ?>|<?= count($data) ?>');
+
+        $this->assertSame('lista|grade|sim|3', view::render('ep_page', ['view' => 'lista', 'layout' => 'grade', 'nested' => 'sim']));
+
+        $this->put('themes/default/ep_data.mucrm.php', '<?= $data ?>');
+        $this->assertSame('26/12/2026', view::render('ep_data', ['data' => '26/12/2026']));
+    }
+
+    public function test_data_cannot_change_the_included_file(): void
+    {
+        $this->put('themes/default/ep_page.mucrm.php', 'página');
+        $this->put('themes/default/ep_other.mucrm.php', 'outra');
+
+        $this->assertSame('página', view::render('ep_page', ['__path' => base_path('themes/default/ep_other.mucrm.php')]));
+    }
+
+    public function test_broken_view_closes_its_buffers(): void
+    {
+        $this->put('themes/default/ep_broken.mucrm.php', "antes<?php ob_start(); echo 'dentro'; throw new RuntimeException('quebrou');");
+        $this->put('themes/default/ep_open.mucrm.php', "antes <?php ob_start(); echo 'dentro';");
+        $level = ob_get_level();
+
+        try {
+            view::render('ep_broken');
+            $this->fail('A view deveria lançar a exceção.');
+        } catch (\RuntimeException) {
+            $this->assertSame($level, ob_get_level());
+        }
+
+        $this->assertSame('antes dentro', view::render('ep_open'));
+        $this->assertSame($level, ob_get_level());
+    }
+
     // ─── publish:view errors ────────────────────────────────────────────────
 
     public function test_publish_whole_errors_folder_keeps_existing(): void

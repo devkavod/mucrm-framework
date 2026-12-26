@@ -6,25 +6,25 @@ use InvalidArgumentException;
 use MUCRM\engine\queue\worker;
 
 /**
- * jobs:work: a worker that stays up, for supervisor, systemd or Kubernetes
- * (instead of jobs:run on cron).
+ * jobs:work — keeps running and runs each job as it arrives. In production, supervisor, systemd or
+ * Kubernetes keeps it running (instead of jobs:run on cron).
  *
  *   php mucrm jobs:work
- *   php mucrm jobs:work --queue=high,default,low   high empties before default, which empties before low
+ *   php mucrm jobs:work --queue=high,default,low   runs all of high, then default, then low
  *   php mucrm jobs:work --sleep=3                  seconds to wait when the queue is empty
  *   php mucrm jobs:work --max-time=3600            exits after 1 hour (the supervisor starts another)
- *   php mucrm jobs:work --memory=128               exits past 128 MB
+ *   php mucrm jobs:work --memory=128               exits when it uses more than 128 MB
  *   php mucrm jobs:work --max-jobs=1000            exits after 1000 jobs
  *   php mucrm jobs:work --stop-when-empty          exits when the queue empties
  *
- * On SIGTERM (deploy, docker stop, kubectl), with the pcntl extension, the current
- * job finishes before the process exits. In maintenance (php mucrm down), it waits
- * without taking jobs.
+ * When the system asks it to stop (SIGTERM: deploy, docker stop, kubectl), and PHP has the pcntl
+ * extension, the current job finishes before the process exits. In maintenance (php mucrm down), it
+ * waits without taking jobs.
  */
 final class jobs_work_command
 {
     /**
-     * Accepted numeric options and the matching key in worker::work().
+     * Options that take a number, and the name of each one in worker::work().
      */
     private const NUMERIC = [
         'sleep'    => 'sleep',
@@ -34,13 +34,22 @@ final class jobs_work_command
     ];
 
     /**
+     * Runs the command.
+     *
      * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
      * @param output       $out  Command output (terminal or buffer).
      * @return int Exit code: 0 on success.
      */
     public function handle(array $argv, output $out): int
     {
-        [$queue, $options] = self::parse(array_slice($argv, 2));
+        try {
+            [$queue, $options] = self::parse(array_slice($argv, 2));
+        } catch (InvalidArgumentException $e) {
+            $out->error('ERROR: ' . $e->getMessage());
+            $out->error('Usage: php mucrm jobs:work [--queue=high,default] [--sleep=3] [--max-time=] [--memory=128] [--max-jobs=] [--stop-when-empty]');
+
+            return 1;
+        }
 
         $worker = new worker($queue);
         $queues = $worker->queues();

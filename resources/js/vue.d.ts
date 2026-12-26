@@ -3,7 +3,7 @@ import type { To } from './url'
 import type { asset, plugin_src, resource, src, storage_url, theme_asset, theme_src } from './asset'
 
 /**
- * Plugin Vue: to(), src() e os demais helpers direto no template.
+ * Vue plugin: makes to(), src() and the other helpers available in the template.
  *
  *   withApp: (app) => app.use(mucrm)
  */
@@ -11,7 +11,7 @@ export declare const mucrm: Plugin
 
 export default mucrm
 
-// Os helpers do plugin no template (autocomplete e checagem no editor).
+// The helpers in the template, for the editor to complete and check them.
 declare module 'vue' {
     interface ComponentCustomProperties {
         to: To

@@ -92,7 +92,10 @@ class wheres_compile_test extends query_builder_case
             ->where('Blocked', false)
             ->where('created_at', '>', new DateTimeImmutable('2025-03-04 10:11:12'));
 
-        $this->assertSame([1, 0, '2025-03-04 10:11:12'], $query->get_bindings());
+        // Com o T o DATETIME do SQL Server lê ano-mês-dia em qualquer idioma do login.
+        $date = $driver === 'sqlsrv' ? '2025-03-04T10:11:12' : '2025-03-04 10:11:12';
+
+        $this->assertSame([1, 0, $date], $query->get_bindings());
     }
 
     public function test_where_rejects_invalid_operator(): void

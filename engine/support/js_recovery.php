@@ -8,7 +8,8 @@ namespace MUCRM\engine\support;
  *
  * - A build file that does not load (deploy in progress, old tab, bad connection) reloads
  *   the page, up to 4 times. Past that, a message with a "try again" button.
- * - Carries the texts handleExpiredSession() shows (@mucrm/inertia), in the page's language.
+ * - Brings, in the page's language, the texts that handleExpiredSession() (@mucrm/inertia)
+ *   shows when the login expires.
  *
  * With npm run dev there is no reload: Vite shows its own error on the screen.
  * Texts: 'recovery' in lang/{locale}/errors.php (the app's file wins over the engine's).

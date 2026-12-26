@@ -10,14 +10,15 @@ use MUCRM\engine\eloquent\model_finder;
 use MUCRM\engine\support\clock;
 
 /**
- * Subject requests (LGPD): the file of their data, and anonymization.
- * Used by privacy:export and privacy:anonymize; the app can call it directly
- * (a DPO screen, for example).
+ * Requests that a person makes under the LGPD (the Brazilian data protection law):
+ * a file with their data, and anonymization (removing what identifies the person).
+ * Used by privacy:export and privacy:anonymize; the app can also call it directly
+ * (from a privacy screen, for example).
  *
  *   $data   = privacy::export('123.456.789-09');
  *   $report = privacy::anonymize('123.456.789-09');
  *
- * Models opt in through the personal_data contract (see the example there).
+ * Only models that implement personal_data take part (see the example there).
  */
 final class privacy
 {
@@ -53,11 +54,11 @@ final class privacy
     /**
      * Anonymizes everything that belongs to the subject. With $pretend, only reports what it would do.
      *
-     * For each record: a non-empty retention_reason() keeps it; otherwise anonymize()
-     * runs without auditing the personal values, old audit rows have the changed
-     * fields replaced with '[anonimizado]', and an "anonymized" row is written
-     * (new values only, which don't identify anyone).
-     * All of it in one transaction on the default connection: an error rolls the whole request back.
+     * For each record: if retention_reason() returns a text, the record is kept. If not,
+     * anonymize() runs without writing the personal values to the audit, the old audit
+     * rows have the changed fields replaced with '[anonimizado]', and an "anonymized" row
+     * is written with the new values only, which do not identify anyone.
+     * Everything runs in one transaction on the default connection: if there is an error, nothing changes.
      *
      * @param list<class-string>|null $models
      * @return list<array{model: string, id: string, status: string, reason: string|null}>
@@ -127,7 +128,7 @@ final class privacy
 
         $before = $record->get_attributes();
 
-        // Skip auditing: an "updated" row would store the personal data in the old values.
+        // Without auditing: an "updated" row would store the personal data as the old values.
         audit::without_auditing(static function () use ($record): void {
             $record->anonymize();
         });
@@ -140,13 +141,13 @@ final class privacy
     }
 
     /**
-     * Old audit rows without the personal data, plus an "anonymized" row.
+     * Removes the personal data from the old audit rows and writes an "anonymized" row.
      *
      * @param array<string, mixed> $before
      */
     private static function scrub_audits(object $record, array $before, string $id): void
     {
-        // anonymize() deleted the record: drop everything the trail kept about it.
+        // anonymize() deleted the record: remove everything the audit kept about it.
         if (!$record->exists) {
             $ghost = clone $record;
             $ghost->force_fill([$record->get_primary_key() => $id]);
@@ -178,7 +179,7 @@ final class privacy
     }
 
     /**
-     * The subject's records on this model, nulls left out.
+     * The person's records in this model, without the null ones.
      *
      * @return list<object>
      */

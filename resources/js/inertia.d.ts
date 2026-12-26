@@ -1,8 +1,8 @@
-/** Result of import.meta.glob: lazy loaders or already-loaded modules. */
+/** Result of import.meta.glob: the page files, already loaded or loaded only when needed. */
 export type PageModules = Record<string, unknown>
 
 /**
- * Finds the page the server asked for inside an import.meta.glob map.
+ * Finds the page the server asked for in the list of files from import.meta.glob.
  *
  *   inertia('users/Index')        → pages/users/Index
  *   inertia('shop::admin/Index')  → theme modules/shop/admin/Index, or the module page
@@ -18,7 +18,7 @@ export interface ExpiredSessionRouter {
 }
 
 /**
- * Session that expired in the middle of a form (419): fetches the page again and shows a
+ * When the session expires in the middle of a form (419), loads the page data again and shows a
  * message, instead of the error page in a white window.
  *
  *   handleExpiredSession(router, toast.error)

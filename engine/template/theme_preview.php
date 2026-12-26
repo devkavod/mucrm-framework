@@ -15,8 +15,8 @@ use MUCRM\engine\support\{session, url_manager};
  *   ?theme=muvoke     view the site with the "muvoke" theme (stored in the session)
  *   ?theme=off        back to the active theme (also: ?theme= or ?theme=<active theme>)
  *
- * The real theme stays in config('system.theme_live'); config('system.theme')
- * becomes the preview theme for this session only. Visitors are never affected.
+ * The real theme is kept in config('system.theme_live'), and config('system.theme') becomes the
+ * previewed one for this session only. Other visitors still see the real theme.
  * A fixed bar at the bottom says this is a preview and offers a way out.
  */
 final class theme_preview
@@ -68,7 +68,7 @@ final class theme_preview
         }
     }
 
-    /** Writes both config stores (support\config and the one behind the config() helper). */
+    /** Writes the value in the two places that keep the config (support\config and core\config). */
     private static function set(string $key, mixed $value): void
     {
         \MUCRM\engine\support\config\config::set($key, $value);

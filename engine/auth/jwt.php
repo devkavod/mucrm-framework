@@ -5,12 +5,17 @@ namespace MUCRM\engine\auth;
 use RuntimeException;
 
 /**
- * Compact JWT (header.payload.signature) with no external package.
- * HS256 for tests and a shared secret; RS256 with a PEM key (JWKS).
+ * Creates and reads JWTs with no external package. A JWT is a signed text in three parts:
+ * header.payload.signature (payload = the data it carries).
+ *
+ * HS256: the same secret signs and checks. RS256: a private key signs and the public key
+ * (PEM text) checks.
  */
 final class jwt
 {
     /**
+     * Creates a signed token with the data in $payload.
+     *
      * @param array<string, mixed> $payload
      * @param array<string, mixed> $headers
      */
@@ -28,6 +33,8 @@ final class jwt
     }
 
     /**
+     * Checks the signature and the dates of the token and returns its data.
+     *
      * @return array<string, mixed>
      */
     public static function decode(string $token, string $key, string $alg = 'HS256'): array
@@ -82,6 +89,11 @@ final class jwt
 
     private static function verify(string $data, string $signature, string $key, string $alg): bool
     {
+        // The public key (PEM) is known to everyone: if it worked as the HS256 secret, anyone could sign.
+        if ($alg === 'HS256' && str_starts_with(ltrim($key), '-----BEGIN')) {
+            return false;
+        }
+
         return match ($alg) {
             'HS256' => hash_equals(hash_hmac('sha256', $data, $key, true), $signature),
             'RS256' => openssl_verify($data, $signature, $key, OPENSSL_ALGO_SHA256) === 1,

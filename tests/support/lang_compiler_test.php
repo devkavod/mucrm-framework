@@ -123,7 +123,6 @@ PHP,
     public function test_export_json_and_lang_php_bridge(): void
     {
         $prop = new \ReflectionProperty(\MUCRM\engine\core\kernel::class, 'base_path');
-        $prop->setAccessible(true);
         $previous = $prop->getValue();
         $prop->setValue(null, str_replace('\\', '/', $this->root));
 
@@ -196,7 +195,6 @@ PHP,
     {
         $outDir = $this->root . '/public/build/lang-isolated';
         $prop = new \ReflectionProperty(\MUCRM\engine\core\kernel::class, 'base_path');
-        $prop->setAccessible(true);
         $previous = $prop->getValue();
         $prop->setValue(null, str_replace('\\', '/', $this->root));
 
@@ -245,7 +243,6 @@ PHP,
             }
 
             $prop = new \ReflectionProperty(\MUCRM\engine\core\kernel::class, 'base_path');
-            $prop->setAccessible(true);
             $previous = $prop->getValue();
             $prop->setValue(null, str_replace('\\', '/', $dir));
             translator::flush();

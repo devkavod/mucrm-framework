@@ -5,12 +5,11 @@ namespace MUCRM\engine\inertia;
 use MUCRM\engine\http\middleware\middleware as base_middleware;
 
 /**
- * Kept for apps from 2.1.0; new projects do not need it.
- * Inertia works with no middleware: errors, auth, app.name, the asset version,
- * and the root view already come from the framework, and extra props can be
- * shared from anywhere with inertia()->share().
+ * Optional: Inertia works without it, because errors, auth, app.name, the version of the build
+ * files and the root view already come from the framework. Any code can also add props with
+ * inertia()->share().
  *
- * Existing apps keep working. Use it on every route or only in a group:
+ * Use it when a group of routes needs its own props or its own root view:
  *
  *   class painel_inertia extends \MUCRM\engine\inertia\middleware
  *   {
@@ -30,13 +29,12 @@ abstract class middleware extends base_middleware
 {
     protected string $alias = 'inertia';
 
-    /** .mucrm.php view for the first visit; empty keeps config('inertia.root_view'). */
+    /** View (.mucrm.php) of the first visit; empty uses config('inertia.root_view'). */
     protected string $root_view = '';
 
     /**
-     * Props shared by this middleware (added to the framework's and to
-     * inertia()->share() from elsewhere). Use closures so they run only when
-     * the prop is sent.
+     * Props this middleware sends to the pages, added to the shared ones. Use closures, so each one
+     * runs only when the prop is really sent.
      *
      * @return array<string, mixed>
      */
@@ -45,6 +43,7 @@ abstract class middleware extends base_middleware
         return [];
     }
 
+    /** Applies the root view and the props, and lets the request continue. */
     public function handle(): bool
     {
         $inertia = manager::instance();

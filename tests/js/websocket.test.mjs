@@ -169,6 +169,33 @@ test('conexão que cai volta sozinha, com token novo e espera crescente', async 
     assert.deepEqual(last().protocols, ['mucrm', 'novo'])
 })
 
+test('navegador que recusa o endereço: avisa e tenta de novo', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    console.error = () => {}
+    let refusals = 1
+
+    globalThis.WebSocket = class extends fake_socket {
+        constructor(url, protocols) {
+            if (refusals-- > 0) throw new SyntaxError('ws:// numa página https')
+            super(url, protocols)
+        }
+    }
+
+    const { onMessage } = await load()
+    const received = []
+    onMessage('order.updated', (order) => received.push(order.id))
+    await flush()
+    assert.equal(fake_socket.opened.length, 0)
+
+    t.mock.timers.tick(60_000)
+    await flush()
+    assert.equal(fake_socket.opened.length, 1)
+
+    last().onopen()
+    last().send_event('order.updated', { id: 7 })
+    assert.deepEqual(received, [7])
+})
+
 test('70 segundos de silêncio é conexão morta', async (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] })
     const { onNotification } = await load()

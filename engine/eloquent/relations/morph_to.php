@@ -7,8 +7,8 @@ use LogicException;
 use MUCRM\engine\eloquent\{builder, model};
 
 /**
- * Inverse side of a polymorphic relation: the record (attachment, comment)
- * points at an owner of any type.
+ * The other side of morph_many and morph_one: from the record (attachment, comment) to its
+ * owner, which can be of any model.
  *
  *   class attachment extends model
  *   {
@@ -19,29 +19,29 @@ use MUCRM\engine\eloquent\{builder, model};
  *   }
  *
  *   $attachment->attachable;                        // customer, supplier, invoice...
- *   attachment::with('attachable')->get();          // one query per owner type
- *   $attachment->attachable()->associate($invoice); // fills type and key (save afterwards)
+ *   attachment::with('attachable')->get();          // one query for each type of owner
+ *   $attachment->attachable()->associate($invoice); // fills in type and key (call save() afterwards)
  *
- * where_has and with_count do not work on morph_to: the owner can live in
- * any table. Filter by type (where('attachable_type', 'invoice')).
+ * where_has and with_count do not work here, because the owner can be in any
+ * table. Filter by the type: where('attachable_type', 'invoice').
  */
 class morph_to extends relation
 {
-    /** Relation name on the model (attachable). */
+    /** Name of the relation on the model (attachable). */
     protected string $name;
 
-    /** Type column on the record (attachable_type). */
+    /** Column with the owner's type (attachable_type). */
     protected string $morphType;
 
-    /** Configured owner key; null uses each type's primary key. */
+    /** Owner's key; null uses the primary key of each type. */
     protected ?string $ownerKey;
 
     /**
-     * @param model       $parent   Record that points at the owner (attachment).
-     * @param string      $name     Relation name (attachable).
-     * @param string      $type     Type column (attachable_type).
-     * @param string      $id       Owner key column (attachable_id).
-     * @param string|null $ownerKey Owner key (default: the type model's primary key).
+     * @param model       $parent   Record that has an owner (attachment).
+     * @param string      $name     Name of the relation (attachable).
+     * @param string      $type     Column with the owner's type (attachable_type).
+     * @param string      $id       Column with the owner's key (attachable_id).
+     * @param string|null $ownerKey Owner's key (default: the primary key of its model).
      */
     public function __construct(model $parent, string $name, string $type, string $id, ?string $ownerKey = null)
     {
@@ -57,27 +57,26 @@ class morph_to extends relation
             $query = $owner->new_query();
             $key   = $ownerKey ?? $owner->get_key_name();
         } else {
-            // No type: the query is unused (constrain_to_nothing below).
+            // Without a type there is no owner: any query works here, because it will return no rows (see below).
             $query = $parent->new_query();
             $key   = $ownerKey ?? 'id';
         }
 
         parent::__construct($query, $parent, $id, $key);
 
-        if ($typeValue !== null && $typeValue !== '' && $this->raw_attribute($parent, $id) !== null) {
-            $this->add_constraints();
-        } else {
-            $this->constrain_to_nothing();
-        }
+        $hasOwner = $typeValue !== null && $typeValue !== '' && $this->raw_attribute($parent, $id) !== null;
+
+        $this->link_to_parent(fn () => $hasOwner ? $this->add_constraints() : $this->constrain_to_nothing());
     }
 
+    /** Limits the query to the owner of this record. */
     public function add_constraints(): void
     {
         $this->query->where($this->localKey, '=', $this->raw_attribute($this->parent, $this->foreignKey));
     }
 
     /**
-     * The owner, or null.
+     * Returns the owner, or null when there is none.
      */
     public function get()
     {
@@ -85,7 +84,7 @@ class morph_to extends relation
     }
 
     /**
-     * Points the record at this owner: fills type and key. Does not save.
+     * Makes this model the owner of the record: fills in type and key. It does not save.
      */
     public function associate(model $owner): model
     {
@@ -102,7 +101,7 @@ class morph_to extends relation
     }
 
     /**
-     * Clears the link: type and key go back to null. Does not save.
+     * Removes the owner: type and key become null. It does not save.
      */
     public function dissociate(): model
     {
@@ -113,13 +112,13 @@ class morph_to extends relation
     }
 
     /**
-     * Eager load: groups records by type and runs one query per type
-     * (chunks of 1000 keys, under the SQL Server parameter limit).
+     * Loads the owners of several records (with()): one query for each type
+     * of owner (for each 1000 keys, to respect SQL Server's limit of values).
      *
-     * @param array<int, model>     $models     Records that point at an owner (attachments).
-     * @param string                $name       Relation name.
-     * @param Closure|null          $constraint Filter applied to each type's query.
-     * @param array<int|string,mixed> $nested   Nested relations (with) of the owners.
+     * @param array<int, model>     $models     Records that have an owner (attachments).
+     * @param string                $name       Name of the relation.
+     * @param Closure|null          $constraint Function that adds conditions to each query.
+     * @param array<int|string,mixed> $nested   Relations to load on the owners (with).
      */
     public function eager_load(array $models, string $name, ?Closure $constraint, array $nested): void
     {
@@ -169,9 +168,9 @@ class morph_to extends relation
     }
 
     /**
-     * Key used to match the stored id with the owner read from the database. UUIDs
-     * are case-insensitive: SQL Server returns UNIQUEIDENTIFIER in uppercase, and the
-     * id stored in the text column is usually lowercase.
+     * Text used to compare the stored id with the owner's key. In a UUID, upper and lower
+     * case are the same: SQL Server returns it in upper case, and the text column
+     * usually has it in lower case.
      */
     private static function match_key(mixed $id): string
     {
@@ -180,28 +179,33 @@ class morph_to extends relation
         return \MUCRM\engine\support\str::is_uuid($id) ? strtolower($id) : $id;
     }
 
-    // Not supported on morph_to
+    // Does not work in morph_to
 
+    /** Always throws an error: the owner can be in any table. */
     public function get_qualified_foreign_key_name(): string
     {
         throw new LogicException('where_has/with_count não funcionam em morph_to: o dono pode estar em qualquer tabela. Filtre pela coluna do tipo.');
     }
 
+    /** Always throws an error: the owner can be in any table. */
     public function get_qualified_owner_key_name(): string
     {
         return $this->get_qualified_foreign_key_name();
     }
 
+    /** Always throws an error: with() uses eager_load() here. */
     public function add_eager_constraints(array $models): void
     {
         throw new LogicException('morph_to carrega pelo eager_load() (uma consulta por tipo).');
     }
 
+    /** Always throws an error: the owner can be in any table. */
     public function get_eager_match_column(): string
     {
         return $this->get_qualified_foreign_key_name();
     }
 
+    /** Value of the column with the owner's key. */
     public function get_eager_parent_key(model $model): mixed
     {
         return $this->raw_attribute($model, $this->foreignKey);

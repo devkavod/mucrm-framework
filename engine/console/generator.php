@@ -7,10 +7,10 @@ use MUCRM\engine\support\stack;
 use MUCRM\engine\template\view;
 
 /**
- * Generator: decides where handlers, views and pages are born, and under what name.
+ * Decides the folder, the name and the contents of what the make:* commands create.
  *
  * The stack comes from config/system.php ('stack' => 'php' | 'vue' | 'react'); the commands
- * never ask. All name conversion lives here:
+ * never ask. This class converts the names:
  *
  *   folders            snake_case      Admin/UserProfile → admin/
  *   handler            snake_case      user_profile_handler.php
@@ -22,7 +22,7 @@ use MUCRM\engine\template\view;
  */
 final class generator
 {
-    /** Loads config/ when the command runs without booting the engine. */
+    /** Loads config/, for commands that run without starting the framework. */
     public static function load_config(): void
     {
         if (config::get('system') === null) {
@@ -30,7 +30,7 @@ final class generator
         }
     }
 
-    /** Project stack (config system.stack, or guessed from the theme). */
+    /** Returns the project stack: system.stack, or the one found in the theme. */
     public static function stack(): string
     {
         self::load_config();
@@ -38,7 +38,7 @@ final class generator
         return stack::current();
     }
 
-    /** Active theme (system.theme). */
+    /** Returns the active theme (system.theme). */
     public static function theme(): string
     {
         self::load_config();
@@ -47,7 +47,7 @@ final class generator
     }
 
     /**
-     * --module=blog → 'blog' (validated snake_case); without the option, null.
+     * Checks the value of --module (--module=blog → 'blog'). Without the option, returns null.
      */
     public static function module(?string $value): ?string
     {
@@ -65,7 +65,7 @@ final class generator
         return $module;
     }
 
-    /** A module's migrations folder: app/modules/{module}/migrations. */
+    /** Returns the migrations folder of a module: app/modules/{module}/migrations. */
     public static function migrations_path(string $module): string
     {
         return kernel::base_path("app/modules/{$module}/migrations");
@@ -76,6 +76,7 @@ final class generator
         'models'        => ['app/shared/models', 'MUCRM\\shared\\models'],
         'jobs'          => ['app/shared/jobs', 'MUCRM\\shared\\jobs'],
         'events'        => ['app/shared/events', 'MUCRM\\shared\\events'],
+        'listeners'     => ['app/shared/listeners', 'MUCRM\\shared\\listeners'],
         'data'          => ['app/http/data', 'MUCRM\\http\\data'],
         'middlewares'   => ['app/http/middlewares', 'MUCRM\\http\\middlewares'],
         'seeders'       => ['database/seeders', 'MUCRM\\database\\seeders'],
@@ -85,9 +86,9 @@ final class generator
     ];
 
     /**
-     * Where a class of a kind is born (models, jobs, events, data, middlewares, seeders, commands,
-     * mailers, notifications): in the project,
-     * or, with a module, in app/modules/{module}/{kind}.
+     * Returns the folder and namespace of a new class of this kind (models, jobs, events,
+     * listeners, data, middlewares, seeders, commands, mailers, notifications): in the project, or,
+     * with a module, in app/modules/{module}/{kind}.
      *
      * @return array{path: string, namespace: string}
      */
@@ -104,7 +105,7 @@ final class generator
     }
 
     /**
-     * Handler: Admin/Dashboard → app/http/admin/dashboard_handler.php.
+     * Returns the names of a new handler: Admin/Dashboard → app/http/admin/dashboard_handler.php.
      *
      * @return array{path: string, namespace: string, class: string, page: string}
      *         page is the name without the suffix, with the folders (admin/Dashboard), for the view.
@@ -139,11 +140,11 @@ final class generator
     }
 
     /**
-     * View (php stack) or Inertia page (vue/react).
+     * Returns the path and contents of a new view (php stack) or Inertia page (vue/react).
      *
      * @return array{path: string, name: string, stack: string, contents: string, legacy?: string|null}
      *         name: what the handler passes to $this->view() or inertia().
-     *         legacy: the same file in the php/ folder (projects 2.3 through 2.5); if it exists, it blocks.
+     *         legacy: the same file in the theme's php/ folder (old projects); if it exists, nothing is created.
      */
     public static function page(string $name, ?string $module, string $stack): array
     {
@@ -158,7 +159,7 @@ final class generator
             : self::inertia_page($dirs, $base, $module, $stack);
     }
 
-    /** Handler contents. */
+    /** Returns the PHP code of a new handler. */
     public static function handler_stub(array $handler, array $page): string
     {
         $namespace = $handler['namespace'];
@@ -202,8 +203,8 @@ PHP;
     }
 
     /**
-     * Resource handler (make:handler Admin/Products --resource): list, create, store,
-     * edit, update and delete, with one page per screen.
+     * Returns the PHP code of a handler for one kind of record (make:handler Admin/Products
+     * --resource): list, create, store, edit, update and delete, with one page per screen.
      *
      * @param array{namespace: string, class: string, page: string} $handler
      * @param array{index: array, create: array, edit: array} $pages Output of page() for each screen.
@@ -289,7 +290,7 @@ PHP;
     }
 
     /**
-     * Routes for the resource handler, ready to paste into routes/web.php.
+     * Returns the routes of the --resource handler, ready to paste into routes/web.php.
      *
      * @param array{class: string, page: string} $handler
      * @return list<string>
@@ -311,6 +312,8 @@ PHP;
     }
 
     /**
+     * Path and contents of a new .mucrm.php view.
+     *
      * @param list<string> $dirs
      * @return array{path: string, name: string, stack: string, contents: string}
      */
@@ -322,14 +325,14 @@ PHP;
         $path = implode('/', array_merge($dirs, [$file]));
         $dots = implode('.', array_merge($dirs, [$file]));
 
-        // legacy: the same file in the php/ folder (projects 2.3 through 2.5), which is also read. If it
-        // exists, nothing is generated: a new view at the root would hide the one the project already has.
+        // legacy: old projects keep the views in the theme's php/ folder. If the same view is there,
+        // nothing is created: the new one would be used instead of it.
         if ($module !== null) {
             $relative = "app/modules/{$module}/views/{$path}.mucrm.php";
             $legacy   = "app/modules/{$module}/views/php/{$path}.mucrm.php";
             $name     = "{$module}.{$dots}";
         } elseif (self::is_shared_folder($dirs)) {
-            // themes/panels/admin/...: a shared folder, outside the themes (as in view::render)
+            // themes/panels/admin/...: a folder shared by all the themes (as in view::render)
             $relative = "themes/{$path}.mucrm.php";
             $legacy   = null;
             $name     = $dots;
@@ -360,6 +363,8 @@ PHP;
     }
 
     /**
+     * Path and contents of a new Vue or React page.
+     *
      * @param list<string> $dirs
      * @return array{path: string, name: string, stack: string, contents: string}
      */
@@ -371,7 +376,7 @@ PHP;
             throw new \InvalidArgumentException("Invalid component name: {$base}.");
         }
 
-        // Pages live in the JavaScript entry's theme (the active one or, as a fallback, default).
+        // Create the page in the theme that has the main JavaScript file: the active one or, without it, default.
         $entry      = stack::entry_in(view::theme_stack(), $stack);
         $theme      = $entry !== null ? explode('/', $entry[1])[1] : self::theme();
         $typescript = stack::typescript($stack, $theme);
@@ -394,7 +399,8 @@ PHP;
     }
 
     /**
-     * A themes/ folder that is not a theme (panels, mails, gates...), as in view::render.
+     * Tells whether this folder of themes/ is not a theme, but shared by all of them (panels, mails,
+     * gates...), as in view::render.
      *
      * @param list<string> $dirs
      */
@@ -407,7 +413,7 @@ PHP;
         return !in_array($dirs[0], view::theme_stack(), true);
     }
 
-    /** admin.user_profile → User profile */
+    /** Turns the view name into a page title: admin.user_profile → User profile */
     private static function title(string $name): string
     {
         $last = (string) preg_replace('/^.*[.\/:]/', '', $name);
@@ -418,17 +424,17 @@ PHP;
     private static function vue(string $name, string $component, bool $typescript): string
     {
         $script = $typescript ? '<script setup lang="ts">' : '<script setup>';
-        $props  = $typescript ? "defineProps<{\n    // customer: { name: string }\n}>()" : "defineProps({\n    // server: Object,\n})";
+        $props  = $typescript ? "defineProps<{\n    // customer: { name: string }\n}>()" : "defineProps({\n    // customer: Object,\n})";
 
         return <<<VUE
 {$script}
 import { Head } from '@inertiajs/vue3'
 import AppLayout from '@/layouts/AppLayout.vue'
 
-// Layout around the page (e.g. AdminLayout on the admin pages).
+// Header, menu and footer around the page (e.g. AdminLayout on the admin pages).
 defineOptions({ layout: AppLayout })
 
-// Handler props: return inertia('{$name}', ['customer' => \$customer]);
+// Data sent by the handler: return inertia('{$name}', ['customer' => \$customer]);
 {$props}
 </script>
 
@@ -446,11 +452,11 @@ VUE;
         $types     = $typescript ? "type Props = {\n    // customer: { name: string }\n}\n\n" : '';
         $signature = $typescript ? 'props: Props' : 'props';
 
-        return <<<JSX
+        $page = <<<JSX
 import { Head } from '@inertiajs/react'
 import AppLayout from '@/layouts/AppLayout'
 
-{$types}// Handler props: return inertia('{$name}', ['customer' => \$customer]);
+{$types}// Data sent by the handler: return inertia('{$name}', ['customer' => \$customer]);
 export default function {$component}({$signature}) {
     return (
         <>
@@ -461,9 +467,17 @@ export default function {$component}({$signature}) {
     )
 }
 
-// Layout around the page (e.g. AdminLayout on the admin pages).
+// Header, menu and footer around the page (e.g. AdminLayout on the admin pages).
 {$component}.layout = (page) => <AppLayout>{page}</AppLayout>
 
 JSX;
+
+        return $typescript ? self::type_layout($page) : $page;
+    }
+
+    /** For .tsx pages: adds the TypeScript type in Page.layout = (page) => ..., required in strict mode. */
+    public static function type_layout(string $page): string
+    {
+        return "import type { ReactNode } from 'react'\n" . str_replace('.layout = (page) =>', '.layout = (page: ReactNode) =>', $page);
     }
 }

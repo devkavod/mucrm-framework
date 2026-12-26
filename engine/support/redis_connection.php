@@ -3,20 +3,22 @@
 namespace MUCRM\engine\support;
 
 /**
- * Redis client through the phpredis extension (`ext-redis`).
- * Predis is not a dependency. Without the extension, this fails early with a clear message.
+ * Opens the connection to Redis, a server that keeps data in memory. Uses PHP's redis extension.
+ * Without the extension, client() throws an error that says what is missing.
  *
  *   redis_connection::client();           // default connection
  *   redis_connection::client('cache');    // system.redis.cache
- *   redis_connection::flush_for_test();
+ *   redis_connection::flush_for_test();   // forgets the open connections
  */
 final class redis_connection
 {
-    /** @var array<string, \Redis> */
+    /** @var array<string, \Redis> Open connections, by name. */
     private static array $clients = [];
 
     /**
-     * @throws \RuntimeException Without ext-redis, or when the connection fails.
+     * Returns the connection with this name and opens it on the first call.
+     *
+     * @throws \RuntimeException Without the redis extension, or when the connection fails.
      */
     public static function client(string $name = 'default'): \Redis
     {
@@ -36,9 +38,9 @@ final class redis_connection
         $port   = (int) ($config['port'] ?? 6379);
         $timeout = (float) ($config['timeout'] ?? 2.0);
 
-        // phpredis sometimes returns false and sometimes throws RedisException
-        // ("Connection refused", "WRONGPASS", ...) without naming the server.
-        // Always use the same message with host and port. The password never appears.
+        // When the connection fails, the extension may return false or throw RedisException
+        // ("Connection refused", "WRONGPASS", ...), and never says which server it was.
+        // Always use the same message, with host and port. The password never appears.
         try {
             $connected = $redis->connect($host, $port, $timeout);
         } catch (\RedisException $e) {
@@ -65,8 +67,8 @@ final class redis_connection
 
         $database = (int) ($config['database'] ?? 0);
 
-        // select() on a missing database returns false and throws nothing.
-        // Continuing would write everything to database 0, mixed with whatever is already there.
+        // When the database number does not exist, select() returns false and throws nothing.
+        // Going on would write everything to database 0, mixed with what is already there.
         if ($database > 0 && $redis->select($database) === false) {
             throw new \RuntimeException("O Redis em {$host}:{$port} não tem o banco {$database} (veja databases no redis.conf).");
         }
@@ -76,7 +78,18 @@ final class redis_connection
         return $redis;
     }
 
-    /** Drops in-memory clients (tests). */
+    /**
+     * Closes this connection: the next client() opens another. The queue worker uses it when
+     * the server closed the connection.
+     *
+     * @internal
+     */
+    public static function forget(string $name = 'default'): void
+    {
+        unset(self::$clients[$name]);
+    }
+
+    /** For tests: forgets the open connections. */
     public static function flush_for_test(): void
     {
         foreach (self::$clients as $client) {
@@ -90,6 +103,8 @@ final class redis_connection
     }
 
     /**
+     * Returns the settings of this connection.
+     *
      * @return array<string, mixed>
      */
     private static function config(string $name): array

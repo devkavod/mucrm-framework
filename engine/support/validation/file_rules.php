@@ -5,32 +5,32 @@ namespace MUCRM\engine\support\validation;
 use MUCRM\engine\support\uploaded_file;
 
 /**
- * An uploaded file. The type comes from the contents (finfo), never from the name or
+ * Rules for uploaded files. The type comes from the contents of the file, never from the name or
  * what the browser claimed: a .php renamed to .pdf does not pass mimes:pdf.
  *
  *   'contract' => 'required|file|mimes:pdf|max_kb:5120',
  *   'logo'     => 'nullable|image|dimensions:min_width=200,max_width=2000',
  *   'photos.*' => 'image|max_kb:2048',
  *
- * In request()->check() the $_FILES entry lands on the field of the same name by itself.
+ * request()->check() already includes the uploaded files.
  * Outside a request, pass an uploaded_file (uploaded_file::from_path() in imports).
  */
 trait file_rules
 {
-    /** Image MIMEs accepted by image (SVG is left out: it can carry a script). */
+    /** Image types accepted by the image rule. SVG is left out because it can carry JavaScript. */
     private static array $imageMimes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/avif', 'image/bmp', 'image/x-ms-bmp'];
 
-    /** Extensions beyond uploaded_file::MIME_BY_EXTENSION, or ones with more than one possible MIME. */
+    /** Types that uploaded_file::MIME_BY_EXTENSION does not have, or that may be read in more than one way. */
     private static array $extraMimes = [
         'jpeg' => ['image/jpeg'],
         'bmp'  => ['image/bmp', 'image/x-ms-bmp'],
-        // finfo often reads CSV as text/plain.
+        // PHP often sees a CSV as plain text.
         'csv'  => ['text/csv', 'text/plain', 'application/csv'],
         'xml'  => ['text/xml', 'application/xml'],
         'json' => ['application/json', 'text/plain'],
     ];
 
-    /** A readable file arrived on the field. */
+    /** A file arrived in the field and can be read. */
     private function rule_file(mixed $value, array $params, string $path): bool
     {
         return self::readable_file($value) !== null;
@@ -44,7 +44,7 @@ trait file_rules
         return $file !== null && in_array($file->real_mime(), self::$imageMimes, true);
     }
 
-    /** Type from the allowed extensions (mimes:pdf,docx), checked against the contents. */
+    /** The file is one of these kinds (mimes:pdf,docx), checked by its contents. */
     private function rule_mimes(mixed $value, array $params, string $path): bool
     {
         $file = self::readable_file($value);
@@ -69,7 +69,7 @@ trait file_rules
         return in_array($file->real_mime(), $allowed, true);
     }
 
-    /** Type from the MIME (mimetypes:application/pdf,image/png), checked against the contents. */
+    /** The file has one of these MIME types (mimetypes:application/pdf,image/png), checked by its contents. */
     private function rule_mimetypes(mixed $value, array $params, string $path): bool
     {
         $file = self::readable_file($value);
@@ -92,8 +92,8 @@ trait file_rules
     }
 
     /**
-     * Image dimensions: width, height, min_width, max_width, min_height,
-     * max_height, and ratio (16/9 or 1.5). Example: dimensions:min_width=200,ratio=1/1.
+     * Image dimensions in pixels: width, height, min_width, max_width, min_height, max_height, and
+     * ratio (width divided by height: 16/9 or 1.5). Example: dimensions:min_width=200,ratio=1/1.
      */
     private function rule_dimensions(mixed $value, array $params, string $path): bool
     {
@@ -129,7 +129,7 @@ trait file_rules
     }
 
     /**
-     * A readable uploaded_file, or null. Also accepts the raw $_FILES entry.
+     * Returns the uploaded file when it can be read, or null. Also accepts an entry of $_FILES.
      */
     private static function readable_file(mixed $value): ?uploaded_file
     {
@@ -144,7 +144,7 @@ trait file_rules
         return $value;
     }
 
-    /** Ratio with one pixel of slack (1920x1081 still counts as 16/9). */
+    /** Compares the proportion and accepts one pixel of difference (1920x1081 still counts as 16/9). */
     private static function matches_ratio(int $width, int $height, string $expected): bool
     {
         if (str_contains($expected, '/')) {

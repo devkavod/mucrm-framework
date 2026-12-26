@@ -21,19 +21,21 @@ use MUCRM\engine\template\view;
  * The name is the same one used in the handler: $this->view('blog.home') or inertia('blog::posts/Show').
  * The copy in the theme wins over the source. .mucrm.php views go to the theme root; only
  * Vue and React pages go into the stack folder. It never overwrites, even when the copy already exists
- * in the theme's php/ folder (projects 2.3 through 2.5).
+ * in the theme's php/ folder (used by old projects).
  */
 final class publish_view_command
 {
     private const PAGE_EXTENSIONS = ['.vue', '.jsx', '.tsx', '.js', '.ts'];
 
     /**
+     * Runs the command and returns the exit code: 0 when all went well.
+     *
      * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
      */
     public function handle(array $argv, output $out): int
     {
         try {
-            [$positionals] = scaffolding::parse_argv($argv);
+            [$positionals] = scaffolding::parse_argv($argv, [], 1);
 
             if (count($positionals) !== 1) {
                 $this->usage($out);
@@ -43,7 +45,7 @@ final class publish_view_command
 
             $name = trim($positionals[0]);
 
-            // A framework view folder: php mucrm publish:view errors (every error page).
+            // A whole folder of the framework's views: php mucrm publish:view errors (every error page).
             if (preg_match('/^[A-Za-z0-9_\-]+$/', $name) === 1 && is_dir($this->engine_views($name))) {
                 return $this->publish_folder($name, $out);
             }
@@ -52,7 +54,7 @@ final class publish_view_command
                 ? [...$this->inertia_page($name), []]
                 : $this->php_view($name);
 
-            // A faithful copy of the original, without touching line breaks.
+            // Copy the file exactly as it is, line breaks included.
             scaffolding::write_files([$target => (string) file_get_contents($source)], $also, false);
 
             $out->line('Copied:  ' . scaffolding::relative($source));
@@ -66,8 +68,10 @@ final class publish_view_command
     }
 
     /**
+     * Finds a .mucrm.php view and where its copy goes.
+     *
      * @return array{0: string, 1: string, 2: list<string>} [source, destination, the same copy in
-     *         the theme's php/ folder (2.3 through 2.5), which also blocks the copy]
+     *         the theme's php/ folder: if it exists, nothing is copied]
      */
     private function php_view(string $name): array
     {
@@ -129,7 +133,9 @@ final class publish_view_command
         );
     }
 
-    /** @return array{0: string, 1: string} [source, destination] */
+    /** Finds a Vue or React page of a module and where its copy goes.
+     *
+     * @return array{0: string, 1: string} [source, destination] */
     private function inertia_page(string $name): array
     {
         if (!preg_match('/^([a-z][a-z0-9_]*)::([A-Za-z0-9_\-]+(?:\/[A-Za-z0-9_\-]+)*)$/', $name, $m)) {
@@ -149,7 +155,8 @@ final class publish_view_command
             $relative = "app/modules/{$module}/views/{$stack}/{$page}{$extension}";
 
             if (is_file(kernel::base_path($relative))) {
-                // The override lives in the JavaScript entry's theme, where resolvePage looks (./modules/).
+                // The copy goes to the theme with the main JavaScript file, because the pages are looked
+                // for there (./modules/).
                 $entry = stack::entry_in(view::theme_stack(), $stack);
                 $theme = $entry !== null ? explode('/', $entry[1])[1] : generator::theme();
 
@@ -180,7 +187,7 @@ final class publish_view_command
                 continue;
             }
 
-            // A faithful copy of the original, without touching line breaks.
+            // Copy the file exactly as it is, line breaks included.
             scaffolding::write_files([$target => (string) file_get_contents($source)], [], false);
             $out->line('Copied:    ' . scaffolding::relative($target));
             $copied++;
@@ -197,13 +204,17 @@ final class publish_view_command
         return 0;
     }
 
-    /** Folder of the framework's internal views (errors, pagination...). */
+    /** Returns the folder of the framework's own views (errors, pagination...). */
     private function engine_views(string $folder): string
     {
         return dirname(__DIR__) . "/interval/views/{$folder}";
     }
 
-    /** @param list<string> $candidates Paths relative to the root. */
+    /**
+     * Returns the first of these files that exists, or null.
+     *
+     * @param list<string> $candidates Paths relative to the root.
+     */
     private function first_file(array $candidates): ?string
     {
         foreach ($candidates as $relative) {

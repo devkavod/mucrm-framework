@@ -1,5 +1,5 @@
 /**
- * Thin Vue helpers around @mucrm/lang.js — no extra dependency.
+ * useLang() for Vue: a shortcut to @mucrm/lang.js, with no extra package.
  *
  *   import { useLang } from '@mucrm/lang.vue.js'
  *   const { t } = useLang()

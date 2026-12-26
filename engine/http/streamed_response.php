@@ -3,8 +3,8 @@
 namespace MUCRM\engine\http;
 
 /**
- * A response built in pieces: the callback prints (echo) and each chunk goes out
- * immediately, without gathering everything in memory.
+ * A response sent in pieces: the function prints (echo) and each piece goes to the browser
+ * right away, without keeping everything in memory.
  *
  *   return res()->stream(function () {
  *       foreach (order::lazy_by_id(2000) as $order) {
@@ -12,7 +12,7 @@ namespace MUCRM\engine\http;
  *       }
  *   }, 'orders.txt');
  *
- *   // CSV ready, row by row (a 500-thousand-row report without blowing memory):
+ *   // A ready CSV, row by row (500 thousand rows without using up the memory):
  *   return res()->csv(invoice::where_year('issued_at', 2026)->lazy_by_id(2000), 'invoices-2026.csv', [
  *       'number'   => 'Number',
  *       'customer' => 'Customer',
@@ -47,7 +47,7 @@ final class streamed_response implements responsable
     }
 
     /**
-     * CSV row by row from any iterable (lazy_by_id generator, array, collection).
+     * CSV sent row by row, from anything a foreach accepts (lazy_by_id(), array, collection).
      * Each row can be an array, a model, or an object.
      *
      * @param iterable<mixed>              $rows    The rows.
@@ -55,9 +55,10 @@ final class streamed_response implements responsable
      * @param array<int|string, string>|null $columns Columns: ['field' => 'Title'] or
      *                                              ['field', ...]; null uses the keys of the first row.
      * @param array{delimiter?: string, bom?: bool, escape_formulas?: bool, header?: bool} $options
-     *        delimiter: ',' (default) or ';' for Excel in locales that use semicolons; bom: true
-     *        writes the UTF-8 BOM (Excel reads the accents); escape_formulas: true (default)
-     *        neutralizes text starting with = + - @ (formula injection); header: false drops the header.
+     *        delimiter: ',' (default) or ';' for Excel in languages that use semicolons; bom: true
+     *        writes 3 bytes at the start that make Excel read the accents; escape_formulas: true
+     *        (default) keeps Excel from running text that starts with = + - @; header: false drops
+     *        the titles.
      */
     public static function csv(iterable $rows, string $name, ?array $columns = null, array $options = [], array $headers = []): self
     {
@@ -79,7 +80,7 @@ final class streamed_response implements responsable
                 fwrite($out, "\xEF\xBB\xBF");
             }
 
-            // Columns normalized to ['field' => 'Title'].
+            // Turn the columns into ['field' => 'Title'], whichever way they were written.
             $map = null;
 
             if ($columns !== null) {
@@ -111,7 +112,7 @@ final class streamed_response implements responsable
 
                 fputcsv($out, $line, $delimiter, '"', '', "\r\n");
 
-                // After each chunk, push it to the client.
+                // Every 500 rows, send what is ready to the browser.
                 if (++$count % 500 === 0) {
                     self::flush_output();
                 }
@@ -150,11 +151,13 @@ final class streamed_response implements responsable
         return $headers;
     }
 
+    /** HTTP status of the response. */
     public function status(): int
     {
         return $this->status;
     }
 
+    /** Name of the downloaded file, or null when it opens in the browser. */
     public function name(): ?string
     {
         return $this->name;
@@ -163,7 +166,13 @@ final class streamed_response implements responsable
     /** Sends the status and headers and runs the callback, which prints the body. */
     public function send(): void
     {
-        // The kernel opens an unlimited buffer: without closing it, everything would stay in memory.
+        // Release the session lock: during a long report, the visitor's other tabs keep working.
+        // $_SESSION can still be read, but what the callback writes to it is not saved.
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
+
+        // The kernel keeps all output in memory: close that, so each piece goes straight out.
         if (PHP_SAPI !== 'cli') {
             while (ob_get_level() > 0) {
                 ob_end_clean();
@@ -187,7 +196,7 @@ final class streamed_response implements responsable
         self::flush_output();
     }
 
-    /** Pushes what was already printed to the client (in the CLI, nothing to do). */
+    /** Sends what was already printed to the browser (on the command line, does nothing). */
     public static function flush_output(): void
     {
         if (PHP_SAPI !== 'cli') {

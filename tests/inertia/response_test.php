@@ -90,6 +90,54 @@ class response_test extends inertia_case
         $this->assertSame(['locale' => 'pt_BR', 'fallbackLocale' => 'pt_BR', 'posts' => [2]], $page['props']);
     }
 
+    public function test_partial_reload_reaches_inside_a_prop(): void
+    {
+        $visit = fn (string $header, string $value) => $this->request([
+            'X-Inertia'                   => 'true',
+            'X-Inertia-Partial-Component' => 'Pedido',
+            $header                       => $value,
+        ]);
+
+        $props = [
+            'order' => fn () => ['id' => 7, 'customer' => fn () => ['name' => 'Ana', 'phone' => '11'], 'items' => [1, 2]],
+            'stats' => [3],
+        ];
+
+        $visit('X-Inertia-Partial-Data', 'order.customer.name,order.id,nada.x');
+        $page = inertia('Pedido', $props)->to_page();
+        $this->assertSame(['customer' => ['name' => 'Ana'], 'id' => 7], $page['props']['order']);
+        $this->assertArrayNotHasKey('stats', $page['props']);
+        $this->assertArrayNotHasKey('nada', $page['props']);
+
+        // A prop inteira ganha do pedaço.
+        $visit('X-Inertia-Partial-Data', 'order,order.id');
+        $this->assertSame([1, 2], inertia('Pedido', $props)->to_page()['props']['order']['items']);
+
+        unset($_SERVER['HTTP_X_INERTIA_PARTIAL_DATA']);
+        $visit('X-Inertia-Partial-Except', 'order.customer.phone,stats');
+        $page = inertia('Pedido', $props)->to_page();
+        $this->assertSame(['id' => 7, 'customer' => ['name' => 'Ana'], 'items' => [1, 2]], $page['props']['order']);
+        $this->assertArrayNotHasKey('stats', $page['props']);
+    }
+
+    public function test_vary_is_added_to_the_one_from_cors(): void
+    {
+        $this->request(['X-Inertia' => 'true']);
+        \MUCRM\engine\http\headers::capture();
+        \MUCRM\engine\http\headers::set('Vary: Origin');
+        ob_start();
+
+        try {
+            inertia('users/Index', [])->send();
+            $vary = array_values(array_filter(\MUCRM\engine\http\headers::all(), static fn (string $line): bool => str_starts_with($line, 'Vary:')));
+        } finally {
+            ob_end_clean();
+            \MUCRM\engine\http\headers::release();
+        }
+
+        $this->assertSame(['Vary: Origin', 'Vary: X-Inertia'], $vary);
+    }
+
     public function test_partial_reload_of_another_component_sends_everything(): void
     {
         $this->request([

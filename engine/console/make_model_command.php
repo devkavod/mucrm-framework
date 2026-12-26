@@ -5,18 +5,21 @@ namespace MUCRM\engine\console;
 use MUCRM\engine\database\migrations\migration_creator;
 
 /**
- * make:model — creates a model.
+ * make:model — creates a model (the class that reads and writes a table).
  *
  *   php mucrm make:model user                   → app/shared/models/user.php (table users)
  *   php mucrm make:model modules/finance entry  → app/modules/finance/models/entry.php
  *   php mucrm make:model entry --module=finance → the same
  *
  * Options: -m / --migration also creates the table migration; --table= sets the table
- * name; --prefix= adds a prefix to it; --no-uuid generates the model without has_uuids.
+ * name; --prefix= adds a prefix to it. The id is a number that counts up by itself; --uuid
+ * uses a uuid in the model and in the migration.
  */
 final class make_model_command
 {
     /**
+     * Runs the command.
+     *
      * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
      * @param output       $out  Command output (terminal or buffer).
      * @return int Exit code: 0 on success.
@@ -24,7 +27,7 @@ final class make_model_command
     public function handle(array $argv, output $out): int
     {
         try {
-            [$positionals, $flags] = scaffolding::parse_argv($argv);
+            [$positionals, $flags] = scaffolding::parse_argv($argv, ['module', 'migration', 'prefix', 'table', 'uuid'], 2);
 
             if ($positionals === []) {
                 $this->usage($out);
@@ -32,7 +35,7 @@ final class make_model_command
                 return 1;
             }
 
-            // make:model modules/finance entry  |  make:model user_data
+            // Accepts: make:model modules/finance entry  |  make:model user_data
             if (count($positionals) >= 2) {
                 $pathArg = $positionals[0];
                 $nameArg = $positionals[1];
@@ -44,7 +47,7 @@ final class make_model_command
             $class = scaffolding::snake($nameArg);
             scaffolding::assert_identifier($class, 'Model name');
 
-            $useUuid   = array_key_exists('uuid', $flags) ? (bool) $flags['uuid'] : true;
+            $useUuid   = !empty($flags['uuid']);
             $withMig   = !empty($flags['migration']);
             $prefix    = isset($flags['prefix']) ? trim((string) $flags['prefix']) : '';
             $tableFlag = isset($flags['table']) ? scaffolding::snake((string) $flags['table']) : '';
@@ -79,13 +82,13 @@ final class make_model_command
             $files = [$absolute => $contents];
 
             if ($withMig) {
-                // Module model: the migration goes to app/modules/{module}/migrations.
+                // Model of a module: the migration goes to app/modules/{module}/migrations.
                 $segments  = $pathArg !== null ? scaffolding::path_segments($pathArg) : [];
                 $migModule = $module ?? (($segments[0] ?? '') === 'modules' ? ($segments[1] ?? null) : null);
                 $migPath   = $migModule !== null ? generator::migrations_path($migModule) : null;
 
-                // Model and migration: both or neither.
-                [$migration, $stub] = (new migration_creator())->plan('create_' . $table . '_table', $migPath, $table, true);
+                // Create the model and the migration, or none of them.
+                [$migration, $stub] = (new migration_creator())->plan('create_' . $table . '_table', $migPath, $table, true, $useUuid);
                 $files[$migration]  = $stub;
             }
 
@@ -103,6 +106,8 @@ final class make_model_command
     }
 
     /**
+     * Decides the file and the namespace of the model.
+     *
      * @return array{0: string, 1: string} [absolutePath, namespace]
      */
     private function resolve_target(?string $pathArg, string $class): array
@@ -139,7 +144,7 @@ final class make_model_command
             ];
         }
 
-        // Free path under app/ (e.g. http/admin)
+        // Another folder inside app/ (e.g. http/admin)
         $dir     = base_path('app/' . implode('/', $segments) . '/models');
         $nsParts = array_merge(['MUCRM'], $segments, ['models']);
 
@@ -192,6 +197,6 @@ PHP;
         $out->error("  php mucrm make:model user_data");
         $out->error("  php mucrm make:model UserData -m");
         $out->error("  php mucrm make:model modules/finance entry -m --prefix=mucrm");
-        $out->error("  php mucrm make:model user --table=accounts --no-uuid");
+        $out->error("  php mucrm make:model user --table=accounts");
     }
 }

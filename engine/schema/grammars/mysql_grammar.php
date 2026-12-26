@@ -7,16 +7,23 @@ use MUCRM\engine\schema\column_definition;
 use MUCRM\engine\schema\foreign_key_definition;
 
 /**
- * MySQL DDL grammar.
+ * Writes the MySQL SQL that creates and changes tables.
  */
 final class mysql_grammar extends grammar
 {
-    /** Wraps the identifier in backticks: `name`. */
+    /** Puts the name in backticks: `name`. */
     public function wrap(string $value): string
     {
         return '`' . str_replace('`', '``', $value) . '`';
     }
 
+    /** A text as SQL. On MySQL the backslash must be made safe too, not only the quotes. */
+    protected function quote_string(string $value): string
+    {
+        return parent::quote_string(str_replace('\\', '\\\\', $value));
+    }
+
+    /** SQL that creates the table, with its indexes and foreign keys. */
     protected function compile_create(blueprint $blueprint): array
     {
         $segments = [];
@@ -40,6 +47,7 @@ final class mysql_grammar extends grammar
         return [$sql];
     }
 
+    /** SQL that changes an existing table. */
     protected function compile_table(blueprint $blueprint): array
     {
         $statements = [];
@@ -71,12 +79,14 @@ final class mysql_grammar extends grammar
         return $statements;
     }
 
+    /** SQL that renames the table. */
     protected function compile_rename(blueprint $blueprint): string
     {
         return 'RENAME TABLE ' . $this->wrap_table($blueprint->table)
             . ' TO ' . $this->wrap_table((string) $blueprint->renameTo);
     }
 
+    /** SQL that drops the table. */
     protected function compile_drop(blueprint $blueprint, bool $ifExists): string
     {
         return 'DROP TABLE ' . ($ifExists ? 'IF EXISTS ' : '') . $this->wrap_table($blueprint->table);
@@ -90,7 +100,7 @@ final class mysql_grammar extends grammar
             $sql .= ' UNSIGNED';
         }
 
-        // Generated column (stored_as / virtual_as): accepts neither DEFAULT nor AUTO_INCREMENT.
+        // Calculated column (stored_as / virtual_as): it cannot have DEFAULT or AUTO_INCREMENT.
         $generated = $this->generated_expression($column);
 
         if ($generated !== null) {
@@ -105,12 +115,12 @@ final class mysql_grammar extends grammar
             ? (bool) $column->attributes['nullable']
             : false;
 
-        // A generated column is emitted without NULL/NOT NULL: MariaDB rejects both on it.
+        // A calculated column goes without NULL or NOT NULL, because MariaDB refuses both.
         if ($generated === null) {
             $sql .= $nullable ? ' NULL' : ' NOT NULL';
         }
 
-        // A generated column has no DEFAULT: the value comes from the expression.
+        // A calculated column has no DEFAULT: the value comes from the expression.
         if ($generated === null) {
             if (!empty($column->attributes['useCurrent'])) {
                 $sql .= ' DEFAULT CURRENT_TIMESTAMP';
@@ -131,7 +141,7 @@ final class mysql_grammar extends grammar
             $sql .= ' COMMENT ' . $this->quote_string((string) $column->attributes['comment']);
         }
 
-        // AFTER / FIRST exist only on ALTER TABLE in MySQL.
+        // MySQL only accepts AFTER and FIRST in ALTER TABLE.
         if ($alter) {
             if (!empty($column->attributes['first'])) {
                 $sql .= ' FIRST';
@@ -148,6 +158,8 @@ final class mysql_grammar extends grammar
     }
 
     /**
+     * SQL of an index, to go inside CREATE TABLE or ALTER TABLE.
+     *
      * @param blueprint                                                   $blueprint Table the index belongs to.
      * @param array{type: string, columns: list<string>, name: ?string} $index     Index definition.
      */
@@ -190,6 +202,8 @@ final class mysql_grammar extends grammar
     }
 
     /**
+     * SQL of a change that is not a column, index or key to create (drop, rename...).
+     *
      * @param blueprint         $blueprint Table being altered.
      * @param array<int, mixed> $command   Command: [type, arguments...].
      * @return list<string>
@@ -243,8 +257,11 @@ final class mysql_grammar extends grammar
             'dropUnique' => 'unique',
             'dropFullText' => 'fullText',
             'dropSpatialIndex' => 'spatialIndex',
-            'foreign' => 'index',
         ];
+
+        if ($type === 'foreign') {
+            return $blueprint->table . '_' . implode('_', $index) . '_foreign';
+        }
 
         return $this->index_name($blueprint, $index, $map[$type] ?? 'index');
     }
@@ -399,6 +416,13 @@ final class mysql_grammar extends grammar
         return 'CHAR(36)';
     }
 
+    /** Must be the same type as uuid(), CHAR(36): a foreign key needs equal types on both sides. */
+    protected function type_ulid(column_definition $column): string
+    {
+        return 'CHAR(36)';
+    }
+
+    /** SQL that makes MySQL create the uuid. */
     protected function auto_uuid_default(column_definition $column): ?string
     {
         return '(UUID())';

@@ -11,15 +11,15 @@ use MUCRM\engine\http\status;
 use MUCRM\engine\http\trusted_proxy;
 
 /**
- * Middleware throttle: limits requests per signed-in user or IP.
+ * Middleware throttle: limits how many requests each signed-in user (or IP) can make.
  *
  *   uri::group(['middleware' => ['throttle:60,1']], function () { ... });   // 60 per minute
  *   uri::post('/login', [login_handler::class, 'store'])->middleware('throttle:login');
  *
- * throttle:{max},{minutes} or throttle:{name} (app/http/rate_limits.php). The counter
- * belongs to the authenticated user (auth:api or session) or, with no login, the real
- * IP (trusted proxies). It lives in the cache (system.cache.default): with Redis or a
- * shared disk, it holds across servers.
+ * throttle:{max},{minutes} or throttle:{name} (app/http/rate_limits.php). Each signed-in user
+ * has their own counter; without a login, it counts by the visitor's real IP. The counter stays
+ * in the cache (system.cache.default). With Redis or a shared disk, all the servers use the same
+ * counter.
  *
  * Every response carries X-RateLimit-Limit and X-RateLimit-Remaining. Over the limit: 429
  * with Retry-After and X-RateLimit-Reset (JSON { message } on the API, the error page on the site).
@@ -28,9 +28,10 @@ class throttle extends middleware
 {
     protected string $alias = 'throttle';
 
-    /** Store swapped in tests. */
+    /** Another store for the counters, used in tests. */
     private static ?store $store = null;
 
+    /** Counts the request and answers 429 when it is over the limit. */
     public function handle(string $first = '', string $second = ''): bool
     {
         [$name, $limits] = self::limits_for($first, $second);
@@ -96,7 +97,7 @@ class throttle extends middleware
                 continue;
             }
 
-            // Fixed window: the counter belongs to the current window and expires on its own at the end.
+            // The counter is for the current time window and disappears when the window ends.
             $window  = intdiv($now, $limit->decaySeconds);
             $resetAt = ($window + 1) * $limit->decaySeconds;
             $key     = 'throttle_' . sha1($name . '|' . $limit->max . '|' . $limit->decaySeconds . '|' . self::identity($limit)) . '_' . $window;
@@ -107,7 +108,7 @@ class throttle extends middleware
 
             $state = compact('limit', 'resetAt', 'remaining', 'exceeded');
 
-            // A blocking one wins; among the ones that pass, the one with the least remaining.
+            // The limit that was passed goes first; if none was, the one with fewer requests left.
             if ($tightest === null
                 || ($exceeded && !$tightest['exceeded'])
                 || ($exceeded === $tightest['exceeded'] && $remaining < $tightest['remaining'])) {
@@ -157,8 +158,8 @@ class throttle extends middleware
     }
 
     /**
-     * Id of the authenticated user: the auth:api one (request()->user()) or the session
-     * login, without loading the session model from the database.
+     * Id of the signed-in user: from the API token (request()->user()) or from the session. It does
+     * not read the user from the database.
      */
     private static function current_user_id(): ?string
     {
@@ -206,8 +207,7 @@ class throttle extends middleware
         $message = 'Muitas requisições. Tente de novo em ' . ($headers['Retry-After'] ?? '1') . ' segundo(s).';
 
         // The API (/api/...) and requests that expect JSON get JSON; the site gets the error page.
-        $path      = \MUCRM\engine\support\url_manager::request_path();
-        $wantsJson = $path === '/api' || str_starts_with($path, '/api/')
+        $wantsJson = \MUCRM\engine\support\url_manager::is_api_path()
             || (function_exists('request') && request()->expects_json());
 
         if (!\MUCRM\engine\http\headers::sent()) {

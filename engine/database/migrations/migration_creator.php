@@ -2,20 +2,22 @@
 
 namespace MUCRM\engine\database\migrations;
 
+use MUCRM\engine\core\config;
+
 /**
  * Generates migration files (used by make:migration and make:model -m).
  */
 final class migration_creator
 {
     /**
-     * Creates {Y_m_d_His}_{name}.php with the right stub: create table,
+     * Creates {Y_m_d_His}_{name}.php from the right template: create table,
      * alter table, or blank. The table is guessed from the name when omitted
      * (create_x_table, add_y_to_x, remove_y_from_x, update_x_table).
      *
      * @param string      $name   Migration name (converted to snake_case).
      * @param string|null $path   Destination folder; default: database/migrations.
      * @param string|null $table  Migration table.
-     * @param bool        $create Emit the create-table stub.
+     * @param bool        $create Use the "create table" template.
      * @return string Path of the created file.
      * @throws migrator_exception If the folder or the file cannot be created.
      */
@@ -43,13 +45,20 @@ final class migration_creator
      * Path and contents of the migration, without writing anything (used by make:model -m,
      * which checks every file before creating any of them).
      *
+     * @param bool $uuid The id of the new table is a uuid (model with has_uuids) instead of auto-increment.
      * @return array{0: string, 1: string} [absolute path, contents]
      */
-    public function plan(string $name, ?string $path = null, ?string $table = null, bool $create = false): array
+    public function plan(string $name, ?string $path = null, ?string $table = null, bool $create = false, bool $uuid = false): array
     {
         $path = $path ?? base_path('database/migrations');
         $slug = $this->snake($name);
-        $file = $path . DIRECTORY_SEPARATOR . date('Y_m_d_His') . '_' . $slug . '.php';
+        $file = $path . DIRECTORY_SEPARATOR . self::timestamp() . '_' . $slug . '.php';
+
+        // Another migration created in this same second: use the next one, so they run in the order
+        // they were created (the table of customers before the table of orders).
+        for ($second = 1; !is_file($file) && glob($path . DIRECTORY_SEPARATOR . self::timestamp($second - 1) . '_*.php'); $second++) {
+            $file = $path . DIRECTORY_SEPARATOR . self::timestamp($second) . '_' . $slug . '.php';
+        }
 
         $table ??= $this->guess_table($slug);
 
@@ -58,7 +67,7 @@ final class migration_creator
         }
 
         if ($create) {
-            $stub = $this->stub_create($table ?? $slug);
+            $stub = $this->stub_create($table ?? $slug, $uuid);
         } elseif ($table !== null) {
             $stub = $this->stub_table($table);
         } else {
@@ -66,6 +75,23 @@ final class migration_creator
         }
 
         return [$file, $stub];
+    }
+
+    /**
+     * Start of a migration's file name: date and time in the project's time zone. Every command
+     * that creates migrations uses this method, because they run in the order of the names, and
+     * a different time zone could put a new file before an older one.
+     *
+     * @param int $offset Seconds to add, for files created together that must keep their order.
+     */
+    public static function timestamp(int $offset = 0): string
+    {
+        \MUCRM\engine\console\generator::load_config();
+
+        // The same rule used when the framework starts (autoload_runtime).
+        $zone = config::get('system.timezone') ?: config::get('system.timestamp') ?: 'UTC';
+
+        return (new \DateTimeImmutable('@' . (time() + $offset)))->setTimezone(new \DateTimeZone((string) $zone))->format('Y_m_d_His');
     }
 
     private function snake(string $value): string
@@ -136,8 +162,10 @@ return new class extends migration
 PHP;
     }
 
-    private function stub_create(string $table): string
+    private function stub_create(string $table, bool $uuid = false): string
     {
+        $id = $uuid ? "\$table->uuid('id')->primary();" : '$table->id();';
+
         return <<<PHP
 <?php
 
@@ -150,7 +178,7 @@ return new class extends migration
     public function up(): void
     {
         schema::create('{$table}', function (blueprint \$table) {
-            \$table->id();
+            {$id}
             \$table->timestamps();
         });
     }

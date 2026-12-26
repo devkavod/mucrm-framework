@@ -3,10 +3,10 @@
 namespace MUCRM\engine\core;
 
 use MUCRM\engine\foundation\asset_server;
-use MUCRM\engine\template\{theme_preview, view};
+use MUCRM\engine\template\theme_preview;
 
 /**
- * Entry point of the web application.
+ * Starts the application and answers each web request.
  *
  *   // bootstrap/app.php
  *   kernel::boot(dirname(__DIR__));
@@ -25,12 +25,12 @@ final class kernel
     /** Request running inside PHPUnit (testing\test_case): terminate() throws instead of calling exit. */
     private static bool $in_process = false;
 
-    /** Output buffers below this level are not the kernel's (in tests, they belong to PHPUnit). */
+    /** Output buffers up to this level are not the kernel's (in tests, they belong to PHPUnit). */
     private static int $output_floor = 0;
 
     /**
-     * Request in progress, so the root span is closed and metrics are written once
-     * (terminate, error, or shutdown, whichever comes first).
+     * Request in progress. Its trace (telemetry) and its metrics are written once, when it ends:
+     * in terminate(), on an error, or at the end of the script, whichever comes first.
      *
      * @var array{start: int|float, method: string, root: ?\MUCRM\engine\telemetry\span, router: ?object, route: ?string}|null
      */
@@ -94,7 +94,7 @@ final class kernel
         self::load_configuration();
         self::start_session();
         self::boot_engine();
-        // After boot_engine: it reloads configuration.
+        // After boot_engine_only(), which loads the configuration again.
         theme_preview::apply();
         self::discover_routes();
 
@@ -128,13 +128,13 @@ final class kernel
             self::$base_path = $base;
         }
 
-        // Composer already defines MUCRM_APP_PATH; derive the site root from it.
+        // Composer already defines MUCRM_APP_PATH: the site root is the folder above it.
         if ($base === '' && defined('MUCRM_APP_PATH') && MUCRM_APP_PATH !== '') {
             $base = rtrim(str_replace('\\', '/', dirname((string) MUCRM_APP_PATH)), '/');
             self::$base_path = $base;
         }
 
-        // CLI/cron: last resort.
+        // Last option, only on the command line and in cron: the current folder.
         if ($base === '' && PHP_SAPI === 'cli') {
             $cwd = getcwd();
 
@@ -158,7 +158,7 @@ final class kernel
     }
 
     /**
-     * Dispatches the current request through the router and ends the script. If no route
+     * Finds the route of the current request, runs it, and ends the script. If no route
      * matches, shows the matching error page (404 by default). In maintenance mode
      * (php mucrm down), responds 503 before the router. GET /up answers the health
      * route (foundation\health), unless the project defines its own /up.
@@ -168,7 +168,7 @@ final class kernel
         \MUCRM\engine\support\request_context::start();
         \MUCRM\engine\support\translator::boot_from_config();
 
-        // If the caller sent a traceparent, continue that trace.
+        // The caller sent a traceparent header: this request joins the caller's trace.
         \MUCRM\engine\telemetry\tracer::continue_from(
             is_string($_SERVER['HTTP_TRACEPARENT'] ?? null) ? $_SERVER['HTTP_TRACEPARENT'] : null
         );
@@ -177,21 +177,21 @@ final class kernel
 
         $root = \MUCRM\engine\telemetry\tracer::start('http.request', [
             'http.method' => $method,
-            'http.target' => (string) ($_SERVER['REQUEST_URI'] ?? '/'),
+            'http.target' => \MUCRM\engine\telemetry\tracer::without_query((string) ($_SERVER['REQUEST_URI'] ?? '/')),
         ]);
 
         self::$request = ['start' => hrtime(true), 'method' => $method, 'root' => $root, 'router' => null, 'route' => null];
 
-        // exit that skips terminate() (a handler that ends on its own): close on shutdown.
+        // A handler may call exit by itself and skip terminate(): this closes the request in that case.
         if (!self::$in_process) {
             register_shutdown_function(static fn () => self::finish_request());
         }
 
         try {
-            // 404 and error pages also get the headers (no route middleware).
+            // Error pages, such as the 404, also get the security headers.
             \MUCRM\engine\http\security_headers::register();
 
-            // CORS from config/cors.php: preflight returns 204 here, with no router or middleware.
+            // CORS from config/cors.php: the browser's permission request (preflight) gets its 204 here.
             if (\MUCRM\engine\http\cors::intercept()) {
                 self::terminate();
             }
@@ -242,6 +242,9 @@ final class kernel
                 self::terminate();
             }
 
+            // The title belongs to one page: forget the one the previous page left in the session.
+            unset($_SESSION['__page_title'], $_SESSION['__page_description'], $_SESSION['__page_image']);
+
             // "Stay signed in": before the router, which checks the CSRF token first.
             \MUCRM\engine\auth\remember_login::resume();
 
@@ -255,9 +258,7 @@ final class kernel
                 }
 
                 self::flush_output_buffers();
-
-                \MUCRM\engine\http\status::send($errorCode);
-                echo view::render_error($errorCode, ['error' => $errorCode]);
+                \MUCRM\engine\http\error_response::send($errorCode, ['error' => $errorCode]);
 
                 self::terminate();
             }
@@ -266,6 +267,11 @@ final class kernel
         } catch (\MUCRM\engine\http\response_finished $finished) {
             // Normal end of a test request: not an error.
             throw $finished;
+        } catch (\MUCRM\engine\eloquent\model_not_found_exception $e) {
+            // The record does not exist: the error handler answers 404, with no report.
+            self::finish_request(404);
+
+            throw $e;
         } catch (\Throwable $e) {
             // Report here, while request_id and the trace still exist; the global
             // handler shows the error page and does not report again.
@@ -285,8 +291,8 @@ final class kernel
     }
 
     /**
-     * Closes the request: records http_requests_total and http_request_duration_ms (when
-     * metrics are on) and ends the root span. Only the first call counts.
+     * Ends the request: records http_requests_total and http_request_duration_ms (when metrics are
+     * on) and closes its trace. Only the first call counts.
      *
      * @param int|null $status Response status; null reads whatever was sent.
      */
@@ -319,8 +325,8 @@ final class kernel
     }
 
     /**
-     * Route label for metrics: the declared pattern (/orders/{id}), so each id does not
-     * create its own series. The label is "nenhuma" when nothing matched (404, CORS, maintenance).
+     * Route name used in the metrics: the pattern (/orders/{id}), not the address, so thousands of
+     * ids do not create thousands of metrics. "nenhuma" when no route matched (404, CORS, maintenance).
      *
      * @param array{router: ?object, route: ?string} $request
      */
@@ -337,8 +343,8 @@ final class kernel
     }
 
     /**
-     * Drops open output buffers (before error pages). In tests, PHPUnit's buffers stay:
-     * only the request's buffers are dropped.
+     * Discards what was printed and not sent yet (before an error page). In tests, PHPUnit's own
+     * buffers are kept.
      */
     public static function flush_output_buffers(): void
     {
@@ -346,7 +352,7 @@ final class kernel
             ob_end_clean();
         }
 
-        // In tests, the floor buffer captures the response: only empty it.
+        // In tests, this buffer holds the response: empty it, but do not close it.
         if (self::$in_process && self::$output_floor > 0 && ob_get_level() === self::$output_floor) {
             ob_clean();
         }
@@ -358,7 +364,7 @@ final class kernel
      */
     public static function terminate(): never
     {
-        // exit skips finally blocks: close the request first.
+        // exit skips finally blocks, so the request is closed here.
         self::finish_request();
 
         if (self::$in_process) {
@@ -378,6 +384,7 @@ final class kernel
         self::$output_floor = $enabled ? $outputFloor : 0;
     }
 
+    /** Is the request running inside PHPUnit? */
     public static function running_in_process(): bool
     {
         return self::$in_process;
@@ -390,18 +397,48 @@ final class kernel
         }
 
         set_exception_handler(static function (\Throwable $e): void {
-            \MUCRM\engine\support\exception_reporter::report($e);
+            if (!$e instanceof \MUCRM\engine\eloquent\model_not_found_exception) {
+                \MUCRM\engine\support\exception_reporter::report($e);
+            }
+
             kernel::flush_output_buffers();
-            \MUCRM\engine\http\status::send(500);
-            echo view::render_error(500, [
-                'message' => $e->getMessage(),
-                'file'    => $e->getFile(),
-                'line'    => $e->getLine(),
-                'trace'   => $e->getTraceAsString(),
-            ]);
+            \MUCRM\engine\http\error_response::send_exception($e);
 
             exit;
         });
+
+        register_shutdown_function(static fn () => self::handle_fatal_error());
+    }
+
+    /**
+     * A fatal error (out of memory, time limit, broken file) is not an exception: it only
+     * shows up here, when the script ends. Without this, the visitor gets a blank page and
+     * nothing goes to the log. It does not call exit, because finish_request() still runs after it.
+     */
+    private static function handle_fatal_error(): void
+    {
+        $error = error_get_last();
+
+        if ($error === null || !in_array($error['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR], true)) {
+            return;
+        }
+
+        // Out of memory: raise the limit a little, so the log and the error page can be produced.
+        if (ini_get('memory_limit') !== '-1') {
+            ini_set('memory_limit', (string) (memory_get_usage(true) + 32 * 1024 * 1024));
+        }
+
+        self::flush_output_buffers();
+
+        $exception = new \ErrorException($error['message'], 0, $error['type'], $error['file'], $error['line']);
+
+        \MUCRM\engine\support\exception_reporter::report($exception);
+
+        if (isset(self::$request['root'])) {
+            self::$request['root']->error = true;
+        }
+
+        \MUCRM\engine\http\error_response::send_exception($exception);
     }
 
     private static function load_helpers(): void

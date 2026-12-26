@@ -8,9 +8,9 @@ use MUCRM\engine\support\crypt;
 use RuntimeException;
 
 /**
- * Delivers over HTTP (pending_request / http_fake). A response outside 2xx counts
- * as failure: it shows up in notifier::failures() and, on the queue, the worker
- * retries with a growing delay.
+ * Calls a URL of another system with the notification data. An answer that is not 2xx is a
+ * failure: it appears in notifier::failures() and, on the queue, is tried again after a wait
+ * that grows each time.
  *
  *   public function to_webhook(object $notifiable): array
  *   {
@@ -21,13 +21,13 @@ use RuntimeException;
  *       ];
  *   }
  *
- * With a secret (on the message, or webhook_secret() on the notifiable), every
- * attempt carries X-Webhook-Id (the same one each time), X-Timestamp and
- * X-Signature (see http\webhook_signature). On the queue, the secret is encrypted
- * with APP_KEY inside the payload.
+ * With a secret (in the message, or in webhook_secret() of who receives), each attempt carries
+ * X-Webhook-Id (always the same), X-Timestamp and X-Signature, which prove who sent it (see
+ * http\webhook_signature). On the queue, the secret is encrypted with APP_KEY.
  *
- * Queue attempts: 'tries' and 'backoff' on the message, or system.webhooks.tries
- * and system.webhooks.backoff; default is 5 tries with waits of 30s, 2 min, 10 min and 1 h.
+ * On the queue: 'tries' (attempts) and 'backoff' (seconds between them) in the message, or
+ * system.webhooks.tries and system.webhooks.backoff. Default: 5 attempts, waiting 30 s, 2 min,
+ * 10 min and 1 h.
  */
 final class webhook_channel implements queueable_channel
 {
@@ -36,16 +36,19 @@ final class webhook_channel implements queueable_channel
     /** @var list<int> */
     public const BACKOFF = [30, 120, 600, 3600];
 
+    /** Calls the URL now. */
     public function send(object $notifiable, notification $notification): void
     {
         $this->deliver(self::prepare($notifiable, $notification));
     }
 
+    /** Prepares the call and puts it on the queue. */
     public function queue(object $notifiable, notification $notification): void
     {
         send_notification_job::push_for('webhook', self::prepare($notifiable, $notification), $notification);
     }
 
+    /** Makes the call. Throws when the answer is not 2xx. */
     public function deliver(array $prepared): void
     {
         $url     = (string) ($prepared['url'] ?? '');
@@ -69,11 +72,15 @@ final class webhook_channel implements queueable_channel
         $secret = self::secret($prepared);
 
         if ($secret !== null) {
-            // Time of this attempt: a retry hours later still falls inside the window.
-            $headers = array_merge($headers, webhook_signature::headers($body, $secret));
+            // The time of this attempt: even hours later, the receiver still accepts it.
+            $headers = array_merge($headers, webhook_signature::headers($body, $secret, null, $headers[webhook_signature::HEADER_ID] ?? null));
         }
 
-        $request = http::with_headers($headers)->timeout(max(1, (int) self::config('timeout', 10)));
+        // The URL usually comes from the customer. A webhook between the company's own servers
+        // needs system.webhooks.allow_internal.
+        $request = http::with_headers($headers)
+            ->timeout(max(1, (int) self::config('timeout', 10)))
+            ->public_only(!(bool) self::config('allow_internal', false));
 
         $response = match ($method) {
             'GET'    => $request->get($url, $payload),
@@ -88,7 +95,7 @@ final class webhook_channel implements queueable_channel
     }
 
     /**
-     * Target, body, headers, event id, secret (encrypted) and attempts, as data.
+     * Everything needed for the call: URL, body, headers, event id, encrypted secret and attempts.
      *
      * @return array<string, mixed>
      */
@@ -97,7 +104,7 @@ final class webhook_channel implements queueable_channel
         $message = $notification->to_webhook($notifiable);
 
         if ($message === null) {
-            // No to_webhook(): the notifiable's URL, and to_array() as the body.
+            // No to_webhook(): use the URL of who receives, and to_array() as the body.
             $url = self::url($notifiable);
 
             if ($url === '') {
@@ -120,7 +127,7 @@ final class webhook_channel implements queueable_channel
         ];
 
         if (is_string($secret) && $secret !== '') {
-            // In the queue payload (database or Redis) the secret is not readable.
+            // Encrypted, so nobody reads the secret by looking at the queue (database or Redis).
             $prepared['secret'] = crypt::encrypt_string($secret);
         }
 

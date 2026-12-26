@@ -6,11 +6,10 @@ use MUCRM\engine\queue\job;
 use MUCRM\engine\queue\queue;
 
 /**
- * Delivers one notification channel through the queue when $queue = true. One job
- * per channel: if the webhook fails and goes back on the queue, the database row
- * is not written again.
+ * Delivers the notification on one channel, when $queue = true. Each channel has its own job:
+ * if the webhook fails and is tried again, the row in the database is not saved twice.
  *
- * Payload: ['channel' => 'webhook', 'prepared' => [...]] — data only.
+ * Job data: ['channel' => 'webhook', 'prepared' => [...]].
  */
 final class send_notification_job extends job
 {
@@ -20,9 +19,9 @@ final class send_notification_job extends job
     public array $backoff = [30, 120, 600];
 
     /**
-     * The channel can ask for different tries and delays (webhook: 'tries' and
-     * 'backoff' on the prepared delivery). The worker builds the job again on every
-     * attempt, so this applies to all of them.
+     * A channel can choose how many attempts and how long to wait between them ('tries' and
+     * 'backoff' in 'prepared'). The worker creates the job again on each attempt, so they are read
+     * here every time.
      *
      * @param array<string, mixed> $data
      */
@@ -42,7 +41,8 @@ final class send_notification_job extends job
     }
 
     /**
-     * Queues a channel's prepared delivery.
+     * Puts the delivery prepared by a channel on the queue. If the queue refuses it, throws, and
+     * the notifier records the channel in failures().
      *
      * @param array<string, mixed> $prepared
      */
@@ -51,9 +51,14 @@ final class send_notification_job extends job
         $job        = new self(['channel' => $channel, 'prepared' => $prepared]);
         $job->queue = $notification->onQueue;
 
-        return queue::push($job, $notification->delay);
+        if (!queue::push($job, $notification->delay)) {
+            throw new \RuntimeException("A fila recusou a notificação do canal {$channel}.");
+        }
+
+        return true;
     }
 
+    /** Calls deliver() on the channel. */
     public function handle(): void
     {
         $name     = (string) ($this->data['channel'] ?? '');

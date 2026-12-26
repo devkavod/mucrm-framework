@@ -9,7 +9,7 @@ use MUCRM\engine\core\kernel;
  *
  *   php mucrm assets:clear
  *
- * After that, theme and module assets are served again by the asset_server,
+ * After that, the files of themes and modules are sent by PHP again (asset_server),
  * straight from the original folders (the usual setup during development).
  */
 final class assets_clear_command
@@ -18,6 +18,8 @@ final class assets_clear_command
     private const PUBLISHED = ['public/themes', 'public/modules'];
 
     /**
+     * Runs the command and returns the exit code: 0 when all went well.
+     *
      * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
      */
     public function handle(array $argv, output $out): int

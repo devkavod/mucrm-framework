@@ -5,13 +5,24 @@ namespace MUCRM\engine\queue;
 use InvalidArgumentException;
 
 /**
- * Batch: every job goes on the queue at once; progress lives in the store.
+ * A batch being built: all its jobs go on the queue together, and the progress is kept in batch.
  *
  *   $lote = queue::batch([new JobA(), new JobB()])->name('import')->dispatch();
+ *
+ * Optional jobs for the end of the batch, each one queued only once:
+ *
+ *   queue::batch($jobs)
+ *       ->then(new publish_import(['file' => $path]))      // all of them succeeded
+ *       ->catch(new warn_import_failed(['file' => $path])) // the first one that fails for good
+ *       ->finally(new delete_upload(['file' => $path]))    // all done, with or without failures
+ *       ->dispatch();
  */
 final class pending_batch
 {
     private string $name = '';
+
+    /** @var array<string, job> */
+    private array $callbacks = [];
 
     /**
      * @param list<job> $jobs
@@ -29,6 +40,7 @@ final class pending_batch
         }
     }
 
+    /** Name of the batch, to recognize it later. */
     public function name(string $name): self
     {
         $this->name = $name;
@@ -36,19 +48,47 @@ final class pending_batch
         return $this;
     }
 
+    /** Job queued when every job of the batch has succeeded. */
+    public function then(job $job): self
+    {
+        $this->callbacks['then'] = $job;
+
+        return $this;
+    }
+
+    /** Job queued when the first job of the batch fails for good. */
+    public function catch(job $job): self
+    {
+        $this->callbacks['catch'] = $job;
+
+        return $this;
+    }
+
+    /** Job queued when every job is done, with or without failures. */
+    public function finally(job $job): self
+    {
+        $this->callbacks['finally'] = $job;
+
+        return $this;
+    }
+
     /**
-     * Creates the batch record and queues every job with the same batch_id.
+     * Creates the batch record and queues every job with the batch id. A unique job
+     * that is already on the queue is left out of the count.
      */
     public function dispatch(): batch
     {
         $id = bin2hex(random_bytes(16));
-        $lote = batch::create($id, $this->name, count($this->jobs));
+        $lote = batch::create($id, $this->name, count($this->jobs), $this->callbacks);
 
         foreach ($this->jobs as $job) {
             $job->batchId = $id;
-            queue::push($job);
+
+            if (!queue::push($job)) {
+                batch::record_refused($id);
+            }
         }
 
-        return $lote;
+        return $lote->refresh();
     }
 }

@@ -1,15 +1,15 @@
 /**
- * MUCRM Translator (frontend). Same keys as PHP __() / trans_choice().
+ * Translations in JavaScript. Same keys as __() and trans_choice() in PHP.
  *
- * Bundles are produced by the mucrm() Vite plugin on npm run dev / npm run build
- * (Translator → resources/js/lang.php → assets).
+ * The mucrm() Vite plugin creates one file per language on npm run dev / npm run build. It gets
+ * the texts from PHP (resources/js/lang.php).
  *
- * Layout under public/build:
+ * Files, inside public/build:
  *   lang/manifest.json
  *   assets/lang/{locale}-{hash}.js
  *
- * Locale and fallbackLocale come from Inertia shared props (or setLocale).
- * MUCRM Translator Initialization in the layout: bootFromPage() + hydrateFromWindow().
+ * locale (current language) and fallbackLocale (used when a text is missing) come from the
+ * Inertia props, or from setLocale(). The layout calls bootFromPage() and hydrateFromWindow().
  *
  *   import { t } from '@mucrm/lang.js'
  *   t('app.welcome')
@@ -29,9 +29,9 @@ let manifestUrl = null
 let manifest = null
 
 /**
- * Reads window.__MUCRM_TRANSLATOR__ (inlined by PHP js_lang()) so t() works before
- * any async bundle fetch. Avoids flashing raw keys on first paint / locale switch.
- * Part of MUCRM Translator Initialization together with bootFromPage().
+ * Loads the texts that PHP's js_lang() put in the HTML (window.__MUCRM_TRANSLATOR__). This way
+ * t() works right away, and the page does not show the keys ('app.welcome') for a moment.
+ * The layout calls it together with bootFromPage().
  *
  * @returns {boolean} true when at least one catalog was registered
  */
@@ -73,7 +73,7 @@ export function hasCatalog(loc) {
     return Boolean(catalogs[loc])
 }
 
-// Sync hydrate as soon as this module loads (before React mounts).
+// Load the texts of the HTML as soon as this file is imported, before the first page is drawn.
 hydrateFromWindow()
 
 /**
@@ -234,7 +234,7 @@ function resolveManifestUrl() {
     return manifestUrl
 }
 
-/** Clears in-memory catalog + manifest (after a Vite full-reload / locale switch). */
+/** Forgets the loaded texts and the list of files, so they are loaded again. */
 export function flush() {
     for (const key of Object.keys(catalogs)) {
         delete catalogs[key]
@@ -285,7 +285,7 @@ export async function load(loc = locale) {
             throw new Error(`lang: locale "${loc}" not in manifest`)
         }
 
-        // entry.file is relative to public/build (ex.: assets/lang/pt_BR-abc.js)
+        // entry.file starts inside public/build (e.g. assets/lang/pt_BR-abc.js)
         const url = `${buildBaseUrl()}/${String(entry.file).replace(/^\/+/, '')}`
         const mod = await import(/* @vite-ignore */ url)
         catalogs[loc] = mod.default || mod
@@ -331,7 +331,8 @@ export function getFallbackLocale() {
 }
 
 /**
- * Sync translate — uses catalogs already loaded via load() / register().
+ * The text of the key, with the :names replaced. Uses only languages already loaded with
+ * load(), register() or the HTML; it does not wait for a download.
  *
  * @param {string} key
  * @param {Record<string, string|number|null|undefined>} [replace]
@@ -352,6 +353,8 @@ export function t(key, replace = {}, loc = locale) {
 }
 
 /**
+ * The text of the key, choosing singular or plural by the number.
+ *
  * @param {string} key
  * @param {number} number
  * @param {Record<string, string|number|null|undefined>} [replace]
@@ -384,7 +387,7 @@ t.hydrateFromWindow = hydrateFromWindow
 t.hasCatalog = hasCatalog
 
 /**
- * Wire locale from Inertia page props (call once on boot).
+ * Sets the language from the Inertia props. Call it once, when the layout starts.
  *
  * @param {{locale?: string, fallbackLocale?: string}} props
  */
@@ -397,7 +400,7 @@ export function bootFromPage(props = {}) {
         setFallbackLocale(props.fallbackLocale)
     }
 
-    // Keep inline catalogs (full page reload / first visit).
+    // Keep the texts that came in the HTML (first visit or full reload).
     hydrateFromWindow()
 }
 

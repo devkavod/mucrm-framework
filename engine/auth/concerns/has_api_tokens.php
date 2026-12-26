@@ -7,7 +7,7 @@ use MUCRM\engine\auth\{new_access_token, personal_access_token, token_manager};
 use MUCRM\engine\eloquent\container;
 
 /**
- * Adds API tokens (Bearer) to an authenticatable model.
+ * Adds API tokens (Bearer) to a model that can log in.
  *
  * The logic lives in the token_manager registered by auth_service_provider
  * (`auth.tokens`); the trait only exposes the methods on the model.
@@ -26,7 +26,7 @@ trait has_api_tokens
     protected ?personal_access_token $currentAccessToken = null;
 
     /**
-     * Resolves the token_manager from the container.
+     * The token_manager, which creates and checks the tokens.
      */
     protected function token_manager(): token_manager
     {
@@ -42,7 +42,8 @@ trait has_api_tokens
     }
 
     /**
-     * Creates a personal access token (plaintext only in the return value).
+     * Creates an API token. The token text can be read only on the returned object: the database
+     * keeps only its hash.
      */
     public function create_token(
         string $name,
@@ -54,8 +55,8 @@ trait has_api_tokens
 
     /**
      * Creates the standard login token (name in auth.login_token_name).
-     * Revokes this user's previous login (one API session at a time).
-     * TTL via auth.login_token_ttl_days (null = does not expire).
+     * Deletes this user's previous login token first (one API session at a time).
+     * It lasts auth.login_token_ttl_days days (null = does not expire).
      */
     public function create_login_token(array $abilities = ['*']): new_access_token
     {
@@ -76,7 +77,7 @@ trait has_api_tokens
     /**
      * API logout: revokes the login token and clears the token on the current request.
      *
-     * Uso: request()->user()->logout();
+     * Example: request()->user()->logout();
      */
     public function logout(): bool
     {
@@ -91,7 +92,7 @@ trait has_api_tokens
     }
 
     /**
-     * Tokens attached to this model.
+     * This user's tokens.
      *
      * @return \MUCRM\engine\eloquent\relations\collection
      */
@@ -101,7 +102,7 @@ trait has_api_tokens
     }
 
     /**
-     * Revokes every token of this model.
+     * Deletes every token of this user.
      */
     public function revoke_all_tokens(): bool
     {
@@ -109,7 +110,7 @@ trait has_api_tokens
     }
 
     /**
-     * Revokes a token by name.
+     * Deletes this user's tokens with the given name.
      */
     public function revoke_token(string $name): bool
     {
@@ -117,7 +118,7 @@ trait has_api_tokens
     }
 
     /**
-     * Sets the authenticated token on the current request.
+     * Records which token was used on the current request.
      */
     public function with_access_token(personal_access_token $token): static
     {
@@ -135,7 +136,7 @@ trait has_api_tokens
     }
 
     /**
-     * Checks an ability on the current token.
+     * Whether the current token has this ability (something the token is allowed to do).
      */
     public function token_can(string $ability): bool
     {

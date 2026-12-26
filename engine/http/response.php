@@ -3,7 +3,7 @@
 namespace MUCRM\engine\http;
 
 /**
- * Wrapped response from an HTTP call made with cURL.
+ * Response of a call made with http::get(), http::post()...
  */
 class response
 {
@@ -39,10 +39,9 @@ class response
     }
 
     /**
-     * Decodes the body from JSON into an array.
-     * If that fails, returns an empty array.
+     * The JSON body as an array. When the body is not valid JSON, returns an empty array.
      *
-     * @param string|null $key One key to return (dot notation is not supported).
+     * @param string|null $key Returns only this key (dots do not go into nested arrays).
      * @return mixed The full associative array, or just the requested key.
      */
     public function json(?string $key = null)

@@ -13,7 +13,7 @@ use MUCRM\engine\support\validation\result;
 use MUCRM\engine\support\validation\rule;
 
 /**
- * Data validation.
+ * Checks data against rules and says what is wrong in each field.
  *
  *   $result = validator::validate($data, [
  *       'type'     => 'required|in:pf,pj',
@@ -28,10 +28,10 @@ use MUCRM\engine\support\validation\rule;
  * On a request, use request()->check($rules): on failure it redirects back with the errors (web)
  * or answers 422 (API).
  *
- * App rules plug in without changing this class: an object that implements validation\rule,
- * a closure in the rule list, or validator::extend('name', ...).
+ * To create your own rule: an object that implements validation\rule, a function in the list of
+ * rules, or validator::extend('name', ...).
  *
- * Each call builds its own instance: the data and the errors are not stored statically.
+ * Each call has its own data and errors, so two validations do not mix.
  */
 class validator
 {
@@ -43,7 +43,7 @@ class validator
     use brazil_rules;
     use password_rules;
 
-    /** Rules that decide whether the field may or must arrive empty; they run before the others. */
+    /** Rules that say whether the field must, or must not, be filled; they run before the others. */
     private const PRESENCE_RULES = [
         'required_if', 'required_unless', 'required_with', 'required_without', 'prohibited_if', 'prohibited',
     ];
@@ -51,19 +51,24 @@ class validator
     /** Rules whose parameter is a single piece of text (it may contain a comma). */
     private const RAW_PARAMETER_RULES = ['regex', 'not_regex', 'date_format'];
 
-    /** Rules whose first parameter is another field (for the message's :other). */
+    /** Rules whose first parameter is the name of another field (it becomes :other in the message). */
     private const FIELD_PARAMETER_RULES = ['match', 'same', 'different', 'required_if', 'required_unless', 'prohibited_if'];
 
     /** Comparison rules that accept another field or a value (a date or a number). */
     private const FIELD_OR_VALUE_RULES = ['before', 'after', 'before_or_equal', 'after_or_equal', 'gt', 'gte', 'lt', 'lte'];
 
+    /** Rules whose parameters are all other fields. */
+    private const FIELD_LIST_RULES = ['required_with', 'required_without'];
+
     /** @var array<string, array{check: callable, message: ?string}> Rules registered by the app. */
     private static array $extensions = [];
 
-    /** @var array<string, string>|null Session errors already read in this cycle. */
+    /** @var array<string, string>|null Session errors already read in this request. */
     private static ?array $cachedErrors = null;
 
-    /** ID of the request in which $cachedErrors was read (in a worker, the next request reads it again). */
+    /**
+     * Id of the request that read $cachedErrors. In a queue worker, the next request reads the session again.
+     */
     private static ?string $cachedErrorsFor = null;
 
     /** @var array<string, string> Errors of this validation: path => message. */
@@ -85,7 +90,7 @@ class validator
     }
 
     /**
-     * Validates the data and returns the result, without touching the session.
+     * Validates the data and returns the result, without using the session.
      *
      * @param array<string, mixed>               $data
      * @param array<string, string|list<mixed>>  $rules      Field => 'rule|rule', or a list of rules.
@@ -108,7 +113,7 @@ class validator
     }
 
     /**
-     * Validates one field and stores the error in the session (the old format, used by web forms).
+     * Validates one field and stores the error in the session (used by web forms).
      *
      * @param array<string, mixed>  $data
      * @param string|list<mixed>    $rules
@@ -135,7 +140,7 @@ class validator
      *
      * The function receives ($value, $attribute, $data, $params) and returns true, false
      * (uses the registered message), or the error text.
-     * A translation at validation.<name> takes priority over the registered message.
+     * If the app has a translation called validation.<name>, it is used instead of $message.
      */
     public static function extend(string $name, callable $check, ?string $message = null): void
     {
@@ -155,8 +160,8 @@ class validator
     // Session errors
 
     /**
-     * Errors stored in the session by the previous request. Read once per
-     * request: in a long-running worker, the next request reads the session again.
+     * Returns the errors the previous request left in the session. They are read once per
+     * request; in a process that serves many requests, each one reads the session again.
      *
      * @return array<string, string>
      */
@@ -168,7 +173,7 @@ class validator
     }
 
     /**
-     * Error of one field, or the first error of all of them.
+     * Returns the error of one field, or the first of all when no field is given.
      */
     public static function get_first_error(?string $field = null): ?string
     {
@@ -206,10 +211,10 @@ class validator
         }
     }
 
-    // Execution
+    // Running the rules
 
     /**
-     * A rule string or list => a list of ['name', 'params', 'rule'].
+     * Turns 'required|max:30', or a list of rules, into a list of ['name', 'params', 'rule'].
      *
      * @return list<array{name: string, params: list<string>, rule: mixed}>
      */
@@ -248,7 +253,7 @@ class validator
                 continue;
             }
 
-            // Only the first ':' separates the name and the parameters (regex and date formats contain ':').
+            // Split only at the first ':', because regex and date formats may have others.
             $parts = explode(':', $item, 2);
             $name  = str_replace('-', '_', trim($parts[0]));
             $raw   = $parts[1] ?? null;
@@ -268,16 +273,17 @@ class validator
     }
 
     /**
-     * Validates a concrete path ('document', 'items.2.price').
+     * Validates one field: 'document', or one item of a list ('items.2.price').
      *
      * @param list<array{name: string, params: list<string>, rule: mixed}> $rules
      */
     private function validate_path(string $path, string $field, array $rules): void
     {
+        $rules = self::same_item($rules, $path, $field);
         $names = array_column($rules, 'name');
         [$present, $value] = $this->lookup($path);
 
-        // sometimes: only validates the field that arrived in the data.
+        // sometimes: if the field was not sent, do not validate it.
         if (!$present && in_array('sometimes', $names, true)) {
             return;
         }
@@ -285,7 +291,7 @@ class validator
         $this->currentRules = $rules;
         $empty              = self::is_empty($value);
 
-        // 1) Conditional requirement (required_if, prohibited_if, ...).
+        // 1) Rules that decide if the field is required (required_if, prohibited_if, ...).
         foreach ($rules as $rule) {
             if (in_array($rule['name'], self::PRESENCE_RULES, true)
                 && !$this->{'rule_' . $rule['name']}($value, $rule['params'], $path)) {
@@ -295,14 +301,14 @@ class validator
             }
         }
 
-        // 2) Empty and not required: the other rules do not apply.
+        // 2) Empty and not required: nothing else to check.
         $hasPresenceRule = array_intersect($names, self::PRESENCE_RULES) !== [];
 
         if ($empty && (in_array('nullable', $names, true) || ($hasPresenceRule && !in_array('required', $names, true)))) {
             return;
         }
 
-        // 3) The rest, in the written order; it stops at the field's first error.
+        // 3) The other rules, in the order written; stop at the first error of the field.
         foreach ($rules as $rule) {
             if (in_array($rule['name'], self::PRESENCE_RULES, true) || in_array($rule['name'], ['nullable', 'sometimes'], true)) {
                 continue;
@@ -316,6 +322,52 @@ class validator
                 return;
             }
         }
+    }
+
+    /**
+     * Inside a list, '*' in the name of the other field means the same item: in 'items.2.end',
+     * after:items.*.start compares with items.2.start.
+     *
+     * @param list<array{name: string, params: list<string>, rule: mixed}> $rules
+     * @return list<array{name: string, params: list<string>, rule: mixed}>
+     */
+    private static function same_item(array $rules, string $path, string $field): array
+    {
+        if (!str_contains($field, '*')) {
+            return $rules;
+        }
+
+        // Value of each '*' of the field: 'items.*.end' and 'items.2.end' => ['2'].
+        $indexes = array_values(array_intersect_key(explode('.', $path), array_filter(
+            explode('.', $field),
+            static fn (string $segment): bool => $segment === '*'
+        )));
+
+        foreach ($rules as $position => $rule) {
+            $is_list = in_array($rule['name'], self::FIELD_LIST_RULES, true);
+
+            if (!$is_list && !in_array($rule['name'], [...self::FIELD_PARAMETER_RULES, ...self::FIELD_OR_VALUE_RULES], true)) {
+                continue;
+            }
+
+            foreach ($rule['params'] as $i => $param) {
+                if (($i > 0 && !$is_list) || !str_contains($param, '*')) {
+                    continue;
+                }
+
+                $remaining = $indexes;
+                $segments  = array_map(
+                    static function (string $segment) use (&$remaining): string {
+                        return $segment === '*' && $remaining !== [] ? array_shift($remaining) : $segment;
+                    },
+                    explode('.', trim($param))
+                );
+
+                $rules[$position]['params'][$i] = implode('.', $segments);
+            }
+        }
+
+        return $rules;
     }
 
     /**
@@ -344,11 +396,14 @@ class validator
             return self::closure_outcome((self::$extensions[$rule['name']]['check'])($value, $path, $this->data, $rule['params']));
         }
 
-        // An unknown rule is a mistake by whoever wrote it: ignoring it would leave the field unvalidated.
+        // An unknown rule is a typing mistake. Ignoring it would leave the field without validation.
         throw new \InvalidArgumentException("Regra de validação desconhecida: [{$rule['name']}].");
     }
 
-    /** Closure return: false or text fails; anything else (true, null) passes. */
+    /**
+     * Reads the result of a function used as a rule: false or text means it failed; anything else
+     * (true, null) passes.
+     */
     private static function closure_outcome(mixed $outcome): bool|string
     {
         if ($outcome === false) {
@@ -363,8 +418,9 @@ class validator
     }
 
     /**
-     * Stores the field's error. Order: the form's own message, the app
-     * rule's message, the validation.<rule> translation, the extend() message, the default.
+     * Saves the error of the field. The message is the first one that exists: the one given to
+     * validate(), the one from the rule object, the validation.<rule> translation, the one given
+     * to extend(), or a default text.
      *
      * @param array{name: string, params: list<string>, rule: mixed} $rule
      */
@@ -401,7 +457,7 @@ class validator
     }
 
     /**
-     * Values of the message placeholders (:attribute, :other, :values, :date, ...).
+     * Collects the values that go in place of :attribute, :other, :values, :date... in the message.
      *
      * @param list<string> $params
      * @return array<string, string>
@@ -438,7 +494,7 @@ class validator
     }
 
     /**
-     * Custom message: accepts the translation placeholders and the older
+     * Fills in a custom message. Besides :attribute and the others, it accepts
      * :index (item position, starting at 1), :p0, :p1, and :value.
      *
      * @param array<string, string> $replace
@@ -459,14 +515,14 @@ class validator
             $pairs[':' . $key] = $value;
         }
 
-        // strtr replaces the longest placeholder first (:values before :value).
+        // strtr() replaces the longest names first, so :values is not taken as :value + "s".
         $message = strtr($template, $pairs);
 
         return str_replace('  ', ' ', trim($message));
     }
 
     /**
-     * Field name in messages: the one from $attributes, or the path without the indexes
+     * Returns the field name shown in messages: the one from $attributes, or the path without the numbers
      * ('items.0.unit_price' => 'Items unit price').
      */
     private function display_name(string $path, string $field): string
@@ -482,7 +538,7 @@ class validator
         return ucfirst(str_replace(['_', '-'], ' ', implode(' ', $segments)));
     }
 
-    /** 'items.2.price' => 'items.*.price'. */
+    /** Puts '*' in place of the numbers: 'items.2.price' => 'items.*.price'. */
     private static function generic_path(string $path): string
     {
         return (string) preg_replace('/\.\d+(?=\.|$)/', '.*', $path);
@@ -491,7 +547,7 @@ class validator
     // Data
 
     /**
-     * Replaces the '*' with the indexes that exist in the data: 'items.*.price' => items.0.price, items.1.price.
+     * Turns '*' into the items that came in the data: 'items.*.price' => items.0.price, items.1.price.
      *
      * @return list<string>
      */
@@ -520,7 +576,8 @@ class validator
                         $next[] = $prefix === '' ? (string) $key : "{$prefix}.{$key}";
                     }
                 } elseif ($items !== null) {
-                    // Expected a list and got something else: validates the literal path (null counts).
+                    // It should be a list and is something else (text, a number): keep the '*' so the rules
+                    // still run and fail.
                     $next[] = "{$prefix}.*";
                 }
             }
@@ -532,7 +589,8 @@ class validator
     }
 
     /**
-     * Value of a dotted path. A literal key that contains a dot ('items.0') wins.
+     * Finds a value by its path with dots. If there is a key with that exact name, dot included
+     * ('items.0'), it wins.
      *
      * @return array{0: bool, 1: mixed} [exists, value]
      */
@@ -560,7 +618,7 @@ class validator
     }
 
     /**
-     * Top-level keys that had a rule and arrived in the data.
+     * Collects the fields that had a rule and came in the data (the first part of the path).
      *
      * @param list<int|string> $fields
      * @return array<string, mixed>
@@ -580,7 +638,7 @@ class validator
         return $validated;
     }
 
-    /** null, text that is only spaces, and an empty list count as empty. */
+    /** Tells whether the value counts as empty: null, only spaces, or an empty list. */
     private static function is_empty(mixed $value): bool
     {
         return $value === null

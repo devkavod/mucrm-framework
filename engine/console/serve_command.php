@@ -5,18 +5,20 @@ namespace MUCRM\engine\console;
 use MUCRM\engine\core\kernel;
 
 /**
- * serve — development server (PHP's built-in server).
+ * serve — opens the site on this machine, with the web server that comes with PHP.
  *
  *   php mucrm serve                         http://127.0.0.1:8000
  *   php mucrm serve --port=8080
- *   php mucrm serve --host=0.0.0.0          reachable on the network
+ *   php mucrm serve --host=0.0.0.0          other machines on the network can open it
  *
  * Serves the public/ folder and sends to index.php anything that is not a file there
- * (the router lives in the framework's resources/server.php). Development only.
+ * (the framework's resources/server.php does that). Development only.
  */
 final class serve_command
 {
     /**
+     * Runs the command and returns the exit code: 0 when all went well.
+     *
      * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
      */
     public function handle(array $argv, output $out): int

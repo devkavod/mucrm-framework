@@ -3,10 +3,10 @@
 namespace MUCRM\engine\cache;
 
 /**
- * Manager for cache stores isolated by context or namespace.
- * The driver comes from system.cache.default (file|redis). With no key, file.
+ * Gives access to the cache stores. Each name has its own store, so equal keys do not mix.
+ * The driver comes from system.cache.default (file or redis). Without that setting: file.
  *
- * Uso:
+ * Usage:
  *   cache_manager::store('admin')->set('key', $value);
  *   cache_manager::context('user_login')->put('attempts', 1);
  */
@@ -15,11 +15,11 @@ class cache_manager
     /** @var array<string, store> */
     protected static array $stores = [];
 
-    /** When true, make() returns array_cache (cache_fake). */
+    /** When true, every store is an array_cache, in memory (cache_fake). */
     private static bool $array_stores = false;
 
     /**
-     * Returns (or creates) a store isolated by name.
+     * Returns the store with this name, creating it the first time.
      *
      * @return store
      */
@@ -35,7 +35,7 @@ class cache_manager
     }
 
     /**
-     * Forces in-memory stores (tests). true turns them on; false goes back to the real driver.
+     * Keeps every store in memory (tests). true turns it on; false goes back to the real driver.
      */
     public static function use_array_stores(bool $enabled = true): void
     {
@@ -44,7 +44,7 @@ class cache_manager
     }
 
     /**
-     * Semantic alias of store() for context namespaces.
+     * The same as store(); the name just reads better when it separates a subject (login, reports).
      *
      * @return store
      */
@@ -54,7 +54,7 @@ class cache_manager
     }
 
     /**
-     * Swaps the driver at runtime (tests). Clears the in-memory stores.
+     * Forgets the stores already created, so the next call reads the config again (tests).
      */
     public static function flush_for_test(): void
     {
@@ -62,7 +62,7 @@ class cache_manager
     }
 
     /**
-     * Proxy to the default store — cache_manager::get('key').
+     * Calls the method on the default store: cache_manager::get('key').
      */
     public static function __callStatic(string $method, array $arguments)
     {

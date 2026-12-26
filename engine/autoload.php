@@ -1,15 +1,14 @@
 <?php
 
 /**
- * Application path constants, loaded by Composer's autoload
- * ("files" in the package composer.json): available before boot, with no
- * project files required.
+ * Constants with the project folders and the env() function. Composer loads this file by itself
+ * ("files" in the package composer.json), so they exist before the framework starts.
  *
  * - MUCRM_ROOT:      application root (the project that installed the package).
  * - MUCRM_BASE_PATH: the same root, using "/" as the separator.
  * - MUCRM_APP_PATH:  the application's app/ directory.
  *
- * Also env(), which config/ files use to read .env.
+ * Also env(), which the config/ files use to read .env.
  *
  * The root comes from Composer (InstalledVersions::getRootPackage()), so this works
  * with the engine in vendor/ or in any folder. A constant already defined (for example

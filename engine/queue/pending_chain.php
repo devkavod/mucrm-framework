@@ -5,8 +5,8 @@ namespace MUCRM\engine\queue;
 use InvalidArgumentException;
 
 /**
- * Chain: the next job only goes on the queue after the current one succeeds.
- * A permanent failure in the middle stops the rest (the following jobs are not queued).
+ * Chain: each job only goes on the queue after the previous one succeeds.
+ * If one fails for good, the following ones are not queued.
  *
  *   queue::chain([new JobA(), new JobB(), new JobC()])->dispatch();
  */
@@ -29,7 +29,7 @@ final class pending_chain
     }
 
     /**
-     * Queues only the first job; the rest go in the payload as chain.
+     * Queues only the first job; the others travel inside it, in chain.
      */
     public function dispatch(): bool
     {
@@ -39,10 +39,7 @@ final class pending_chain
         $chain = [];
 
         foreach ($jobs as $job) {
-            $chain[] = [
-                'job'  => get_class($job),
-                'data' => $job->payload(),
-            ];
+            $chain[] = queue::pack_job($job);
         }
 
         $first->chain = $chain;

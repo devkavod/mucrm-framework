@@ -6,7 +6,7 @@ namespace MUCRM\engine\console;
  * make:module — creates a module ready to open in the browser.
  *
  *   php mucrm make:module blog
- *     → app/modules/blog/routes.php                 rota /blog (blog.home)
+ *     → app/modules/blog/routes.php                 route /blog (blog.home)
  *     → app/modules/blog/handlers/home_handler.php
  *     → app/modules/blog/views/home.mucrm.php       (stack vue: views/vue/Home.vue; react: views/react/Home.jsx)
  *     → app/modules/blog/permissions.php            module rules (the names get the blog. prefix)
@@ -18,12 +18,14 @@ namespace MUCRM\engine\console;
 final class make_module_command
 {
     /**
+     * Runs the command and returns the exit code: 0 when all went well.
+     *
      * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
      */
     public function handle(array $argv, output $out): int
     {
         try {
-            [$positionals] = scaffolding::parse_argv($argv);
+            [$positionals] = scaffolding::parse_argv($argv, [], 1);
 
             if (count($positionals) !== 1) {
                 $this->usage($out);
@@ -64,7 +66,11 @@ final class make_module_command
         }
     }
 
-    /** @param array{namespace: string, class: string} $handler */
+    /**
+     * Contents of routes.php.
+     *
+     * @param array{namespace: string, class: string} $handler
+     */
     private function routes_stub(string $module, string $url, array $handler): string
     {
         return <<<PHP
@@ -91,7 +97,7 @@ PHP;
 /**
  * Permissions for the {$module} module. Names get the module prefix on their own:
  * 'post.edit' here is '{$module}.post.edit' in can(), on the route (->middleware('can:{$module}.post.edit'))
- * and in the Vue/React props.can. The '*' here runs before only the {$module}.* permissions.
+ * and in the Vue/React props.can. The '*' rule runs first, and only for the {$module}.* permissions.
  *
  * app/permissions.php wins: to replace a rule from here, write the full name there.
  * See them all with: php mucrm permission:list

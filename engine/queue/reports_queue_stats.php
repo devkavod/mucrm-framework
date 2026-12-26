@@ -3,8 +3,8 @@
 namespace MUCRM\engine\queue;
 
 /**
- * Queue driver that can say how many jobs are waiting and for how long. The
- * database and redis drivers implement this; /up (queue check) and /metrics use it.
+ * For a queue driver that can say how many jobs are waiting and for how long. The
+ * database and redis drivers have it; /up (queue check) and /metrics use it.
  *
  * Per queue:
  *   size                jobs ready to run now (includes scheduled ones that are already due)

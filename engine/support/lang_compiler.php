@@ -5,27 +5,31 @@ namespace MUCRM\engine\support;
 use MUCRM\engine\core\kernel;
 
 /**
- * Compiles PHP/JSON language catalogs into ESM bundles for the frontend.
+ * Turns the language files (PHP/JSON) into JavaScript files for the pages.
  *
- * Used by the Vite plugin (npm run dev / npm run build) via resources/js/lang.php.
- * The CLI `lang:build` remains optional for debugging — not required in the workflow.
+ * The Vite plugin runs it (npm run dev / npm run build) through resources/js/lang.php.
+ * The lang:build command does the same by hand; you do not need it day to day.
  *
- * Output layout (under public/build by default):
- *   lang/manifest.json
- *   assets/lang/{locale}-{hash}.js
+ * Files it writes (inside public/build by default):
+ *   lang/manifest.json               which file belongs to each language
+ *   assets/lang/{locale}-{hash}.js   {hash} changes when the texts change, so the browser
+ *                                    downloads the new file
  */
 final class lang_compiler
 {
+    /** Default folder of the build: public/build. */
     public static function output_directory(): string
     {
         return kernel::base_path('public/build');
     }
 
+    /** Folder of the manifest: {build}/lang. */
     public static function lang_directory(?string $buildDir = null): string
     {
         return ($buildDir ?? self::output_directory()) . DIRECTORY_SEPARATOR . 'lang';
     }
 
+    /** Folder of the JavaScript files: {build}/assets/lang. */
     public static function assets_lang_directory(?string $buildDir = null): string
     {
         return ($buildDir ?? self::output_directory())
@@ -33,13 +37,14 @@ final class lang_compiler
             . DIRECTORY_SEPARATOR . 'lang';
     }
 
+    /** Path of the manifest, the list of generated files: {build}/lang/manifest.json. */
     public static function manifest_path(?string $buildDir = null): string
     {
         return self::lang_directory($buildDir) . DIRECTORY_SEPARATOR . 'manifest.json';
     }
 
     /**
-     * All discovered locales → merged catalogs (engine + app, PHP + JSON).
+     * Returns every language with all its texts: the framework's, with the app's on top.
      *
      * @return array<string, array<string, mixed>>
      */
@@ -54,7 +59,7 @@ final class lang_compiler
         return $tree;
     }
 
-    /** JSON object of export_catalogs() (UTF-8, for the Vite lang.php bridge). */
+    /** Same as export_catalogs(), as JSON text. Read by the Vite plugin. */
     public static function export_json(): string
     {
         return json_encode(
@@ -64,7 +69,7 @@ final class lang_compiler
     }
 
     /**
-     * Writes hashed ESM bundles + lang/manifest.json under the build directory.
+     * Writes one JavaScript file per language and lang/manifest.json in the build folder.
      *
      * @return array{
      *     locales: list<string>,
@@ -140,7 +145,9 @@ final class lang_compiler
     }
 
     /**
-     * Removes lang bundles + manifest under public/build (or a custom build dir).
+     * Deletes the generated language files and the manifest.
+     *
+     * @param string|null $buildDir Build folder; null uses public/build.
      */
     public static function clear(?string $buildDir = null): bool
     {
@@ -156,7 +163,7 @@ final class lang_compiler
             $removed = true;
         }
 
-        // Legacy path from earlier 3.44 layout: public/build/lang/*.js at the root of lang/
+        // Older projects may have .js files directly in public/build/lang.
         $legacy = $buildDir . DIRECTORY_SEPARATOR . 'lang';
         if (is_dir($legacy)) {
             self::remove_tree($legacy);
@@ -167,7 +174,9 @@ final class lang_compiler
     }
 
     /**
-     * @param array<string, true> $keep basenames in assets/lang
+     * Deletes the .js files of old builds.
+     *
+     * @param array<string, true> $keep names of the files in assets/lang that stay
      * @return list<string>
      */
     private static function prune(string $dir, array $keep): array

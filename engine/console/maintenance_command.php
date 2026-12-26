@@ -7,10 +7,10 @@ use MUCRM\engine\foundation\maintenance;
 /**
  * down and up — turn maintenance mode on and off.
  *
- *   php mucrm down                      the site answers 503 (the errors.503 page)
- *   php mucrm down --secret             generates a secret: /{secret} grants access
+ *   php mucrm down                      visitors see the maintenance page (errors.503, HTTP 503)
+ *   php mucrm down --secret             creates a secret: who opens /{secret} can use the site
  *   php mucrm down --secret=deploy-42   uses this secret
- *   php mucrm down --retry=60           sends Retry-After: 60
+ *   php mucrm down --retry=60           tells browsers and robots to come back in 60 seconds
  *   php mucrm up                        brings the site back
  *
  * Running down again replaces the options. In maintenance, cron:run and jobs:run do
@@ -19,6 +19,8 @@ use MUCRM\engine\foundation\maintenance;
 final class maintenance_command
 {
     /**
+     * Runs the command and returns the exit code: 0 when all went well.
+     *
      * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
      */
     public function handle(array $argv, output $out): int
@@ -28,7 +30,11 @@ final class maintenance_command
             : $this->down(array_slice($argv, 2), $out);
     }
 
-    /** @param list<string> $args */
+    /**
+     * Turns maintenance mode on.
+     *
+     * @param list<string> $args
+     */
     private function down(array $args, output $out): int
     {
         $secret = null;
@@ -72,7 +78,11 @@ final class maintenance_command
         return 0;
     }
 
-    /** @param list<string> $args */
+    /**
+     * Turns maintenance mode off.
+     *
+     * @param list<string> $args
+     */
     private function up(array $args, output $out): int
     {
         if ($args !== []) {

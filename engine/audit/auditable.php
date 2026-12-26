@@ -5,7 +5,7 @@ namespace MUCRM\engine\audit;
 use MUCRM\engine\eloquent\relations\morph_many;
 
 /**
- * Audit trail for a model: every create, update, delete and restore becomes a
+ * Change history for a model: every create, update, delete and restore becomes a
  * row in audits, with the fields that changed (before and after), the author,
  * the real IP, the request_id and the date.
  *
@@ -23,7 +23,7 @@ use MUCRM\engine\eloquent\relations\morph_many;
  *   $cliente->audits;       // the rows, oldest first
  *
  * Never stored: $hidden fields (password, tokens), the primary key and the
- * timestamps. A field with an encrypted cast shows up as '[cifrado]': the trail
+ * timestamps. A field with an encrypted cast shows up as '[cifrado]': the history
  * shows that it changed without keeping the value. A save() that only touches
  * updated_at writes no row.
  *
@@ -40,6 +40,7 @@ trait auditable
     /** true between restoring and restored: the update becomes a restored event. */
     private bool $auditRestoring = false;
 
+    /** Writes the history on the model's events (created, updated, deleted, restored). */
     public static function bootauditable(): void
     {
         static::created(static function ($model): void {
@@ -74,16 +75,19 @@ trait auditable
         return $this->morph_many(audit::class, 'auditable')->order_by('id');
     }
 
+    /** Writes the "created" row. */
     protected function audit_created(): void
     {
         audit::record($this, 'created', null, $this->audit_values($this->attributes));
     }
 
+    /** Keeps the values from before the update, to compare later. */
     protected function audit_remember_original(): void
     {
         $this->auditBefore = $this->original;
     }
 
+    /** Writes the "updated" (or "restored") row with only the fields that changed. */
     protected function audit_updated(): void
     {
         $before = $this->auditBefore ?? [];
@@ -117,11 +121,13 @@ trait auditable
         audit::record($this, $event, $old, $new);
     }
 
+    /** Keeps the record's values before it is deleted. */
     protected function audit_remember_deleting(): void
     {
         $this->auditDeleting = $this->attributes;
     }
 
+    /** Writes the "deleted" row with the values the record had. */
     protected function audit_deleted(): void
     {
         $values = $this->audit_values($this->auditDeleting ?? $this->attributes);
@@ -131,14 +137,15 @@ trait auditable
         audit::record($this, 'deleted', $values, null);
     }
 
+    /** Marks that the next update is a restore. */
     protected function audit_mark_restoring(): void
     {
         $this->auditRestoring = true;
     }
 
     /**
-     * Values the trail may store: no hidden fields, no excluded ones, no key and
-     * no timestamps; an enum becomes its value, a date becomes text, encrypted becomes '[cifrado]'.
+     * Values that may go into the history. Left out: hidden and excluded fields, the primary key
+     * and the timestamps. An enum becomes its value, a date becomes text, encrypted becomes '[cifrado]'.
      *
      * @param array<string, mixed> $attributes
      * @return array<string, mixed>
@@ -192,13 +199,13 @@ trait auditable
             return true;
         }
 
-        // Number: compare the normalized text ('5000.00' = '5000'), without going
-        // through float, which would drop digits of a large value.
+        // Numbers: compare them as text without extra zeros ('5000.00' = '5000'). Turning
+        // them into float would lose digits of a very large value.
         if (is_numeric($a) && is_numeric($b) && !is_bool($a) && !is_bool($b)) {
             return self::audit_number($a) === self::audit_number($b);
         }
 
-        // A model boolean against 0/1 from the database.
+        // A boolean in the model compared with the 0 or 1 that comes from the database.
         $flags = [0, 1, '0', '1'];
 
         if (is_bool($a) && in_array($b, $flags, true)) {
@@ -217,7 +224,7 @@ trait auditable
     {
         $text = is_float($value) ? (string) $value : trim((string) $value);
 
-        // Scientific notation (1.5E3): float is the way through that.
+        // A number written like 1.5E3: turn it into float to get the plain number.
         if (stripos($text, 'e') !== false) {
             $text = (string) (float) $text;
         }
@@ -236,7 +243,7 @@ trait auditable
         return $negative && $number !== '0' ? '-' . $number : $number;
     }
 
-    /** Value that goes into the trail's JSON. */
+    /** Turns the value into something that fits in the history's JSON. */
     private static function audit_plain(mixed $value): mixed
     {
         if ($value instanceof \BackedEnum) {

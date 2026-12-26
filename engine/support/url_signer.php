@@ -12,8 +12,8 @@ namespace MUCRM\engine\support;
  *
  *   uri::get('/orders/{order}/approve', [...])->middleware('signed');
  *
- * The signature is an HMAC-SHA256 of the app key over the path and query (no host,
- * so it still works behind a proxy and on more than one domain). Changing any
+ * The signature is a code (HMAC-SHA256) calculated from the path and query with the app key. The
+ * host is left out, so it still works behind a proxy and on more than one domain. Changing any
  * parameter, the expiry, or the signature itself invalidates the link.
  */
 final class url_signer
@@ -22,7 +22,7 @@ final class url_signer
     public const EXPIRES   = 'expires';
 
     /**
-     * Appends expires (when there is a deadline) and signature to the URL.
+     * Adds the signature to the URL, and the expiry time when there is one.
      *
      * @param int|\DateTimeInterface|null $expires Minutes from now, a date, or null (no expiry).
      */
@@ -30,7 +30,7 @@ final class url_signer
     {
         [$base, $query] = self::split($url);
 
-        // Drop an existing signature or expiry before signing again.
+        // If the URL was already signed, remove the old signature and expiry first.
         $query = self::without($query, [self::SIGNATURE, self::EXPIRES]);
 
         $expiresAt = self::expires_at($expires, $now ?? time());
@@ -46,7 +46,7 @@ final class url_signer
     }
 
     /**
-     * Does the URL have a valid signature and is it still in time?
+     * Tells whether the URL has a valid signature and has not expired.
      */
     public static function valid(string $url, ?int $now = null): bool
     {
@@ -54,7 +54,7 @@ final class url_signer
     }
 
     /**
-     * true, or why it was refused: 'missing', 'invalid', or 'expired'.
+     * Returns true, or why the URL was refused: 'missing', 'invalid', or 'expired'.
      */
     public static function check(string $url, ?int $now = null): bool|string
     {
@@ -68,7 +68,7 @@ final class url_signer
             $name = rawurldecode(explode('=', $pair, 2)[0]);
 
             if ($name === self::SIGNATURE) {
-                // Two signatures on the URL: someone assembled it by hand.
+                // Two signatures: someone changed the URL by hand.
                 if ($signature !== null) {
                     return 'invalid';
                 }
@@ -115,7 +115,7 @@ final class url_signer
     }
 
     /**
-     * Did the current request arrive through a valid signed URL?
+     * Tells whether the current request came from a valid signed URL.
      *
      * @param array<string, mixed>|null $server $_SERVER (default) or another array, in tests.
      */
@@ -137,7 +137,7 @@ final class url_signer
     }
 
     /**
-     * HMAC key used to sign: the current system.app_key.
+     * Returns the key used to sign: the current system.app_key.
      */
     private static function key(): string
     {
@@ -145,7 +145,7 @@ final class url_signer
     }
 
     /**
-     * Keys used to verify: the current one and the previous ones.
+     * Returns the keys accepted when checking: the current one and the previous ones.
      *
      * @return list<string>
      */
@@ -162,7 +162,7 @@ final class url_signer
     }
 
     /**
-     * Expiry timestamp, or null when there is no deadline.
+     * Turns the expiry into a unix timestamp; null when the link does not expire.
      */
     private static function expires_at(int|\DateTimeInterface|null $expires, int $now): ?int
     {
@@ -182,7 +182,8 @@ final class url_signer
     }
 
     /**
-     * Splits the URL into a base (no query, no #fragment) and the query pairs as they arrived.
+     * Splits the URL into the address (without the query and #fragment) and the 'name=value'
+     * pairs of the query, unchanged.
      *
      * @return array{0: string, 1: list<string>}
      */
@@ -198,6 +199,8 @@ final class url_signer
     }
 
     /**
+     * Removes the parameters with these names.
+     *
      * @param list<string> $pairs
      * @param list<string> $names
      * @return list<string>
@@ -211,6 +214,8 @@ final class url_signer
     }
 
     /**
+     * Puts the URL back together.
+     *
      * @param list<string> $pairs
      */
     private static function join(string $base, array $pairs): string
@@ -219,7 +224,7 @@ final class url_signer
     }
 
     /**
-     * Path and query only: 'https://empresa.com.br/a/b?x=1' → '/a/b?x=1'.
+     * Returns only the path and query: 'https://empresa.com.br/a/b?x=1' → '/a/b?x=1'.
      */
     private static function relative(string $url): string
     {

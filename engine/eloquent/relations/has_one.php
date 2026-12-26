@@ -5,38 +5,40 @@ namespace MUCRM\engine\eloquent\relations;
 use MUCRM\engine\eloquent\{builder, model};
 
 /**
- * Strict one-to-one relation.
- * A user has one profile.
+ * One-to-one relation: the foreign key is in the other table.
+ * Example: a user has one profile (profiles.user_id).
  */
 class has_one extends relation
 {
     /**
-     * Calls the parent constructor and applies constraints when the parent
-     * already has its local key loaded.
+     * Prepares the query of the related row. When the parent already has its key,
+     * the query looks only for its row.
      *
-     * @param builder $query Builder for the related model.
-     * @param model $parent Parent instance the relation was defined on.
-     * @param string $foreignKey Foreign key column on the related table.
-     * @param string $localKey Local key column on the parent table.
+     * @param builder $query Query of the related table (profiles).
+     * @param model $parent Model that has the relation (user).
+     * @param string $foreignKey Column of the related table that points to the parent (user_id).
+     * @param string $localKey Key of the parent (id).
      */
     public function __construct(builder $query, model $parent, string $foreignKey, string $localKey)
     {
         parent::__construct($query, $parent, $foreignKey, $localKey);
 
-        // get_attribute avoids triggering lazy loading by accident.
-        // Constraints run only when the value is already there.
-        if ($this->parent->get_attribute($this->localKey) !== null) {
-            $this->add_constraints();
-        } else {
-            // Parent with no key: no rows. (The old where(fk, '=', '0') matched rows whose FK was '0'.)
-            $this->constrain_to_nothing();
-        }
+        // Reads the attribute directly, because $parent->name could load a relation by mistake.
+        // The query is only limited when the parent has the key.
+        $this->link_to_parent(function (): void {
+            if ($this->parent->get_attribute($this->localKey) !== null) {
+                $this->add_constraints();
+            } else {
+                // A parent without a key: no rows. (Comparing with '0' could find a row whose foreign key is '0'.)
+                $this->constrain_to_nothing();
+            }
+        });
     }
 
     /**
-     * Qualified owner key.
+     * Parent's key with the table name in front.
      *
-     * @return string Local key qualified with the parent table.
+     * @return string E.g. 'users.id'
      */
     public function get_qualified_owner_key_name(): string
     {
@@ -44,9 +46,9 @@ class has_one extends relation
     }
 
     /**
-     * Qualified foreign key.
+     * Foreign key with the table name in front.
      *
-     * @return string Foreign key qualified with the related table.
+     * @return string E.g. 'profiles.user_id'
      */
     public function get_qualified_foreign_key_name(): string
     {
@@ -54,9 +56,9 @@ class has_one extends relation
     }
 
     /**
-     * Default lookup for lazy loading.
+     * Limits the query to the row of this parent.
      *
-     * Filters the query by this relation's local key.
+     * WHERE foreign key = parent's key.
      */
     public function add_constraints(): void
     {
@@ -68,11 +70,11 @@ class has_one extends relation
     }
 
     /**
-     * Eager-loading constraints.
+     * Limits the query to the rows of several parents at once (with()).
      *
-     * Collects the local keys of the parent models and loads them in one IN query.
+     * Takes the keys of the parents and searches the rows of all of them with one WHERE IN.
      *
-     * @param array<int, model> $models Parent models.
+     * @param array<int, model> $models The parents.
      */
     public function add_eager_constraints(array $models): void
     {
@@ -88,7 +90,7 @@ class has_one extends relation
     }
 
     /**
-     * Foreign key on the related table (table.foreign_key).
+     * Foreign key of the related table (table.foreign_key).
      */
     public function get_eager_match_column(): string
     {
@@ -96,7 +98,7 @@ class has_one extends relation
     }
 
     /**
-     * Local key value of the parent model.
+     * Value of the parent's key.
      */
     public function get_eager_parent_key(model $model): mixed
     {
@@ -104,9 +106,9 @@ class has_one extends relation
     }
 
     /**
-     * Runs the related query and returns a single model.
+     * Returns the related record, or null when there is none.
      *
-     * @return model|null The related model, or null.
+     * @return model|null
      */
     public function get()
     {
@@ -114,26 +116,22 @@ class has_one extends relation
     }
 
     /**
-     * Creates the related model through model::create(), so the full lifecycle
-     * runs (trait boot, creating/created events, UUID, and so on).
+     * Creates the related record, already with the foreign key. It is created with
+     * model::create(), so its events and automatic UUID work as usual.
      *
-     * @param array $attributes Attributes to persist.
-     * @return model The new related model.
+     * @param array $attributes Values of the new record.
+     * @return model The record that was created.
      */
     public function create(array $attributes)
     {
-        $attributes[$this->foreignKey] = $this->parent->get_attribute($this->localKey);
-
-        $modelClass = $this->query->get_model_class();
-
-        return $modelClass::create($attributes);
+        return $this->create_related($attributes, [$this->foreignKey => $this->parent->get_attribute($this->localKey)]);
     }
 
     /**
-     * Updates the related row.
+     * Updates the related record.
      *
-     * @param array $attributes Columns to change.
-     * @return bool True when the update succeeds.
+     * @param array $attributes Column => new value.
+     * @return bool
      */
     public function update(array $attributes)
     {
@@ -143,7 +141,7 @@ class has_one extends relation
     /**
      * Deletes the related record.
      *
-     * @return bool True when the delete succeeds.
+     * @return bool
      */
     public function delete()
     {

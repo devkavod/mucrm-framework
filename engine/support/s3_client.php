@@ -3,9 +3,9 @@
 namespace MUCRM\engine\support;
 
 /**
- * Minimal S3 client (PUT, GET, HEAD, DELETE of objects), with no SDK: only curl and
- * AWS Signature V4. Works with AWS S3 and compatible services
- * (Cloudflare R2, DigitalOcean Spaces, Backblaze B2, MinIO).
+ * Sends, reads, and deletes files in S3, Amazon's file storage, without installing the Amazon
+ * package: only curl and aws_signature. Also works with compatible services (Cloudflare R2,
+ * DigitalOcean Spaces, Backblaze B2, MinIO).
  *
  * Used by storage when the disk has 'driver' => 's3'; you do not need to instantiate it.
  */
@@ -43,7 +43,9 @@ final class s3_client
     }
 
     /**
-     * Uploads the file.
+     * Sends the file.
+     *
+     * @throws \RuntimeException When S3 refuses it.
      */
     public function put(string $path, string $body, string $contentType = 'application/octet-stream'): void
     {
@@ -61,7 +63,7 @@ final class s3_client
     }
 
     /**
-     * File contents, or null when it does not exist.
+     * Returns the contents of the file, or null when it does not exist.
      */
     public function get(string $path): ?string
     {
@@ -79,7 +81,7 @@ final class s3_client
     }
 
     /**
-     * Does the file exist?
+     * Tells whether the file exists.
      */
     public function exists(string $path): bool
     {
@@ -107,7 +109,8 @@ final class s3_client
     }
 
     /**
-     * Address of the object in the bucket (public only if the bucket or the ACL allows it).
+     * Returns the address of the file. It opens in the browser only when the bucket or the file
+     * is public ('acl' => 'public-read').
      */
     public function url(string $path): string
     {
@@ -117,7 +120,7 @@ final class s3_client
     }
 
     /**
-     * Presigned link: opens the private file until it expires; after that S3 answers 403.
+     * Creates a presigned link: opens the private file until it expires; after that S3 answers 403.
      *
      * @param int                   $seconds Lifetime (up to 7 days).
      * @param array<string, string> $params  Response parameters signed along with it, for example
@@ -144,8 +147,8 @@ final class s3_client
     }
 
     /**
-     * The file as a stream, without loading it into memory: the download goes to a
-     * temporary file (php://temp keeps up to 2 MB in memory and the rest on disk).
+     * Returns the file as a stream (read piece by piece), without loading it all into memory: it
+     * is downloaded to a temporary file, and only up to 2 MB stay in memory.
      * null when it does not exist.
      *
      * @return resource|null
@@ -176,11 +179,11 @@ final class s3_client
     }
 
     /**
-     * Authorization header of AWS Signature V4.
+     * Builds the header that proves to S3 who is asking (AWS Signature V4).
      *
      * @param array<string, string> $headers Signed headers (host, x-amz-date, and x-amz-content-sha256 included).
-     * @param string                $uri     Already-encoded path (/bucket/folder/file.webp).
-     * @param string                $query   Canonical query string ('' when there is none).
+     * @param string                $uri     Path, already encoded for a URL (/bucket/folder/file.webp).
+     * @param string                $query   Query string from canonical_query() ('' when there is none).
      */
     public function authorization(string $method, string $uri, string $query, array $headers, string $payloadHash, int $time): string
     {
@@ -188,11 +191,11 @@ final class s3_client
     }
 
     /**
-     * Builds, signs, and sends the request.
+     * Signs and sends the request.
      *
      * @param array<string, string> $headers
      * @param resource|null         $sink    Writes the response body here instead of returning it.
-     * @return array{0: int, 1: string} Status HTTP e corpo da resposta ('' com $sink).
+     * @return array{0: int, 1: string} HTTP status and response body ('' with $sink).
      */
     private function send(string $method, string $path, string $body = '', array $headers = [], $sink = null): array
     {
@@ -234,7 +237,6 @@ final class s3_client
         $response = curl_exec($curl);
         $status   = (int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
         $error    = curl_error($curl);
-        curl_close($curl);
 
         if ($response === false) {
             throw new \RuntimeException("Falha de conexão com o S3: {$error}");
@@ -244,9 +246,9 @@ final class s3_client
     }
 
     /**
-     * URL base, signed host, and encoded path of the object.
+     * Works out the address of the file.
      *
-     * @return array{0: string, 1: string, 2: string}
+     * @return array{0: string, 1: string, 2: string} Start of the URL, host, and encoded path.
      */
     private function target(string $path): array
     {
@@ -272,7 +274,7 @@ final class s3_client
     }
 
     /**
-     * Error message from the S3 XML (<Message>...</Message>).
+     * Takes the error message out of the S3 answer (<Message>...</Message>).
      */
     private static function error_message(string $response): string
     {

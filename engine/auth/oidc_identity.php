@@ -3,7 +3,8 @@
 namespace MUCRM\engine\auth;
 
 /**
- * Identity returned by the OIDC provider after the id_token is validated.
+ * The person who signed in through an external provider (Google, for example), read from the
+ * id_token after it was checked.
  */
 final class oidc_identity
 {

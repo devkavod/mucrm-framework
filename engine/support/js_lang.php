@@ -3,12 +3,12 @@
 namespace MUCRM\engine\support;
 
 /**
- * Inline bootstrap of the MUCRM Translator catalogs for the frontend.
+ * Sends the translated texts to JavaScript, in a <script> tag of the page.
  *
- * Goes in the root view before the Vite bundle so t() works on the first paint
- * without flashing raw keys (home.hero.title, …).
+ * It goes in the root view before the Vite files. This way t() already has the texts when the
+ * page appears, and the visitor never sees the raw key (home.hero.title, …).
  *
- * Only the current + fallback locales are embedded — not the full set of languages.
+ * Only the current language and the fallback one (used when a text is missing) are sent, not all of them.
  */
 final class js_lang
 {

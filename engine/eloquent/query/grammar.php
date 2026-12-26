@@ -5,31 +5,31 @@ namespace MUCRM\engine\eloquent\query;
 use MUCRM\engine\eloquent\builder;
 
 /**
- * Shared SQL compilation for every database the engine supports.
+ * Writes the SQL of the queries. This class has what is equal in all the databases.
  *
- * Each concrete database (SQL Server, MySQL) extends this class and implements
- * the abstract methods that define its syntax.
+ * Each database (MySQL, PostgreSQL, SQL Server) has a class that extends this one and writes
+ * what is different.
  *
- * Methods shared by every database:
- * - compile_select(): compiles the full SELECT.
- * - compile_base_select(): builds SELECT + FROM + JOINs + WHERE + GROUP + ORDER.
- * - compile_wheres() / compile_conditions() / compile_where(): the WHERE clause
+ * What is here:
+ * - compile_select(): the whole SELECT.
+ * - compile_base_select(): SELECT + FROM + JOINs + WHERE + GROUP + ORDER.
+ * - compile_wheres() / compile_conditions() / compile_where(): the WHERE
  *   (basic, null, in, between, column, date, date_part, like, raw, nested, EXISTS, sub).
- * - compile_date_part() / compile_like(): hooks each driver overrides.
- * - compile_order_raw(): pulls the bare ORDER BY expression for ROW_NUMBER().
+ * - compile_date_part() / compile_like(): some databases write these in another way.
+ * - compile_order_raw(): only the columns of the ORDER BY, for ROW_NUMBER().
  *
- * Methods each grammar implements:
- * - wrap(): escapes identifiers with that database's delimiter.
- * - compile_columns(): builds the SELECT column list (with TOP N on SQL Server).
- * - compile_limit_offset(): LIMIT/OFFSET for MySQL, or empty for SQL Server.
- * - compile_lock(): the pessimistic lock clause (FOR UPDATE / WITH (UPDLOCK)).
- * - compile_queue_next_job(): native SQL that fetches the next queue job.
+ * What each database writes:
+ * - wrap(): the quotes of the names.
+ * - compile_columns(): the columns of the SELECT (with TOP N on SQL Server).
+ * - compile_limit_offset(): LIMIT/OFFSET, or nothing on SQL Server.
+ * - compile_lock(): the lock of the rows that are read (FOR UPDATE / WITH (UPDLOCK)).
+ * - compile_queue_next_job(): the SELECT of the next job of the queue.
  */
 abstract class grammar
 {
     /**
-     * Builds the full SELECT, leaving limit/offset to each grammar's
-     * compile_limit_offset().
+     * Writes the whole SELECT. The limit is written by compile_limit_offset(),
+     * which each database has.
      */
     public function compile_select(builder $query): string
     {
@@ -37,9 +37,9 @@ abstract class grammar
     }
 
     /**
-     * Builds the base SELECT (columns, FROM, JOINs, WHERE, GROUP BY, ORDER BY)
-     * without limit/offset. Subclasses reuse it when they need to wrap this
-     * query in a subquery (ROW_NUMBER on SQL Server 2008, for example).
+     * Writes the SELECT (columns, FROM, JOINs, WHERE, GROUP BY, ORDER BY) without
+     * limit and offset. A database can put it inside a subquery
+     * (to use ROW_NUMBER on SQL Server 2008, for example).
      */
     protected function compile_base_select(builder $query): string
     {
@@ -66,42 +66,43 @@ abstract class grammar
     }
 
     /**
-     * Returns only the ORDER BY expression, with no leading space (e.g. "ORDER BY [id] ASC").
-     * sql_server_grammar uses it to build ROW_NUMBER() OVER (ORDER BY ...).
-     * With no ORDER BY, it falls back to (SELECT NULL) so SQL Server 2008 still
-     * works (ROW_NUMBER requires an ORDER BY).
+     * Returns only the columns of the ORDER BY (e.g. "[id] ASC").
+     * sql_server_grammar uses it in ROW_NUMBER() OVER (ORDER BY ...).
+     * Without an ORDER BY it returns (SELECT NULL), which means "any order",
+     * because ROW_NUMBER does not work without one.
      */
     public function compile_order_raw(builder $query): string
     {
         $order = trim($query->get_order());
 
         if ($order !== '') {
-            // Drop the " ORDER BY " prefix and return just the expression
+            // Remove the words " ORDER BY " and return only the columns
             return preg_replace('/^\s*ORDER\s+BY\s+/i', '', $order);
         }
 
-        // Fallback: ROW_NUMBER() requires ORDER BY — (SELECT NULL) is a neutral order
+        // ROW_NUMBER() requires an ORDER BY: (SELECT NULL) means "any order"
         return '(SELECT NULL)';
     }
 
     /**
-     * Wraps an identifier with the database delimiter ('*' is left alone).
+     * Puts a name in the quotes of the database ('*' stays as it is).
      */
     abstract public function wrap(string $value): string;
 
     /**
-     * SELECT for the next available job in queue_jobs, locked so two workers
-     * cannot take the same job. Uses the named parameters :expired and :now.
+     * SELECT of the next available job in queue_jobs. The row is locked, so two workers
+     * never take the same job. Uses the parameters :expired and :now.
      *
-     * @param bool $filterByQueue Restricts to one queue (named parameter :queue).
+     * @param bool $filterByQueue true to look at only one queue (parameter :queue).
      */
     abstract public function compile_queue_next_job(bool $filterByQueue = false): string;
 
+    /** The SELECT with its columns. */
     abstract protected function compile_columns(builder $query): string;
 
     /**
-     * HAVING clause (with the " HAVING " prefix), or '' when there are no conditions.
-     * Each condition is already built by the builder, with ? in place of the values.
+     * The HAVING (starting with " HAVING "), or '' when there are no conditions.
+     * The conditions come ready from the builder, with ? in place of the values.
      */
     public function compile_having(builder $query): string
     {
@@ -124,8 +125,8 @@ abstract class grammar
     }
 
     /**
-     * Aggregate expression: SUM(column), AVG(column), MIN, MAX, COUNT.
-     * The column arrives already escaped. SQL Server overrides AVG.
+     * A calculation on a column: SUM(column), AVG(column), MIN, MAX, COUNT.
+     * The column comes already in quotes. SQL Server writes AVG in another way.
      */
     public function compile_aggregate(string $function, string $column): string
     {
@@ -133,8 +134,8 @@ abstract class grammar
     }
 
     /**
-     * How many ? fit in one bulk INSERT/upsert. MySQL and PostgreSQL accept
-     * 65535; 30000 leaves headroom and also fits the SQLite used in tests.
+     * How many ? fit in one INSERT or upsert of many rows. MySQL and PostgreSQL accept
+     * 65535; 30000 is well below that and is also accepted by the SQLite of the tests.
      */
     public function max_insert_parameters(): int
     {
@@ -142,9 +143,9 @@ abstract class grammar
     }
 
     /**
-     * How many rows go in one bulk INSERT/upsert. SQL Server will not
-     * accept more than 1000 rows in a VALUES clause; the other databases use the
-     * same cap so the statement does not grow too large (MySQL's max_allowed_packet).
+     * How many rows go in one INSERT or upsert. SQL Server does not accept
+     * more than 1000 rows in a VALUES; the others use the same limit so the
+     * command does not get too large (MySQL has a maximum size, max_allowed_packet).
      */
     public function max_insert_rows(): int
     {
@@ -152,7 +153,7 @@ abstract class grammar
     }
 
     /**
-     * True when bulk INSERT/upsert values must be sent as text.
+     * true when the values of an INSERT or upsert of many rows must be sent as text.
      * Only SQL Server needs this (see sql_server_grammar).
      */
     public function binds_bulk_values_as_text(): bool
@@ -161,7 +162,7 @@ abstract class grammar
     }
 
     /**
-     * "(?, ?), (?, ?)": placeholders for $rows rows with $columns columns.
+     * "(?, ?), (?, ?)": the ? for $rows rows with $columns columns.
      */
     public function compile_insert_values(int $columns, int $rows): string
     {
@@ -171,10 +172,10 @@ abstract class grammar
     }
 
     /**
-     * Multi-row INSERT: INSERT INTO t (a, b) VALUES (?, ?), (?, ?).
+     * INSERT of several rows: INSERT INTO t (a, b) VALUES (?, ?), (?, ?).
      *
-     * @param string       $table   Table, already escaped.
-     * @param list<string> $columns Columns, already escaped.
+     * @param string       $table   Table, already in quotes.
+     * @param list<string> $columns Columns, already in quotes.
      */
     public function compile_insert_many(string $table, array $columns, int $rows): string
     {
@@ -183,38 +184,110 @@ abstract class grammar
     }
 
     /**
-     * Writes many rows, updating the ones that already exist by unique key.
+     * Writes many rows; the ones that already exist (same unique key) are updated.
      *
-     * @param string       $table    Table, already escaped.
-     * @param list<string> $columns  Columns of each row, already escaped.
+     * @param string       $table    Table, already in quotes.
+     * @param list<string> $columns  Columns of each row, already in quotes.
      * @param int          $rows     How many rows go in the statement.
-     * @param list<string> $uniqueBy Unique-key columns, already escaped.
+     * @param list<string> $uniqueBy Columns of the unique key, already in quotes.
      * @param list<string> $update   Columns updated when the row exists (may be empty).
      */
     abstract public function compile_upsert(string $table, array $columns, int $rows, array $uniqueBy, array $update): string;
 
+    /** The LIMIT and OFFSET, or '' when the query has none. */
     abstract protected function compile_limit_offset(builder $query): string;
 
+    /** Does the command of compile_insert_get_id() return the generated key as a row? */
+    public function insert_returns_id(): bool
+    {
+        return false;
+    }
+
     /**
-     * Compiles the pessimistic lock clause at the end of a SELECT.
+     * INSERT that also returns the generated key. MySQL needs nothing more: its lastInsertId()
+     * is the key of this INSERT, even when a trigger writes in another table.
+     */
+    public function compile_insert_get_id(string $insert): string
+    {
+        return $insert;
+    }
+
+    /** true or false in the format that this database accepts. */
+    public function boolean_value(bool $value): int|string
+    {
+        return (int) $value;
+    }
+
+    /** Format used to send a date in a WHERE. */
+    public function date_format(): string
+    {
+        return 'Y-m-d H:i:s';
+    }
+
+    /** SELECT that returns one row when the table (1st ?) has the column (2nd ?). */
+    public function compile_column_exists(): string
+    {
+        return 'SELECT 1 AS ok FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?';
+    }
+
+    /**
+     * How many values where_in() can send with ?. In a longer list, the simple values are
+     * written in the SQL. null = no limit (MySQL and PostgreSQL).
+     */
+    public function max_in_parameters(): ?int
+    {
+        return null;
+    }
+
+    /** The value as it is written in the SQL of a long where_in(), or null when it must go with a ?. */
+    public function in_literal(mixed $value): ?string
+    {
+        return null;
+    }
+
+    /**
+     * SQL that reads a value inside a JSON column, as text.
      *
-     * get() calls this after compile_select() and appends the lock
-     * syntax of each database:
+     * @param string       $column Column already quoted.
+     * @param list<string> $path   Names from the outside in; a number is a position in a list.
+     */
+    abstract public function compile_json_path(string $column, array $path): string;
+
+    /** SQL that turns the text read from the JSON into a number, or NULL when it is not one. */
+    abstract public function compile_json_number(string $expression): string;
+
+    /** Path in the format of MySQL and SQL Server: $."address"."city", $."tags"[0]. */
+    protected function json_path_literal(array $path): string
+    {
+        $literal = '$';
+
+        foreach ($path as $key) {
+            $literal .= ctype_digit($key) ? "[{$key}]" : ".\"{$key}\"";
+        }
+
+        return "'{$literal}'";
+    }
+
+    /**
+     * The part of the SELECT that locks the rows until the end of the transaction.
+     *
+     * Used by get(). Each database writes it
+     * in its own way:
      *   - SQL Server: WITH (UPDLOCK, ROWLOCK)
      *   - MySQL:      FOR UPDATE
      *
-     * Returns an empty string when useLock is false.
+     * Returns an empty text when lock_for_update() was not called.
      */
     abstract public function compile_lock(builder $query): string;
 
     /**
-     * Compiles the full WHERE clause (with the " WHERE " prefix).
+     * The whole WHERE (starting with " WHERE ").
      */
     public function compile_wheres(builder $query): string
     {
-        // Global scopes (the company, for example) sit at the front of the conditions,
-        // each in parentheses; the query's own conditions follow, also in
-        // parentheses, so an OR among them cannot slip past the scope.
+        // The global scopes (the company, for example) come first, each one in
+        // parentheses. The query's own conditions come after, also in parentheses, so
+        // an OR in them does not bring rows from outside the scope.
         $scopes = [];
         $user   = [];
 
@@ -233,8 +306,8 @@ abstract class grammar
             $conditions = $conditions === '' ? $fixed : "{$fixed} AND ({$conditions})";
         }
 
-        // Soft delete: for the same reason, the user's conditions go in
-        // parentheses before the deleted_at IS NULL filter.
+        // Soft delete: for the same reason, the query's conditions go in
+        // parentheses before deleted_at IS NULL.
         $softDelete = $query->soft_delete_condition();
 
         if ($softDelete !== '') {
@@ -249,8 +322,8 @@ abstract class grammar
     }
 
     /**
-     * Compiles only the conditions (no " WHERE "), keeping the order and the
-     * AND/OR connector of each entry. Nested groups use this too.
+     * Only the conditions (without " WHERE "), in order and with the
+     * AND/OR of each one. Also used for the groups in parentheses.
      */
     public function compile_conditions(builder $query): string
     {
@@ -258,7 +331,7 @@ abstract class grammar
     }
 
     /**
-     * Joins a list of conditions with each one's AND/OR connector.
+     * Joins a list of conditions with the AND/OR of each one.
      */
     protected function compile_where_list(array $wheres): string
     {
@@ -275,8 +348,8 @@ abstract class grammar
     }
 
     /**
-     * Turns one $wheres entry into SQL. Values are never concatenated:
-     * each one becomes a placeholder (?) whose binding the builder already stacked.
+     * Turns one condition into SQL. The value never goes into the text: there is a ? in
+     * its place, and the builder already has the value.
      */
     protected function compile_where(array $where): string
     {
@@ -290,7 +363,7 @@ abstract class grammar
                 return "{$where['column']} IS {$not}NULL";
 
             case 'in':
-                $placeholders = implode(', ', array_fill(0, count($where['values']), '?'));
+                $placeholders = implode(', ', $where['literals'] ?? array_fill(0, count($where['values']), '?'));
 
                 return "{$where['column']} {$not}IN ({$placeholders})";
 
@@ -330,8 +403,8 @@ abstract class grammar
     }
 
     /**
-     * Extracts only the DATE part of a datetime column.
-     * MySQL and PostgreSQL use DATE(); SQL Server overrides it with CAST.
+     * Only the date of a column that also has the time.
+     * MySQL and PostgreSQL use DATE(); SQL Server uses CAST.
      */
     protected function compile_date_column(string $column): string
     {
@@ -339,11 +412,11 @@ abstract class grammar
     }
 
     /**
-     * Extracts the day, month, or year of a datetime column.
+     * The day, month, or year of a date column.
      * Default (MySQL): DAY(col), MONTH(col), YEAR(col).
      *
      * @param string $part   day | month | year
-     * @param string $column Column already handled by resolve_where_column().
+     * @param string $column Column already in quotes (see resolve_where_column()).
      */
     protected function compile_date_part(string $part, string $column): string
     {
@@ -351,9 +424,9 @@ abstract class grammar
     }
 
     /**
-     * Column cast to text, so it can be compared with a text column (the owner's
-     * key against a polymorphic id). MySQL: no cast — it already compares text
-     * with a number, and a CAST would pull in the connection collation ("Illegal mix of collations").
+     * The column converted to text, to compare it with a text column (the owner's key and the
+     * id of a polymorphic relation). MySQL does not need it: it already compares text
+     * with a number, and a CAST could give the error "Illegal mix of collations".
      */
     public function cast_as_text(string $column): string
     {
@@ -361,9 +434,9 @@ abstract class grammar
     }
 
     /**
-     * Compiles LIKE / NOT LIKE.
-     * Default (MySQL): case-insensitive matching uses the column collation;
-     * case-sensitive matching compares in binary (CAST ... AS BINARY).
+     * Writes LIKE / NOT LIKE.
+     * Default (MySQL): the column's collation (comparison rules) says if 'a' and 'A' are equal;
+     * with $case_sensitive they are different (CAST ... AS BINARY).
      */
     protected function compile_like(string $column, bool $not, bool $case_sensitive): string
     {

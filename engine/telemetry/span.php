@@ -3,7 +3,8 @@
 namespace MUCRM\engine\telemetry;
 
 /**
- * A measured stretch: name, ids, start/end and attributes.
+ * A "span": one measured piece of work (a request, a query), with its name, ids, start, end and
+ * extra data.
  */
 final class span
 {
@@ -24,6 +25,7 @@ final class span
     ) {
     }
 
+    /** How long it took, in milliseconds (until now, if it has not ended). */
     public function duration_ms(): float
     {
         $end = $this->endNs > 0 ? $this->endNs : hrtime(true);

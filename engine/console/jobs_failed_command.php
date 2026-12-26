@@ -5,7 +5,7 @@ namespace MUCRM\engine\console;
 use MUCRM\engine\queue\failed_jobs;
 
 /**
- * Jobs that failed for good (they used up $tries):
+ * Shows and handles the jobs that failed in every attempt ($tries):
  *
  *   php mucrm jobs:failed [--limit=50]     lists: id, date, queue, class and error
  *   php mucrm jobs:retry 12                puts 12 back on the queue (several are fine: 12 15 20)
@@ -14,18 +14,27 @@ use MUCRM\engine\queue\failed_jobs;
  *   php mucrm jobs:flush                   deletes every one
  *   php mucrm jobs:flush --older=7d        deletes those that failed more than 7 days ago (s, m, h, d)
  *
- * Uses failed_jobs, the same class an admin panel should call.
+ * An admin panel can do the same with the failed_jobs class.
  */
 final class jobs_failed_command
 {
     /**
+     * Runs the command.
+     *
      * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
      * @param output       $out  Command output (terminal or buffer).
      * @return int Exit code: 0 on success.
      */
     public function handle(array $argv, output $out): int
     {
-        $args = array_slice($argv, 2);
+        $args  = array_slice($argv, 2);
+        $wrong = self::wrong_argument((string) ($argv[1] ?? ''), $args);
+
+        if ($wrong !== null) {
+            $out->error($wrong);
+
+            return 1;
+        }
 
         return match ($argv[1] ?? '') {
             'jobs:retry'  => $this->retry($args, $out),
@@ -36,6 +45,8 @@ final class jobs_failed_command
     }
 
     /**
+     * jobs:failed — prints the list.
+     *
      * @param list<string> $args
      */
     private function list(array $args, output $out): int
@@ -49,7 +60,7 @@ final class jobs_failed_command
             return 0;
         }
 
-        // Width of the id and queue columns so the table lines up.
+        // Width of the id and queue columns, so the table is aligned.
         $idWidth    = max(2, ...array_map(static fn (array $job): int => strlen($job['id']), $jobs));
         $queueWidth = max(4, ...array_map(static fn (array $job): int => strlen($job['queue']), $jobs));
 
@@ -76,6 +87,8 @@ final class jobs_failed_command
     }
 
     /**
+     * jobs:retry — puts the jobs back on the queue.
+     *
      * @param list<string> $args
      */
     private function retry(array $args, output $out): int
@@ -109,6 +122,8 @@ final class jobs_failed_command
     }
 
     /**
+     * jobs:forget — deletes the jobs with these ids.
+     *
      * @param list<string> $args
      */
     private function forget(array $args, output $out): int
@@ -136,6 +151,8 @@ final class jobs_failed_command
     }
 
     /**
+     * jobs:flush — deletes all of them, or only the old ones with --older.
+     *
      * @param list<string> $args
      */
     private function flush(array $args, output $out): int
@@ -152,7 +169,32 @@ final class jobs_failed_command
     }
 
     /**
-     * Value of --name=value, or null.
+     * Returns an error message for a wrong option or value; null when all is right. Without this,
+     * a typing mistake such as jobs:flush --odler=7d would delete everything.
+     *
+     * @param list<string> $args
+     */
+    private static function wrong_argument(string $command, array $args): ?string
+    {
+        // Options each command accepts. retry and forget also accept ids.
+        [$pattern, $usage] = match ($command) {
+            'jobs:retry'  => ['/^[^-]/', 'jobs:retry {id|all} [more ids]'],
+            'jobs:forget' => ['/^[^-]/', 'jobs:forget {id} [more ids]'],
+            'jobs:flush'  => ['/^--older=\S+$/', 'jobs:flush [--older=7d]'],
+            default       => ['/^--limit=\d+$/', 'jobs:failed [--limit=50]'],
+        };
+
+        foreach ($args as $arg) {
+            if (!preg_match($pattern, $arg)) {
+                return "Unknown option: {$arg}\nUsage: php mucrm {$usage}";
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Returns the value of --name=value, or null.
      *
      * @param list<string> $args
      */
@@ -168,7 +210,7 @@ final class jobs_failed_command
     }
 
     /**
-     * Arguments that are not options (ids or 'all').
+     * Returns the arguments that are not options (ids or 'all').
      *
      * @param list<string> $args
      * @return list<string>

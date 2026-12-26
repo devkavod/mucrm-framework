@@ -15,7 +15,7 @@ use MUCRM\engine\eloquent\model;
  *   $supervisor->permission_names();                                      // ['invoice.approve', 'invoice.view']
  *
  *   $user->assign_role('supervisor-vendas');                              // has_roles trait
- *   can('invoice.approve');                                               // true, no deploy
+ *   can('invoice.approve');                                               // true, with no code change
  *
  * Deleting the role removes it from every user. Each change clears the permission
  * cache (roles::flush_cache).
@@ -26,9 +26,10 @@ class role extends model
 
     protected $fillable = ['name', 'description'];
 
+    /** Cleans the related tables and the permission cache when a role is deleted or renamed. */
     protected static function booted(): void
     {
-        // Deleted role: leaves the users and takes its permissions with it.
+        // Role deleted: remove it from the users and delete its permissions.
         static::deleted(static function (role $role): void {
             $id = $role->{$role->get_primary_key()};
 
@@ -39,7 +40,7 @@ class role extends model
             roles::flush_cache();
         });
 
-        // Renaming changes what has_role('...') answers.
+        // A new name changes the answer of has_role('...').
         static::updated(static fn () => roles::flush_cache());
     }
 

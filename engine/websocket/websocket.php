@@ -19,8 +19,8 @@ use MUCRM\engine\testing\websocket_fake;
  * On the page: onNotification() and onMessage() from @mucrm/websocket, or js_websocket() in
  * a .mucrm.php view.
  *
- * The message goes to every tab and device of that person. Nobody connected: it is not
- * stored (that is the database channel's job). Needs php mucrm websocket:serve running.
+ * The message goes to every tab and device of that person. If none is open, the message is lost:
+ * use the database channel to keep it. Needs php mucrm websocket:serve running.
  *
  * config/system.php:
  *   'websocket' => [
@@ -28,19 +28,21 @@ use MUCRM\engine\testing\websocket_fake;
  *       'host'    => env('WEBSOCKET_HOST', '127.0.0.1'),   // where the server listens
  *       'port'    => env('WEBSOCKET_PORT', 8090),
  *       'url'     => env('WEBSOCKET_URL', ''),             // address for the browser; empty = guessed
+ *       'allowed_origins' => [],                           // sites that may connect; empty = any
  *   ],
  */
 final class websocket
 {
-    /** Subprotocol: the browser offers [PROTOCOL, token]. */
+    /** Name of the protocol: the browser sends [PROTOCOL, token] when it connects. */
     public const PROTOCOL = 'mucrm';
 
     /** Event used by the notification channel. */
     public const NOTIFICATION = 'notification';
 
-    /** Biggest data in a message. It carries a notice, not a file. */
+    /** Maximum size of the data in a message, in bytes: it is for notices, not for files. */
     public const MAX_DATA = 65536;
 
+    /** Is the WebSocket on in the config? */
     public static function enabled(): bool
     {
         return (bool) config('system.websocket.enabled', false);
@@ -62,7 +64,7 @@ final class websocket
     }
 
     /**
-     * Same as send(), with the addresses ready (the queue stores addresses, not models).
+     * Same as send(), but receives addresses instead of models (the queue stores addresses).
      *
      * @internal
      *
@@ -91,7 +93,7 @@ final class websocket
 
         $delivered = 0;
 
-        // In groups: a long list still fits in what the server accepts per request.
+        // 1000 addresses at a time, so a long list still fits in one request.
         foreach (array_chunk($addresses, 1000) as $group) {
             $delivered += self::publish(['action' => 'send', 'to' => $group, 'message' => $message]);
         }
@@ -100,9 +102,9 @@ final class websocket
     }
 
     /**
-     * Closes the person's connections, and each tab has to ask for access again. Called on
-     * logout and on a password change: whoever is still logged in is back in seconds.
-     * A failure goes to the log, because the logout itself already worked.
+     * Closes the connections of the person, and each tab has to ask to connect again. Called on
+     * logout and when the password changes: whoever is still logged in is back in seconds. An error
+     * only goes to the log, because the logout itself already worked.
      */
     public static function refresh(object $user): void
     {
@@ -134,8 +136,8 @@ final class websocket
     }
 
     /**
-     * Who receives: "users:15" (table and key), the same for the login and for the
-     * notification even when they use different model classes.
+     * The address of a person: "users:15" (table and id). It is the same for the login and for the
+     * notification, even when they use different model classes.
      */
     public static function address(object $user): string
     {
@@ -169,7 +171,7 @@ final class websocket
     }
 
     /**
-     * Keys that sign what the app sends to the server: one for each APP_KEY in use.
+     * Secrets that sign what the app sends to the server: one for each APP_KEY accepted.
      *
      * @internal
      *
@@ -181,9 +183,9 @@ final class websocket
     }
 
     /**
-     * Address the browser connects to. With no WEBSOCKET_URL: on a development machine, the
-     * server's own port; in production, /ws on the site's address, which Nginx or Apache
-     * hands to the server.
+     * Address the browser connects to. Without WEBSOCKET_URL: on a development machine, the port of
+     * the server itself; in production, /ws on the site's address, which Nginx or Apache passes on to
+     * the server.
      */
     private static function public_url(): string
     {
@@ -209,20 +211,15 @@ final class websocket
         return (int) config('system.websocket.port', 8090);
     }
 
-    /** Address the app uses to talk to the server, inside the machine (or the network). */
+    /** Address the app uses to talk to the server, on this machine or on the internal network. */
     private static function server_url(): string
     {
-        $host = (string) config('system.websocket.host', '127.0.0.1');
-
-        // "Every address" is where the server listens, not somewhere to connect to.
-        if (in_array($host, ['', '0.0.0.0', '::', '[::]'], true)) {
-            $host = '127.0.0.1';
-        }
-
-        return "http://{$host}:" . self::port();
+        return 'http://' . server::reachable((string) config('system.websocket.host', '127.0.0.1')) . ':' . self::port();
     }
 
     /**
+     * Sends a signed request to the server.
+     *
      * @param array<string, mixed> $request
      * @return int Connections reached.
      */
@@ -260,7 +257,7 @@ final class websocket
      */
     private static function addresses(object|iterable $to): array
     {
-        // A model may be iterable (or not); it is one person either way.
+        // Some models can be used in a foreach; even so, it is only one person.
         $people    = is_array($to) || ($to instanceof \Traversable && !method_exists($to, 'get_primary_key')) ? $to : [$to];
         $addresses = [];
 

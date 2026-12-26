@@ -282,7 +282,7 @@ class aggregates_test extends query_builder_case
         $sql = $this->invoices('sqlsrv')->select('customer_id', 'status as situation')->distinct()->order_by('customer_id')->limit(10)->offset(10)->to_sql();
 
         $this->assertSame(
-            'SELECT [customer_id], [status] AS [situation] FROM (SELECT [customer_id], [status] AS [situation], ROW_NUMBER() OVER (ORDER BY [customer_id] ASC) AS [__row_num__] FROM [invoices] GROUP BY [customer_id], [status]) AS [__paged__] WHERE [__row_num__] BETWEEN 11 AND 20 ORDER BY [__row_num__] ASC',
+            'SELECT [customer_id], [situation] FROM (SELECT [customer_id], [status] AS [situation], ROW_NUMBER() OVER (ORDER BY [customer_id] ASC) AS [__row_num__] FROM [invoices] GROUP BY [customer_id], [status]) AS [__paged__] WHERE [__row_num__] BETWEEN 11 AND 20 ORDER BY [__row_num__] ASC',
             $sql
         );
 

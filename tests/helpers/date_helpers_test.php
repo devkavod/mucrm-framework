@@ -4,6 +4,7 @@ namespace MUCRM\Tests\helpers;
 
 use DateTimeImmutable;
 use MUCRM\engine\date_time\time;
+use MUCRM\engine\support\translator;
 use PHPUnit\Framework\TestCase;
 
 class date_helpers_test extends TestCase
@@ -61,6 +62,30 @@ class date_helpers_test extends TestCase
         $this->assertSame('ontem', diff_for_humans(date('Y-m-d H:i:s', strtotime('-1 day -1 hour'))));
         $this->assertSame('agora mesmo', diff_for_humans(now()));
         $this->assertSame('', diff_for_humans('inválido'));
+    }
+
+    public function test_diff_for_humans_follows_the_language(): void
+    {
+        $at = static fn (string $when): string => diff_for_humans(date('Y-m-d H:i:s', strtotime($when)));
+
+        $expected = [
+            'pt_BR' => ['há 1 ano', 'há 2 meses', 'há 1 mês', 'em 3 dias', 'amanhã', 'há 1 hora', 'há 5 minutos'],
+            'en'    => ['1 year ago', '2 months ago', '1 month ago', 'in 3 days', 'tomorrow', '1 hour ago', '5 minutes ago'],
+        ];
+        $locale = translator::get_locale();
+
+        try {
+            foreach ($expected as $language => $texts) {
+                translator::set_locale($language);
+
+                $this->assertSame($texts, [
+                    $at('-1 year -1 day'), $at('-65 days'), $at('-35 days'), $at('+3 days +1 hour'),
+                    $at('+1 day +1 hour'), $at('-61 minutes'), $at('-5 minutes'),
+                ]);
+            }
+        } finally {
+            translator::set_locale($locale);
+        }
     }
 
     public function test_format_date_and_current_time(): void

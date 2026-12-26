@@ -3,17 +3,20 @@
 namespace MUCRM\engine\console;
 
 /**
- * make:job — creates a job in app/shared/jobs (or in the module, with --module=).
+ * make:job — creates a job (work that runs on the queue, outside the page) in app/shared/jobs (or
+ * in the module, with --module=).
  *
  *   php mucrm make:job send_report                → app/shared/jobs/send_report_job.php
  *   php mucrm make:job send_report --module=blog  → app/modules/blog/jobs/send_report_job.php
  *
- * The name is converted to snake_case and gets the _job suffix. The stub already has
- * schedule() (optional cron) and handle().
+ * The name is converted to snake_case and gets the _job suffix. The file already has
+ * schedule() (when to run by itself, optional) and handle() (the work).
  */
 final class make_job_command
 {
     /**
+     * Runs the command.
+     *
      * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
      * @param output       $out  Command output (terminal or buffer).
      * @return int Exit code: 0 on success.
@@ -21,7 +24,7 @@ final class make_job_command
     public function handle(array $argv, output $out): int
     {
         try {
-            [$positionals, $flags] = scaffolding::parse_argv($argv);
+            [$positionals, $flags] = scaffolding::parse_argv($argv, ['module'], 1);
 
             if ($positionals === []) {
                 $this->usage($out);
@@ -61,8 +64,8 @@ use MUCRM\\engine\\queue\\job;
 class {$class} extends job
 {
     /**
-     * Optional cron (e.g. '10 3 * * *' or '@daily').
-     * null = only runs when dispatched by hand.
+     * When to run by itself ('10 3 * * *' = every day at 3:10 am, or '@daily').
+     * null = only when your code sends it to the queue.
      */
     public function schedule(): ?string
     {

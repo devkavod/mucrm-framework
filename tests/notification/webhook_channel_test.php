@@ -99,6 +99,11 @@ class webhook_channel_test extends TestCase
             'sha256=' . hash_hmac('sha256', $headers['X-Timestamp'] . '.' . $request['body'], self::SECRET),
             $headers['X-Signature']
         );
+        // O id também vai assinado: dois eventos iguais no mesmo segundo não se confundem.
+        $this->assertSame(
+            'sha256=' . hash_hmac('sha256', 'id:' . $headers['X-Webhook-Id'] . '.' . $headers['X-Timestamp'] . '.' . $request['body'], self::SECRET),
+            $headers['X-Webhook-Id-Signature']
+        );
     }
 
     public function test_secret_from_the_notifiable(): void

@@ -60,6 +60,7 @@ class publish_file_test extends console_case
             'cache_store'                => 'api_tokens',
             'cache_ttl_minutes'          => 5,
             'last_used_throttle_minutes' => 5,
+            'revoke_tokens_on_password_change' => true,
             'password'                   => \MUCRM\engine\auth\password_policy::DEFAULTS,
             'passwords'                  => ['table' => 'password_reset_tokens', 'expire' => 60, 'throttle' => 60],
             'remember'                   => ['table' => 'remember_tokens', 'days' => 30, 'cookie' => 'mucrm_remember'],

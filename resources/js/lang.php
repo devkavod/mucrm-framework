@@ -2,7 +2,7 @@
 
 /**
  * Read by the mucrm() Vite plugin on npm run dev and npm run build.
- * Not a CLI command: prints locale catalogs as JSON and exits.
+ * Not a command for you to run: prints the texts of every language as JSON and exits.
  *
  *   php lang.php C:/project
  *

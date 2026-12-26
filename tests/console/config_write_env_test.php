@@ -32,4 +32,39 @@ class config_write_env_test extends console_case
         $this->assertTrue(config_write::set('envtest.theme', 'outro'));
         $this->assertSame('outro', (require base_path('config/envtest.php'))['theme']);
     }
+
+    public function test_writes_each_value_without_changing_it(): void
+    {
+        $this->put('config/shop.php', "<?php\n\nreturn ['name' => 'Loja'];\n");
+
+        $values = [
+            'host'      => ['127.0.0.1', '127.0.0.1'],
+            'lan'       => ['10.100.200.100', '10.100.200.100'],
+            'version'   => ['1.2.3', '1.2.3'],
+            'tax'       => ['1.5', 1.5],
+            'pin'       => ['0123', '0123'],
+            'card'      => ['99999999999999999999', '99999999999999999999'],
+            'limit'     => ['32.767', 32767],
+            'big'       => ['1.250.000', 1250000],
+            'port'      => ['587', 587],
+            'zero'      => ['0', 0],
+            'on'        => ['true', true],
+            'greeting'  => ['Olá (teste), use array (1) e d\'água', 'Olá (teste), use array (1) e d\'água'],
+            'list'      => [['a', '2'], ['a', 2]],
+            'empty'     => [[], []],
+            'nested'    => [['x' => ['y' => null]], ['x' => ['y' => null]]],
+        ];
+
+        foreach ($values as $key => [$sent]) {
+            config_write::set("shop.{$key}", $sent);
+        }
+
+        $saved = include base_path('config/shop.php');
+
+        foreach ($values as $key => [, $expected]) {
+            $this->assertSame($expected, $saved[$key], $key);
+        }
+
+        $this->assertSame('Loja', $saved['name']);
+    }
 }

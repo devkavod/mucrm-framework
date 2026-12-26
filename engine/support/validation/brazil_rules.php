@@ -3,7 +3,7 @@
 namespace MUCRM\engine\support\validation;
 
 /**
- * Brazilian signup rules, with or without a mask:
+ * Rules for Brazilian documents and contacts, with or without punctuation:
  *
  *   'cpf'     => 'required|cpf',
  *   'cnpj'    => 'required_if:type,pj|cnpj',       // numeric or alphanumeric (2026)
@@ -11,7 +11,7 @@ namespace MUCRM\engine\support\validation;
  *   'phone'   => 'nullable|phone_br',
  *   'doc'     => 'required|cpf_cnpj',               // either one
  *
- * The check lives in validation\brazil, free to use outside validation.
+ * validation\brazil does the check; you can also use it outside validation.
  */
 trait brazil_rules
 {

@@ -3,7 +3,7 @@
 namespace MUCRM\engine\router;
 
 /**
- * Fluent route registration API (used by the uri facade).
+ * Registers the routes. It is used through uri::.
  *
  *   uri::get('/', [home_handler::class, 'index'])->name('home');
  *
@@ -18,8 +18,8 @@ class router extends dispatch
     protected $currentRoute;
 
     /**
-     * Defines a group of routes that share a prefix, middleware, and/or a CSRF exemption.
-     * Groups can nest: prefixes and middleware stack.
+     * Groups routes that share a path prefix, middleware, and/or no CSRF check.
+     * A group inside another one adds its prefix and middleware to the outer one's.
      *
      * @param array{prefix?: string, middleware?: string|list<string>, without_csrf?: bool} $attributes
      * @param \Closure $callback Registers the group's routes.
@@ -33,7 +33,7 @@ class router extends dispatch
 
         // Appends the group prefix to the current prefix
         if (isset($attributes['prefix'])) {
-            $this->group = ($this->group ? trim($this->group, "/") : "") . "/" . trim($attributes['prefix'], "/");
+            $this->group = trim(trim((string) $this->group, "/") . "/" . trim($attributes['prefix'], "/"), "/");
         }
 
         // Appends the group middleware to the ones already active
@@ -126,7 +126,7 @@ class router extends dispatch
     }
 
     /**
-     * Names the last registered route, so URLs can be built with route('name').
+     * Gives a name to the last registered route, so its URL can be built with to('name').
      *
      * @param string $name Unique route name.
      */
@@ -156,7 +156,8 @@ class router extends dispatch
     }
 
     /**
-     * Turns off CSRF verification on the last registered route (webhooks, external integrations).
+     * Turns off the CSRF check on the last registered route (for calls from other systems, such as
+     * webhooks).
      */
     public function without_csrf(): router
     {

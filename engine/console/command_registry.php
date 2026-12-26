@@ -14,7 +14,7 @@ use ReflectionClass;
  * Each class extends console\command and declares $name. The name comes from the property (without
  * creating the object): listing the commands does not run app code.
  *
- * What cannot be used does not take down the CLI: it becomes a warning in "php mucrm" (repeated name,
+ * A command that cannot be used does not stop the others: it becomes a warning in "php mucrm" (repeated name,
  * a name the framework already has, an invalid name, a required argument after an optional one).
  */
 final class command_registry
@@ -22,11 +22,11 @@ final class command_registry
     /** A valid name: customers:import, billing:close-month, report. */
     public const NAME_PATTERN = '/^[a-z][a-z0-9-]*(:[a-z0-9][a-z0-9-]*)*$/';
 
-    /** @var array<string, array{commands: array<string, class-string<command>>, problems: list<string>}> */
+    /** @var array<string, array{commands: array<string, class-string<command>>, problems: list<string>}> Commands already found, so the folders are read once. */
     private static array $cache = [];
 
     /**
-     * App commands (name => class) and the warnings.
+     * Finds the app commands (name => class) and the warnings.
      *
      * @param list<string> $reserved Framework names (the app cannot use them).
      * @return array{commands: array<string, class-string<command>>, problems: list<string>}
@@ -42,14 +42,14 @@ final class command_registry
         $commands = [];
         $problems = [];
 
-        // File of each accepted command, relative to the root (for the repeated-name warning).
+        // File of each command, to show both files in the warning of a repeated name.
         $sources = [];
 
         foreach (self::files($basePath) as $file => $class) {
             $relative = ltrim(substr($file, strlen($basePath)), '/');
 
             if (!class_exists($class)) {
-                // Without the project autoload (or a file name that differs from the class): load the file.
+                // Composer did not find the class (or the file name is different from the class name): load the file.
                 require_once $file;
             }
 
@@ -105,14 +105,14 @@ final class command_registry
         return self::$cache[$basePath] = ['commands' => $commands, 'problems' => $problems];
     }
 
-    /** Tests: forgets what was discovered. */
+    /** For tests: forgets the commands already found. */
     public static function flush(): void
     {
         self::$cache = [];
     }
 
     /**
-     * Command files and the class expected in each one, in order (the app before the modules).
+     * Lists the command files and the class each one should have: the app first, then the modules.
      *
      * @return array<string, string>
      */
@@ -142,7 +142,8 @@ final class command_registry
     }
 
     /**
-     * A required argument after an optional one cannot be read: warn.
+     * Returns a warning when a required argument comes after an optional one: PHP could not tell
+     * which of the two was given.
      *
      * @param array<string, string> $arguments
      */

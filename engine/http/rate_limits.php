@@ -6,7 +6,7 @@ use Closure;
 use InvalidArgumentException;
 
 /**
- * Named limiters, used as throttle:{name} on routes.
+ * Limits with a name, used as throttle:{name} on routes.
  *
  * Declared in app/http/rate_limits.php (php mucrm publish:rate-limits):
  *
@@ -82,7 +82,7 @@ final class rate_limits
     }
 
     /**
-     * Reads app/http/rate_limits.php once per process.
+     * Reads app/http/rate_limits.php, only the first time.
      */
     private static function load(): void
     {
@@ -101,7 +101,7 @@ final class rate_limits
         $declared = require $file;
 
         if (is_array($declared)) {
-            // What was declared in code before the read wins over the file.
+            // A limit declared in code before the file was read is kept.
             self::$limiters = self::$limiters + $declared;
         }
     }

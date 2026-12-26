@@ -55,7 +55,10 @@ final class failed_jobs
     /** Puts the job back on its original queue. false if the id does not exist. */
     public static function retry(string|int $id): bool
     {
-        return self::store()->retry_failed((string) $id);
+        $store = self::store();
+        $row   = $store->find_failed((string) $id);
+
+        return $row !== null && self::retry_row($store, $row);
     }
 
     /**
@@ -69,12 +72,33 @@ final class failed_jobs
         $count = 0;
 
         foreach ($store->failed_jobs(0) as $row) {
-            if ($store->retry_failed((string) $row->id)) {
+            if (self::retry_row($store, $row)) {
                 $count++;
             }
         }
 
         return $count;
+    }
+
+    private static function retry_row(manages_failed_jobs $store, object $row): bool
+    {
+        $payload = json_decode((string) ($row->payload ?? ''), true);
+        $batchId = is_array($payload) ? ($payload['batch_id'] ?? null) : null;
+
+        if (!is_string($batchId) || $batchId === '') {
+            return $store->retry_failed((string) $row->id);
+        }
+
+        // The batch is updated first: a fast worker could finish the job before the count changes.
+        batch::record_retried($batchId);
+
+        if ($store->retry_failed((string) $row->id)) {
+            return true;
+        }
+
+        batch::record_failed($batchId);
+
+        return false;
     }
 
     /** Deletes one failed job. false if the id does not exist. */
@@ -139,7 +163,7 @@ final class failed_jobs
     }
 
     /**
-     * Raw driver row → a readable shape: the job class and the first line of the error.
+     * Turns the row from the driver into a readable array: the job class and the first line of the error.
      *
      * @return array{id: string, queue: string, job: string, error: string, exception: string, failed_at: string, payload: string}
      */
@@ -149,7 +173,7 @@ final class failed_jobs
         $decoded   = json_decode($payload, true);
         $exception = (string) ($row->exception ?? '');
 
-        // (string) $exception starts with "RuntimeException: message in file:line".
+        // The exception text starts with "RuntimeException: message in file:line".
         $firstLine = trim((string) strtok($exception, "\n"));
 
         if (mb_strlen($firstLine) > 300) {

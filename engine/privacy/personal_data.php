@@ -3,7 +3,8 @@
 namespace MUCRM\engine\privacy;
 
 /**
- * LGPD contract for a model that stores personal data.
+ * Used by models that store personal data, to answer the requests of the LGPD
+ * (the Brazilian data protection law): see my data, erase my data.
  *
  *   class customer extends model implements personal_data
  *   {

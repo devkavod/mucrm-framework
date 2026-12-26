@@ -7,7 +7,7 @@ use MUCRM\engine\queue\queue;
 use MUCRM\engine\queue\queue_driver;
 
 /**
- * Stand-in for the queue: keeps jobs in memory and does not write to the database or Redis.
+ * Replaces the queue in tests: keeps the jobs in memory. They do not run.
  *
  *   queue_fake::fake();
  *   MeuJob::dispatch(['x' => 1]);
@@ -23,6 +23,7 @@ final class queue_fake implements queue_driver
 
     private static ?self $active = null;
 
+    /** Starts keeping the jobs in memory. */
     public static function fake(): self
     {
         self::$previous = queue::current_driver();
@@ -34,11 +35,13 @@ final class queue_fake implements queue_driver
         return $fake;
     }
 
+    /** Is the fake on? */
     public static function active(): bool
     {
         return self::$active !== null;
     }
 
+    /** Forgets the jobs and goes back to the real queue. */
     public static function clear(): void
     {
         queue::set_driver(self::$previous);
@@ -46,11 +49,13 @@ final class queue_fake implements queue_driver
         self::$active   = null;
     }
 
+    /** The fake in use, or null. */
     public static function instance(): ?self
     {
         return self::$active;
     }
 
+    /** Keeps the job in the list. */
     public function push(job $job, int $delay = 0): bool
     {
         $this->pushed[] = ['job' => $job, 'delay' => $delay];
@@ -58,19 +63,23 @@ final class queue_fake implements queue_driver
         return true;
     }
 
+    /** There is never a job to run. */
     public function reserve(?string $queueName): ?object
     {
         return null;
     }
 
+    /** Does nothing. */
     public function delete(object $jobRow): void
     {
     }
 
+    /** Does nothing. */
     public function release(object $jobRow, int $delaySeconds, string $error): void
     {
     }
 
+    /** Does nothing. */
     public function fail(object $jobRow, string $error): bool
     {
         return true;
@@ -84,6 +93,7 @@ final class queue_fake implements queue_driver
         return self::$active?->pushed ?? [];
     }
 
+    /** Fails if no job of this class went to the queue. With $callback, it also has to return true. */
     public static function assert_pushed(string $jobClass, ?callable $callback = null): void
     {
         foreach (self::pushed() as $entry) {
@@ -99,6 +109,7 @@ final class queue_fake implements queue_driver
         throw new \RuntimeException("Nenhum job {$jobClass} foi enfileirado.");
     }
 
+    /** Fails if the number of jobs is different. */
     public static function assert_pushed_count(int $count): void
     {
         $actual = count(self::pushed());
@@ -108,6 +119,7 @@ final class queue_fake implements queue_driver
         }
     }
 
+    /** Fails if any job went to the queue. */
     public static function assert_nothing_pushed(): void
     {
         self::assert_pushed_count(0);

@@ -24,7 +24,7 @@
 // use MUCRM\shared\models\{product, user};
 
 return [
-    // Runs before the rest: true allows everything, false denies everything, null falls through.
+    // Runs before the rest: true allows everything, false denies everything, null goes on to the permission asked for.
     // '*' => fn (user $user) => $user->role === 'admin' ? true : null,
 
     // User only:

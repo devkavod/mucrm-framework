@@ -3,21 +3,21 @@
 namespace MUCRM\engine\cache;
 
 use Closure;
+use MUCRM\engine\support\log;
 
 /**
- * File cache for the MUCRM framework.
- * Holds serialized data for a while so the database does less work
- * and responses come back faster.
+ * Cache stored in files: keeps a value for a while so the application
+ * does not repeat a slow query.
  *
- * Namespaces isolate stores in subfolders:
+ * Each namespace has its own folder, so equal keys do not mix:
  *   storage/framework/cache/{namespace}/
  */
-class file_cache implements store
+class file_cache implements store, releases_locks
 {
     /** @var string Absolute path to the cache directory. */
     protected $path;
 
-    /** Namespace / context of this store. */
+    /** Name that separates this store's keys from the others. */
     protected string $namespace;
 
     /**
@@ -38,8 +38,9 @@ class file_cache implements store
             ? $base
             : $base . $this->namespace . '/';
 
+        // Another process may create it at the same moment; without permission, the write says so.
         if (!is_dir($this->path)) {
-            mkdir($this->path, 0775, true);
+            @mkdir($this->path, 0775, true);
         }
     }
 
@@ -52,7 +53,7 @@ class file_cache implements store
     }
 
     /**
-     * Makes the namespace name safe for the filesystem.
+     * Turns the namespace into a safe folder name.
      */
     protected function sanitize_namespace(string $namespace): string
     {
@@ -71,10 +72,11 @@ class file_cache implements store
     }
 
     /**
-     * Stores a value in the cache for a given time.
+     * Stores a value in the cache for a given time. An array comes back as an array, a float
+     * as a float, and an object as an array (the file is JSON).
      *
      * @param string $key Unique key.
-     * @param mixed $value Value to store (must be serializable).
+     * @param mixed $value Value to store (it must be possible to turn it into JSON).
      * @param int $minutes How long the cache lives, in minutes.
      */
     public function set(string $key, $value, int $minutes = 1)
@@ -83,7 +85,7 @@ class file_cache implements store
     }
 
     /**
-     * Stores a value with a TTL in seconds (minimum: 1).
+     * Stores a value for a number of seconds (minimum: 1).
      *
      * @param string $key
      * @param mixed  $value
@@ -95,7 +97,7 @@ class file_cache implements store
     }
 
     /**
-     * Alias of set(): stores a value with a TTL in minutes.
+     * The same as set(): stores a value for a number of minutes.
      *
      * @param string $key
      * @param mixed  $value
@@ -109,8 +111,8 @@ class file_cache implements store
     /**
      * Reads a value from the cache (null if it is missing or expired).
      *
-     * Reads under a shared lock: never sees a half-written file while another
-     * process is writing. An expired file is not deleted here (see forget()).
+     * Waits for whoever is writing the file, so it never reads half of a value.
+     * An expired file is not deleted here (see forget()).
      *
      * @param string $key Cache key.
      * @return mixed|null The original content, or null if expired or missing.
@@ -135,8 +137,8 @@ class file_cache implements store
     }
 
     /**
-     * Atomically increments a file counter (with flock).
-     * TTL in minutes (effective minimum: 60 seconds).
+     * Adds 1 to a counter. The file is locked, so two processes at the same moment
+     * both count. Kept for $minutes (minimum: 1 minute), starting again at each call.
      *
      * @return int The counter's new value.
      */
@@ -146,8 +148,8 @@ class file_cache implements store
     }
 
     /**
-     * Atomically increments a file counter (with flock).
-     * TTL in seconds (minimum: 1).
+     * Adds 1 to a counter. The file is locked, so two processes at the same moment
+     * both count. Kept for $seconds (minimum: 1), starting again at each call.
      *
      * @return int The counter's new value.
      */
@@ -166,14 +168,14 @@ class file_cache implements store
     }
 
     /**
-     * Tries the cache; if the value is missing, runs the callback,
+     * Returns the stored value. When there is none, runs the callback,
      * stores the result and returns it.
      *
-     * Handy for heavy database queries.
+     * Useful for slow database queries.
      *
      * @param string $key Cache key.
      * @param int $minutes How long until it expires.
-     * @param Closure $callback Builds the value when the cache misses.
+     * @param Closure $callback Builds the value when it is not in the cache.
      * @return mixed
      */
     public function remember(string $key, int $minutes, Closure $callback)
@@ -184,11 +186,16 @@ class file_cache implements store
             return $value;
         }
 
-        // Run the work that hits the database
+        // Not in the cache: build the value.
         $value = $callback();
 
-        // Store the result in the file
-        $this->set($key, $value, $minutes);
+        // If two requests get here at the same time, both run the callback and the last value stays.
+        try {
+            $this->set($key, $value, $minutes);
+        } catch (\InvalidArgumentException $e) {
+            // The value could not be stored, but it is still the right answer.
+            log::error($e->getMessage());
+        }
 
         return $value;
     }
@@ -204,16 +211,36 @@ class file_cache implements store
             return;
         }
 
-        // Mark it expired under the lock instead of deleting: deleting a file another
-        // process already opened (and is waiting to lock) would make that write land
-        // on an unnamed file, and the add_seconds() lock could be "won" twice.
+        // Writes the file as expired instead of deleting it. Another process may already have
+        // this file open, waiting to write: with the file deleted, its value would be lost, and
+        // two processes could both get the same add_seconds() lock.
         $this->write_locked((string) $key, static fn (): ?array => null);
     }
 
+    /** Removes the key only if its value is $value. Returns false when nothing was removed. */
+    public function forget_if(string $key, $value): bool
+    {
+        if (!is_file($this->file_path($key))) {
+            return false;
+        }
+
+        $removed = false;
+
+        $this->write_locked($key, static function (?array $current) use ($value, &$removed): ?array {
+            $removed = $current !== null && $current['content'] === $value;
+
+            return $current === null || $removed
+                ? null
+                : [$current['content'], max(1, $current['expires'] - time())];
+        });
+
+        return $removed;
+    }
+
     /**
-     * Writes only if the key is missing (or expired): the lock for idempotency, the
-     * scheduler and metrics. Read and write happen under the same file lock, so only
-     * one process wins.
+     * Stores the value only if the key is missing or expired. Returns true for whoever stored it.
+     * It works as a lock: reading and writing happen with the file locked, so between
+     * processes that try at the same moment only one gets true.
      *
      * @param mixed $value
      */
@@ -235,38 +262,156 @@ class file_cache implements store
     }
 
     /**
-     * Reads, decides and writes the key's file under an exclusive lock.
+     * Reads the value, changes it and writes it, with no other process in between.
      *
-     * The file opens without truncating ('c+') and is rewritten only while locked:
-     * no reader sees an empty file. $decide gets the current value (null if missing
-     * or expired) and returns [content, seconds], or null to leave the key expired.
+     *   $cache->update('totals', fn (?array $totals) => ['orders' => ($totals['orders'] ?? 0) + 1], 60);
+     *
+     * @param callable(mixed): mixed $change Gets the current value (null if missing or expired).
+     */
+    public function update(string $key, callable $change, int $minutes = 1): void
+    {
+        $this->write_locked($key, static fn (?array $current): array => [
+            $change($current['content'] ?? null),
+            max(1, $minutes) * 60,
+        ]);
+    }
+
+    /**
+     * Deletes a cache file that expired. Used by cache:prune.
+     *
+     * @internal
+     * @param int $grace Seconds past the expiry before the file goes.
+     */
+    public static function delete_expired_file(string $path, int $grace = 60): bool
+    {
+        $fp = @fopen($path, 'r');
+
+        if ($fp === false) {
+            return false;
+        }
+
+        try {
+            // Another process is using the file: leave it for the next time.
+            if (!flock($fp, LOCK_EX | LOCK_NB)) {
+                return false;
+            }
+
+            // Another cache:prune may have deleted this file, and someone may already have created
+            // a new one with the same name. Deleting now would delete the new one.
+            if (!self::is_same_file($fp, $path)) {
+                return false;
+            }
+
+            $data    = json_decode((string) stream_get_contents($fp), true);
+
+            if (is_array($data) && isset($data['expires'])) {
+                $expires = (int) $data['expires'];
+            } else {
+                // A broken file has no expiry: with no grace it goes now, otherwise its age counts.
+                $expires = $grace === 0 ? 0 : (int) filemtime($path);
+            }
+
+            // The file is still locked here. A process waiting to write sees that the file
+            // is gone and creates another (see open_locked()).
+            return time() > $expires + $grace && @unlink($path);
+        } finally {
+            flock($fp, LOCK_UN);
+            fclose($fp);
+        }
+    }
+
+    /**
+     * Does the file hold a value that has not expired? Used by cache:clear.
+     *
+     * @internal
+     */
+    public static function is_live_file(string $path): bool
+    {
+        return self::decode(@file_get_contents($path)) !== null;
+    }
+
+    /**
+     * Reads the key's file, decides what to store and writes it, with the file locked for others.
+     *
+     * Opening with 'c+' keeps the old content until the new one is written, so nobody
+     * reads an empty file. $decide gets the current value (null if missing or expired)
+     * and returns [content, seconds], or null to leave the key expired.
      *
      * @param callable(array{expires: int, content: mixed}|null): (array{0: mixed, 1: int}|null) $decide
      */
     private function write_locked(string $key, callable $decide): void
     {
-        $fp = fopen($this->file_path($key), 'c+');
-
-        if ($fp === false) {
-            throw new \RuntimeException('Cache: não foi possível abrir o arquivo da chave ' . $key . ' em ' . $this->path);
-        }
+        $fp = $this->open_locked($key);
 
         try {
-            flock($fp, LOCK_EX);
+            $next = $decide(self::decode(stream_get_contents($fp)));
 
-            $next    = $decide(self::decode(stream_get_contents($fp)));
-            $payload = json_encode($next === null
-                ? ['expires' => 0, 'content' => null]
-                : ['expires' => time() + $next[1], 'content' => $next[0]]);
+            // Done before touching the file: if the value cannot be stored, the old one stays.
+            $payload = $next === null
+                ? envelope::encode($key, null, 0)
+                : envelope::encode($key, $next[0], time() + $next[1]);
 
             ftruncate($fp, 0);
             rewind($fp);
-            fwrite($fp, (string) $payload);
+            fwrite($fp, $payload);
             fflush($fp);
         } finally {
             flock($fp, LOCK_UN);
             fclose($fp);
         }
+    }
+
+    /**
+     * Opens the key's file and locks it, waiting for its turn.
+     *
+     * cache:prune and cache:clear may delete the file while this process waits for the lock.
+     * Writing to a deleted file would lose the value, so it checks that the open file is
+     * still the one in the folder, and opens it again when it is not.
+     *
+     * @return resource
+     */
+    private function open_locked(string $key)
+    {
+        $path = $this->file_path($key);
+
+        for ($try = 0; $try < 50; $try++) {
+            if (!is_dir($this->path)) {
+                @mkdir($this->path, 0775, true);
+            }
+
+            $fp = @fopen($path, 'c+');
+
+            if ($fp !== false) {
+                flock($fp, LOCK_EX);
+
+                if (self::is_same_file($fp, $path)) {
+                    return $fp;
+                }
+
+                flock($fp, LOCK_UN);
+                fclose($fp);
+            }
+
+            usleep(1000);
+        }
+
+        throw new \RuntimeException('Cache: não foi possível abrir o arquivo da chave ' . $key . ' em ' . $this->path);
+    }
+
+    /**
+     * Is the open file still the one in the folder? False when it was deleted, or deleted and
+     * created again, after it was opened.
+     *
+     * @param resource $fp
+     */
+    private static function is_same_file($fp, string $path): bool
+    {
+        clearstatcache(true, $path);
+
+        $inFolder = @stat($path);
+        $opened   = fstat($fp);
+
+        return $inFolder !== false && $opened !== false && $inFolder['ino'] === $opened['ino'];
     }
 
     /**

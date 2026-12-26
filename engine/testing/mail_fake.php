@@ -6,7 +6,7 @@ use MUCRM\engine\mail\mail;
 use MUCRM\engine\mail\message;
 
 /**
- * Stand-in for the mailer: records the send and does not talk to SMTP or the queue.
+ * Replaces the email sending in tests: records the emails and sends nothing.
  *
  *   mail_fake::fake();
  *   mailer::send('a@b.com', new welcome_mail('Ana'));
@@ -18,7 +18,7 @@ use MUCRM\engine\mail\message;
  *
  *   mail_fake::clear();
  *
- * sent() only has what was sent now; queued() has what would have gone on the queue.
+ * sent() has the emails sent right away; queued() has the ones that would go to the queue.
  */
 final class mail_fake
 {
@@ -30,6 +30,7 @@ final class mail_fake
     /** @var list<array{to: string, subject: string, mail: mail, message: message}> */
     private static array $queued = [];
 
+    /** Starts recording the emails. */
     public static function fake(): void
     {
         self::$active = true;
@@ -37,11 +38,13 @@ final class mail_fake
         self::$queued = [];
     }
 
+    /** Is the fake on? */
     public static function active(): bool
     {
         return self::$active;
     }
 
+    /** Forgets the emails and goes back to sending them. */
     public static function clear(): void
     {
         self::$active = false;
@@ -49,6 +52,7 @@ final class mail_fake
         self::$queued = [];
     }
 
+    /** Records an email without building its message. */
     public static function record(string $to, mail $mail): bool
     {
         self::$sent[] = [
@@ -62,7 +66,7 @@ final class mail_fake
     }
 
     /**
-     * Grava a mensagem montada pelo mailer (send ou queue).
+     * Records the message built by mailer (send or queue).
      */
     public static function record_message(message $message, mail $mail, bool $queued = false): bool
     {
@@ -100,7 +104,7 @@ final class mail_fake
         return self::$queued;
     }
 
-    /** Any queued email for this address (in to, cc or bcc)? */
+    /** Fails if no queued email has this address (in to, cc or bcc). */
     public static function assert_queued_to(string $to): void
     {
         foreach (self::$queued as $entry) {
@@ -112,6 +116,7 @@ final class mail_fake
         throw new \RuntimeException("Nenhum e-mail na fila para {$to}.");
     }
 
+    /** Fails if the number of queued emails is different. */
     public static function assert_queued_count(int $count): void
     {
         $actual = count(self::$queued);
@@ -121,7 +126,7 @@ final class mail_fake
         }
     }
 
-    /** Any sent email for this address (in to, cc or bcc)? */
+    /** Fails if no sent email has this address (in to, cc or bcc). */
     public static function assert_sent_to(string $to): void
     {
         foreach (self::$sent as $entry) {
@@ -134,6 +139,8 @@ final class mail_fake
     }
 
     /**
+     * Fails if no sent email makes the function return true.
+     *
      * @param callable(string, mail): bool $callback
      */
     public static function assert_sent(callable $callback): void
@@ -147,6 +154,7 @@ final class mail_fake
         throw new \RuntimeException('Nenhum e-mail gravado bate com a asserção.');
     }
 
+    /** Fails if the number of sent emails is different. */
     public static function assert_sent_count(int $count): void
     {
         $actual = count(self::$sent);
@@ -156,6 +164,7 @@ final class mail_fake
         }
     }
 
+    /** Fails if any email was sent. */
     public static function assert_nothing_sent(): void
     {
         self::assert_sent_count(0);

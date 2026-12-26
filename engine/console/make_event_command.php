@@ -3,7 +3,8 @@
 namespace MUCRM\engine\console;
 
 /**
- * make:event — creates an event in app/shared/events (or in the module, with --module=).
+ * make:event — creates an event (a class that runs when the app says something happened) in
+ * app/shared/events (or in the module, with --module=).
  *
  *   php mucrm make:event invoice_paid                                → event::dispatch('invoice_paid')
  *   php mucrm make:event send_invoice_receipt --alias=invoice_paid   → event::dispatch('invoice_paid')
@@ -15,6 +16,8 @@ namespace MUCRM\engine\console;
 final class make_event_command
 {
     /**
+     * Runs the command.
+     *
      * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
      * @param output       $out  Command output (terminal or buffer).
      * @return int Exit code: 0 on success.
@@ -22,7 +25,7 @@ final class make_event_command
     public function handle(array $argv, output $out): int
     {
         try {
-            [$positionals, $flags] = scaffolding::parse_argv($argv);
+            [$positionals, $flags] = scaffolding::parse_argv($argv, ['module', 'alias'], 1);
 
             if ($positionals === []) {
                 $this->usage($out);
@@ -39,7 +42,7 @@ final class make_event_command
                 ? trim((string) $flags['alias'])
                 : ($module === null ? $class : "{$module}.{$class}");
 
-            // Letters, numbers, '_', '.', ':' and '-': it goes into a string and a comment of the class.
+            // Only letters, numbers, '_', '.', ':' and '-', because the name is written in the code of the class.
             if (!preg_match('/^[A-Za-z0-9_.:\-]+$/D', $alias)) {
                 throw new \InvalidArgumentException("Invalid alias: use letters, numbers, '_', '.', ':' and '-' (e.g. invoice_paid).");
             }

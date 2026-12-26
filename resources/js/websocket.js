@@ -1,11 +1,11 @@
 /**
- * Messages from the server with no page reload (php mucrm websocket:serve).
+ * Receives messages from the server without reloading the page (php mucrm websocket:serve).
  *
  *   const stop = onNotification((n) => toast.success(n.message))
  *   const stop = onMessage('order.updated', (order) => refresh(order.id))
  *
- * The first listener opens the connection, shared by the whole page; the last one to stop
- * closes it. A connection that drops comes back by itself.
+ * The first call opens the connection, which the whole page shares; when nobody is listening
+ * anymore, it closes. If the connection drops, it connects again by itself.
  *
  * Front end on another domain, or a mobile app in JavaScript, with the API token:
  *
@@ -21,23 +21,23 @@ const NOTIFICATION = 'notification'
 
 const MAX_WAIT = 30000
 
-// The server writes every 25 seconds. Silence for longer than this is a dead connection.
+// The server sends something every 25 seconds. With no message for longer than this (ms), the connection is lost.
 const SILENCE = 70000
 
-/** event => Set of callbacks */
+/** event => functions that listen to it */
 const listeners = new Map()
 
 let endpoint = null
 // Function that returns the API token; null = the browser's session.
 let apiToken = null
 let socket = null
-// The attempt in progress; null when there is none.
+// The connection attempt in progress; null when there is none.
 let connecting = null
 let attempts = 0
 let retryTimer = null
 let silenceTimer = null
 let closeTimer = null
-// 'guest': nobody logged in; 'off': WEBSOCKET_ENABLED is false.
+// Why it is not trying to connect. 'guest': nobody logged in; 'off': WEBSOCKET_ENABLED is false.
 let paused = null
 let watching = false
 
@@ -52,7 +52,7 @@ export function onNotification(callback) {
  * @returns a function that stops listening
  */
 export function onMessage(event, callback) {
-    // Its own object: the same function registered twice is two listeners.
+    // A new object each time, so the same function registered twice counts as two listeners.
     const listener = { callback }
 
     if (!listeners.has(event)) {
@@ -76,7 +76,7 @@ export function onMessage(event, callback) {
             listeners.delete(event)
         }
 
-        // Between two pages, one layout leaves before the next one arrives.
+        // During a page change, the old layout leaves before the new one arrives: wait before closing.
         if (listeners.size === 0) {
             clearTimeout(closeTimer)
             closeTimer = setTimeout(disconnect, 1000)
@@ -129,7 +129,7 @@ async function connect() {
 
     const access = await askAccess().catch(() => ({ failed: true }))
 
-    // disconnect() ran while the site answered: this answer is from the previous login.
+    // disconnect() was called while the site answered: this answer is not for the current login.
     if (connecting !== attempt) {
         return
     }
@@ -182,7 +182,18 @@ async function askAccess() {
 }
 
 function open({ url, token }) {
-    const current = new WebSocket(url, [PROTOCOL, token])
+    let current
+
+    try {
+        current = new WebSocket(url, [PROTOCOL, token])
+    } catch (error) {
+        // Invalid address, or ws:// on an https page: try again later, with a new address.
+        console.error('[MUCRM] WebSocket:', error)
+        retry()
+
+        return
+    }
+
     socket = current
 
     current.onopen = () => {
@@ -220,13 +231,13 @@ function receive(text) {
         try {
             listener.callback(data, event)
         } catch (error) {
-            // One listener that fails does not take the message from the others.
+            // An error in one listener does not stop the others from receiving the message.
             console.error(error)
         }
     }
 }
 
-/** 1s, 2s, 4s... up to 30s. The random part keeps every browser from coming back at once. */
+/** Waits 1s, 2s, 4s... up to 30s. The random part stops all the browsers from coming back together. */
 function retry() {
     if (paused || listeners.size === 0) {
         return
@@ -252,7 +263,7 @@ function reconnect() {
 function disconnect() {
     const current = socket
 
-    // First: the onclose of this socket must not try to connect again.
+    // Clear it first, so the onclose of this connection does not try to connect again.
     socket = null
     connecting = null
     attempts = 0
@@ -261,7 +272,7 @@ function disconnect() {
     current?.close()
 }
 
-/** Moments when it is worth trying right away, without waiting for the timer. */
+/** Moments when it is worth trying right away, such as the network coming back. */
 function watch() {
     // React Native has WebSocket and fetch, but no document.
     if (watching || typeof document === 'undefined') {

@@ -10,8 +10,11 @@ const LOCAL_ORIGIN = /^https?:\/\/(?:(?:[^:]+\.)?localhost|127\.0\.0\.1|\[::1\]|
 
 const RELOAD_DIRS = ['app', 'config', 'routes', 'themes']
 
-// Theme entry candidates (same list as vite::THEME_ENTRIES in PHP).
-const THEME_ENTRIES = ['vue/app.js', 'vue/app.ts', 'react/app.jsx', 'react/app.tsx', 'react/app.js']
+// Files where each theme may start (same list as stack::ENTRIES in PHP).
+const STACK_ENTRIES = [
+    ['vue/app.js', 'vue/app.ts'],
+    ['react/app.jsx', 'react/app.tsx', 'react/app.js'],
+]
 
 const THEMES_DIR = 'themes'
 
@@ -27,11 +30,11 @@ const ROUTES_ID = '\0virtual:mucrm-routes'
  *       plugins: [mucrm(), vue()],
  *   })
  *
- * Without input, every theme with vue/app.js or react/app.jsx joins the build.
- * npm run dev writes public/hot and watches lang/ (plus engine/lang).
- * npm run build emits the manifest, named routes, and locale bundles.
- * Aliases: @ → current theme; @mucrm → runtime (to, src, t, resolvePage).
- * Locales come from the Translator via resources/js/lang.php (no separate CLI step).
+ * Without input, every theme with vue/app.js or react/app.jsx joins the build. A theme may have both.
+ * npm run dev writes public/hot (PHP reads the address of Vite there) and watches the lang/ folders.
+ * npm run build creates the manifest (list of built files), the named routes, and the texts of each language.
+ * Import shortcuts: @ → current theme; @mucrm → the MUCRM helpers (to, src, t, resolvePage).
+ * The texts come from PHP, through resources/js/lang.php: there is no other command to run.
  *
  * @param {string|string[]|{input?: string|string[], refresh?: boolean, publicDirectory?: string, buildDirectory?: string}} [options]
  */
@@ -124,7 +127,7 @@ export default function mucrm(options) {
             }
         },
 
-        // @/components/X → themes/{tema de quem importa}/{vue|react}/components/X.
+        // @/components/X → themes/{theme of the file that imports it}/{vue|react}/components/X.
         async resolveId(source, importer, resolveOptions) {
             if (source === 'virtual:mucrm-routes') {
                 return ROUTES_ID
@@ -134,10 +137,18 @@ export default function mucrm(options) {
                 return null
             }
 
-            const target = path.join(themeRoot(importer) ?? path.dirname(path.resolve(settings.input[0])), source.slice(2))
-            const resolved = await this.resolve(target, importer, { ...resolveOptions, skipSelf: true })
+            const own = themeRoot(importer)
+            const roots = own ? [own] : stackRoots(settings.input, importer)
 
-            return resolved ?? target
+            for (const root of roots) {
+                const resolved = await this.resolve(path.join(root, source.slice(2)), importer, { ...resolveOptions, skipSelf: true })
+
+                if (resolved) {
+                    return resolved
+                }
+            }
+
+            return path.join(roots[0], source.slice(2))
         },
 
         load(id) {
@@ -179,7 +190,7 @@ export default function mucrm(options) {
             readLangCatalogs()
         },
 
-        // Locale bundles go into Vite's outDir (they survive emptyOutDir).
+        // Create the language files inside the build, so Vite does not delete them when it empties the folder.
         generateBundle() {
             if (!building) {
                 return
@@ -275,7 +286,7 @@ export default function mucrm(options) {
                     return
                 }
 
-                // Alterações em lang/ já são tratadas por refreshLang.
+                // Changes in lang/ are already handled by refreshLang.
                 if (isLangSourceFile(absolute, langRoots)) {
                     return
                 }
@@ -327,7 +338,7 @@ function resolveOptions(options) {
     }
 }
 
-/** First matching entry per theme: themes/{theme}/vue/app.js, react/app.jsx, … */
+/** Start files of every theme: themes/{theme}/vue/app.js and themes/{theme}/react/app.jsx. */
 function themeEntries() {
     if (!fs.existsSync(THEMES_DIR)) {
         return []
@@ -335,12 +346,12 @@ function themeEntries() {
 
     return fs.readdirSync(THEMES_DIR, { withFileTypes: true })
         .filter((dir) => dir.isDirectory() && !dir.name.startsWith('.'))
-        .map((dir) => THEME_ENTRIES.map((entry) => `${THEMES_DIR}/${dir.name}/${entry}`).find((file) => fs.existsSync(file)))
+        .flatMap((dir) => STACK_ENTRIES.map((entries) => entries.map((entry) => `${THEMES_DIR}/${dir.name}/${entry}`).find((file) => fs.existsSync(file))))
         .filter(Boolean)
         .sort()
 }
 
-/** themes/{theme}/{vue|react} for the importing file, or null. */
+/** themes/{theme}/{vue|react} of the file that is importing, or null. */
 function themeRoot(importer) {
     if (!importer) {
         return null
@@ -358,11 +369,28 @@ function themeRoot(importer) {
     return parts.length > 2 ? path.join(themes, parts[0], parts[1]) : null
 }
 
+/**
+ * Folders where a file outside the themes (a page of a module) looks for its @/ imports: first the
+ * themes of the same stack, so a .vue page gets the Vue layout even when the project also has React.
+ */
+function stackRoots(input, importer) {
+    const file = (importer ?? '').split('?')[0].replaceAll('\\', '/')
+    const stack = file.match(/\/views\/(vue|react)\//)?.[1]
+        ?? (/\.vue$/.test(file) ? 'vue' : /\.[jt]sx$/.test(file) ? 'react' : null)
+    const isDefault = (root) => path.basename(path.dirname(root)) === 'default'
+    // The default theme comes first, so a separate panel (themes/admin) does not take the module pages.
+    const roots = input.map((entry) => path.dirname(path.resolve(entry)))
+        .sort((a, b) => Number(isDefault(b)) - Number(isDefault(a)))
+    const same = roots.filter((root) => path.basename(root) === stack)
+
+    return same.length > 0 ? same : roots.slice(0, 1)
+}
+
 function trimSlashes(value) {
     return String(value).replace(/^\/+|\/+$/g, '')
 }
 
-/** JSON {name: {uri, methods}} for dev and build. Not a separate CLI command. */
+/** Asks PHP for the named routes: {name: {uri, methods}}. */
 function exportRoutes(root) {
     const php = process.env.PHP_BINARY || 'php'
     const script = path.join(RUNTIME, 'routes.php')
@@ -387,7 +415,7 @@ function exportRoutes(root) {
 }
 
 /**
- * Per-locale catalogs via Translator (resources/js/lang.php). Same pattern as routes.
+ * Asks PHP (resources/js/lang.php) for the texts of each language.
  *
  * @returns {Record<string, Record<string, any>>}
  */
@@ -420,6 +448,8 @@ function exportLangCatalogs(root) {
 }
 
 /**
+ * Builds the content of one file per language, plus the list of them (manifest).
+ *
  * @param {Record<string, Record<string, any>>} catalogs
  * @returns {{ files: list<{fileName: string, source: string}>, manifest: Record<string, {file: string, hash: string}> }}
  */
@@ -443,7 +473,8 @@ function materializeLangBundles(catalogs) {
 }
 
 /**
- * Writes bundles to disk (in dev, PHP serves public/build while Vite only does HMR).
+ * Saves the language files in public/build. During npm run dev, PHP needs them there, because
+ * Vite does not write the build to the disk.
  *
  * @param {string} buildDir
  * @param {Record<string, Record<string, any>>} catalogs
@@ -475,7 +506,7 @@ function writeLangBundles(buildDir, catalogs) {
         }
     }
 
-    // Drop the old public/build/lang/*.js layout (before assets/lang/).
+    // Delete files of the public/build/lang folder that are not used.
     for (const entry of fs.readdirSync(langDir)) {
         if (entry.endsWith('.js')) {
             fs.unlinkSync(path.join(langDir, entry))
@@ -483,7 +514,7 @@ function writeLangBundles(buildDir, catalogs) {
     }
 }
 
-/** Locale source roots: app lang/ plus the framework engine/lang. */
+/** Folders with the texts: the app's lang/ and the framework's engine/lang. */
 function langWatchRoots(root) {
     const roots = [path.resolve(root, 'lang')]
     const engineLang = path.resolve(RUNTIME, '..', '..', 'engine', 'lang')

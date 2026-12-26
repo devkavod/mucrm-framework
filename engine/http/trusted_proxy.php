@@ -3,13 +3,13 @@
 namespace MUCRM\engine\http;
 
 /**
- * Trusted proxy: the client's real IP, HTTPS, and host behind a load balancer,
- * Cloudflare, or an ingress.
+ * Finds the visitor's real IP, HTTPS and host when the site is behind a proxy: a server that
+ * receives the request first and passes it on (load balancer, Cloudflare, Docker or Kubernetes).
  *
- * X-Forwarded-* headers count only when the connection comes from a proxy listed in
- * system.trusted_proxies. Without the list, the engine uses only what the server
- * itself saw (REMOTE_ADDR, HTTPS, HTTP_HOST) and ignores the headers, which any
- * client can send.
+ * The proxy sends the original data in X-Forwarded-* headers, but any visitor can also write
+ * them. So they are used only when the connection comes from a proxy listed in
+ * system.trusted_proxies. Without the list, only what the server itself saw is used
+ * (REMOTE_ADDR, HTTPS, HTTP_HOST).
  *
  *   // config/system.php
  *   'trusted_proxies' => ['10.0.0.0/8', '192.168.1.10'],
@@ -21,20 +21,20 @@ namespace MUCRM\engine\http;
  *   'trusted_proxies' => '10.0.0.0/8,cloudflare' // comma-separated text (comes from .env)
  *
  *   trusted_proxy::client_ip();   // '200.150.10.20' instead of the balancer's IP
- *   trusted_proxy::is_secure();   // true with TLS ending at the balancer
+ *   trusted_proxy::is_secure();   // true when the visitor uses HTTPS up to the balancer
  *   trusted_proxy::host();        // 'shop.example.com' from X-Forwarded-Host
  */
 final class trusted_proxy
 {
-    /** Internal networks: loopback, private (RFC 1918), link-local, and local IPv6. */
+    /** Internal networks: this machine, private networks (RFC 1918), link-local, and local IPv6. */
     private const PRIVATE_RANGES = [
         '127.0.0.0/8', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '169.254.0.0/16',
         '::1/128', 'fc00::/7', 'fe80::/10',
     ];
 
     /**
-     * Cloudflare ranges (https://www.cloudflare.com/ips/). They change rarely; if
-     * Cloudflare publishes a new range, it lands in an engine release.
+     * IP ranges of Cloudflare (https://www.cloudflare.com/ips/). They rarely change; a new range
+     * arrives with a framework update.
      */
     private const CLOUDFLARE_RANGES = [
         '173.245.48.0/20', '103.21.244.0/22', '103.22.200.0/22', '103.31.4.0/22',
@@ -133,6 +133,11 @@ final class trusted_proxy
             return $host;
         }
 
+        // Cloudflare keeps the real Host and passes along whatever X-Forwarded-Host the client typed.
+        if (self::is_cloudflare((string) ($server['REMOTE_ADDR'] ?? ''))) {
+            return $host;
+        }
+
         $forwarded = self::clean_host(self::header_list($server, 'HTTP_X_FORWARDED_HOST')[0] ?? '');
 
         if ($forwarded === null) {
@@ -177,6 +182,19 @@ final class trusted_proxy
         }
 
         foreach ($ranges as $range) {
+            if (self::ip_in_range($ip, $range)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static function is_cloudflare(string $remote): bool
+    {
+        $ip = self::clean_ip($remote);
+
+        foreach ($ip === null ? [] : self::CLOUDFLARE_RANGES as $range) {
             if (self::ip_in_range($ip, $range)) {
                 return true;
             }

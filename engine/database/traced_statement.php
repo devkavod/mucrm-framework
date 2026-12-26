@@ -5,8 +5,8 @@ namespace MUCRM\engine\database;
 use PDOStatement;
 
 /**
- * PDOStatement decorator: the db.query span and metrics cover execute().
- * Used only when the tracer has an exporter or metrics are enabled.
+ * Wraps a PDOStatement to measure how long each execute() takes.
+ * Used only when tracing or metrics are on.
  */
 final class traced_statement
 {
@@ -16,19 +16,22 @@ final class traced_statement
     ) {
     }
 
+    /** Runs the statement and measures it. */
     public function execute(?array $params = null): bool
     {
         return connection::measure_query(
             $this->sql,
-            fn (): bool => $this->inner->execute($params ?? [])
+            fn (): bool => $this->inner->execute($params)
         );
     }
 
+    /** Calls the method on the real PDOStatement. */
     public function __call(string $method, array $args): mixed
     {
         return $this->inner->{$method}(...$args);
     }
 
+    /** Reads the property from the real PDOStatement. */
     public function __get(string $name): mixed
     {
         return $this->inner->{$name};

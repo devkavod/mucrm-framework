@@ -143,6 +143,9 @@ class dblib_session_live_test extends TestCase
 
         $this->assertCount(1, $reads);
 
+        // A réplica só abre na primeira leitura: aqui abre para conferir a sessão.
+        $reads = array_map(static fn ($read) => $read instanceof \Closure ? $read() : $read, $reads);
+
         foreach ([$db->getPdo(), ...$reads] as $pdo) {
             $this->assertSame(self::EXPECTED, connection::sqlsrv_session_options($pdo));
         }

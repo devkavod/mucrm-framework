@@ -8,8 +8,8 @@ use MUCRM\engine\eloquent\model;
 use Stringable;
 
 /**
- * A list of results (models, objects, or arrays), returned by get(), by
- * has_many/belongs_to_many relations, and by the collect() helper.
+ * A list of results (models, objects, or arrays). It is what get(), the relations
+ * that return many records, and the collect() function return.
  *
  *   $orders = order::query()->where('customer_id', $customerId)->get();
  *
@@ -17,22 +17,22 @@ use Stringable;
  *   $top   = $orders->sort_by('total', 'desc')->take(5);
  *   $total = $orders->sum('total');
  *
- * Methods that return a collection create a new instance; the original is unchanged.
- * Items may be objects or arrays: columns are read from both formats.
+ * Methods that return a collection create a new one; the original does not change.
+ * Items may be objects or arrays: the columns are read from both.
  */
 class collection extends ArrayObject implements Stringable, JsonSerializable
 {
     /**
-     * @param mixed $items Items; keys are discarded (reindexed from 0).
+     * @param mixed $items Items. Their keys are lost: the list is numbered from 0.
      */
     public function __construct(mixed $items = [])
     {
-        // Sequential numeric keys from the start
+        // Number the items from 0
         parent::__construct(array_values((array) $items));
     }
 
     /**
-     * JSON of the collection.
+     * The collection as JSON text.
      */
     public function __toString(): string
     {
@@ -40,7 +40,7 @@ class collection extends ArrayObject implements Stringable, JsonSerializable
     }
 
     /**
-     * Native support for json_encode($collection)
+     * Called by json_encode() to know what to write.
      */
     public function jsonSerialize(): array
     {
@@ -76,7 +76,7 @@ class collection extends ArrayObject implements Stringable, JsonSerializable
     }
 
     /**
-     * Internal helper that reads a property from either an array or an object.
+     * Reads a column of an item, which can be an array or an object.
      */
     protected function value_retriever(mixed $item, string $key): mixed
     {
@@ -88,8 +88,8 @@ class collection extends ArrayObject implements Stringable, JsonSerializable
     }
 
     /**
-     * Deletes each model in the collection from the database. With $childRelation,
-     * deletes that relation's rows first (nested paths are accepted: 'orders.items').
+     * Deletes each model of the collection from the database. With $childRelation, first
+     * deletes the rows of that relation ('orders.items' also works).
      *
      * @param string|null $childRelation Relation to delete before each model.
      */
@@ -117,14 +117,14 @@ class collection extends ArrayObject implements Stringable, JsonSerializable
     // Relations (only when the items are models)
 
     /**
-     * Loads relations on every model in the collection, one query per relation
-     * (avoids N+1 while walking the list). Always hits the database.
+     * Loads relations on all the models of the collection, with one query per relation
+     * instead of one per model. It always runs the query, even if they were already loaded.
      *
      *   $orders = auth()->orders;
      *   $orders->load('customer');                    // 1 query for all of them
      *   $orders->load(['customer' => fn ($q) => $q->select('id', 'name')]);
      *
-     * Collections that do not contain models (e.g. collect([1, 2])) are left unchanged.
+     * A collection without models (e.g. collect([1, 2])) stays as it is.
      *
      * @param array|string ...$relations
      * @return static
@@ -145,8 +145,8 @@ class collection extends ArrayObject implements Stringable, JsonSerializable
     }
 
     /**
-     * Keeps only relations whose first level exists on the model (like model::load()).
-     * In a collection of mixed classes, each class loads what it has.
+     * Keeps only the relations that exist on the model (like model::load()).
+     * If the collection has models of several classes, each one loads what it has.
      */
     protected function defined_relations(model $model, array $relations): array
     {
@@ -171,8 +171,8 @@ class collection extends ArrayObject implements Stringable, JsonSerializable
     }
 
     /**
-     * Same as load(), but only for models where the relation is not loaded yet.
-     * Nested paths ('orders.customer') reuse levels that are already loaded.
+     * The same as load(), but only for the models that do not have the relation loaded.
+     * In 'orders.customer', the orders already loaded are used.
      *
      * @param array|string ...$relations
      * @return static
@@ -189,7 +189,7 @@ class collection extends ArrayObject implements Stringable, JsonSerializable
     }
 
     /**
-     * Models in the collection grouped by class (items that are not models are skipped).
+     * Models of the collection separated by class (items that are not models are skipped).
      *
      * @return array<string, array<int, model>>
      */
@@ -207,6 +207,8 @@ class collection extends ArrayObject implements Stringable, JsonSerializable
     }
 
     /**
+     * Loads what is missing on models of the same class.
+     *
      * @param array<int, model> $models    Models of the same class.
      * @param array             $relations Relations in the shape accepted by load().
      */
@@ -237,7 +239,7 @@ class collection extends ArrayObject implements Stringable, JsonSerializable
         foreach ($tree as $base => $node) {
             $missing = array_values(array_filter($models, fn (model $model) => !$model->relation_loaded($base)));
 
-            // Loads the base level (with nested ones) only where it does not exist yet.
+            // Load the first relation of the path only on the models that do not have it.
             if (!empty($missing)) {
                 $spec = [];
 
@@ -258,7 +260,7 @@ class collection extends ArrayObject implements Stringable, JsonSerializable
                 $missing[0]->new_query()->load_relations($missing, $spec);
             }
 
-            // Where the base level already existed, walk down and load only what the children still lack.
+            // On the others, go to the related models and load only what they are missing.
             if (empty($node['nested'])) {
                 continue;
             }
@@ -296,7 +298,7 @@ class collection extends ArrayObject implements Stringable, JsonSerializable
     }
 
     /**
-     * Runs the callback for each item.
+     * Calls the function with each item.
      *
      * @param callable(mixed): mixed $callback
      */
@@ -310,7 +312,9 @@ class collection extends ArrayObject implements Stringable, JsonSerializable
     }
 
     /**
-     * @return list<mixed> The column's value on each item (null when missing).
+     * Values of one column.
+     *
+     * @return list<mixed> One value per item (null when it does not have the column).
      */
     public function pluck(string $column): array
     {
@@ -318,7 +322,7 @@ class collection extends ArrayObject implements Stringable, JsonSerializable
     }
 
     /**
-     * Items for which the callback returns true.
+     * Returns only the items for which the function returns true.
      *
      * @param callable(mixed): bool $callback
      */
@@ -328,7 +332,7 @@ class collection extends ArrayObject implements Stringable, JsonSerializable
     }
 
     /**
-     * A new collection with the callback's result for each item.
+     * Returns a new collection with what the function returns for each item.
      *
      * @param callable(mixed): mixed $callback
      */
@@ -338,7 +342,7 @@ class collection extends ArrayObject implements Stringable, JsonSerializable
     }
 
     /**
-     * Groups items by the column value (items whose value is null are skipped).
+     * Separates the items by the value of a column (items with null are skipped).
      *
      * @return array<string, self> Column value => collection.
      */
@@ -373,7 +377,7 @@ class collection extends ArrayObject implements Stringable, JsonSerializable
     }
 
     /**
-     * First item, or the first one for which the callback returns true.
+     * First item, or the first one for which the function returns true.
      *
      * @param callable(mixed): bool|null $callback
      * @return mixed null when there is no item.
@@ -394,7 +398,7 @@ class collection extends ArrayObject implements Stringable, JsonSerializable
     }
 
     /**
-     * Last item, or the last one for which the callback returns true.
+     * Last item, or the last one for which the function returns true.
      *
      * @param callable(mixed): bool|null $callback
      * @return mixed null when there is no item.
@@ -417,7 +421,7 @@ class collection extends ArrayObject implements Stringable, JsonSerializable
     }
 
     /**
-     * Joins the column values into a string. Empty values (null, '', 0) are skipped.
+     * Joins the values of a column in one text. Empty values (null, '', 0) are skipped.
      */
     public function implode(string $column, string $glue = ', '): string
     {

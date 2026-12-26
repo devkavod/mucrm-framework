@@ -8,40 +8,41 @@ use Exception;
 /**
  * Trait queries_relationships
  *
- * Eager loading and query constraints based on relations between models:
+ * Queries that use the relations between models:
  *
- * - with(): eager-load relations (has_one, has_many, belongs_to, belongs_to_many).
- * - with_count(): count related rows without loading the data.
- * - where_has(): keep results that have a relation matching the conditions.
- * - where_doesnt_have(): keep results that do NOT have a relation.
- * - where_raw(): a WHERE clause with raw SQL (injection-safe bindings).
- * - eager_load_relations(): resolves and injects the relations into the models.
- * - apply_counts(): injects the counts into the models with an optimized GROUP BY.
+ * - with(): also loads the relations, in one query for each and not one per row.
+ * - with_count(): counts the related rows without loading them.
+ * - where_has(): only rows that have a related row matching the conditions.
+ * - where_doesnt_have(): only rows that do NOT have it.
+ * - where_raw(): a condition written in SQL (send the values separately, with ?).
+ * - eager_load_relations(): does the work of with().
+ * - apply_counts(): does the work of with_count().
  *
  * Used only by {@see \MUCRM\engine\eloquent\builder}.
  *
  * Inherited from builder:
- * @property array  $with        Relations registered for eager loading.
- * @property array  $withCounts  Relations registered for counting.
+ * @property array  $with        Relations to load.
+ * @property array  $withCounts  Relations to count.
  * @property array  $wheres      WHERE conditions of the query.
- * @property array  $bindings    Parameter bindings of the query.
+ * @property array  $bindings    Values of the ? in the WHERE.
  * @property mixed  $db          Active PDO connection.
  * @property string $table       Main table name.
- * @property string $modelClass  FQCN of the model being queried.
+ * @property string $modelClass  Model class of this query.
  *
  * Inherited from builder / builds_queries:
  * @method \MUCRM\engine\eloquent\builder where_exists(\MUCRM\engine\eloquent\builder $sub, string $boolean, bool $not) Adds EXISTS.
  * @method \MUCRM\engine\eloquent\builder where_column(string $first, string $second, string $boolean) Compares two columns.
- * @method string sanitize_boolean(string $boolean)            Validates and normalizes 'AND'/'OR'.
- * @method string sanitize_identifier(string $value)           Escapes an SQL identifier.
+ * @method string sanitize_boolean(string $boolean)            Checks and returns 'AND' or 'OR'.
+ * @method string sanitize_identifier(string $value)           Quotes a table or column name safely.
  *
  * Inherited from builder:
- * @method \MUCRM\engine\eloquent\model get_model()            Returns a model instance for introspection.
+ * @method \MUCRM\engine\eloquent\model get_model()            Returns an empty instance of the model.
  */
 trait queries_relationships
 {
     /**
-     * Sets relations for eager loading.
+     * Loads these relations together with the rows. All the related rows come in one query per
+     * relation, instead of one query for each row: customer::with('orders')->get().
      * @param mixed $relations
      * @return \MUCRM\engine\eloquent\builder
      */
@@ -56,57 +57,105 @@ trait queries_relationships
     }
 
     /**
-     * Sets relations for eager loading with a count.
+     * Counts the related rows: with_count('comments') adds comments_count to each model.
      * @param string|array $relations
      * @return \MUCRM\engine\eloquent\builder
      */
     public function with_count(string|array $relations): \MUCRM\engine\eloquent\builder
     {
-        $this->withCounts = array_merge($this->withCounts, (array) $relations);
+        foreach ((array) $relations as $relation) {
+            if (!is_string($relation)) {
+                throw new \InvalidArgumentException('with_count() recebe só nomes de relação. Para contar com filtro, crie outra relação com a condição.');
+            }
+
+            $this->withCounts[] = $relation;
+        }
 
         return $this;
     }
 
     /**
-     * Adds a constraint based on a relation existing.
+     * Returns only the rows that have a related row matching the callback's conditions.
      *
-     * Keeps rows of the main query only when they have that
-     * relation and it matches the callback's conditions.
+     * Example, customers with a paid order:
+     *   customer::where_has('orders', fn ($q) => $q->where('status', 'paid'))->get();
      *
      * @param string $relation Name of the relation method on the model.
-     * @param Closure $callback Callback that adds conditions to the relation query.
+     * @param Closure $callback Receives the relation's query to add the conditions.
      * @return \MUCRM\engine\eloquent\builder
      * @throws Exception When the relation is not defined on the model.
      */
     public function where_has(string $relation, Closure $callback): \MUCRM\engine\eloquent\builder
     {
 
-        $model = $this->get_model();
-
-        if (!method_exists($model, $relation)) {
-            throw new Exception("Relação {$relation} não existe em " . get_class($model));
-        }
-
-        $relationInstance = $model->$relation();
-
-        $relatedQuery = $relationInstance->get_relation_query();
-
-        // the caller's callback
-        $callback($relatedQuery);
-
-        // link between the tables
-        $relationInstance->add_exists_constraint($relatedQuery);
-        self::strip_order_for_exists($relatedQuery);
-
-        return $this->where_exists($relatedQuery);
+        return $this->add_relation_where($relation, $callback, false);
     }
 
     /**
-     * Adds a raw WHERE constraint to the query.
+     * Adds the condition of where_has() and where_doesnt_have().
+     */
+    private function add_relation_where(string $name, ?Closure $callback, bool $not): \MUCRM\engine\eloquent\builder
+    {
+        $model = $this->get_model();
+
+        if (!method_exists($model, $name)) {
+            throw new Exception("Relação {$name} não existe em " . get_class($model));
+        }
+
+        $relation = $model->$name();
+        $related  = $relation->get_relation_query();
+
+        // In parentheses: an or_where() of the callback must not bring rows of another parent.
+        if ($callback) {
+            $related->grouped($callback, 'AND');
+        }
+
+        self::strip_order_for_exists($related);
+
+        if ($relation->reads_parent_table()) {
+            return $this->add_self_relation_where($relation, $related, $not);
+        }
+
+        $relation->add_exists_constraint($related);
+
+        return $this->where_exists($related, 'AND', $not);
+    }
+
+    /**
+     * For a table related to itself (category.parent_id → category.id). With EXISTS the two
+     * sides would have the same table name, and each row would be compared with itself. With IN,
+     * the inner query is separate.
+     */
+    private function add_self_relation_where($relation, \MUCRM\engine\eloquent\builder $related, bool $not): \MUCRM\engine\eloquent\builder
+    {
+        $inner = $relation->get_eager_match_column();
+        $outer = $relation->get_qualified_parent_column();
+
+        // With a NULL in the list, NOT IN would not return any row.
+        $related->where_not_null($inner);
+        $related->columns        = [$this->sanitize_identifier($inner)];
+        $related->selectBindings = [];
+
+        $column = $relation->compares_as_text()
+            ? new \MUCRM\engine\eloquent\query\expression($this->grammar->cast_as_text($this->sanitize_identifier($outer)))
+            : $outer;
+
+        if (!$not) {
+            return $this->where_sub($column, 'IN', $related);
+        }
+
+        return $this->where_nested(static function ($query) use ($outer, $column, $related): void {
+            $query->where_null($outer)->or_where_sub($column, 'NOT IN', $related);
+        });
+    }
+
+
+    /**
+     * Adds a condition written in SQL. It goes in as it is: put a ? in place of each value.
      *
-     * @param string $sql SQL string with placeholders (?).
-     * @param array $bindings Values for the placeholders.
-     * @param string $boolean Boolean operator ('AND' or 'OR').
+     * @param string $sql Condition with ? in place of the values.
+     * @param array $bindings Values of the ?, in order.
+     * @param string $boolean How it joins the previous conditions ('AND' or 'OR').
      * @return \MUCRM\engine\eloquent\builder
      */
     public function where_raw(string $sql, array $bindings = [], string $boolean = 'AND')
@@ -132,43 +181,24 @@ trait queries_relationships
     }
 
     /**
-     * Adds a constraint based on a relation being absent.
+     * Returns only the rows that do NOT have a related row.
      *
-     * Keeps rows of the main query only when they do NOT have that
-     * relation, or the relation does not match
-     * the callback's conditions.
+     * With a callback, a row is also returned when it has related rows but none
+     * of them matches the callback's conditions.
      *
      * @param string $relation Name of the relation method on the model.
-     * @param Closure|null $callback Optional callback that adds conditions to the relation query.
+     * @param Closure|null $callback Receives the relation's query to add conditions (optional).
      * @return \MUCRM\engine\eloquent\builder
      * @throws Exception When the relation is not defined on the model.
      */
     public function where_doesnt_have(string $relation, ?Closure $callback = null): \MUCRM\engine\eloquent\builder
     {
-        $model = $this->get_model();
-
-        if (!method_exists($model, $relation)) {
-            throw new Exception("Relação {$relation} não existe em " . get_class($model));
-        }
-
-        $relationInstance = $model->$relation();
-
-        $relatedQuery = $relationInstance->get_relation_query();
-
-        if ($callback) {
-            $callback($relatedQuery);
-        }
-
-        // link between the tables
-        $relationInstance->add_exists_constraint($relatedQuery);
-        self::strip_order_for_exists($relatedQuery);
-
-        return $this->where_exists($relatedQuery, 'and', true);
+        return $this->add_relation_where($relation, $callback, true);
     }
 
     /**
-     * EXISTS only asks whether a row exists: the relation's ORDER BY (comments() with
-     * order_by('id'), for example) does not apply, and SQL Server rejects ORDER BY in a subquery without TOP.
+     * Removes the ORDER BY of the relation (comments() with order_by('id'), for example). EXISTS only
+     * asks if a row exists, so the order does not matter, and SQL Server refuses it in a subquery without TOP.
      */
     private static function strip_order_for_exists(\MUCRM\engine\eloquent\builder $query): void
     {
@@ -178,10 +208,10 @@ trait queries_relationships
     }
 
     /**
-     * Eager-loads the given relations onto models that are already loaded.
+     * Loads relations on models that already came from the database.
      *
      * Used by model::load(), model::load_missing(), and collection::load().
-     * Same as with() applied to existing results.
+     * Does the same as with(), but after the query.
      *
      * @internal
      * @param array $models Models (of the same class) that will receive the relations.
@@ -206,15 +236,15 @@ trait queries_relationships
     }
 
     /**
-     * Adds one SELECT column per parent key that says, for each row,
-     * whether it belongs to that parent: CASE WHEN column = ? THEN 1 ELSE 0 END.
+     * Adds a column to the SELECT for each parent key. It says, in each row, if the row
+     * belongs to that parent: CASE WHEN column = ? THEN 1 ELSE 0 END.
      *
-     * Matching is left to the database, so it follows each driver and column's comparison
-     * rules (case-insensitive collation, trailing spaces, and so on).
+     * The comparison is made by the database and not by PHP, so it follows the rules of the column
+     * (upper and lower case as equal, spaces at the end, and so on).
      *
      * @internal
-     * @param string $column Qualified column being compared.
-     * @param array $keys Parent keys, in the order of the mucrm_eager_{i} indexes.
+     * @param string $column Column to compare, with the table name.
+     * @param array $keys Parent keys; the position of each one is the number in mucrm_eager_{i}.
      * @return \MUCRM\engine\eloquent\builder
      */
     public function select_eager_matches(string $column, array $keys): \MUCRM\engine\eloquent\builder
@@ -231,7 +261,7 @@ trait queries_relationships
     }
 
     /**
-     * Prefix of the match columns removed from the models after eager loading.
+     * Name of the helper column of a parent. These columns are removed from the models afterwards.
      */
     public static function eager_alias(int $index): string
     {
@@ -239,8 +269,8 @@ trait queries_relationships
     }
 
     /**
-     * How many parent keys per eager-load or count query.
-     * Keeps the parameter total away from SQL Server's limit (2100).
+     * How many parents go in each query of with() and with_count().
+     * It keeps the query far from SQL Server's limit of 2100 values.
      */
     protected function eager_chunk_size(): int
     {
@@ -248,14 +278,14 @@ trait queries_relationships
     }
 
     /**
-     * Groups with() entries by the base relation.
+     * Groups the names received by with() by their first part.
      *
-     * ['items', 'items.proto', 'items.offers' => fn, 'user' => fn] vira:
+     * ['items', 'items.proto', 'items.offers' => fn, 'user' => fn] becomes:
      *   items → constraint null, nested ['proto' => null, 'offers' => fn]
      *   user  → constraint fn,   nested []
      *
-     * Each base relation is queried ONCE, and a nested path's closure
-     * is applied at the last level (offers), not the first (items).
+     * The query of each first part runs only ONCE, and the function of a path with dots
+     * applies to the last name (offers), not to the first (items).
      *
      * @return array<string, array{constraint: ?Closure, nested: array<string, ?Closure>}>
      */
@@ -297,7 +327,7 @@ trait queries_relationships
     }
 
     /**
-     * Turns the nested map (path => closure|null) into the shape with() accepts.
+     * Turns the names after the first dot (path => function or null) into the format of with().
      */
     protected function nested_eager_list(array $nested): array
     {
@@ -315,15 +345,15 @@ trait queries_relationships
     }
 
     /**
-     * Resolves and loads the relations previously set with `with()`.
+     * Loads the relations chosen in with() and puts them on the models.
      *
-     * - One query per base relation (per block of 100 parents), even with several
-     *   nested paths ('items.proto', 'items.offers').
-     * - has_many / belongs_to_many receive a collection; has_one / belongs_to receive model|null.
-     * - Matching parent to related is decided by the database (select_eager_matches()).
+     * - One query per relation (for each 100 parents), even with several
+     *   paths that start with it ('items.proto', 'items.offers').
+     * - has_many / belongs_to_many receive a collection; has_one / belongs_to, a model or null.
+     * - The database says which parent each row belongs to (select_eager_matches()).
      *
-     * @param array $models Parent model instances.
-     * @return array The models with the relations injected.
+     * @param array $models Models that will receive the relations.
+     * @return array The same models, with the relations loaded.
      * @throws Exception When a requested relation is not present on the model.
      */
     protected function eager_load_relations(array $models)
@@ -347,7 +377,7 @@ trait queries_relationships
                 throw new Exception("MUCRM Error: [{$name}] não retorna uma relação.");
             }
 
-            // Inverse polymorphic: one query per owner type.
+            // morph_to: the owners can be of several models, so there is one query for each.
             if ($relation instanceof \MUCRM\engine\eloquent\relations\morph_to) {
                 $relation->eager_load($models, $name, $node['constraint'], $this->nested_eager_list($node['nested']));
 
@@ -358,15 +388,17 @@ trait queries_relationships
             $matches = [];
 
             foreach (array_chunk($keys, $this->eager_chunk_size()) as $chunkIndex => $chunk) {
-                // A fresh relation per block: get() resets the builder after it runs.
+                // Create the relation again for each block: get() clears the query after it runs.
                 $chunkRelation = $chunkIndex === 0 ? $relation : $anchor->$name();
                 $query         = $chunkRelation->get_query();
 
-                $chunkRelation->add_eager_constraints($this->models_with_keys($chunkRelation, $models, $chunk));
-
+                // In parentheses and before the parents' keys: an or_where() of the function
+                // must not bring rows of other parents.
                 if ($node['constraint']) {
-                    ($node['constraint'])($query);
+                    $query->grouped($node['constraint'], 'AND');
                 }
+
+                $chunkRelation->add_eager_constraints($this->models_with_keys($chunkRelation, $models, $chunk));
 
                 if (!empty($node['nested'])) {
                     $query->with($this->nested_eager_list($node['nested']));
@@ -384,7 +416,7 @@ trait queries_relationships
     }
 
     /**
-     * Models whose key is in the block (PHP's exact comparison).
+     * Models whose key is in this block (compared by PHP, exactly equal).
      */
     protected function models_with_keys($relation, array $models, array $chunk): array
     {
@@ -402,11 +434,11 @@ trait queries_relationships
     }
 
     /**
-     * Reads each related row's match columns and removes them from the model.
+     * Reads the helper columns to know the parents of each related row, and removes them from it.
      *
-     * @param iterable $related Rows returned by the block's query.
-     * @param array $chunk Keys in the block (index i ↔ mucrm_eager_i).
-     * @param array $matches Accumulator: key_tag => [rows...]
+     * @param iterable $related Rows returned by the query of the block.
+     * @param array $chunk Keys of the block (position i ↔ mucrm_eager_i).
+     * @param array $matches Receives the result: parent key => [rows...]
      */
     protected function collect_eager_matches(iterable $related, array $chunk, array &$matches): void
     {
@@ -428,7 +460,7 @@ trait queries_relationships
     }
 
     /**
-     * Sets the relation on each parent: a collection for "many", model|null for "one".
+     * Puts the relation on each parent: a collection for "many", a model or null for "one".
      */
     protected function assign_eager_matches(array $models, string $name, $relation, array $matches): void
     {
@@ -448,18 +480,18 @@ trait queries_relationships
     }
 
     /**
-     * Applies relation counts to the results.
+     * Counts the related rows and puts the numbers on the models.
      *
-     * For each relation registered with with_count(), one query (per block
-     * of 100 parents) returns SUM(CASE WHEN column = ? THEN 1 ELSE 0 END) per parent.
-     * Works for has_many, has_one, belongs_to, and belongs_to_many (counts on the pivot)
-     * and follows the database's comparison rules.
+     * For each relation of with_count(), one query (for each 100 parents) returns the
+     * count of every parent: SUM(CASE WHEN column = ? THEN 1 ELSE 0 END).
+     * Works for has_many, has_one, belongs_to, and belongs_to_many (counts in the pivot
+     * table). The comparison is made by the database.
      *
      * Each model receives a {relation}_count property.
      * Example: $post->comments_count = 15
      *
-     * @param array $models Already hydrated models.
-     * @return array The same models with the counts injected.
+     * @param array $models Models that will receive the counts.
+     * @return array The same models, with the counts.
      */
     protected function apply_counts(array $models): array
     {
@@ -470,15 +502,14 @@ trait queries_relationships
         foreach ($this->withCounts as $relationName) {
             $firstModel = $models[0];
 
-            // Whether the model has the relation method
             if (!method_exists($firstModel, $relationName)) {
-                continue;
+                throw new Exception("with_count(): a relação [{$relationName}] não existe em " . get_class($firstModel) . '.');
             }
 
             $relation = $firstModel->$relationName();
 
             if (!$relation instanceof \MUCRM\engine\eloquent\relations\relation) {
-                continue;
+                throw new Exception("with_count(): [{$relationName}] não retorna uma relação.");
             }
 
             if ($relation instanceof \MUCRM\engine\eloquent\relations\morph_to) {
@@ -492,13 +523,13 @@ trait queries_relationships
 
             try {
                 foreach (array_chunk($keys, $this->eager_chunk_size()) as $chunkIndex => $chunk) {
-                    // The relation's own query: the count includes its global scopes, soft
-                    // delete, and fixed conditions (polymorphic type, joins).
-                    // A fresh relation per block: get() clears the query (and the joins).
+                    // Uses the relation's own query, so its global scopes, soft delete, and
+                    // conditions also apply to the count.
+                    // Create the relation again for each block: get() clears the query (and the joins).
                     $chunkRelation = $chunkIndex === 0 ? $relation : $firstModel->$relationName();
                     $query         = $chunkRelation->get_relation_query();
 
-                    // Only the aggregate in the SELECT.
+                    // Only the counts go in the SELECT.
                     $query->columns        = ['*'];
                     $query->selectBindings = [];
                     $query->order          = '';
@@ -514,7 +545,7 @@ trait queries_relationships
                         $sums[] = "SUM(CASE WHEN {$safe} = ? THEN 1 ELSE 0 END) AS " . $this->sanitize_identifier("mucrm_count_{$index}");
                     }
 
-                    // An aggregate with no GROUP BY: always one row (no TOP/LIMIT needed).
+                    // A SUM without GROUP BY always returns one row (no TOP or LIMIT needed).
                     $row = $query->select_raw(implode(', ', $sums), $chunk)->where_in($column, $chunk)->get()->first();
                     $row = $row instanceof \MUCRM\engine\eloquent\model ? $row->get_attributes() : (array) $row;
 
@@ -529,16 +560,15 @@ trait queries_relationships
                     'message'  => $e->getMessage(),
                 ]);
 
-                // On error, set 0 so the view does not break
-                $counts = [];
+                throw $e;
             }
 
             foreach ($models as $model) {
                 $key = $relation->get_eager_parent_key($model);
 
-                $model->{"{$relationName}_count"} = ($key === null || $key === '')
+                $model->set_computed("{$relationName}_count", ($key === null || $key === '')
                     ? 0
-                    : ($counts[\MUCRM\engine\eloquent\relations\relation::key_tag($key)] ?? 0);
+                    : ($counts[\MUCRM\engine\eloquent\relations\relation::key_tag($key)] ?? 0));
             }
         }
 

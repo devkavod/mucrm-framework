@@ -5,7 +5,7 @@ namespace MUCRM\engine\support;
 use GdImage;
 
 /**
- * An image in memory (GD): resizes, crops, converts, and writes to storage.
+ * An image open in memory, through PHP's GD extension: resizes, crops, converts, and saves.
  *
  *   $path = request()->file('photo')
  *       ->image()
@@ -16,12 +16,12 @@ use GdImage;
  *   ->cover(400, 400)       // crops from the center and ends up exactly 400 x 400
  *   ->jpg(85) / ->png() / ->bmp()   // another format
  *
- * Phone photos already arrive the right way up (the EXIF rotation is applied).
- * A small image is never enlarged.
+ * Phone photos come out the right way up: the rotation the camera wrote in the file (EXIF) is applied.
+ * resize() never enlarges a small image.
  */
 final class image
 {
-    /** MIMEs that GD can open. */
+    /** Image types (MIME) that GD can open. */
     public const MIMES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/bmp', 'image/x-ms-bmp'];
 
     private GdImage $gd;
@@ -51,9 +51,14 @@ final class image
             throw new \InvalidArgumentException('O arquivo não é uma imagem JPG, PNG, GIF, WebP ou BMP.');
         }
 
-        // Guard against pixel bombs (for example 20000 x 20000) that blow up memory.
+        // A small file can hold a huge image (for example 20000 x 20000) that would use up all the memory.
         if ($info[0] * $info[1] > 40_000_000) {
             throw new \InvalidArgumentException('Imagem grande demais (máximo de 40 megapixels).');
+        }
+
+        // When PHP runs out of memory the request ends with no useful message, so refuse before opening.
+        if (!self::fits_in_memory($info[0] * $info[1])) {
+            throw new \InvalidArgumentException('Imagem grande demais para a memória do servidor (memory_limit).');
         }
 
         $gd = match ($info['mime']) {
@@ -86,7 +91,30 @@ final class image
     }
 
     /**
-     * Opens an image from bytes (for example storage::get()).
+     * Tells whether the image fits in PHP's memory_limit. An open image uses 4 bytes per pixel.
+     * Only the GD that comes with PHP counts toward that limit; for another one, always true.
+     */
+    private static function fits_in_memory(int $pixels): bool
+    {
+        $setting = trim((string) ini_get('memory_limit'));
+        $limit   = (int) $setting;
+
+        if ($limit <= 0 || GD_BUNDLED !== 1) {
+            return true;
+        }
+
+        $limit *= match (strtolower(substr($setting, -1))) {
+            'g'     => 1024 ** 3,
+            'm'     => 1024 ** 2,
+            'k'     => 1024,
+            default => 1,
+        };
+
+        return memory_get_usage() + $pixels * 4 < $limit;
+    }
+
+    /**
+     * Opens an image from the contents of a file (for example storage::get()).
      */
     public static function from_string(string $bytes): self
     {
@@ -101,18 +129,20 @@ final class image
         }
     }
 
+    /** Width, in pixels. */
     public function width(): int
     {
         return imagesx($this->gd);
     }
 
+    /** Height, in pixels. */
     public function height(): int
     {
         return imagesy($this->gd);
     }
 
     /**
-     * Shrinks to fit width x height, keeping the ratio.
+     * Shrinks the image to fit in width x height, without distorting it.
      * Without a height, only the width is limited. An image smaller than the limit stays as it is.
      */
     public function resize(int $width, ?int $height = null): self
@@ -134,7 +164,7 @@ final class image
     }
 
     /**
-     * Fills exactly width x height, cropping the leftovers from the center
+     * Fills exactly width x height and crops what is left over around the center
      * (square product photos, banners). A smaller image is enlarged only as much as needed.
      */
     public function cover(int $width, int $height): self
@@ -158,27 +188,27 @@ final class image
         return $this->resample($x, $y, $cropWidth, $cropHeight, $width, $height);
     }
 
-    /** Writes WebP (smaller file; current browsers all display it). */
+    /** Chooses WebP (smaller file; current browsers all display it). */
     public function webp(int $quality = 80): self
     {
         return $this->format('webp', $quality);
     }
 
-    /** Writes JPEG (a transparent background becomes white). */
+    /** Chooses JPEG (a transparent background becomes white). */
     public function jpg(int $quality = 85): self
     {
         return $this->format('jpg', $quality);
     }
 
-    /** Writes PNG (lossless). */
+    /** Chooses PNG (no quality is lost). */
     public function png(): self
     {
         return $this->format('png', 100);
     }
 
     /**
-     * Writes uncompressed 24-bit BMP (a transparent background becomes white).
-     * For clients and legacy systems that only read bitmaps.
+     * Chooses uncompressed 24-bit BMP (a transparent background becomes white).
+     * For old programs that only read bitmaps.
      */
     public function bmp(): self
     {
@@ -192,7 +222,7 @@ final class image
     }
 
     /**
-     * Image bytes in the chosen format.
+     * Returns the contents of the image file, in the chosen format.
      */
     public function encode(): string
     {
@@ -216,7 +246,7 @@ final class image
     }
 
     /**
-     * Writes to storage, inside the folder, and returns the path to store in the database.
+     * Saves the image in storage, inside the folder, and returns the path to keep in the database.
      *
      * @param string      $folder Folder on the disk ('products').
      * @param string|null $name   Name without an extension; null generates a random name.
@@ -231,7 +261,7 @@ final class image
     }
 
     /**
-     * Writes to a server file (absolute path), outside storage.
+     * Saves the image to a file on the server (absolute path), outside storage.
      */
     public function save(string $file): void
     {
@@ -249,7 +279,7 @@ final class image
     }
 
     /**
-     * Copies the crop (x, y, width, height) onto a new canvas of the final size.
+     * Copies a piece of the image (x, y, width, height) to a new image of the final size.
      */
     private function resample(int $x, int $y, int $width, int $height, int $newWidth, int $newHeight): self
     {
@@ -263,7 +293,7 @@ final class image
     }
 
     /**
-     * Rotates or flips the photo according to the EXIF Orientation tag (cameras and phones).
+     * Rotates or flips the photo as the camera or phone recorded in the file (EXIF Orientation).
      */
     private function apply_exif_orientation(string $file): void
     {
@@ -294,7 +324,7 @@ final class image
     }
 
     /**
-     * A copy with a white background (JPEG has no transparency).
+     * Returns a copy with a white background (JPEG has no transparency).
      */
     private function flatten(): GdImage
     {
@@ -306,7 +336,7 @@ final class image
     }
 
     /**
-     * A transparent canvas of the requested size.
+     * Creates an empty transparent image of this size.
      */
     private static function canvas(int $width, int $height): GdImage
     {
@@ -319,7 +349,7 @@ final class image
     }
 
     /**
-     * Palette PNG/GIF become true color (so resizing does not lose colors).
+     * Converts a PNG/GIF limited to 256 colors to full color, so resizing does not lose colors.
      */
     private static function true_color(GdImage $gd): GdImage
     {

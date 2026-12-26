@@ -36,6 +36,21 @@ class schema_grammar_test extends TestCase
         return $statements[0];
     }
 
+    #[DataProvider('drivers')]
+    public function test_column_index_uses_the_given_name(string $driver): void
+    {
+        $blueprint = new blueprint('orders');
+        $blueprint->date('due_date')->index('orders_by_date');
+        $blueprint->string('status')->index();
+
+        (new \ReflectionMethod(schema::class, 'prepare_blueprint'))->invoke(null, $blueprint, false);
+        $sql = implode("\n", schema::compile($blueprint, $driver));
+
+        $this->assertStringContainsString('orders_by_date', $sql);
+        $this->assertStringContainsString('orders_status_index', $sql);
+        $this->assertStringNotContainsString('orders_due_date_index', $sql);
+    }
+
     // ─── Chaves ──────────────────────────────────────────────────────────────
 
     public function test_mysql_foreign_id_has_same_type_as_id(): void

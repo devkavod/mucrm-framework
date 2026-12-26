@@ -5,7 +5,7 @@ namespace MUCRM\engine\router;
 use MUCRM\engine\support\{asset_guard, session, url_manager};
 
 /**
- * MUCRM router: matches the request, applies CSRF and middleware, and runs
+ * Finds the route of the current request, checks the CSRF token, runs the middleware, and then
  * the handler.
  *
  * Accepted handler formats:
@@ -18,7 +18,7 @@ abstract class dispatch
 {
     use router_regex_trait;
 
-    /** Project base URL used for routing context. */
+    /** Base URL of the project, used to find the path of the request. */
     protected string $projectUrl;
 
     /** Path (URI) of the request currently being matched. */
@@ -30,7 +30,7 @@ abstract class dispatch
     /** Registered routes, grouped by HTTP method. */
     protected array $routes = [];
 
-    /** @var array<string, string> Mapa O(1) nome da rota => uri template. */
+    /** @var array<string, string> Route name => its path, to find a named route quickly. */
     protected array $namedRoutes = [];
 
     /** Prefix of the route group currently open. */
@@ -42,7 +42,7 @@ abstract class dispatch
     /** Data for the last registered route, used by the fluent methods. */
     protected array $lastRoute;
 
-    /** Middleware stack to apply to the route being registered. */
+    /** Middleware added to every route registered now (from the open groups). */
     protected array $currentMiddleware = [];
 
     /** Whether the current route group skips CSRF. */
@@ -81,7 +81,7 @@ abstract class dispatch
 
         $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
-        if ($method === 'POST' && isset($_POST['_method'])) {
+        if ($method === 'POST' && is_string($_POST['_method'] ?? null)) {
             $spoofed = strtoupper($_POST['_method']);
 
             if (in_array($spoofed, ['PUT', 'PATCH', 'DELETE'])) {
@@ -158,9 +158,8 @@ abstract class dispatch
     }
 
     /**
-     * Pattern of the route matching the current request, as declared (e.g. /orders/{id}),
-     * or null before dispatch or when nothing matched. Metrics use it to group by route
-     * without a series per id.
+     * Path of the current route as it was declared (e.g. /orders/{id}), or null before dispatch or
+     * when nothing matched. The metrics use it to count per route instead of per id.
      */
     public function current_route_uri(): ?string
     {
@@ -168,22 +167,34 @@ abstract class dispatch
     }
 
     /**
-     * Routes the current request.
+     * Finds and runs the route of the current request.
      *
-     * 1. Validates the CSRF token on POST, PUT, PATCH, and DELETE (except groups without CSRF) → 419.
-     * 2. Answers 404 for missing static files (.css, .png...) without walking routes (asset_guard).
-     * 3. Finds the route by HTTP method and URL pattern → 405 / 404.
-     * 4. On /api/*, applies the API allowlist (api.allow).
+     * 1. Finds the route by HTTP method and URL pattern. HEAD uses the GET routes.
+     * 2. No route: 404, or 405 with the Allow header when the path exists for another method.
+     *    A missing static file (.css, .png...) stops here with a short 404 (asset_guard).
+     * 3. Validates the CSRF token on POST, PUT, PATCH, and DELETE (except groups without CSRF) → 419.
+     * 4. On /api/*, checks who may call the API (auth.allowed, middleware api.allow).
      * 5. Runs global middleware, then the route's; if one returns false, stops.
-     * 6. Runs the handler, injecting URL parameters and dependencies.
+     * 6. Runs the handler with the URL values and the objects its parameters ask for.
      *
      * @return bool true when the handler ran; false on error (see get_error()) or
      *              when middleware stopped the request.
      */
     public function dispatch(): bool
     {
+        $route = $this->find_route($this->httpMethod);
+
+        // A route that accepts any address ('/{slug}') must not answer for an image that does not exist.
+        if ($route === null || $this->is_catch_all((string) ($route['data']['uri'] ?? ''))) {
+            asset_guard::enforce($this->path);
+        }
+
+        if ($route === null) {
+            return $this->route_not_found();
+        }
+
         if (in_array($this->httpMethod, ['POST', 'PUT', 'PATCH', 'DELETE'])) {
-            if (!$this->is_without_csrf()) {
+            if (empty($route['data']['without_csrf'])) {
                 $token = $_POST['_token']
                     ?? $_SERVER['HTTP_X_CSRF_TOKEN']
                     ?? $_SERVER['HTTP_X_XSRF_TOKEN']
@@ -198,96 +209,149 @@ abstract class dispatch
             }
         }
 
-        asset_guard::enforce($this->path);
-
-        if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
             if (!isset($_SESSION['__flash_errors']) && !isset($_SESSION['errors'])) {
                 session::forget('__old_post');
                 session::forget('__flash_errors');
             }
         }
 
-        if (empty($this->routes[$this->httpMethod])) {
-            $this->error = 405;
+        $data = $route['data'];
+
+        $this->currentRouteName = $data['name'] ?? null;
+        $this->currentRouteUri  = isset($data['uri']) ? (string) $data['uri'] : null;
+
+        /**
+         * /api/* always checks the list of who may call the API (auth.allowed),
+         * with no middleware declared on the route.
+         */
+        if ($this->is_api_path() && !$this->run_api_allowlist()) {
+            return false;
+        }
+
+        /**
+         * Runs global middleware (kernel::middleware), then the route's.
+         */
+        $middlewares = array_values(array_unique(array_merge(
+            \MUCRM\engine\core\kernel::global_middleware(),
+            $data['middlewares'] ?? []
+        )));
+
+        $middlewares = array_map(fn ($middleware) => [$middleware, ...$this->resolve_middleware((string) $middleware)], $middlewares);
+
+        // idempotency sends a stored response again, so it runs last: login, permission and
+        // throttle have to approve the request first.
+        $repeats     = \MUCRM\engine\http\middleware\idempotency::class;
+        $last        = array_filter($middlewares, static fn (array $item): bool => is_a($item[1], $repeats, true));
+        $middlewares = [...array_diff_key($middlewares, $last), ...array_slice($last, 0, 1)];
+
+        foreach ($middlewares as [$middleware, $resolved, $parameters]) {
+            if (!class_exists($resolved)) {
+                throw new \RuntimeException(
+                    "middleware não encontrado: [{$middleware}] → [{$resolved}]. "
+                    . "Defina protected string \$alias na classe em app/http/middlewares."
+                );
+            }
+
+            $mw = new $resolved();
+
+            // 'can:product.edit' → handle('product.edit')
+            if (!method_exists($mw, 'handle') || !$mw->handle(...$parameters)) {
+                return false;
+            }
+        }
+
+        // Run the handler of the route.
+        return $this->execute($data, $route['params']);
+    }
+
+    /**
+     * First route of this HTTP method whose path matches the request. A HEAD request with no route
+     * of its own uses the GET one (the web server does not send the body).
+     *
+     * @return array{data: array<string, mixed>, params: array<string, string>}|null
+     */
+    protected function find_route(string $method): ?array
+    {
+        foreach ($this->routes[$method] ?? [] as $pattern => $data) {
+            if (preg_match("~^" . $pattern . "$~iD", $this->path, $matches) !== 1) {
+                continue;
+            }
+
+            // Keep only the named parameters; an optional one that was not sent stays out.
+            $params = array_filter(
+                $matches,
+                static fn ($value, $key): bool => is_string($key) && $value !== '',
+                ARRAY_FILTER_USE_BOTH
+            );
+
+            return ['data' => $data, 'params' => $params];
+        }
+
+        return $method === 'HEAD' ? $this->find_route('GET') : null;
+    }
+
+    /**
+     * Nothing matched: 405 when the path exists for another method (with the Allow
+     * header), 404 otherwise. OPTIONS on an existing path is answered here with 204.
+     */
+    private function route_not_found(): bool
+    {
+        $allowed = array_values(array_filter(
+            array_keys($this->routes),
+            fn ($method): bool => $this->find_route((string) $method) !== null
+        ));
+
+        if ($allowed === []) {
+            $this->error = 404;
 
             return false;
         }
 
-        foreach ($this->routes[$this->httpMethod] as $pattern => $data) {
-            if (preg_match("~^" . $pattern . "$~i", $this->path, $matches)) {
-                array_shift($matches);
-
-                $this->currentRouteName = $data['name'] ?? null;
-                $this->currentRouteUri  = isset($data['uri']) ? (string) $data['uri'] : null;
-
-                /**
-                 * Global API allowlist (auth.allowed) — always on /api/*,
-                 * with no middleware declared on the route group.
-                 */
-                if ($this->is_api_path() && !$this->run_api_allowlist()) {
-                    return false;
-                }
-
-                /**
-                 * Runs global middleware (kernel::middleware), then the route's.
-                 */
-                $middlewares = array_values(array_unique(array_merge(
-                    \MUCRM\engine\core\kernel::global_middleware(),
-                    $data['middlewares'] ?? []
-                )));
-
-                if ($middlewares !== []) {
-                    foreach ($middlewares as $middleware) {
-                        [$resolved, $parameters] = $this->resolve_middleware((string) $middleware);
-
-                        if (!class_exists($resolved)) {
-                            throw new \RuntimeException(
-                                "middleware não encontrado: [{$middleware}] → [{$resolved}]. "
-                                . "Defina protected string \$alias na classe em app/http/middlewares."
-                            );
-                        }
-
-                        $mw = new $resolved();
-
-                        // 'can:product.edit' → handle('product.edit')
-                        if (!method_exists($mw, 'handle') || !$mw->handle(...$parameters)) {
-                            return false;
-                        }
-                    }
-                }
-
-                // Runs the route handler (the class is resolved in execute()).
-                return $this->execute($data, $matches);
-            }
+        if (in_array('GET', $allowed, true)) {
+            $allowed[] = 'HEAD';
         }
 
-        $this->error = 404;
+        $allowed[] = 'OPTIONS';
+
+        \MUCRM\engine\http\headers::set('Allow: ' . implode(', ', array_unique($allowed)));
+
+        if ($this->httpMethod === 'OPTIONS') {
+            \MUCRM\engine\http\status::send(204);
+
+            return false;
+        }
+
+        $this->error = 405;
 
         return false;
+    }
+
+    /** '/{slug}' or '/{folder}/{file}': no fixed text, so it matches any address. */
+    private function is_catch_all(string $uri): bool
+    {
+        return str_contains($uri, '{') && trim((string) preg_replace('~\{[^}]*\}~', '', $uri), '/') === '';
     }
 
     /**
      * Runs the route handler (closure or class/method) and sends the result.
      *
      * @param array $routeData Route data (handler, middleware, bindings, and so on).
-     * @param array $params    Parameters captured from the URL pattern.
+     * @param array<string, string> $params Named parameters captured from the URL.
      * @return bool true when the handler was found and ran.
      */
     private function execute(array $routeData, array $params): bool
     {
         $handler = $routeData['handler'];
 
-        // Keeps only the named URL parameters and exposes them on request()
-        $cleanParams = array_filter($params, fn ($key) => is_string($key), ARRAY_FILTER_USE_KEY);
-
         if (function_exists('request')) {
-            request()->set_params($cleanParams);
+            request()->set_params($params);
         }
 
-        // Closure: resolve dependencies and run it
+        // Closure: prepare its parameters and run it
         if ($handler instanceof \Closure) {
             $reflection   = new \ReflectionFunction($handler);
-            $dependencies = $this->resolve(null, null, $cleanParams, $routeData, $reflection);
+            $dependencies = $this->resolve(null, null, $params, $routeData, $reflection);
 
             $result = call_user_func_array($handler, array_values($dependencies));
             $this->emit_result($result);
@@ -316,9 +380,19 @@ abstract class dispatch
             $instance = new $controller();
 
             if (method_exists($instance, $method) || ($method === '__invoke' && is_callable($instance))) {
-                $dependencies = $this->resolve($instance, $method, $cleanParams, $routeData, $routeData['reflection'] ?? null);
+                $dependencies = $this->resolve($instance, $method, $params, $routeData, $routeData['reflection'] ?? null);
 
                 $result = call_user_func_array([$instance, $method], array_values($dependencies));
+
+                // $layout = 'dashboard._layouts.app': the Vue or React page also comes from themes/dashboard.
+                if ($result instanceof \MUCRM\engine\inertia\response && $instance instanceof \MUCRM\engine\foundation\f_controller) {
+                    $theme = $instance->layout_theme();
+
+                    if ($theme !== null) {
+                        $result->theme($theme);
+                    }
+                }
+
                 $this->emit_result($result);
 
                 if ($instance instanceof \MUCRM\engine\foundation\f_controller) {
@@ -338,6 +412,7 @@ abstract class dispatch
         return false;
     }
 
+    /** Sends what the handler returned: a response object, text, or data as JSON (an array, a model, a list or a page of models). */
     private function emit_result(mixed $result): void
     {
         if ($result instanceof \MUCRM\engine\http\responsable) {
@@ -346,33 +421,20 @@ abstract class dispatch
             return;
         }
 
+        if ($result instanceof \MUCRM\engine\eloquent\pagination) {
+            $result = $result->to_array();
+        }
+
+        // A model without its $hidden fields: it knows how to write itself as JSON.
+        if (is_array($result) || $result instanceof \JsonSerializable) {
+            request()->json($result, \MUCRM\engine\http\headers::status_code());
+        }
+
         if (is_string($result) && $result !== '') {
             echo $result;
         }
     }
 
-    /**
-     * Whether the current route is exempt from CSRF verification.
-     *
-     * Walks the registered route patterns and checks whether one matches the
-     * current path and has the 'without_csrf' flag.
-     *
-     * @return bool
-     */
-    protected function is_without_csrf(): bool
-    {
-        if (empty($this->routes[$this->httpMethod])) {
-            return false;
-        }
-
-        foreach ($this->routes[$this->httpMethod] as $pattern => $data) {
-            if (preg_match("~^" . $pattern . "$~i", $this->path)) {
-                return !empty($data['without_csrf']);
-            }
-        }
-
-        return false;
-    }
 
     /**
      * All registered routes.
@@ -385,7 +447,7 @@ abstract class dispatch
     }
 
     /**
-     * Name => uri map for O(1) lookup in url_manager::route().
+     * Route name => path, used by url_manager::route().
      *
      * @return array<string, string>
      */
@@ -395,9 +457,8 @@ abstract class dispatch
     }
 
     /**
-     * Error code from the last dispatch() that returned false (404, 405, 419), or null
-     * when middleware stopped it: that middleware already answered (signed 403, throttle
-     * 429, login redirect...) and its response stands.
+     * Error code when dispatch() returned false (404, 405, 419). null when a middleware stopped the
+     * request: it already sent its own answer (403, 429, a redirect to the login...).
      */
     public function get_error(): ?int
     {
@@ -405,14 +466,18 @@ abstract class dispatch
     }
 
     /**
-     * Resolves the controller method's dependencies.
+     * Finds the value of each parameter of the handler method: models and objects by their type,
+     * simple values from the URL.
+     *
+     * A simple parameter gets the URL value with the same name. If there is none, it gets the first
+     * URL value that no other parameter uses, and then its default value.
      *
      * @param object $instance Controller instance.
      * @param string $method Controller method.
      * @param array $params Route parameters.
      * @param array $routeData Route data.
-     * @param \ReflectionMethod|null $reflection Optional Reflection instance, for speed.
-     * @return array Resolved dependencies.
+     * @param \ReflectionMethod|null $reflection Description of the method, when the caller already has it.
+     * @return array The values, in the order of the parameters.
      */
     private function resolve($instance, $method, array $params, array $routeData, $reflection = null)
     {
@@ -423,13 +488,38 @@ abstract class dispatch
         $parameters   = $reflection->getParameters();
         $dependencies = [];
 
-        $urlParams = array_filter($params, fn ($k) => is_string($k), ARRAY_FILTER_USE_KEY);
+        $urlParams = $params;
+        $names     = array_map(static fn (\ReflectionParameter $parameter): string => $parameter->getName(), $parameters);
+
+        // Takes the value of the parameter out of the URL list; null when there is none left.
+        $take = static function (\ReflectionParameter $parameter) use (&$urlParams, $names): ?string {
+            $key = $parameter->getName();
+
+            if (!isset($urlParams[$key])) {
+                $unclaimed = array_diff(array_keys($urlParams), $names);
+                $key       = $unclaimed !== [] ? reset($unclaimed) : null;
+            }
+
+            if ($key === null && !$parameter->isDefaultValueAvailable()) {
+                $key = array_key_first($urlParams);
+            }
+
+            if ($key === null) {
+                return null;
+            }
+
+            $value = $urlParams[$key];
+            unset($urlParams[$key]);
+
+            return $value;
+        };
 
         foreach ($parameters as $parameter) {
             $type = $parameter->getType();
             $name = $parameter->getName();
 
-            if ($type && !$type->isBuiltin()) {
+            // Only types that are a class go in here; int, string and int|string are simple values.
+            if ($type instanceof \ReflectionNamedType && !$type->isBuiltin()) {
                 $className = $type->getName();
 
                 if ($className === \MUCRM\engine\support\request::class) {
@@ -439,21 +529,28 @@ abstract class dispatch
                 } elseif (is_subclass_of($className, \MUCRM\engine\eloquent\model::class)) {
 
                     // Take the value from the URL
-                    $value = $urlParams[$name] ?? array_shift($urlParams);
+                    $value = $take($parameter);
+
+                    // Optional parameter that was not in the URL
+                    if ($value === null && ($parameter->isDefaultValueAvailable() || $parameter->allowsNull())) {
+                        $dependencies[] = null;
+
+                        continue;
+                    }
 
                     // Which column to use (the route binding, or 'id' by default)
                     $column = $routeData['bindings'][$name] ?? 'id';
 
-                    // Run the lookup once
+                    // Read the record from the database
                     $model = ($column === 'id')
                         ? $className::find_or_fail($value)
                         : $className::where($column, $value)->first_or_fail();
 
-                    // Add the dependency once
+                    // Use it as the value of the parameter
                     $dependencies[] = $model;
                 } elseif (str_starts_with($className, 'MUCRM\engine\support\\')) {
-                    // If the class is already in the container (singleton), take it from there.
-                    // Otherwise, new it up.
+                    // A class registered in the container: use that object.
+                    // Otherwise, create a new one.
                     $dependencies[] = \MUCRM\engine\eloquent\container::has($className)
                         ? \MUCRM\engine\eloquent\container::get($className)
                         : new $className();
@@ -463,12 +560,8 @@ abstract class dispatch
                         : new $className();
                 }
             } else {
-                if (isset($urlParams[$name])) {
-                    $dependencies[] = $urlParams[$name];
-                    unset($urlParams[$name]);
-                } else {
-                    $dependencies[] = array_shift($urlParams);
-                }
+                $dependencies[] = $take($parameter)
+                    ?? ($parameter->isDefaultValueAvailable() ? $parameter->getDefaultValue() : null);
             }
         }
 
@@ -476,10 +569,9 @@ abstract class dispatch
     }
 
     /**
-     * Resolves middleware aliases through middleware_registry.
-     * FQCN classes, aliases (admin, user, auth:api), and aliases with parameters
-     * (can:product.edit) are all accepted.
-     * If the registry is empty, tries discover() on demand.
+     * Finds the class of a middleware written on a route: a full class name, an alias (admin, user,
+     * auth:api), or an alias with parameters (can:product.edit). If no alias is registered yet, it
+     * looks for the app's middleware first.
      *
      * @param string $middleware
      * @return array{0: string, 1: list<string>} Class and handle() parameters.
@@ -496,16 +588,16 @@ abstract class dispatch
     }
 
     /**
-     * Routes under /api (the auth.allowed allowlist applies on its own).
+     * Is it an /api route? (the auth.allowed list is checked on them)
      */
     protected function is_api_path(): bool
     {
-        return $this->path === '/api' || str_starts_with($this->path, '/api/');
+        return \MUCRM\engine\support\url_manager::is_api_path($this->path);
     }
 
     /**
-     * Runs the API allowlist (alias api.allow).
-     * Fails closed if the class does not exist.
+     * Checks if the caller is in the list of who may use the API (alias api.allow).
+     * If the class does not exist, it throws, so nobody gets in by mistake.
      */
     protected function run_api_allowlist(): bool
     {

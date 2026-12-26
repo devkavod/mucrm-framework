@@ -5,9 +5,9 @@ namespace MUCRM\engine\http\web;
 /**
  * HTTP response. html(), json(), and redirect() send the response and stop the script.
  *
- * Part of the small http\web stack (router, request, response, and dispatcher).
+ * Part of the small http\web group of classes (router, request, response, and dispatcher).
  * Application routing uses MUCRM\engine\router (the uri facade); request and response
- * from this stack are what the module() helper uses when calling module handlers.
+ * from this group are what the module() helper uses when calling module handlers.
  */
 final class response
 {
@@ -39,7 +39,7 @@ final class response
     }
 
     /**
-     * Sends JSON (Unicode left unescaped) and stops the script.
+     * Sends JSON (accents kept as they are) and stops the script.
      *
      * @param array<string, mixed> $data   Response data.
      * @param int                  $status HTTP status.

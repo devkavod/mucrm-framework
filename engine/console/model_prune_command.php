@@ -7,22 +7,25 @@ use MUCRM\engine\eloquent\concerns\prunable;
 use MUCRM\engine\eloquent\model_finder;
 
 /**
- * model:prune — deletes what is past its retention deadline (the prunable trait).
+ * model:prune — deletes old records: the models with the prunable trait say how long each one is
+ * kept.
  *
  *   php mucrm model:prune                       every model with prunable
  *   php mucrm model:prune --model=access_log    only this one (class name or the full name)
  *   php mucrm model:prune --pretend             only counts, does not delete
  *   php mucrm model:prune --chunk=500           records per batch (default 1000)
  *
- * Audits are included when config system.audit.retention_days has a deadline.
+ * The audits table (history of changes) is included when system.audit.retention_days is set.
  * cron:run queues this command on its own (system.prune.schedule, default 03:00)
- * when there is something to prune.
+ * when there is a model to clean.
  */
 final class model_prune_command
 {
     private const USAGE = 'Usage: php mucrm model:prune [--model=class] [--pretend] [--chunk=1000]';
 
     /**
+     * Runs the command and returns the exit code: 0 when all went well.
+     *
      * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
      */
     public function handle(array $argv, output $out): int
@@ -95,7 +98,7 @@ final class model_prune_command
     }
 
     /**
-     * App models with prunable and, when a deadline is configured, the audits.
+     * Lists the app models with prunable and, when it has a number of days configured, the audits.
      *
      * @return list<class-string>
      */
@@ -110,7 +113,11 @@ final class model_prune_command
         return $models;
     }
 
-    /** @param list<class-string> $models */
+    /**
+     * Finds the model by the short or the full class name.
+     *
+     * @param list<class-string> $models
+     */
     private static function match(string $name, array $models): ?string
     {
         $name = ltrim($name, '\\');

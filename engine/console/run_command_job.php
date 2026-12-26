@@ -6,22 +6,45 @@ use MUCRM\engine\queue\job;
 use MUCRM\engine\support\log;
 
 /**
- * Runs a scheduled app command through the queue (command::schedule()). cron:run only
- * queues it: the command runs on the worker, with its output logged and a failure recorded
- * like any other job (php mucrm jobs:failed).
+ * Runs a scheduled command (command::schedule()) on the queue. cron:run only puts it there;
+ * the queue worker runs it. The output goes to the log, and a failure is recorded like in any
+ * other job (php mucrm jobs:failed).
  *
- * App commands only: a payload never runs migrate:fresh or another framework command.
+ * Only app commands and model:prune are accepted: a job can never run migrate:fresh or another
+ * framework command.
  *
- * Payload: ['command' => 'billing:close-month', 'arguments' => ['--month=previous']].
+ * There is no time limit, unlike other jobs: closing a month can take an hour. To set a limit for
+ * one command, use command::scheduled_timeout().
+ *
+ * Job data: ['command' => 'billing:close-month', 'arguments' => ['--month=previous']],
+ * and 'timeout' when there is a limit.
  */
 final class run_command_job extends job
 {
-    /** A command (close the month, import) cannot always run twice: one attempt. */
+    /** Only one attempt: running a command again (close the month, import) could repeat its work. */
     public int $tries = 1;
 
-    /** Output lines kept in the log. */
+    /** Time limit in seconds. 0 = no limit, unless the job data has 'timeout'. */
+    public int $timeout = 0;
+
+    /** How many of the last output lines go to the log. */
     private const LOG_LINES = 50;
 
+    /**
+     * @param array<string, mixed> $data 'command', 'arguments' and, optionally, 'timeout'.
+     */
+    public function __construct(array $data = [])
+    {
+        parent::__construct($data);
+
+        $this->timeout = max(0, (int) ($data['timeout'] ?? 0));
+    }
+
+    /**
+     * Runs the command and writes the result to the log.
+     *
+     * @throws \RuntimeException When the command does not exist or exits with an error.
+     */
     public function handle(): void
     {
         $name      = (string) ($this->data['command'] ?? '');

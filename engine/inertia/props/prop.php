@@ -3,8 +3,8 @@
 namespace MUCRM\engine\inertia\props;
 
 /**
- * Base for Inertia's special props: holds a value or a closure, which runs
- * only when the prop is included in the response.
+ * Base of the special props. Holds a value or a closure; the closure runs only when the prop
+ * is really sent.
  */
 abstract class prop
 {
@@ -12,6 +12,7 @@ abstract class prop
     {
     }
 
+    /** The value of the prop (runs the closure, if it is one). */
     public function resolve(): mixed
     {
         return $this->value instanceof \Closure ? ($this->value)() : $this->value;

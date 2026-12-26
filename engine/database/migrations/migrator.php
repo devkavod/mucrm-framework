@@ -6,7 +6,7 @@ use MUCRM\engine\schema\schema;
 
 /**
  * Runs the migrations and records what already ran in the migration_history table,
- * grouped into batches. Used by the migrate command.
+ * grouped into batches (each run is one batch). Used by the migrate command.
  *
  *   $migrator = new migrator();
  *   $migrator->run();
@@ -27,6 +27,9 @@ final class migrator
     private bool $modules;
 
     private bool $pretend = false;
+
+    /** Lock of the run in progress (null = no run). */
+    private ?migration_lock $lock = null;
 
     /** @var list<string> */
     private array $notes = [];
@@ -77,11 +80,14 @@ final class migrator
     }
 
     /**
-     * Turns on pretend mode: SQL goes to the notes and nothing is executed or recorded.
+     * Turns on pretend mode: the SQL goes to the notes and nothing is executed or recorded, not
+     * even the data a migration writes. Reads still run, so a migration that depends on
+     * the result of a previous one may show less than it would really do.
      */
     public function pretend(bool $value = true): self
     {
         $this->pretend = $value;
+        $this->repository->read_only($value);
 
         return $this;
     }
@@ -105,7 +111,11 @@ final class migrator
      */
     public function run(?array $files = null): array
     {
-        $this->guard_production();
+        return $this->locked(fn (): array => $this->do_run($files));
+    }
+
+    private function do_run(?array $files = null): array
+    {
         $this->repository->ensure_table();
 
         $files   = $files ?? $this->pending();
@@ -129,7 +139,7 @@ final class migrator
             try {
                 $migration = $this->resolve($file);
 
-                // Tables that already exist, so the log can record the ones this migration creates.
+                // Tables that already exist, to find out later which ones this migration created.
                 $before = $this->pretend ? [] : $this->table_map();
 
                 $migration->up();
@@ -167,21 +177,23 @@ final class migrator
      */
     public function rollback(int $steps = 1): array
     {
-        $this->guard_production();
+        return $this->locked(fn (): array => $this->do_rollback($steps));
+    }
+
+    private function do_rollback(int $steps = 1): array
+    {
         $this->repository->ensure_table();
 
-        $rolled = [];
+        $rolled  = [];
+        $batches = array_unique(array_values($this->repository->get_migration_batches()));
+        rsort($batches);
 
-        for ($i = 0; $i < max(1, $steps); $i++) {
-            $batch = $this->repository->get_last_batch_number();
+        if ($batches === []) {
+            $this->note('Nothing to rollback.');
+        }
 
-            if ($batch === 0) {
-                if ($rolled === []) {
-                    $this->note('Nothing to rollback.');
-                }
-
-                break;
-            }
+        // The batches are chosen before the loop: with --pretend the history never changes.
+        foreach (array_slice($batches, 0, max(1, $steps)) as $batch) {
 
             foreach ($this->repository->get_migrations_by_batch($batch) as $name) {
                 $file = $this->find_file($name);
@@ -232,7 +244,11 @@ final class migrator
      */
     public function reset(): array
     {
-        $this->guard_production();
+        return $this->locked(fn (): array => $this->do_reset());
+    }
+
+    private function do_reset(): array
+    {
         $batches = $this->repository->get_migration_batches();
 
         if ($batches === []) {
@@ -253,9 +269,14 @@ final class migrator
      */
     public function refresh(): array
     {
+        return $this->locked(fn (): array => $this->do_refresh());
+    }
+
+    private function do_refresh(): array
+    {
         $this->reset();
 
-        return $this->run();
+        return $this->run_again();
     }
 
     /**
@@ -264,18 +285,23 @@ final class migrator
      *
      * Each migration records the tables it created, under any name (see
      * repository). Tables that already existed before the migration stay (a
-     * legacy table created with create_if_not_exists, for example), as do tables from other systems.
+     * table made by another system, for example), and so do tables no migration created.
      *
      * @return list<string> Names of the migrations that ran.
      */
     public function fresh(): array
     {
-        $this->guard_production();
+        return $this->locked(fn (): array => $this->do_fresh());
+    }
+
+    private function do_fresh(): array
+    {
 
         $existing = $this->table_map();
+        $blocked  = [];
 
-        // From the newest migration to the oldest and, within each one, in reverse
-        // creation order: foreign keys between the tables do not get in the way.
+        // From the newest migration to the oldest and, in each one, the last table created goes
+        // first: a table is dropped before the ones its foreign keys point to.
         foreach ($this->repository->get_created_tables() as $migration => $tables) {
             $tables ??= $this->unrecorded_tables($migration);
 
@@ -289,12 +315,19 @@ final class migrator
                 $this->note('Dropping: ' . $existing[$key]);
 
                 if (!$this->pretend) {
-                    schema::drop_if_exists($existing[$key]);
+                    try {
+                        schema::drop_if_exists($existing[$key]);
+                    } catch (\Throwable) {
+                        // An older table may point to this one: try again after the others.
+                        $blocked[] = $existing[$key];
+                    }
                 }
 
                 unset($existing[$key]);
             }
         }
+
+        $this->drop_blocked($blocked);
 
         if ($existing !== []) {
             $this->note('Kept ' . count($existing) . ' table(s) not created by the migrations: ' . implode(', ', $existing));
@@ -304,7 +337,42 @@ final class migrator
             $this->repository->delete_repository();
         }
 
-        return $this->run();
+        return $this->run_again();
+    }
+
+    /**
+     * Drops the tables that another table was still pointing to. Goes through the list again while
+     * at least one is dropped; when none is, shows the database error.
+     *
+     * @param list<string> $tables
+     */
+    private function drop_blocked(array $tables): void
+    {
+        while ($tables !== []) {
+            $left  = [];
+            $error = null;
+
+            foreach ($tables as $table) {
+                try {
+                    schema::drop_if_exists($table);
+                } catch (\Throwable $e) {
+                    $left[] = $table;
+                    $error ??= $e;
+                }
+            }
+
+            if ($error !== null && count($left) === count($tables)) {
+                throw $error;
+            }
+
+            $tables = $left;
+        }
+    }
+
+    /** Runs everything again. With --pretend the history was not cleared, so shows the SQL of all the files. */
+    private function run_again(): array
+    {
+        return $this->do_run($this->pretend ? $this->migration_files() : null);
     }
 
     /**
@@ -315,8 +383,15 @@ final class migrator
      */
     public function status(): array
     {
-        $this->repository->ensure_table();
-        $ran     = $this->repository->get_migration_batches();
+        // This only reads: the history table is not created here.
+        $this->repository->read_only();
+
+        try {
+            $ran = $this->repository->get_migration_batches();
+        } finally {
+            $this->repository->read_only($this->pretend);
+        }
+
         $files   = $this->migration_files();
         $status  = [];
 
@@ -400,11 +475,11 @@ final class migrator
     }
 
     /**
-     * Tables of a migration recorded before the created_tables column, which has no
-     * tables written down. Without that note, only the ones that are certainly its own count: those from
-     * schema::create() (which fails if the table already exists) and those with the mucrm_ prefix. One from
-     * create_if_not_exists without the prefix may have come from before (a legacy system, for example) and stays.
-     * A migrate:refresh records them all again, this time with the tables written down.
+     * Tables of a migration recorded without its list of tables. Without the list, only the ones
+     * that certainly came from it count: those from schema::create() (which fails if the table
+     * already exists) and those with the mucrm_ prefix. A table from create_if_not_exists without
+     * the prefix may have existed before, so it stays.
+     * A migrate:refresh records them all again, with the list.
      *
      * @return list<string>
      */
@@ -427,8 +502,8 @@ final class migrator
     }
 
     /**
-     * Tables that appeared in the database during the migration, in the order the file creates them
-     * (fresh drops them in reverse).
+     * Tables that appeared in the database during the migration, in the order the file creates
+     * them (fresh drops them from the last to the first).
      *
      * @param array<string, string> $before Tables before the migration (lowercase => name).
      * @return list<string>
@@ -446,7 +521,7 @@ final class migrator
             }
         }
 
-        // Ones the file does not create with a literal name (a name in a variable, for example) go at the end.
+        // Tables whose name is not written directly in the file (it comes from a variable, for example) go at the end.
         return array_values($ordered + $created);
     }
 
@@ -469,7 +544,7 @@ final class migrator
     }
 
     /**
-     * Literal names passed to schema::create()/create_if_not_exists() in a PHP file.
+     * Table names written directly in schema::create() and create_if_not_exists() in a PHP file.
      *
      * @param bool $onlyCreate Only those from schema::create() (which fails if the table already exists).
      * @return list<string>
@@ -540,29 +615,42 @@ final class migrator
     }
 
     /**
+     * Names of all the tables in the database.
+     *
      * @return list<string>
      */
     private function list_tables(): array
     {
-        $driver = (string) config('system.database.default');
-        $db     = \MUCRM\engine\database\connection::get_instance();
+        $db  = \MUCRM\engine\database\connection::get_instance();
+        $sql = match ($db->driver_name()) {
+            'mysql' => 'SELECT table_name AS name FROM information_schema.tables WHERE table_schema = DATABASE()',
+            'pgsql' => "SELECT table_name AS name FROM information_schema.tables WHERE table_schema = current_schema() AND table_type = 'BASE TABLE'",
+            default => "SELECT TABLE_NAME AS name FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = 'dbo' AND TABLE_TYPE = 'BASE TABLE'",
+        };
 
-        if ($driver === 'mysql') {
-            $rows = $db->select(
-                'SELECT table_name AS name FROM information_schema.tables WHERE table_schema = DATABASE()'
-            );
-        } else {
-            $rows = $db->select(
-                "SELECT TABLE_NAME AS name FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = 'dbo' AND TABLE_TYPE = 'BASE TABLE'"
-            );
-        }
+        $rows = $db->select($sql, [], true);
 
         return array_map(static fn (object $row): string => (string) ($row->name ?? $row->NAME ?? ''), $rows);
     }
 
-    private function guard_production(): void
+    /**
+     * Runs the callback with the migration lock, so two servers deploying at the same moment do not
+     * run the same migration. When refresh calls reset and run, the lock is already ours.
+     */
+    private function locked(\Closure $callback): array
     {
-        // The production confirmation (--force) is done by migrate_command.
+        if ($this->pretend || $this->lock !== null) {
+            return $callback();
+        }
+
+        $this->lock = migration_lock::acquire();
+
+        try {
+            return $callback();
+        } finally {
+            $this->lock->release();
+            $this->lock = null;
+        }
     }
 
     private function note(string $message): void

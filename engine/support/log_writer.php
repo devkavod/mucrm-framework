@@ -5,11 +5,11 @@ namespace MUCRM\engine\support;
 use DateTimeImmutable;
 
 /**
- * Log writer for one channel. The destination and format come from system.log (see log).
+ * Writes the log of one channel. Where and how it writes comes from system.log (see log).
  *
  *   driver file    storage/logs/{channel}.log
  *   driver daily   storage/logs/{channel}-YYYY-MM-DD.log, deleting those older than 'days'
- *   driver stderr  the process error output
+ *   driver stderr  the error output of the process
  *
  *   format line    [2026-12-13T10:00:00] ERROR: message {"request_id":"..."}
  *   format json    {"timestamp":"...","level":"error","channel":"mucrm","message":"...","request_id":"...","context":{...}}
@@ -19,7 +19,7 @@ class log_writer
     private string $channel;
 
     /**
-     * Day on which the daily cleanup already ran in this process, by folder and channel.
+     * Last day this process deleted old files, by folder and channel, so it does it once a day.
      *
      * @var array<string, string>
      */
@@ -32,7 +32,7 @@ class log_writer
     }
 
     /**
-     * Writes an entry on the channel when the level reaches the configured minimum.
+     * Writes a message, if its level is at or above the minimum in system.log.level.
      *
      * @param string $level   PSR-3 level (debug ... emergency).
      * @param string $message Message.
@@ -47,7 +47,7 @@ class log_writer
             return;
         }
 
-        // request_id, trace_id, and user_id are added without overwriting what was passed in.
+        // Add request_id, trace_id, and user_id, keeping the ones the caller already gave.
         $context = log::redact(log::normalize($context + log::ambient()), $settings['redact']);
 
         $line = $settings['format'] === 'json'
@@ -70,41 +70,49 @@ class log_writer
         $this->append($this->path(), $line);
     }
 
+    /** Details that only matter while you are looking for a problem. */
     public function debug(string $message, array $context = []): void
     {
         $this->write('debug', $message, $context);
     }
 
+    /** Normal events (order created, user signed in). */
     public function info(string $message, array $context = []): void
     {
         $this->write('info', $message, $context);
     }
 
+    /** Normal events that deserve attention. */
     public function notice(string $message, array $context = []): void
     {
         $this->write('notice', $message, $context);
     }
 
+    /** Something unexpected that did not stop the work. */
     public function warning(string $message, array $context = []): void
     {
         $this->write('warning', $message, $context);
     }
 
+    /** Something failed, but the application keeps running. */
     public function error(string $message, array $context = []): void
     {
         $this->write('error', $message, $context);
     }
 
+    /** An important part of the application failed. */
     public function critical(string $message, array $context = []): void
     {
         $this->write('critical', $message, $context);
     }
 
+    /** Someone must act right away. */
     public function alert(string $message, array $context = []): void
     {
         $this->write('alert', $message, $context);
     }
 
+    /** The application cannot be used. */
     public function emergency(string $message, array $context = []): void
     {
         $this->write('emergency', $message, $context);
@@ -113,7 +121,7 @@ class log_writer
     // Formats
 
     /**
-     * [2026-12-13T10:00:00] ERROR: message {"context":1}
+     * Builds the text line: [2026-12-13T10:00:00] ERROR: message {"context":1}
      * On stderr several channels share the same output: the channel name goes with it (mucrm.ERROR).
      */
     private function text_line(string $level, string $message, array $context, bool $withChannel): string
@@ -125,8 +133,8 @@ class log_writer
     }
 
     /**
-     * One JSON object per line. request_id, trace_id, and user_id stay at the top, so the
-     * collector can index them without opening the context.
+     * Builds the JSON line. request_id, trace_id, and user_id stay outside "context", so log
+     * tools can search by them easily.
      */
     private function json_line(string $level, string $message, array $context): string
     {
@@ -161,11 +169,11 @@ class log_writer
     // Files
 
     /**
-     * The project's storage/logs folder (created if it is missing).
+     * Returns the project's storage/logs folder and creates it if it is missing.
      */
     private function directory(): string
     {
-        // Root of the consuming project (not the engine folder, which may live in vendor/).
+        // Root of the project, not of the framework (which may be inside vendor/).
         $root = \MUCRM\engine\core\kernel::base_path();
         $dir  = $root !== '' ? $root . '/storage/logs' : __DIR__ . '/../../../storage/logs';
 
@@ -177,7 +185,7 @@ class log_writer
     }
 
     /**
-     * Path of the file driver's file.
+     * Path of the log file (file driver).
      */
     private function path(): string
     {
@@ -185,7 +193,7 @@ class log_writer
     }
 
     /**
-     * Path of today's file for the daily driver.
+     * Path of today's log file (daily driver).
      */
     private function daily_path(): string
     {
@@ -198,8 +206,8 @@ class log_writer
     }
 
     /**
-     * Deletes channel files dated before the retention window: with 14 days, today's
-     * file and the previous 13 stay. Runs once a day in each process.
+     * Deletes the channel's old files: with 14 days, today's file and the 13 before it stay.
+     * Runs once a day in each process.
      */
     private function prune_daily(int $days): void
     {
@@ -228,7 +236,7 @@ class log_writer
     }
 
     /**
-     * Tests: forgets which day the daily cleanup ran.
+     * For tests: forgets that the old files were already deleted today.
      */
     public static function forget_pruning(): void
     {

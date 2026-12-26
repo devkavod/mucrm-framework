@@ -5,8 +5,11 @@ namespace MUCRM\engine\support;
 use MUCRM\engine\core\kernel;
 
 /**
- * Phrase catalog for the engine (validation, error pages) and app overrides
- * under lang/{locale}/. Active locale, fallback, pluralization, and optional JSON groups.
+ * Finds the texts of the current language: the framework's own (validation, error pages) and
+ * the app's, in lang/{locale}/. The app's text wins over the framework's.
+ *
+ * The text comes from the current language or, when missing there, from the fallback language.
+ * A text may have a singular and a plural form (see choice()).
  *
  *   translator::get('validation.required', ['attribute' => 'E-mail']);
  *   __('errors.404.title');
@@ -21,10 +24,12 @@ final class translator
 
     private static bool $booted = false;
 
-    /** @var array<string, array<string, mixed>> group lines keyed by "locale/group" */
+    /** @var array<string, array<string, mixed>> files already read, by "locale/file" */
     private static array $loaded = [];
 
-    /** Reads system.locale / system.fallback_locale (default pt_BR). */
+    /**
+     * Reads the current and fallback languages from system.locale and system.fallback_locale (default pt_BR).
+     */
     public static function boot_from_config(): void
     {
         $locale = 'pt_BR';
@@ -53,13 +58,15 @@ final class translator
     }
 
     /**
-     * Locale folder names must be safe path segments (no traversal).
+     * Tells whether the language name has only letters, digits, '_' and '-'. It becomes a folder
+     * name, so something like '../' cannot pass.
      */
     public static function is_valid_locale(string $locale): bool
     {
         return $locale !== '' && (bool) preg_match('/^[A-Za-z0-9_\-]+$/', $locale);
     }
 
+    /** Changes the current language. An invalid name becomes pt_BR. */
     public static function set_locale(string $locale): void
     {
         if (!self::is_valid_locale($locale)) {
@@ -74,6 +81,7 @@ final class translator
         }
     }
 
+    /** Returns the current language. */
     public static function get_locale(): string
     {
         self::ensure_booted();
@@ -81,11 +89,13 @@ final class translator
         return self::$locale;
     }
 
+    /** Changes the fallback language, used when a text is missing in the current one. */
     public static function set_fallback(string $locale): void
     {
         self::$fallback = self::is_valid_locale($locale) ? $locale : 'pt_BR';
     }
 
+    /** Returns the fallback language. */
     public static function get_fallback(): string
     {
         self::ensure_booted();
@@ -94,7 +104,7 @@ final class translator
     }
 
     /**
-     * Discovers locale directories under engine/lang and the app lang/ folder.
+     * Lists the languages that have a folder in engine/lang or in the app's lang/.
      *
      * @return list<string>
      */
@@ -127,7 +137,8 @@ final class translator
     }
 
     /**
-     * Group basenames for a locale (php/json), engine + app union.
+     * Lists the translation files of a language, without the extension: 'validation', 'errors'...
+     * Both the framework's and the app's.
      *
      * @return list<string>
      */
@@ -162,7 +173,7 @@ final class translator
     }
 
     /**
-     * Full merged catalog for a locale: group => nested array.
+     * Returns all the texts of a language: file name => texts.
      *
      * @return array<string, array<string, mixed>>
      */
@@ -184,9 +195,10 @@ final class translator
     }
 
     /**
-     * Translate a key. Falls back to the fallback locale, then returns the key.
+     * Returns the text of a key ('file.name'). When it is missing, tries the fallback language;
+     * when it is missing there too, returns the key itself.
      *
-     * @param array<string, scalar|null> $replace :name => value pairs
+     * @param array<string, scalar|null> $replace name => value put in place of :name in the text
      */
     public static function get(string $key, array $replace = [], ?string $locale = null): string
     {
@@ -206,11 +218,12 @@ final class translator
     }
 
     /**
-     * Pick a plural segment and apply :count / replacements.
+     * Returns the singular or plural form of a text, according to the number. :count in the text
+     * becomes the number.
      *
      * Format: `{0} none|{1} one|[2,*] :count items` or `one|:count items`.
      *
-     * @param array<string, scalar|null> $replace
+     * @param array<string, scalar|null> $replace name => value put in place of :name in the text
      */
     public static function choice(string $key, int|float $number, array $replace = [], ?string $locale = null): string
     {
@@ -232,6 +245,7 @@ final class translator
         return self::make_replacements($segment, $replace);
     }
 
+    /** Tells whether the key has a text, in this language or in the fallback one. */
     public static function has(string $key, ?string $locale = null): bool
     {
         self::ensure_booted();
@@ -247,7 +261,7 @@ final class translator
         return self::line($key, self::$fallback) !== null;
     }
 
-    /** Clears the in-memory catalog cache (tests / lang:clear). */
+    /** Forgets the files already read (tests / lang:clear). */
     public static function flush(): void
     {
         self::$loaded = [];
@@ -264,6 +278,8 @@ final class translator
     }
 
     /**
+     * Returns the language folders: the framework's and the app's.
+     *
      * @return list<string>
      */
     public static function lang_roots(): array
@@ -279,7 +295,7 @@ final class translator
                 $roots[] = base_path('lang');
             }
         } catch (\Throwable) {
-            // Kernel / base_path not ready yet.
+            // The project folder is not known yet: use only the framework's texts.
         }
 
         return $roots;
@@ -310,6 +326,8 @@ final class translator
     }
 
     /**
+     * Reads one translation file of a language and joins the framework's texts with the app's.
+     *
      * @return array<string, mixed>
      */
     private static function load_group(string $locale, string $group): array
@@ -336,7 +354,8 @@ final class translator
     }
 
     /**
-     * Engine then app; for each root, .php then .json.
+     * Lists the files to read, in order: the framework's, then the app's; in each one, .php and
+     * then .json. The last one wins.
      *
      * @return list<array{path: string, type: string}>
      */
@@ -360,6 +379,8 @@ final class translator
     }
 
     /**
+     * Reads one file; null when it does not have a list of texts.
+     *
      * @param array{path: string, type: string} $source
      * @return array<string, mixed>|null
      */
@@ -388,6 +409,8 @@ final class translator
     }
 
     /**
+     * Reads a value from nested arrays by a key with dots.
+     *
      * @param array<string, mixed> $data
      */
     private static function data_get(array $data, string $key): mixed
@@ -411,6 +434,8 @@ final class translator
     }
 
     /**
+     * Puts the values in place of :name in the text.
+     *
      * @param array<string, scalar|null> $replace
      */
     private static function make_replacements(string $line, array $replace): string
@@ -425,7 +450,7 @@ final class translator
             $pairs[':' . $key] = (string) ($value ?? '');
         }
 
-        // strtr replaces longer keys first (:values before :value).
+        // strtr() replaces the longest names first, so :values is not taken as :value + "s".
         return strtr($line, $pairs);
     }
 
@@ -457,7 +482,7 @@ final class translator
             }
         }
 
-        // Plain segments: index 0 = singular (1), 1 = plural (rest). Zero uses plural.
+        // Without {0} or [2,*]: the first form is for 1, and the second for any other number, zero included.
         $index = ((int) $number === 1) ? 0 : min(1, count($segments) - 1);
         $plain = [];
 

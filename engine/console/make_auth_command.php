@@ -3,6 +3,7 @@
 namespace MUCRM\engine\console;
 
 use MUCRM\engine\core\kernel;
+use MUCRM\engine\database\migrations\migration_creator;
 use MUCRM\engine\support\stack;
 
 /**
@@ -34,11 +35,15 @@ use MUCRM\engine\support\stack;
 final class make_auth_command
 {
     /**
+     * Runs the command and returns the exit code: 0 when all went well.
+     *
      * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
      */
     public function handle(array $argv, output $out): int
     {
         try {
+            scaffolding::parse_argv($argv, [], 0);
+
             $stack    = generator::stack();
             $theme    = generator::theme();
             $login    = generator::page('auth/Login', null, $stack);
@@ -76,7 +81,7 @@ final class make_auth_command
                 $notice['path']                           => make_auth_stubs::verify_page($stack),
             ];
 
-            // Migrations: only the ones the project does not have yet (a matching name is enough).
+            // Create only the migrations the project does not have yet (comparing the name, not the date).
             $migrations = [
                 'create_password_reset_tokens_table'   => make_auth_stubs::password_tokens_migration(),
                 'add_email_verified_at_to_users_table' => make_auth_stubs::email_verified_migration(),
@@ -89,6 +94,13 @@ final class make_auth_command
 
                 if ($path !== null) {
                     $files[$path] = $contents;
+                }
+            }
+
+            // .tsx pages need a type in the layout parameter.
+            foreach ($pages as $page) {
+                if (str_ends_with($page['path'], '.tsx')) {
+                    $files[$page['path']] = generator::type_layout($files[$page['path']]);
                 }
             }
 
@@ -114,9 +126,9 @@ final class make_auth_command
     }
 
     /**
-     * Path of a new migration in database/migrations, or null if the project already has
-     * one with the same name (from another date). $offset separates the timestamps of two migrations
-     * created in the same second, so the order stays right.
+     * Returns the path of a new migration in database/migrations, or null if the project already has
+     * one with the same name (from another date). $offset is added to the seconds, so migrations
+     * created together run in the right order.
      */
     private function migration_path(string $slug, int $offset): ?string
     {
@@ -126,7 +138,7 @@ final class make_auth_command
             return null;
         }
 
-        return $dir . '/' . date('Y_m_d_His', time() + $offset) . '_' . $slug . '.php';
+        return $dir . '/' . migration_creator::timestamp($offset) . '_' . $slug . '.php';
     }
 
     /**
@@ -159,8 +171,8 @@ final class make_auth_command
             'use MUCRM\\http\\web\\handlers\\verification_handler;',
         ]);
 
-        // The use goes in after the file's last use (or after <?php).
-        // The match ends at ';', so the line break (\n or \r\n) stays where it was.
+        // Put the new "use" lines after the last one in the file (or after <?php). The search ends at
+        // ';', so the line break stays where it was.
         if (preg_match_all('/^use [^;\r\n]+;/m', $contents, $matches, PREG_OFFSET_CAPTURE)) {
             $last     = end($matches[0]);
             $position = $last[1] + strlen($last[0]);
@@ -169,8 +181,8 @@ final class make_auth_command
             $contents = preg_replace('/^<\?php\s*/', '<?php' . $eol . $eol . $use . $eol . $eol, $contents, 1);
         }
 
-        // The routes are normalized to \n before using the file's line break: in a checkout
-        // with CRLF the text itself would already have \r\n and would become \r\r\n.
+        // Use only \n first and then the line break of the file. Otherwise a text that already had
+        // \r\n would get \r\r\n.
         $routes   = str_replace("\r\n", "\n", $this->routes());
         $contents = rtrim($contents) . $eol . $eol . str_replace("\n", $eol, $routes) . $eol;
 
@@ -204,11 +216,11 @@ PHP;
     private function handler_stub(string $stack, string $loginPage, string $registerPage): string
     {
         $showLogin = $stack === stack::PHP
-            ? "return \$this->view('{$loginPage}')->title('Sign in');"
+            ? "return \$this->view('{$loginPage}')->title(__('auth.sign_in'));"
             : "return inertia('{$loginPage}');";
 
         $showRegister = $stack === stack::PHP
-            ? "return \$this->view('{$registerPage}')->title('Create account');"
+            ? "return \$this->view('{$registerPage}')->title(__('auth.create_account'));"
             : "return inertia('{$registerPage}');";
 
         return <<<PHP
@@ -252,19 +264,19 @@ class auth_handler extends handler
         \$limiter = new rate_limiter();
         \$key     = 'login:' . mb_strtolower(trim(\$data['email'])) . '|' . request()->ip();
 
-        if (\$limiter->too_many_attempts(\$key, self::MAX_ATTEMPTS)) {
+        // Count before checking the password, so many requests sent at the same moment do not get extra guesses.
+        if (!\$limiter->attempt(\$key, self::MAX_ATTEMPTS, 60)) {
             \$seconds = \$limiter->available_in(\$key);
-            res()->with_input('email', "Too many attempts. Try again in {\$seconds} seconds.")->back();
+            res()->with_input('email', __('auth.throttle', ['seconds' => \$seconds]))->back();
         }
 
         if (!auth::attempt(['email' => \$data['email'], 'password' => \$data['password']], (bool) request('remember'))) {
-            \$limiter->hit(\$key, 60);
-            res()->with_input('email', 'Email or password is incorrect.')->back();
+            res()->with_input('email', __('auth.failed'))->back();
         }
 
         \$limiter->clear(\$key);
 
-        res()->success('Welcome, ' . auth('user')->name . '!')->to('home');
+        res()->success(__('auth.welcome', ['name' => auth('user')->name]))->to('home');
     }
 
     /** GET /register */
@@ -293,7 +305,7 @@ class auth_handler extends handler
         // Email confirmation link (goes through the queue).
         verification_handler::send_link(\$user);
 
-        res()->success('Account created. We sent a link to confirm your email.')->to('home');
+        res()->success(__('auth.account_created'))->to('home');
     }
 
     /** POST /logout */
@@ -337,9 +349,18 @@ class login_data extends data
     public function messages(): array
     {
         return [
-            'email.required'    => 'Enter your email.',
-            'email.email'       => 'This email does not look valid.',
-            'password.required' => 'Enter your password.',
+            'email.required'    => __('auth.email_required'),
+            'email.email'       => __('auth.email_invalid'),
+            'password.required' => __('auth.password_required'),
+        ];
+    }
+
+    /** Field names inside the messages. */
+    public function attributes(): array
+    {
+        return [
+            'email'    => __('auth.attributes.email'),
+            'password' => __('auth.attributes.password'),
         ];
     }
 }
@@ -380,12 +401,23 @@ class register_data extends data
     public function messages(): array
     {
         return [
-            'name.required'               => 'Enter your name.',
-            'email.required'              => 'Enter your email.',
-            'email.email'                 => 'This email does not look valid.',
-            'email.unique'                => 'An account with this email already exists.',
-            'password.required'           => 'Create a password.',
-            'password_confirmation.match' => 'The passwords do not match.',
+            'name.required'               => __('auth.name_required'),
+            'email.required'              => __('auth.email_required'),
+            'email.email'                 => __('auth.email_invalid'),
+            'email.unique'                => __('auth.email_taken'),
+            'password.required'           => __('auth.password_create'),
+            'password_confirmation.match' => __('auth.password_mismatch'),
+        ];
+    }
+
+    /** Field names inside the messages. */
+    public function attributes(): array
+    {
+        return [
+            'name'                  => __('auth.attributes.name'),
+            'email'                 => __('auth.attributes.email'),
+            'password'              => __('auth.attributes.password'),
+            'password_confirmation' => __('auth.attributes.password_confirmation'),
         ];
     }
 }
@@ -401,7 +433,7 @@ PHP;
 <?php $flash = flash_message(); ?>
 
 <main style="width: 100%; max-width: 380px;">
-    <h1 style="margin: 0 0 24px; color: #f8fafc;">Sign in</h1>
+    <h1 style="margin: 0 0 24px; color: #f8fafc;"><?= e(__('auth.sign_in')) ?></h1>
 
     <?php if ($flash): ?>
         <p style="color: <?= $flash['type'] === 'success' ? '#4ade80' : '#f87171' ?>;"><?= e($flash['message']) ?></p>
@@ -411,32 +443,33 @@ PHP;
         <?= csrf() ?>
 
         <label style="display: block; margin-bottom: 16px;">
-            Email
+            <?= e(__('auth.labels.email')) ?>
             <input type="email" name="email" value="<?= e(old('email')) ?>" autocomplete="email" required style="display: block; width: 100%; padding: 8px;" />
             <small style="color: #f87171;"><?= e(error('email')) ?></small>
         </label>
 
         <label style="display: block; margin-bottom: 16px;">
-            Password
+            <?= e(__('auth.labels.password')) ?>
             <input type="password" name="password" autocomplete="current-password" required style="display: block; width: 100%; padding: 8px;" />
             <small style="color: #f87171;"><?= e(error('password')) ?></small>
         </label>
 
         <label style="display: block; margin-bottom: 24px;">
-            <input type="checkbox" name="remember" value="1" /> Stay signed in
+            <input type="checkbox" name="remember" value="1" /> <?= e(__('auth.stay_signed_in')) ?>
         </label>
 
-        <button type="submit" style="width: 100%; padding: 10px;">Sign in</button>
+        <button type="submit" style="width: 100%; padding: 10px;"><?= e(__('auth.sign_in')) ?></button>
     </form>
 
-    <p><a href="<?= e(to('password.request')) ?>">Forgot password</a></p>
-    <p>No account? <a href="<?= e(to('register')) ?>">Create account</a></p>
+    <p><a href="<?= e(to('password.request')) ?>"><?= e(__('auth.forgot_password')) ?></a></p>
+    <p><?= e(__('auth.no_account')) ?> <a href="<?= e(to('register')) ?>"><?= e(__('auth.create_account')) ?></a></p>
 </main>
 
 PHP,
             stack::VUE => <<<'VUE'
 <script setup>
 import { Head, Link, useForm } from '@inertiajs/vue3'
+import { t } from '@mucrm/lang.js'
 import { to } from '@mucrm/url'
 import AppLayout from '@/layouts/AppLayout.vue'
 
@@ -456,41 +489,41 @@ function submit() {
 </script>
 
 <template>
-    <Head title="Sign in" />
+    <Head :title="t('auth.sign_in')" />
 
-    <main class="mx-auto w-full max-w-sm py-12">
-        <h1 class="mb-6 text-2xl font-bold">Sign in</h1>
+    <div class="mx-auto w-full max-w-sm py-12">
+        <h1 class="mb-6 text-2xl font-bold">{{ t('auth.sign_in') }}</h1>
 
         <p v-if="$page.flash?.success" class="mb-4 text-sm text-green-600">{{ $page.flash.success }}</p>
 
         <form class="space-y-4" @submit.prevent="submit">
             <label class="block">
-                <span class="text-sm">Email</span>
+                <span class="text-sm">{{ t('auth.labels.email') }}</span>
                 <input v-model="form.email" type="email" autocomplete="email" required class="mt-1 block w-full rounded border px-3 py-2" />
                 <small v-if="form.errors.email" class="text-red-600">{{ form.errors.email }}</small>
             </label>
 
             <label class="block">
-                <span class="text-sm">Password</span>
+                <span class="text-sm">{{ t('auth.labels.password') }}</span>
                 <input v-model="form.password" type="password" autocomplete="current-password" required class="mt-1 block w-full rounded border px-3 py-2" />
                 <small v-if="form.errors.password" class="text-red-600">{{ form.errors.password }}</small>
             </label>
 
             <label class="flex items-center gap-2 text-sm">
                 <input v-model="form.remember" type="checkbox" />
-                Stay signed in
+                {{ t('auth.stay_signed_in') }}
             </label>
 
-            <button type="submit" class="w-full rounded bg-black px-3 py-2 text-white" :disabled="form.processing">Sign in</button>
+            <button type="submit" class="w-full rounded bg-blue-600 hover:bg-blue-500 px-3 py-2 text-white" :disabled="form.processing">{{ t('auth.sign_in') }}</button>
         </form>
 
         <p class="mt-6 text-sm">
-            <Link :href="to('password.request')" class="underline">Forgot password</Link>
+            <Link :href="to('password.request')" class="underline">{{ t('auth.forgot_password') }}</Link>
         </p>
         <p class="mt-2 text-sm">
-            No account? <Link :href="to('register')" class="underline">Create account</Link>
+            {{ t('auth.no_account') }} <Link :href="to('register')" class="underline">{{ t('auth.create_account') }}</Link>
         </p>
-    </main>
+    </div>
 </template>
 
 VUE,
@@ -502,48 +535,49 @@ VUE,
     {
         return match ($stack) {
             stack::PHP => <<<'PHP'
-<?php // Cadastro. Handler: app/http/web/handlers/auth_handler.php ?>
+<?php // Register. Handler: app/http/web/handlers/auth_handler.php ?>
 
 <main style="width: 100%; max-width: 380px;">
-    <h1 style="margin: 0 0 24px; color: #f8fafc;">Create account</h1>
+    <h1 style="margin: 0 0 24px; color: #f8fafc;"><?= e(__('auth.create_account')) ?></h1>
 
     <form method="post" action="<?= e(to('register.store')) ?>">
         <?= csrf() ?>
 
         <label style="display: block; margin-bottom: 16px;">
-            Name
+            <?= e(__('auth.labels.name')) ?>
             <input type="text" name="name" value="<?= e(old('name')) ?>" autocomplete="name" required style="display: block; width: 100%; padding: 8px;" />
             <small style="color: #f87171;"><?= e(error('name')) ?></small>
         </label>
 
         <label style="display: block; margin-bottom: 16px;">
-            Email
+            <?= e(__('auth.labels.email')) ?>
             <input type="email" name="email" value="<?= e(old('email')) ?>" autocomplete="email" required style="display: block; width: 100%; padding: 8px;" />
             <small style="color: #f87171;"><?= e(error('email')) ?></small>
         </label>
 
         <label style="display: block; margin-bottom: 16px;">
-            Password
+            <?= e(__('auth.labels.password')) ?>
             <input type="password" name="password" autocomplete="new-password" required style="display: block; width: 100%; padding: 8px;" />
             <small style="color: #f87171;"><?= e(error('password')) ?></small>
         </label>
 
         <label style="display: block; margin-bottom: 24px;">
-            Repeat the password
+            <?= e(__('auth.labels.password_confirmation')) ?>
             <input type="password" name="password_confirmation" autocomplete="new-password" required style="display: block; width: 100%; padding: 8px;" />
             <small style="color: #f87171;"><?= e(error('password_confirmation')) ?></small>
         </label>
 
-        <button type="submit" style="width: 100%; padding: 10px;">Create account</button>
+        <button type="submit" style="width: 100%; padding: 10px;"><?= e(__('auth.create_account')) ?></button>
     </form>
 
-    <p>Already have an account? <a href="<?= e(to('login')) ?>">Sign in</a></p>
+    <p><?= e(__('auth.have_account')) ?> <a href="<?= e(to('login')) ?>"><?= e(__('auth.sign_in')) ?></a></p>
 </main>
 
 PHP,
             stack::VUE => <<<'VUE'
 <script setup>
 import { Head, Link, useForm } from '@inertiajs/vue3'
+import { t } from '@mucrm/lang.js'
 import { to } from '@mucrm/url'
 import AppLayout from '@/layouts/AppLayout.vue'
 
@@ -564,43 +598,43 @@ function submit() {
 </script>
 
 <template>
-    <Head title="Create account" />
+    <Head :title="t('auth.create_account')" />
 
-    <main class="mx-auto w-full max-w-sm py-12">
-        <h1 class="mb-6 text-2xl font-bold">Create account</h1>
+    <div class="mx-auto w-full max-w-sm py-12">
+        <h1 class="mb-6 text-2xl font-bold">{{ t('auth.create_account') }}</h1>
 
         <form class="space-y-4" @submit.prevent="submit">
             <label class="block">
-                <span class="text-sm">Name</span>
+                <span class="text-sm">{{ t('auth.labels.name') }}</span>
                 <input v-model="form.name" type="text" autocomplete="name" required class="mt-1 block w-full rounded border px-3 py-2" />
                 <small v-if="form.errors.name" class="text-red-600">{{ form.errors.name }}</small>
             </label>
 
             <label class="block">
-                <span class="text-sm">Email</span>
+                <span class="text-sm">{{ t('auth.labels.email') }}</span>
                 <input v-model="form.email" type="email" autocomplete="email" required class="mt-1 block w-full rounded border px-3 py-2" />
                 <small v-if="form.errors.email" class="text-red-600">{{ form.errors.email }}</small>
             </label>
 
             <label class="block">
-                <span class="text-sm">Password</span>
+                <span class="text-sm">{{ t('auth.labels.password') }}</span>
                 <input v-model="form.password" type="password" autocomplete="new-password" required class="mt-1 block w-full rounded border px-3 py-2" />
                 <small v-if="form.errors.password" class="text-red-600">{{ form.errors.password }}</small>
             </label>
 
             <label class="block">
-                <span class="text-sm">Repeat the password</span>
+                <span class="text-sm">{{ t('auth.labels.password_confirmation') }}</span>
                 <input v-model="form.password_confirmation" type="password" autocomplete="new-password" required class="mt-1 block w-full rounded border px-3 py-2" />
                 <small v-if="form.errors.password_confirmation" class="text-red-600">{{ form.errors.password_confirmation }}</small>
             </label>
 
-            <button type="submit" class="w-full rounded bg-black px-3 py-2 text-white" :disabled="form.processing">Create account</button>
+            <button type="submit" class="w-full rounded bg-blue-600 hover:bg-blue-500 px-3 py-2 text-white" :disabled="form.processing">{{ t('auth.create_account') }}</button>
         </form>
 
         <p class="mt-6 text-sm">
-            Already have an account? <Link :href="to('login')" class="underline">Sign in</Link>
+            {{ t('auth.have_account') }} <Link :href="to('login')" class="underline">{{ t('auth.sign_in') }}</Link>
         </p>
-    </main>
+    </div>
 </template>
 
 VUE,
@@ -612,6 +646,7 @@ VUE,
     {
         return <<<JSX
 import { Head, Link, useForm, usePage } from '@inertiajs/react'
+import { t } from '@mucrm/lang.js'
 import { to } from '@mucrm/url'
 import AppLayout from '@/layouts/AppLayout'
 
@@ -626,41 +661,41 @@ export default function Login() {
 
     return (
         <>
-            <Head title="Sign in" />
+            <Head title={t('auth.sign_in')} />
 
-            <main className="mx-auto w-full max-w-sm py-12">
-                <h1 className="mb-6 text-2xl font-bold">Sign in</h1>
+            <div className="mx-auto w-full max-w-sm py-12">
+                <h1 className="mb-6 text-2xl font-bold">{t('auth.sign_in')}</h1>
 
                 {flash?.success && <p className="mb-4 text-sm text-green-600">{flash.success}</p>}
 
                 <form className="space-y-4" onSubmit={submit}>
                     <label className="block">
-                        <span className="text-sm">Email</span>
+                        <span className="text-sm">{t('auth.labels.email')}</span>
                         <input type="email" autoComplete="email" required value={form.data.email} onChange={(e) => form.setData('email', e.target.value)} className="mt-1 block w-full rounded border px-3 py-2" />
                         {form.errors.email && <small className="text-red-600">{form.errors.email}</small>}
                     </label>
 
                     <label className="block">
-                        <span className="text-sm">Password</span>
+                        <span className="text-sm">{t('auth.labels.password')}</span>
                         <input type="password" autoComplete="current-password" required value={form.data.password} onChange={(e) => form.setData('password', e.target.value)} className="mt-1 block w-full rounded border px-3 py-2" />
                         {form.errors.password && <small className="text-red-600">{form.errors.password}</small>}
                     </label>
 
                     <label className="flex items-center gap-2 text-sm">
                         <input type="checkbox" checked={form.data.remember} onChange={(e) => form.setData('remember', e.target.checked)} />
-                        Stay signed in
+                        {t('auth.stay_signed_in')}
                     </label>
 
-                    <button type="submit" className="w-full rounded bg-black px-3 py-2 text-white" disabled={form.processing}>Sign in</button>
+                    <button type="submit" className="w-full rounded bg-blue-600 hover:bg-blue-500 px-3 py-2 text-white" disabled={form.processing}>{t('auth.sign_in')}</button>
                 </form>
 
                 <p className="mt-6 text-sm">
-                    <Link href={to('password.request')} className="underline">Forgot password</Link>
+                    <Link href={to('password.request')} className="underline">{t('auth.forgot_password')}</Link>
                 </p>
                 <p className="mt-2 text-sm">
-                    No account? <Link href={to('register')} className="underline">Create account</Link>
+                    {t('auth.no_account')} <Link href={to('register')} className="underline">{t('auth.create_account')}</Link>
                 </p>
-            </main>
+            </div>
         </>
     )
 }
@@ -674,6 +709,7 @@ JSX;
     {
         return <<<JSX
 import { Head, Link, useForm } from '@inertiajs/react'
+import { t } from '@mucrm/lang.js'
 import { to } from '@mucrm/url'
 import AppLayout from '@/layouts/AppLayout'
 
@@ -695,24 +731,24 @@ export default function Register() {
 
     return (
         <>
-            <Head title="Create account" />
+            <Head title={t('auth.create_account')} />
 
-            <main className="mx-auto w-full max-w-sm py-12">
-                <h1 className="mb-6 text-2xl font-bold">Create account</h1>
+            <div className="mx-auto w-full max-w-sm py-12">
+                <h1 className="mb-6 text-2xl font-bold">{t('auth.create_account')}</h1>
 
                 <form className="space-y-4" onSubmit={submit}>
-                    {field('name', 'Name', 'text', 'name')}
-                    {field('email', 'Email', 'email', 'email')}
-                    {field('password', 'Password', 'password', 'new-password')}
-                    {field('password_confirmation', 'Repeat the password', 'password', 'new-password')}
+                    {field('name', t('auth.labels.name'), 'text', 'name')}
+                    {field('email', t('auth.labels.email'), 'email', 'email')}
+                    {field('password', t('auth.labels.password'), 'password', 'new-password')}
+                    {field('password_confirmation', t('auth.labels.password_confirmation'), 'password', 'new-password')}
 
-                    <button type="submit" className="w-full rounded bg-black px-3 py-2 text-white" disabled={form.processing}>Create account</button>
+                    <button type="submit" className="w-full rounded bg-blue-600 hover:bg-blue-500 px-3 py-2 text-white" disabled={form.processing}>{t('auth.create_account')}</button>
                 </form>
 
                 <p className="mt-6 text-sm">
-                    Already have an account? <Link href={to('login')} className="underline">Sign in</Link>
+                    {t('auth.have_account')} <Link href={to('login')} className="underline">{t('auth.sign_in')}</Link>
                 </p>
-            </main>
+            </div>
         </>
     )
 }

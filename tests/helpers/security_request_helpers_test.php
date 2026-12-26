@@ -19,6 +19,18 @@ class security_request_helpers_test extends TestCase
         $this->assertFalse(hash_check('senha123', ''));
     }
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        \MUCRM\engine\core\config::set('system.app_key', 'chave-de-teste-helpers-0123456789abcdef');
+    }
+
+    protected function tearDown(): void
+    {
+        \MUCRM\engine\core\config::set('system.app_key', '');
+        parent::tearDown();
+    }
+
     public function test_encrypt_and_decrypt(): void
     {
         $payload = encrypt(['id' => 7, 'name' => 'MariaLima']);

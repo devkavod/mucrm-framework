@@ -6,7 +6,8 @@ use MUCRM\engine\core\kernel;
 use MUCRM\engine\support\translator;
 
 /**
- * lang:publish — copies stub lang/{locale}/*.php into the app (never overwrites without --force).
+ * lang:publish — copies the framework's language files to the project's lang/{locale}/, so you can
+ * change the texts. A file that already exists stays, unless you use --force.
  *
  *   php mucrm lang:publish
  *   php mucrm lang:publish pt_BR
@@ -15,6 +16,8 @@ use MUCRM\engine\support\translator;
 final class lang_publish_command
 {
     /**
+     * Runs the command and returns the exit code: 0 when all went well.
+     *
      * @param list<string> $argv
      */
     public function handle(array $argv, output $out): int

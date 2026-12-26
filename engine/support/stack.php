@@ -6,11 +6,11 @@ use MUCRM\engine\core\kernel;
 use MUCRM\engine\template\view;
 
 /**
- * View stack of the project: php (default), vue, or react.
+ * Tells how the project's pages are made (the stack): php (default), vue, or react.
  *
- * Set in config/system.php ('stack' => 'php'). Without the key — projects from
- * before 2.3 — the stack is inferred from the active theme's JavaScript entry
- * (vue/app.js → vue, react/app.jsx → react). With no entry, it is php.
+ * It is set in config/system.php ('stack' => 'php'). When it is missing there, it is found by
+ * the JavaScript file of the active theme (vue/app.js → vue, react/app.jsx → react). With no
+ * such file, it is php.
  */
 final class stack
 {
@@ -22,13 +22,13 @@ final class stack
 
     public const ALL = [self::PHP, self::VUE, self::REACT];
 
-    /** JavaScript entries for each stack, in the order searched in the theme. */
+    /** Main JavaScript files of each stack, in the order they are looked for in the theme. */
     public const ENTRIES = [
         self::VUE   => ['vue/app.js', 'vue/app.ts'],
         self::REACT => ['react/app.jsx', 'react/app.tsx', 'react/app.js'],
     ];
 
-    /** Configured stack (system.stack), or the one inferred from the theme. */
+    /** Returns the stack: the one in system.stack, or the one found in the theme. */
     public static function current(): string
     {
         $configured = self::configured();
@@ -43,13 +43,15 @@ final class stack
     }
 
     /**
-     * Value of system.stack, or null when the key is missing.
+     * Returns system.stack, or null when it is not set.
      *
      * @throws \InvalidArgumentException Value is not php, vue, or react.
      */
     public static function configured(): ?string
     {
-        $value = function_exists('config') ? config('system.stack') : null;
+        // The config class and not the config() function, which the commands that run without
+        // starting the framework do not have.
+        $value = \MUCRM\engine\core\config::get('system.stack');
 
         if ($value === null || $value === '') {
             return null;
@@ -66,7 +68,7 @@ final class stack
         return $value;
     }
 
-    /** Whether the project uses TypeScript for this stack (app.ts / app.tsx in the theme). */
+    /** Tells whether the project uses TypeScript for this stack (app.ts / app.tsx in the theme). */
     public static function typescript(string $stack, ?string $theme = null): bool
     {
         $entry = self::entry_in($theme !== null ? [$theme] : view::theme_stack(), $stack);
@@ -74,7 +76,7 @@ final class stack
         return $entry !== null && preg_match('/\.tsx?$/', $entry[1]) === 1;
     }
 
-    /** View file extension for the stack (.mucrm.php, .vue, .jsx, or .tsx). */
+    /** Returns the extension of the page files (.mucrm.php, .vue, .jsx, or .tsx). */
     public static function extension(string $stack, bool $typescript = false): string
     {
         return match ($stack) {
@@ -85,7 +87,7 @@ final class stack
     }
 
     /**
-     * First JavaScript entry that exists in the given themes.
+     * Finds the first main JavaScript file that exists in these themes.
      *
      * @param list<string> $themes
      * @return array{0: string, 1: string}|null [stack, path relative to the root]

@@ -3,7 +3,8 @@
 namespace MUCRM\engine\console;
 
 /**
- * make:middleware — creates a middleware in app/http/middlewares (or in the module, with --module=).
+ * make:middleware — creates a middleware (code that runs before the handler of a route) in
+ * app/http/middlewares (or in the module, with --module=).
  *
  *   php mucrm make:middleware ensure_active
  *   php mucrm make:middleware ensure_active --alias=active
@@ -14,6 +15,8 @@ namespace MUCRM\engine\console;
 final class make_middleware_command
 {
     /**
+     * Runs the command.
+     *
      * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
      * @param output       $out  Command output (terminal or buffer).
      * @return int Exit code: 0 on success.
@@ -21,7 +24,7 @@ final class make_middleware_command
     public function handle(array $argv, output $out): int
     {
         try {
-            [$positionals, $flags] = scaffolding::parse_argv($argv);
+            [$positionals, $flags] = scaffolding::parse_argv($argv, ['module', 'alias'], 1);
 
             if ($positionals === []) {
                 $this->usage($out);
@@ -71,7 +74,7 @@ use MUCRM\\engine\\http\\middleware\\middleware;
 use MUCRM\\engine\\support\\auth\\auth;
 
 /**
- * Middleware generated from the CLI.
+ * Runs before the handler of the routes that use it.
  *
  * Use on routes: middleware => [{$aliasExport}]
  * or: middleware => [\\{$namespace}\\{$class}::class]

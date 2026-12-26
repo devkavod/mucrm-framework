@@ -9,13 +9,12 @@ use MUCRM\engine\providers\service_provider;
 use MUCRM\engine\router\router;
 use MUCRM\engine\support\config\config;
 use MUCRM\engine\support\{exception_reporter, session};
-use MUCRM\engine\template\view;
 
 /**
- * Engine startup: config, session, connection, router, providers, facades,
- * and routes; also builds and clears the production cache.
+ * Starts the framework: config, session, database connection, router, providers, facades
+ * and routes. It also creates and deletes the production cache.
  *
- * - boot_engine_only(): used by kernel::boot(), which handles helpers, errors, and routes.
+ * - boot_engine_only(): used by kernel::boot(), which loads helpers, error handling, and routes itself.
  * - boot():             full startup, used by the CLI and the installer.
  *
  * In production (system.environment = production), config and the route file list
@@ -23,6 +22,9 @@ use MUCRM\engine\template\view;
  */
 class autoload_runtime
 {
+    /** Key of the config cache with the names of the files left out of it (they have closures). */
+    private const SKIPPED_FILES = '__skipped';
+
     private static string $basePath;
 
     /**
@@ -93,7 +95,7 @@ class autoload_runtime
      */
     private static function load_helpers(): void
     {
-        // Relative to the engine itself: works in app/engine (folder) and in vendor/ (Composer).
+        // Path based on this file: works with the engine in app/engine and in vendor/ (Composer).
         $helperFile = dirname(__DIR__) . '/core/helpers.php';
 
         if (file_exists($helperFile)) {
@@ -112,8 +114,8 @@ class autoload_runtime
         $cacheFile  = self::$basePath . '/storage/framework/cache/config.php';
         $configPath = self::$basePath . '/config';
 
-        // Reads the compiled cache without calling config() (avoids a chicken-and-egg).
-        // Never in tests: the cache has the .env database, and the test uses .env.testing.
+        // Read the cache file directly: config() still has nothing loaded at this point.
+        // Never in tests: the cache has the .env database, and tests use .env.testing.
         if (file_exists($cacheFile) && !\MUCRM\engine\support\env::testing()) {
             $cachedConfigs = require $cacheFile;
 
@@ -121,9 +123,19 @@ class autoload_runtime
                 is_array($cachedConfigs)
                 && ($cachedConfigs['system']['environment'] ?? null) === 'production'
             ) {
+                // Files with a closure are not in the cache: read them from config/.
+                // A cache without this list: read all of them.
+                $skipped = $cachedConfigs[self::SKIPPED_FILES] ?? null;
+                unset($cachedConfigs[self::SKIPPED_FILES]);
+
+                if ($skipped !== []) {
+                    config::load($configPath, $skipped);
+                    \MUCRM\engine\core\config::load($configPath, $skipped);
+                }
+
                 foreach ($cachedConfigs as $name => $values) {
                     config::set($name, $values);
-                    // the config() helper uses engine\core\config — it has to stay mirrored
+                    // The config() helper reads engine\core\config: put the same values there.
                     \MUCRM\engine\core\config::set($name, $values);
                 }
 
@@ -132,18 +144,18 @@ class autoload_runtime
         }
 
         config::load($configPath);
-        // Keeps mucrm_config (the config() helper) in sync with support\config
+        // Loads the same files for the config() helper.
         \MUCRM\engine\core\config::load($configPath);
     }
 
     /**
-     * Registers the core components, default settings, and container singletons.
+     * Registers the core services and applies the time zone.
      */
     private static function register_core(): void
     {
         model::boot_config();
 
-        // system.timezone (current) or system.timestamp (the key existing projects still use).
+        // The time zone can come from system.timezone or from system.timestamp.
         date_default_timezone_set(config("system.timezone") ?: config("system.timestamp") ?: 'UTC');
 
         $baseUrl = \MUCRM\engine\support\url_manager::get_base_url();
@@ -153,6 +165,8 @@ class autoload_runtime
         container::factory('db', static fn () => connection::get_instance());
         container::set('router', new router($baseUrl));
         container::factory('flag', static fn () => new \MUCRM\engine\support\flag());
+        // app('flag') reads the other container: both give the same object.
+        \MUCRM\engine\core\container::factory('flag', static fn () => container::get('flag'));
 
         self::register_providers([
             \MUCRM\engine\providers\auth_service_provider::class,
@@ -160,7 +174,7 @@ class autoload_runtime
     }
 
     /**
-     * Registers and boots the engine service providers.
+     * Creates the framework's service providers and starts them.
      *
      * @param array<class-string<service_provider>> $providers
      */
@@ -185,7 +199,7 @@ class autoload_runtime
     }
 
     /**
-     * Registers the application's global aliases (facades).
+     * Creates the short class names the app uses without namespace (facades).
      */
     private static function register_facades(): void
     {
@@ -196,7 +210,7 @@ class autoload_runtime
     }
 
     /**
-     * Includes the application routes and the routes of loaded plugins.
+     * Loads the routes of the application and of its modules.
      */
     private static function load_routes_and_plugins(): void
     {
@@ -212,7 +226,8 @@ class autoload_runtime
     /**
      * Loads the routes listed in the compiled cache (production only).
      *
-     * @return bool false when there is no cache or the environment is not production.
+     * @return bool false when there is no cache, when it is old (a listed file no longer
+     *              exists), or when the environment is not production.
      */
     public static function load_cached_routes(string $basePath): bool
     {
@@ -228,10 +243,15 @@ class autoload_runtime
             return false;
         }
 
+        // The cache was made in another folder (a copied project): look for the files again.
         foreach ($routeFiles as $file) {
-            if (is_string($file) && is_file($file)) {
-                require_once $file;
+            if (!is_string($file) || !is_file($file)) {
+                return false;
             }
+        }
+
+        foreach ($routeFiles as $file) {
+            require_once $file;
         }
 
         return true;
@@ -297,7 +317,7 @@ class autoload_runtime
         }
     }
 
-    /** The value (or something inside it) is a closure. */
+    /** Is there a closure in the value, or in any array inside it? */
     private static function has_closure(mixed $value): bool
     {
         if ($value instanceof \Closure) {
@@ -340,7 +360,7 @@ class autoload_runtime
     }
 
     /**
-     * Registers the application's global error and exception handlers.
+     * Defines what happens with errors and exceptions that nobody caught.
      */
     private static function register_error_handler(): void
     {
@@ -357,10 +377,15 @@ class autoload_runtime
                 ob_end_clean();
             }
 
-            // Log with stack trace and report_to (the HTTP kernel already reported it with the request_id; do not repeat).
-            exception_reporter::report($exception);
+            $on_cli = php_sapi_name() === 'cli' || defined('STDIN');
 
-            if (php_sapi_name() === 'cli' || defined('STDIN')) {
+            // Write to the log and send to report_to (the HTTP kernel already did it for its requests).
+            // On the site, a record that does not exist is a 404, not a failure.
+            if ($on_cli || !$exception instanceof \MUCRM\engine\eloquent\model_not_found_exception) {
+                exception_reporter::report($exception);
+            }
+
+            if ($on_cli) {
                 echo "\n\e[41m MUCRM FATAL EXCEPTION \e[0m\n";
                 echo "Mensagem: " . $exception->getMessage() . "\n";
                 echo "Arquivo: " . $exception->getFile() . " na linha " . $exception->getLine() . "\n";
@@ -369,16 +394,7 @@ class autoload_runtime
                 exit(1);
             }
 
-            if (!headers_sent()) {
-                \MUCRM\engine\http\status::send(500);
-            }
-
-            echo view::render_error('500', [
-                'message' => $exception->getMessage(),
-                'file'    => $exception->getFile(),
-                'line'    => $exception->getLine(),
-                'trace'   => $exception->getTraceAsString(),
-            ]);
+            \MUCRM\engine\http\error_response::send_exception($exception);
 
             exit;
         });
@@ -408,11 +424,7 @@ class autoload_runtime
                     exit(1);
                 }
 
-                if (!headers_sent()) {
-                    \MUCRM\engine\http\status::send(500);
-                }
-
-                echo view::render_error('500', [
+                \MUCRM\engine\http\error_response::send(500, [
                     'message' => $error['message'],
                     'file'    => $error['file'],
                     'line'    => $error['line'],
@@ -440,17 +452,42 @@ class autoload_runtime
         // A file with fn () => ... (e.g. 'shared' in config/inertia.php) cannot go in
         // the cache: it is left out and keeps being read from config/ on each request.
         $cacheable = array_filter(config::all(), static fn ($values): bool => !self::has_closure($values));
+        $skipped   = array_map('strval', array_keys(array_diff_key(config::all(), $cacheable)));
 
-        file_put_contents(
-            $cacheDir . '/config.php',
-            '<?php return ' . var_export($cacheable, true) . ';'
-        );
+        self::write_cache_file($cacheDir . '/config.php', $cacheable + [self::SKIPPED_FILES => $skipped]);
+        self::write_cache_file($cacheDir . '/routes.php', self::discover_route_files($basePath));
+    }
 
-        $routeFiles = self::discover_route_files($basePath);
+    /**
+     * Writes to a temporary file and then renames it, so a visit during a deploy reads the old
+     * cache or the new one, never half a file.
+     *
+     * @param array<array-key, mixed> $values
+     */
+    private static function write_cache_file(string $path, array $values): void
+    {
+        $temporary = $path . '.' . bin2hex(random_bytes(4)) . '.tmp';
+        $content   = '<?php return ' . var_export($values, true) . ';';
 
-        file_put_contents(
-            $cacheDir . '/routes.php',
-            '<?php return ' . var_export($routeFiles, true) . ';'
-        );
+        if (@file_put_contents($temporary, $content) !== strlen($content)) {
+            @unlink($temporary);
+
+            throw new \RuntimeException("Não foi possível gravar o cache [{$path}].");
+        }
+
+        // Windows refuses the rename while another process is reading the file: try again.
+        for ($attempt = 1; !@rename($temporary, $path); $attempt++) {
+            if ($attempt === 20) {
+                @unlink($temporary);
+
+                throw new \RuntimeException("Não foi possível gravar o cache [{$path}].");
+            }
+
+            usleep(50_000);
+        }
+
+        if (function_exists('opcache_invalidate')) {
+            @opcache_invalidate($path, true);
+        }
     }
 }

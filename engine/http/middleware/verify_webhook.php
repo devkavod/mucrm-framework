@@ -3,14 +3,15 @@
 namespace MUCRM\engine\http\middleware;
 
 use MUCRM\engine\http\headers;
+use MUCRM\engine\http\idempotency as event_store;
 use MUCRM\engine\http\status;
 use MUCRM\engine\http\webhook_signature;
 use MUCRM\engine\support\log;
 use MUCRM\engine\support\request;
 
 /**
- * Middleware webhook.signature:{name}: the route accepts only a webhook signed by the
- * configured sender, inside the time window, and runs each event once.
+ * Middleware webhook.signature:{name}: accepts only webhooks (calls another system makes to
+ * yours) signed with the configured secret and sent a short time ago, and runs each event once.
  *
  *   // config/system.php
  *   'webhooks' => [
@@ -28,11 +29,11 @@ use MUCRM\engine\support\request;
  * bad signature, or with X-Timestamp outside the window ('tolerance', default 300s:
  * the same request copied and resent later does not pass).
  *
- * The same event (X-Webhook-Id; without it, the signature itself) does not run twice:
+ * The same event (X-Webhook-Id, or the same time and body) does not run twice:
  * the repeat gets the first response, with Idempotent-Replayed: true. If the first
  * returned 5xx, the response is not stored and the sender's next attempt is processed.
  *
- * 'secret' accepts a list (the new one and the old) so the secret can rotate without dropping an event.
+ * 'secret' accepts a list with the new and the old secret, so you can change it without losing events.
  */
 class verify_webhook extends middleware
 {
@@ -41,6 +42,7 @@ class verify_webhook extends middleware
     /** How long (seconds) the event key is kept. */
     private const EVENT_TTL = 86400;
 
+    /** Checks the signature and the time, and makes sure the event runs only once. */
     public function handle(string $name = ''): bool
     {
         $config = self::config_for($name);
@@ -69,22 +71,33 @@ class verify_webhook extends middleware
             return false;
         }
 
-        // The sender sent Idempotency-Key: the global idempotency middleware already handles it.
-        $idempotencyKey = self::server_header(\MUCRM\engine\http\idempotency::HEADER);
+        // The same event runs once. The id says it is the same event on every attempt. If the sender did
+        // not sign the id, someone who copied the request could change it, so the time and the body
+        // (which are signed) always lead to the key of the first delivery.
+        $signed  = 'webhook:' . $name . ':signed:' . hash('sha256', trim((string) $timestamp) . '.' . $body);
+        $eventId = trim((string) self::server_header(webhook_signature::HEADER_ID));
+        $key     = $eventId !== '' ? 'webhook:' . $name . ':id:' . $eventId : $signed;
 
-        if ($idempotencyKey !== null && trim($idempotencyKey) !== '') {
-            return true;
+        $seen = event_store::cache_key($signed . ':event');
+
+        $id_is_signed = webhook_signature::id_is_signed(
+            $eventId,
+            $body,
+            self::server_header(webhook_signature::HEADER_ID_SIGNATURE),
+            $timestamp,
+            $config['secret']
+        );
+
+        if (!event_store::store()->add_seconds($seen, $key, self::EVENT_TTL) && !$id_is_signed) {
+            $key = (string) (event_store::store()->get($seen) ?? $key);
         }
-
-        // One event, one run. Without an id, the signature identifies the request (it is
-        // unique per time and body): the same copied request does not run again inside the window.
-        $eventId = self::server_header(webhook_signature::HEADER_ID);
-        $key     = 'webhook:' . $name . ':' . ($eventId !== null && $eventId !== '' ? $eventId : hash('sha256', (string) $signature));
 
         return idempotency::guard($key, webhook_signature::HEADER_ID, true);
     }
 
     /**
+     * The settings of this sender in config/system.php.
+     *
      * @return array{secret: string|list<string>, tolerance?: int}
      */
     public static function config_for(string $name): array

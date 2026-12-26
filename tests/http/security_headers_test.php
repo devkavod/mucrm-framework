@@ -62,6 +62,20 @@ class security_headers_test extends TestCase
         $this->assertSame('nosniff', $headers['X-Content-Type-Options']);
     }
 
+    public function test_html_nao_abre_em_iframe_de_outro_site(): void
+    {
+        $this->assertSame('SAMEORIGIN', security_headers::headers_for(false, 'text/html')['X-Frame-Options']);
+        $this->assertArrayNotHasKey('X-Frame-Options', security_headers::headers_for(false, 'application/json'));
+
+        config::set('security.headers.x_frame_options', '');
+
+        try {
+            $this->assertArrayNotHasKey('X-Frame-Options', security_headers::headers_for(false, 'text/html'));
+        } finally {
+            config::set('security.headers.x_frame_options', 'SAMEORIGIN');
+        }
+    }
+
     public function test_json_nao_recebe_csp_mesmo_com_csp_ativo(): void
     {
         config::set('security.headers.csp', [

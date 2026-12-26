@@ -7,9 +7,9 @@ use MUCRM\engine\eloquent\concerns\{has_attributes, has_events, has_relationship
 use MUCRM\engine\eloquent\relations\relation;
 
 /**
- * ORM base class (Active Record): each instance is one row of the table.
+ * Base class of the models. Each object is one row of a table, and it saves itself.
  *
- * Brings together the traits for attributes and casts, relations, persistence, and events.
+ * Joins the traits that take care of attributes and casts, relations, saving, and events.
  * Application models extend MUCRM\engine\database\schema, which extends this class.
  */
 abstract class model implements JsonSerializable
@@ -20,64 +20,54 @@ abstract class model implements JsonSerializable
     use has_events;
 
     /**
-     * Whether global strict mode is on.
+     * true to throw an error when fill() receives a field that is not allowed (all models).
      */
     protected static bool $globalStrictMode = false;
 
     /**
-     * Whether lazy loading is turned off globally.
+     * true to block, in all models, loading a relation only when it is accessed.
      */
     protected static bool $globalPreventLazyLoading = false;
 
     /**
-     * Global scopes by class: [class][name] => callable(builder).
+     * Global scopes (conditions added to every query) by class: [class][name] => callable(builder).
      *
      * @var array<string, array<string, callable>>
      */
     protected static array $globalScopes = [];
 
     /**
-     * Polymorphic aliases: 'customer' => customer::class. The alias is what
-     * goes into the *_type column; without one, the class name is stored.
+     * Short names used in polymorphic relations: 'customer' => customer::class. The short name
+     * is stored in the *_type column; without one, the class name is stored.
      *
      * @var array<string, string>
      */
     protected static array $morphMap = [];
 
     /**
-     * Tempo de vida do cache em segundos.
-     */
-    protected static int $cacheTTL = 60;
-
-    /**
-     * Whether model events are suppressed during operations.
+     * true while the events must not run (save_quietly()).
      */
     protected bool $suppressEvents = false;
 
     /**
-     * Whether lazy loading is turned off for this instance.
+     * true to block, in this model, loading a relation only when it is accessed.
      */
     protected bool $preventLazyLoading = false;
 
     /**
-     * Whether the model was hydrated from a query that returned more than one row.
-     * The global lazy-loading block (debug mode) applies only to those models,
-     * which are the ones that cause N+1 inside loops.
+     * true when this model came in a list, with other models. In debug mode only those models are
+     * not allowed to load a relation on access, because in a loop each one would run
+     * its own query (the N+1 problem).
      */
     protected bool $batchHydrated = false;
 
     /**
-     * Whether strict attribute checking is on.
+     * true to check the attributes in this model even outside debug mode.
      */
     protected bool $strictAttributes = false;
 
     /**
-     * Static in-memory cache of models.
-     */
-    protected static array $modelCache = [];
-
-    /**
-     * Whether the model manages timestamps automatically (created_at and updated_at).
+     * true to fill in created_at and updated_at automatically.
      */
     protected bool $timestamps = true;
 
@@ -92,35 +82,34 @@ abstract class model implements JsonSerializable
     protected string $updatedAt = 'updated_at';
 
     /**
-     * Current JSON serialization depth.
+     * Current level while converting the model to JSON.
      */
     protected int $serializationDepth = 0;
 
     /**
-     * Maximum serialization depth (to_array/JSON) of nested relations.
-     * Cycles (A → B → A) are already broken by the visited-set; this
-     * limit is only a safeguard. (It used to be 3, but a bug kept it from applying to
-     * relations — 10 keeps what was already being serialized.)
+     * How many levels of relations to_array() and JSON include. A repeated
+     * model (A → B → A) is already stopped by another check;
+     * this limit is only extra protection.
      */
     protected int $maxDepth = 10;
 
     /**
-     * Event callbacks registered for the models.
+     * Functions registered for the events of each model.
      */
     protected static array $events = [];
 
     /**
-     * Model classes that have already been booted.
+     * Model classes that were already prepared (see boot_if_not_booted()).
      */
     protected static array $bootedModels = [];
 
     /**
-     * Attributes that are not mass-assignable. '*' blocks everything by default.
+     * Attributes that fill() does not accept. '*' means all of them.
      */
     protected array $guarded = ['*'];
 
     /**
-     * Whether local strict mode is on for fillable fields.
+     * Strict mode of this model for the fillable fields.
      */
     protected bool $strict = false;
 
@@ -130,14 +119,21 @@ abstract class model implements JsonSerializable
     protected array $attributes = [];
 
     /**
-     * Relations already loaded (in-memory cache).
+     * Relations already loaded.
      */
     protected array $relations = [];
 
     /**
-     * Snapshot of the original attributes (for dirty tracking).
+     * Values when the record was loaded or saved, to know what changed.
      */
     protected array $original = [];
+
+    /**
+     * Names in $attributes that are not columns of the table (see set_computed()).
+     *
+     * @var array<string, true>
+     */
+    protected array $computed = [];
 
     /**
      * Table name in the database.
@@ -150,7 +146,7 @@ abstract class model implements JsonSerializable
     protected string $primaryKey = 'id';
 
     /**
-     * Database connection instance.
+     * Database connection
      * @var mixed
      */
     protected $db;
@@ -164,8 +160,8 @@ abstract class model implements JsonSerializable
      *       protected string $table = 'TB_CLIENTES';
      *   }
      *
-     * Relations between models on different connections work as separate
-     * queries (with/load); where_has and join across databases do not.
+     * A relation between models of different connections is loaded with separate
+     * queries (with/load); where_has and join do not work between two databases.
      */
     protected ?string $connection = null;
 
@@ -178,33 +174,33 @@ abstract class model implements JsonSerializable
     protected static ?string $factory = null;
 
     /**
-     * Whether the model already exists in the database.
+     * Does the record already exist in the database?
      */
     public bool $exists = false;
 
     /**
-     * Fields that may be filled via mass assignment.
+     * Fields that may be filled in from an array (fill(), create(), update()).
      * @var array
      */
     protected $fillable = [];
 
     /**
-     * Type casts for attributes (e.g. ['active' => 'boolean']).
+     * Type of each attribute, to convert it by itself (e.g. ['active' => 'boolean']).
      * @var array
      */
     protected $casts = [];
 
     /**
-     * Fields hidden from serialization (to_array/JSON).
+     * Fields left out of to_array() and JSON (password, for example).
      * @var array
      */
     protected $hidden = [];
 
     /**
-     * Model constructor.
+     * Creates the model.
      *
-     * @param array $attributes Attributes.
-     * @param bool $exists Whether the row already exists.
+     * @param array $attributes Initial values.
+     * @param bool $exists true when the values came from the database.
      */
     public function __construct(array $attributes = [], bool $exists = false)
     {
@@ -212,7 +208,7 @@ abstract class model implements JsonSerializable
         $this->exists = $exists;
 
         if ($exists) {
-            // Coming from the database: load everything as-is and only apply the cast
+            // From the database: accept all the values and only convert the types
             foreach ($attributes as $key => $value) {
                 $castedValue            = $this->cast_attribute($key, $value, true);
                 $this->attributes[$key] = $castedValue;
@@ -228,7 +224,7 @@ abstract class model implements JsonSerializable
     }
 
     /**
-     * Turns global strict mode on or off (attributes and lazy loading).
+     * Turns strict mode on or off for all models (not allowed attributes and relations loaded on access give an error).
      *
      * @param bool $enabled
      */
@@ -239,7 +235,7 @@ abstract class model implements JsonSerializable
     }
 
     /**
-     * Creates and returns a new query builder configured for this model.
+     * Returns a new query of this model's table, without the global scopes.
      *
      * @return builder
      */
@@ -250,7 +246,7 @@ abstract class model implements JsonSerializable
     }
 
     /**
-     * This model's connection: the default comes from the container (tests swap it there); a
+     * This model's connection. The default one comes from the container, so a test can change it; a
      * named one comes from connection::get_instance($name).
      */
     protected function resolve_connection(): mixed
@@ -262,14 +258,14 @@ abstract class model implements JsonSerializable
         return \MUCRM\engine\database\connection::get_instance($this->connection);
     }
 
-    /** The model's connection name (null = the default). */
+    /** Name of the model's connection (null = the default). */
     public function get_connection_name(): ?string
     {
         return $this->connection;
     }
 
     /**
-     * Returns the table.
+     * Returns the table name.
      *
      * @return string
      */
@@ -294,8 +290,8 @@ abstract class model implements JsonSerializable
     }
 
     /**
-     * Alias of get_primary_key(). Returns the primary key column name.
-     * Compatible with traits such as has_uuids.
+     * The same as get_primary_key().
+     * Used by traits such as has_uuids.
      *
      * @return string
      */
@@ -305,8 +301,8 @@ abstract class model implements JsonSerializable
     }
 
     /**
-     * Whether the primary key uses auto-increment.
-     * Traits such as has_uuids may override this.
+     * Does the database generate the primary key (1, 2, 3...)?
+     * A trait such as has_uuids may change the answer.
      *
      * @return bool
      */
@@ -316,8 +312,8 @@ abstract class model implements JsonSerializable
     }
 
     /**
-     * Returns the primary key type.
-     * Traits such as has_uuids may override this.
+     * Type of the primary key ('int' or 'string').
+     * A trait such as has_uuids may change it.
      *
      * @return string
      */
@@ -327,10 +323,10 @@ abstract class model implements JsonSerializable
     }
 
     /**
-     * Forwards static method calls to the query builder.
+     * PHP calls this for a static method that does not exist here: customer::where(...) starts a query.
      *
-     * @param string $method Method name (where, find, and so on).
-     * @param array $parameters Arguments that were passed.
+     * @param string $method Method of the query builder (where, order_by, and so on).
+     * @param array $parameters Arguments of the call.
      * @return mixed The builder, or the query result.
      */
     public static function __callStatic(string $method, array $parameters)
@@ -339,7 +335,7 @@ abstract class model implements JsonSerializable
     }
 
     /**
-     * Whether an attribute exists on the model.
+     * Lets isset() and empty() work with attributes and relations.
      *
      * @param string $key Attribute name.
      * @return bool
@@ -350,13 +346,13 @@ abstract class model implements JsonSerializable
             return true;
         }
 
-        // Relation already loaded: isset/empty reflect the real value (null = it does not exist).
+        // The relation is loaded: answer with its real value (null = there is none).
         if (array_key_exists($key, $this->relations)) {
             return $this->relations[$key] !== null;
         }
 
-        // Relation not loaded yet: load it (same rules as property access).
-        // If lazy loading is blocked, isset()/?? just return false (no exception).
+        // The relation is not loaded yet: load it, as in a normal access.
+        // If that is blocked, isset() and ?? only return false, without an error.
         if ($this->is_relation_method($key)) {
             if ($this->lazy_loading_blocked($key)) {
                 return false;
@@ -369,11 +365,12 @@ abstract class model implements JsonSerializable
     }
 
     /**
-     * The N+1 guard:
-     *  - $preventLazyLoading on the model: always blocks (an explicit model option);
-     *  - debug mode (global): blocks only models that came from queries with several
-     *    results. A single model (find, first, auth(), load) loads freely.
-     * Relations listed in $allowLazy are never blocked.
+     * Is loading this relation on access blocked? In a loop, each model would run its own
+     * query (the N+1 problem). It is blocked:
+     *  - always, when the model has $preventLazyLoading;
+     *  - in debug mode, only for models that came in a list. A single model
+     *    (find, first, auth(), load) loads freely.
+     * The relations in $allowLazy are never blocked.
      */
     protected function lazy_loading_blocked(string $key): bool
     {
@@ -384,8 +381,8 @@ abstract class model implements JsonSerializable
     }
 
     /**
-     * True when $key is a public method, with no required parameters, declared on the
-     * concrete model (not on the engine base) and returning a relation.
+     * Is $key a relation? It must be a public method without required parameters, written
+     * in the app's model (not in the framework) and returning a relation.
      */
     protected function is_relation_method(string $key): bool
     {
@@ -405,10 +402,10 @@ abstract class model implements JsonSerializable
             return false;
         }
 
-        // Methods from the engine traits (load, to_array, save...) are not relations.
+        // Methods of the framework's traits (load, to_array, save...) are not relations.
         $file = str_replace('\\', '/', (string) $method->getFileName());
 
-        // This file's folder (engine/eloquent), under app/engine or vendor/.
+        // Folder of this file (engine/eloquent), wherever the framework is installed.
         if (str_starts_with($file, str_replace('\\', '/', __DIR__) . '/')) {
             return false;
         }
@@ -417,7 +414,7 @@ abstract class model implements JsonSerializable
     }
 
     /**
-     * Updates the model in the database without firing events.
+     * Changes the attributes and saves, without running the events.
      *
      * @param array $attributes Attributes to update.
      * @return static
@@ -430,7 +427,7 @@ abstract class model implements JsonSerializable
     }
 
     /**
-     * Whether an attribute is allowed for mass assignment (fillable).
+     * Can this attribute be filled in with fill()? (See $fillable.)
      *
      * @param string $key Attribute name.
      * @return bool
@@ -441,7 +438,7 @@ abstract class model implements JsonSerializable
     }
 
     /**
-     * Whether an attribute is protected from mass assignment (guarded).
+     * Is this attribute protected from fill()? (See $guarded.)
      *
      * @param string $key Attribute name.
      * @return bool
@@ -452,7 +449,7 @@ abstract class model implements JsonSerializable
     }
 
     /**
-     * Gets an attribute of the model.
+     * Returns the value of an attribute.
      *
      * @param string $key Attribute name.
      * @return mixed
@@ -464,8 +461,8 @@ abstract class model implements JsonSerializable
     }
 
     /**
-     * Builds the pivot table name by joining the two model names in alphabetical order.
-     * E.g. Project + Employee = employee_project
+     * Default name of a pivot table (the middle table of a many-to-many): the two model names in
+     * alphabetical order. E.g. Project + Employee = employee_project
      *
      * @param string $related Related model class.
      * @return string
@@ -486,8 +483,8 @@ abstract class model implements JsonSerializable
     }
 
     /**
-     * Date columns the model fills itself ([created, updated]), or null
-     * when $timestamps is off. Used by the builder's upsert().
+     * Names of the date columns that the model fills in by itself ([created, updated]), or null
+     * when $timestamps is false. Used by upsert().
      *
      * @return array{0: string, 1: string}|null
      */
@@ -497,7 +494,7 @@ abstract class model implements JsonSerializable
     }
 
     /**
-     * Creates a new builder for this model.
+     * Returns a new query of this model, with its global scopes.
      *
      * @return builder
      */
@@ -515,8 +512,8 @@ abstract class model implements JsonSerializable
      *       static::add_global_scope('company', fn (builder $q) => $q->where('company_id', tenant::id()));
      *   }
      *
-     * The callable receives the query and may only add conditions (where...).
-     * It runs on every new query, so it reads the current value (the logged-in company).
+     * The function receives the query and may only add conditions (where...).
+     * It runs in every new query, so it always reads the current value (the company of the logged in user).
      */
     public static function add_global_scope(string $name, callable $scope): void
     {
@@ -524,7 +521,7 @@ abstract class model implements JsonSerializable
     }
 
     /**
-     * The model's global scopes (registers the ones from booted() on the first call).
+     * The model's global scopes (the first call runs booted(), which registers them).
      *
      * @return array<string, callable>
      */
@@ -536,7 +533,7 @@ abstract class model implements JsonSerializable
     }
 
     /**
-     * Whether the model has the global scope.
+     * Does the model have this global scope?
      */
     public static function has_global_scope(string $name): bool
     {
@@ -544,14 +541,14 @@ abstract class model implements JsonSerializable
     }
 
     /**
-     * Sets (or reads) the polymorphic aliases. Register them at application boot,
-     * before the first attachment is saved: changing them later means updating the *_type column.
+     * Sets (or only returns) the short names of the polymorphic relations. Set them when the application
+     * starts, before saving the first attachment: to change one later, update the *_type column too.
      *
      *   model::morph_map(['customer' => customer::class, 'invoice' => invoice::class]);
      *
      * Also reads system.database.morph_map from config.
      *
-     * @param array<string, string>|null $map Alias => class; null only reads.
+     * @param array<string, string>|null $map Short name => class; null only returns the current ones.
      * @return array<string, string>
      */
     public static function morph_map(?array $map = null): array
@@ -572,7 +569,7 @@ abstract class model implements JsonSerializable
     }
 
     /**
-     * Forgets aliases registered in code (for tests).
+     * Forgets the short names set in code (for tests).
      */
     public static function flush_morph_map(): void
     {
@@ -580,7 +577,7 @@ abstract class model implements JsonSerializable
     }
 
     /**
-     * Value stored in the *_type column for this model: the morph_map alias
+     * What is stored in the *_type column for this model: its short name in morph_map()
      * or the class name.
      */
     public function get_morph_class(): string
@@ -591,7 +588,7 @@ abstract class model implements JsonSerializable
     }
 
     /**
-     * Model class from the *_type column value.
+     * Finds the model class from the value of the *_type column.
      */
     public static function resolve_morph_class(string $type): string
     {
@@ -605,8 +602,8 @@ abstract class model implements JsonSerializable
     }
 
     /**
-     * Builds the conventional foreign key from the class name.
-     * Ex: PostCategory → post_category_id
+     * Default name of the foreign key that points to this model.
+     * E.g. PostCategory → post_category_id
      *
      * @return string
      */
@@ -618,24 +615,24 @@ abstract class model implements JsonSerializable
     }
 
     /**
-     * Gets an attribute value dynamically.
+     * PHP calls this when reading $model->name: returns a relation or an attribute.
      *
-     * @param string $key Attribute or column name.
+     * @param string $key Name of the attribute or relation.
      * @return mixed|null
      */
     public function __get(string $key)
     {
-        // Already in the in-memory cache: return it without hitting the database
+        // The relation is already loaded: return it without a query
         if (array_key_exists($key, $this->relations)) {
             return $this->relations[$key];
         }
 
-        // If a method with the relation's name exists
+        // There is a method with this name: it may be a relation
         if (method_exists($this, $key)) {
             $relation = $this->$key();
 
             if ($relation instanceof relation) {
-                // Trava contra N+1 (ver lazy_loading_blocked()).
+                // Do not run one query per model in a list (see lazy_loading_blocked()).
                 if ($this->lazy_loading_blocked($key)) {
                     throw new \Exception(
                         "Lazy loading bloqueado para [{$key}] em " . static::class . " (model carregado em lista: N+1). "
@@ -643,21 +640,21 @@ abstract class model implements JsonSerializable
                     );
                 }
 
-                // If global lazy loading is off, or the relation is in guardedRelations (allowed),
-                // it runs the lookup here and caches the result
+                // Not blocked: load the relation now and keep it for the
+                // next access
                 return $this->relations[$key] = $relation->get();
             }
         }
 
-        // Not a relation: look it up among the table's ordinary columns
+        // Not a relation: return the attribute with this name
         return $this->attributes[$key] ?? null;
     }
 
     /**
-     * Sets an attribute dynamically.
-     * Blocks changing the primary key on existing models.
+     * PHP calls this when writing $model->name = value.
+     * The primary key of a record that already exists cannot be changed.
      *
-     * @param string $key Attribute name.
+     * @param string $key Name of the attribute.
      * @param mixed $value Value to set.
      */
     public function __set(string $key, $value)
@@ -672,26 +669,26 @@ abstract class model implements JsonSerializable
             return;
         }
 
-        // An explicit fillable list is always honored (not tied to debug)
+        // With a $fillable list, only the fields in it are accepted, in debug mode or not
         if (!empty($this->fillable) && !in_array($key, $this->fillable, true)) {
             throw new \Exception("Atributo [$key] não permitido.");
         }
 
-        // A specific guarded list (no '*'): those keys are always blocked in __set
+        // With a $guarded list (without '*'), the fields in it are always refused
         if (empty($this->fillable) && !empty($this->guarded) && !in_array('*', $this->guarded, true)) {
             if (in_array($key, $this->guarded, true)) {
                 throw new \Exception("Atributo [$key] protegido.");
             }
         }
 
-        // guarded=['*'] + empty fillable: allows an intentional single assignment
-        // (mass assignment stays blocked in fill/create)
+        // Without $fillable, and with guarded = ['*'], a single field can be set here on
+        // purpose; fill() and create() still refuse it
 
         $this->attributes[$key] = $this->cast_attribute($key, $value);
     }
 
     /**
-     * Finds a row by ID, or throws when it does not exist.
+     * Finds a record by ID, and throws an error when it does not exist.
      *
      * @param mixed $value Primary key value.
      * @return static
@@ -703,39 +700,18 @@ abstract class model implements JsonSerializable
     }
 
     /**
-     * Looks up a row by ID. Returns null when it is not found.
+     * Finds a record by ID. Returns null when it does not exist.
      *
      * @param mixed $value Primary key value.
      * @return static|null
      */
     public static function find($value): ?model
     {
-        $class = static::class;
-
-        // With a global scope (the company, for example) the cache does not know who the row
-        // was read for: a customer of company 2 would come back for company 1. Hit the database.
-        if (static::get_global_scopes() !== []) {
-            return static::query()->find($value);
-        }
-
-        // Verifica cache
-        $cached = static::get_cache($value);
-
-        if ($cached) {
-            return $cached;
-        }
-
-        $model = static::query()->find($value);
-
-        if ($model) {
-            static::set_cache($value, $model);
-        }
-
-        return $model;
+        return static::query()->find($value);
     }
 
     /**
-     * Whether the model currently exists in the database.
+     * Does the record already exist in the database?
      *
      * @return bool
      */
@@ -745,7 +721,7 @@ abstract class model implements JsonSerializable
     }
 
     /**
-     * Builds a new model without saving it.
+     * Creates a model without saving it.
      *
      * @param array $attributes Model data.
      * @return static
@@ -772,7 +748,7 @@ abstract class model implements JsonSerializable
     }
 
     /**
-     * Creates a new instance, fills the attributes, and saves it.
+     * Creates a record: fills in the attributes and saves it.
      *
      * @param array $attributes Data for the new row.
      * @return static
@@ -790,7 +766,7 @@ abstract class model implements JsonSerializable
     }
 
     /**
-     * Fills the model from an array of attributes, honoring mass assignment.
+     * Fills in the model from an array. Only the fields allowed in $fillable are accepted.
      *
      * @param array $attributes Attributes.
      * @return static
@@ -803,7 +779,7 @@ abstract class model implements JsonSerializable
     }
 
     /**
-     * Fills the model from an array of attributes, ignoring mass assignment.
+     * Fills in the model from an array, with any field. Never use it with data from a form.
      *
      * @param array $attributes Attributes.
      * @return static
@@ -818,7 +794,7 @@ abstract class model implements JsonSerializable
     }
 
     /**
-     * Allows a relation that carries a count or a join
+     * Is this a value that a query adds to the model without being a column (a count or a join)?
      * @param string $key
      * @return bool
      */
@@ -830,11 +806,11 @@ abstract class model implements JsonSerializable
     }
 
     /**
-     * Converts the model and its relations to an array.
-     * Stops infinite recursion with a depth limit and a set of visited hashes.
+     * Turns the model and its loaded relations into an array.
+     * It has a depth limit and skips a model that is already being converted, so it never runs forever.
      *
-     * @param int $depth Current conversion depth.
-     * @param array $visited Hashes already visited.
+     * @param int $depth Current level (0 is the first model).
+     * @param array $visited Models being converted at this moment.
      * @return array
      */
     public function to_array(int $depth = 0, array &$visited = []): array
@@ -849,14 +825,14 @@ abstract class model implements JsonSerializable
 
         $data = [];
 
-        // attributes
+        // Attributes
         foreach ($this->attributes as $key => $value) {
             if (!in_array($key, $this->hidden, true)) {
                 $data[$key] = $value;
             }
         }
 
-        // relations
+        // Relations
         foreach ($this->relations as $key => $value) {
             if (in_array($key, $this->hidden, true)) {
                 continue;
@@ -865,15 +841,15 @@ abstract class model implements JsonSerializable
             $data[$key] = $this->serialize_relation_value($value, $depth, $visited);
         }
 
-        // $visited holds only the current path (ancestors): it breaks cycles A → B → A,
-        // but the same model shared by several parents is still serialized.
+        // $visited has only the models above this one. That stops A → B → A from repeating
+        // forever, but the same model under several parents is still included.
         unset($visited[$hash]);
 
         return $data;
     }
 
     /**
-     * Starts a new static builder query.
+     * Starts a new query of this model.
      *
      * @return builder
      */
@@ -883,7 +859,7 @@ abstract class model implements JsonSerializable
     }
 
     /**
-     * Serializes the model for native json_encode.
+     * Called by json_encode() to know what to write for this model.
      *
      * @return mixed
      */
@@ -893,9 +869,9 @@ abstract class model implements JsonSerializable
     }
 
     /**
-     * Converts the model or its collections to a JSON string.
+     * Turns the model into JSON text.
      *
-     * @param int $options Flags for the native json_encode.
+     * @param int $options Flags of json_encode().
      * @return string
      */
     public function to_json(int $options = 0): string
@@ -909,7 +885,7 @@ abstract class model implements JsonSerializable
     }
 
     /**
-     * Whether the application is running in debug/strict mode.
+     * Is the application in debug mode?
      *
      * @return bool
      */
@@ -919,13 +895,13 @@ abstract class model implements JsonSerializable
     }
 
     /**
-     * Loads and applies the global settings from the environment.
+     * Reads the general settings of the models from the config.
      */
     public static function boot_config(): void
     {
         $debug = (bool) config("system.debug");
 
-        // Strict fill() in debug (fail early); lazy-load prevention too
+        // In debug mode, give an error for a field that fill() does not accept and for a relation loaded on access in a list
         static::$globalStrictMode         = $debug;
         static::$globalPreventLazyLoading = $debug;
     }

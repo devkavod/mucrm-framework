@@ -3,7 +3,8 @@
 namespace MUCRM\engine\support;
 
 /**
- * Password hashing (password_hash / password_verify).
+ * Turns passwords into a hash (a code that cannot be turned back into the password) and
+ * checks them.
  *
  *   $user->password = hash::make($password);
  *
@@ -12,19 +13,18 @@ namespace MUCRM\engine\support;
 class hash
 {
     /**
-     * Default hash algorithm.
-     * PASSWORD_DEFAULT currently uses bcrypt in PHP.
+     * How the hash is calculated: PHP's default (bcrypt).
      *
      * @var int|string
      */
     public const PASSWORD_ALGORITHM = PASSWORD_DEFAULT;
 
     /**
-     * Builds a secure hash from a string.
+     * Turns a password into a hash to store in the database.
      * Example: hash::make('password123')
      *
      * @param string $value
-     * @param array $options Extra options such as 'cost' (processing cost)
+     * @param array $options Extra options such as 'cost' (higher = slower to calculate and harder to guess)
      * @return string
      */
     public static function make(string $value, array $options = []): string
@@ -33,7 +33,7 @@ class hash
     }
 
     /**
-     * Checks whether the plaintext password matches the hash.
+     * Checks whether the typed password is the one behind the hash.
      * Example: hash::check('password123', $hashStoredInTheDatabase)
      *
      * @param string $value Password typed by the user
@@ -46,8 +46,8 @@ class hash
     }
 
     /**
-     * Checks whether the hash should be rebuilt.
-     * Useful if you later change the server's default algorithm or raise the cost.
+     * Tells whether the password should be stored again, because the way of calculating the hash
+     * or its cost changed since then.
      * Example: hash::needs_rehash($hashStoredInTheDatabase)
      *
      * @param string $hashedValue

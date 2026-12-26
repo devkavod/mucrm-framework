@@ -67,7 +67,7 @@ final class health
     /** @var array<string, array{check: callable, critical: bool}> */
     private static array $registered = [];
 
-    /** Database result for this run: the queue does not try the database again when it is down. */
+    /** Result of the database check in this run: when it is down, the queue check does not try it again. */
     private static ?array $databaseThisRun = null;
 
     /**
@@ -226,8 +226,8 @@ final class health
     }
 
     /**
-     * Does the database answer? true when it does, the error message when it does not,
-     * and null when the project uses no database (system.database.default empty). Also used by about.
+     * Does the database answer? Returns true, the error message, or null when the project uses no
+     * database (system.database.default empty). The about command also uses it.
      */
     public static function database(): bool|string|null
     {
@@ -240,7 +240,7 @@ final class health
 
             return true;
         } catch (\Throwable $e) {
-            // The connection wraps the PDO error; the useful message is the inner one.
+            // The connection wraps the database error in another one; the useful message is the one inside.
             return ($e->getPrevious() ?? $e)->getMessage();
         }
     }

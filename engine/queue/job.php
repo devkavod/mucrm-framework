@@ -6,7 +6,7 @@ use MUCRM\engine\support\log;
 use Throwable;
 
 /**
- * Base for queue jobs (queue_jobs table).
+ * Base class of the queue jobs: work that runs later, outside the page request.
  *
  *   class send_report_job extends job
  *   {
@@ -25,9 +25,9 @@ use Throwable;
  *   send_report_job::dispatch(['email' => 'admin@exemplo.com']);
  *
  * Jobs are run by php mucrm jobs:run and need to live in app/shared/jobs,
- * app/modules or the legacy MUCRM\Jobs namespace.
+ * app/modules or the MUCRM\Jobs namespace.
  *
- * Failures: the worker honors $tries and $backoff. Once the tries are used up, it
+ * Failures: the worker follows $tries and $backoff. Once the tries are used up, it
  * moves the job to queue_failed_jobs and calls failed(). $timeout is applied only
  * with the pcntl extension (Linux/macOS).
  */
@@ -46,8 +46,8 @@ abstract class job
     public int $tries = 3;
 
     /**
-     * Wait, in seconds, before each new attempt: the 1st item applies after the 1st
-     * failure, the 2nd after the 2nd, and so on; the last item applies to the rest.
+     * How long to wait, in seconds, before each new try: the 1st item is used after the 1st
+     * failure, the 2nd after the 2nd, and so on; the last item is used for all the others.
      *
      * @var list<int>
      */
@@ -55,8 +55,9 @@ abstract class job
 
     /**
      * Maximum run time, in seconds (0 = no limit). Applied only with the pcntl
-     * extension (Linux/macOS); without it, ignored. Keep it under 90s: after that the
-     * worker treats the reservation as abandoned and another worker may take the same job.
+     * extension (Linux/macOS); without it, the job is not interrupted. The worker holds the
+     * job for this long plus 30s (a day when it is 0), so no other worker takes it while it
+     * is running.
      */
     public int $timeout = 60;
 
@@ -66,26 +67,26 @@ abstract class job
     public string $queue = 'default';
 
     /**
-     * Does not queue if a job with the same signature() is already on the queue.
+     * When true, the job is not queued if one with the same signature() is already waiting.
      */
     public bool $unique = false;
 
     /**
-     * With $unique, also considers the data: jobs of the same class with different
-     * data are not treated as duplicates.
+     * With $unique, also compares the data: two jobs of the same class with different
+     * data can wait on the queue together.
      */
     public bool $uniqueByPayload = false;
 
     /**
-     * Next jobs in the chain (only the worker fills / consumes this).
-     * Each item: ['job' => FQCN, 'data' => array].
+     * Next jobs of the chain (only the worker fills in and reads this).
+     * Each item: ['job' => full class name, 'data' => array, 'options' => array (only if changed)].
      *
-     * @var list<array{job: class-string, data: array<string, mixed>}>|null
+     * @var list<array{job: class-string, data: array<string, mixed>, options?: array<string, mixed>}>|null
      */
     public ?array $chain = null;
 
     /**
-     * Id of the batch this job belongs to (filled by queue::batch).
+     * Id of the batch this job belongs to (filled in by queue::batch).
      */
     public ?string $batchId = null;
 
@@ -98,9 +99,9 @@ abstract class job
     }
 
     /**
-     * Cron expression for automatic scheduling by cron:run (e.g. '0 3 * * *',
+     * Cron expression that makes cron:run queue the job by itself (for example '0 3 * * *' or
      * '@daily'); null = runs only when dispatched. Only jobs in app/shared/jobs,
-     * app/modules/{modulo}/jobs (and the legacy app/Jobs folder) are scheduled.
+     * app/modules/{modulo}/jobs and app/Jobs are scheduled.
      */
     public function schedule(): ?string
     {
@@ -118,8 +119,8 @@ abstract class job
     }
 
     /**
-     * Dedup key used by $unique: the class, or, with $uniqueByPayload,
-     * a hash of the class plus the data.
+     * Text that $unique uses to find an equal job: the class name or, with
+     * $uniqueByPayload, a hash (short code) made from the class and the data.
      */
     public function signature(): string
     {
@@ -158,7 +159,8 @@ abstract class job
      *
      * @param array<string, mixed> $data  Job data.
      * @param int                  $delay Seconds until the job becomes available.
-     * @return bool false if the job is a duplicate ($unique) or the write fails.
+     * @return bool false if an equal job is already on the queue ($unique).
+     * @throws Throwable When the write fails or the data cannot become JSON.
      */
     public static function dispatch(
         array $data = [],

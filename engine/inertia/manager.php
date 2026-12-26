@@ -6,11 +6,13 @@ use MUCRM\engine\inertia\props\{always_prop, defer_prop, merge_prop, optional_pr
 use MUCRM\engine\support\{js_routes, request, url_manager, vite};
 
 /**
- * Server-side Inertia: shared props, asset version, root view, and responses.
+ * The server side of Inertia (pages in Vue or React that get their data from PHP). "Props" are
+ * the data each page receives. This class keeps the props sent to every page, the version of the
+ * build files, the root view (the HTML around the app), and creates the responses.
  *
  *   return inertia('users/Index', ['users' => user::all()]);
  *
- * Nothing to register: every page already gets errors, auth (one entry per
+ * Nothing to register: every page already receives errors, auth (one entry per
  * signed-in guard, e.g. auth.user and auth.admin), and app.name. What the app
  * sends on every page lives in config/inertia.php under 'shared':
  *
@@ -24,7 +26,7 @@ use MUCRM\engine\support\{js_routes, request, url_manager, vite};
  *   inertia()->share('cart', fn () => cart::summary());
  *   inertia()->share('auth.permissions', fn () => auth('admin')?->permissions());
  *
- * With no config: root view "app", version from the manifest.json hash.
+ * With no config: root view "app", and the version is a hash of the build's manifest.json.
  */
 final class manager
 {
@@ -45,15 +47,16 @@ final class manager
 
     private ?string $root_view = null;
 
-    /** @var array<string, mixed>|null Page object while the HTML response is rendering. */
+    /** @var array<string, mixed>|null Data of the page while its HTML is being produced. */
     private ?array $page = null;
 
+    /** The single object used during the whole request. */
     public static function instance(): self
     {
         return self::$instance ??= new self();
     }
 
-    /** Drops state (props, version, root view). Used between tests. */
+    /** Forgets everything (props, version, root view). Used between tests. */
     public static function flush(): void
     {
         self::$instance = null;
@@ -70,9 +73,9 @@ final class manager
     }
 
     /**
-     * Redirect status on an Inertia visit. A URL on another host becomes 409 +
-     * X-Inertia-Location (the client does window.location); a 302 after
-     * PUT/PATCH/DELETE becomes 303 so the client follows with GET.
+     * Status to use in a redirect of an Inertia visit. For another site it is 409 (with the
+     * X-Inertia-Location header, the browser leaves Inertia and opens it). After PUT, PATCH or
+     * DELETE it is 303, so the browser opens the new page with GET.
      */
     public static function redirect_status(string $url, int $status = 302): int
     {
@@ -108,9 +111,9 @@ final class manager
     // Configuration
 
     /**
-     * Props sent on every response, from anywhere in the app. Closures run only
-     * when the prop is included (after the handler). A dotted key nests inside
-     * another prop: share('auth.permissions', ...) becomes auth.permissions.
+     * Sends a prop to every page, from anywhere in the app. A closure runs only when the prop is
+     * really sent, after the handler. A key with a dot goes inside another prop:
+     * share('auth.permissions', ...) becomes auth.permissions.
      *
      * @param string|array<string, mixed> $key
      */
@@ -142,8 +145,8 @@ final class manager
     }
 
     /**
-     * One prop shared by the app, or all of them when no key is given
-     * (defaults excluded; see shared_props()).
+     * One prop shared by the app, or all of them with no key. The ones the framework sends by
+     * itself are not here; see shared_props().
      */
     public function get_shared(?string $key = null, mixed $default = null): mixed
     {
@@ -154,6 +157,7 @@ final class manager
         return array_key_exists($key, $this->shared) ? $this->shared[$key] : $default;
     }
 
+    /** Forgets the shared props and the ones removed with forget(). */
     public function flush_shared(): self
     {
         $this->shared    = [];
@@ -163,9 +167,8 @@ final class manager
     }
 
     /**
-     * Shared props as the page receives them: the defaults, config/inertia.php
-     * ('shared'), then inertia()->share() on top, with dotted keys nested inside
-     * the parent prop.
+     * Shared props as the page receives them: the framework's, then the ones in config/inertia.php
+     * ('shared'), then the ones from inertia()->share(). On a repeated name, the last one stays.
      *
      * @return array<string, mixed>
      */
@@ -179,7 +182,7 @@ final class manager
         return self::nest($props);
     }
 
-    /** .mucrm.php view that builds the first-visit HTML (config inertia.root_view, default: app). */
+    /** View (.mucrm.php) with the HTML of the first visit (config inertia.root_view, default: app). */
     public function set_root_view(string $view): self
     {
         $this->root_view = $view;
@@ -187,14 +190,15 @@ final class manager
         return $this;
     }
 
+    /** Name of the root view in use. */
     public function get_root_view(): string
     {
         return $this->root_view ?? (string) (self::config('inertia.root_view') ?: 'app');
     }
 
     /**
-     * Hash of public/build/manifest.json. When the client's hash differs, the
-     * next visit reloads the whole page with the new build's assets.
+     * Version of the build files: a hash of public/build/manifest.json. When the browser has another
+     * version, the next visit reloads the whole page to get the new files.
      */
     public function get_version(): string
     {
@@ -202,12 +206,13 @@ final class manager
     }
 
     /**
-     * On a GET Inertia visit with a different asset version, responds 409 so
-     * the client reloads the whole page (new assets).
+     * Does the browser have old build files? Only on a GET made by Inertia. The answer is then a
+     * 409, which makes the browser reload the whole page.
      *
-     * @param array<string, mixed>|null $server Defaults to $_SERVER.
+     * @param array<string, mixed>|null $server  Defaults to $_SERVER.
+     * @param string|null               $version Version of the page. Empty: get_version().
      */
-    public function version_conflict(?array $server = null): bool
+    public function version_conflict(?array $server = null, ?string $version = null): bool
     {
         $server ??= $_SERVER;
 
@@ -215,10 +220,15 @@ final class manager
             return false;
         }
 
-        return (string) ($server['HTTP_X_INERTIA_VERSION'] ?? '') !== $this->get_version();
+        // '*' accepts any version (test_case::get_inertia() sends it).
+        if (($server['HTTP_X_INERTIA_VERSION'] ?? '') === '*') {
+            return false;
+        }
+
+        return (string) ($server['HTTP_X_INERTIA_VERSION'] ?? '') !== ($version ?? $this->get_version());
     }
 
-    /** Full request URL (used by the version 409). */
+    /** Full URL of the request (sent with the 409 above). */
     public static function full_url(?array $server = null): string
     {
         $server ??= $_SERVER;
@@ -247,9 +257,9 @@ final class manager
     }
 
     /**
-     * { 'admin.access': true, 'product.create': false, ... }: permissions from
-     * app/permissions.php that depend only on the user, already resolved. Ones
-     * that take a model (product.edit, $product) stay out — send those with the item.
+     * { 'admin.access': true, 'product.create': false, ... }: the answers of the permissions that
+     * depend only on the user. The ones that need a model (product.edit, $product) are not here:
+     * send them together with the item.
      *
      * @return array<string, bool>|\stdClass
      */
@@ -304,8 +314,8 @@ final class manager
     }
 
     /**
-     * 'auth.admin' => x nests under auth: ['admin' => x]. If auth also exists,
-     * the two merge (the nested value resolves only when the prop is sent).
+     * Puts 'auth.admin' => x inside auth: ['admin' => x]. If auth already exists, the two are
+     * joined (the inner value is calculated only when the prop is sent).
      *
      * @param array<string, mixed> $props
      * @return array<string, mixed>
@@ -369,7 +379,7 @@ final class manager
     // Responses
 
     /**
-     * Inertia response: HTML on the first visit, JSON after that.
+     * Response for a page: HTML on the first visit, JSON on the next ones.
      *
      * @param string               $component Page, relative to pages/ ('users/Index')
      *                                        or from a module ('shop::admin/Index').
@@ -381,8 +391,8 @@ final class manager
     }
 
     /**
-     * Full visit (window.location) to the URL. Needed to leave Inertia (another
-     * site, a download, a page without Inertia). Without Inertia, a normal redirect.
+     * Opens the URL with a full page load. Use it to leave Inertia (another site, a download, a
+     * page without Inertia). On a request that is not from Inertia, it is a normal redirect.
      */
     public function location(string $url): never
     {
@@ -398,7 +408,7 @@ final class manager
         \MUCRM\engine\core\kernel::terminate();
     }
 
-    /** The next page sent clears the browser's encrypted history. */
+    /** Makes the browser delete the encrypted history when it receives the next page. */
     public function clear_history(): self
     {
         $_SESSION[self::CLEAR_HISTORY] = true;
@@ -406,7 +416,7 @@ final class manager
         return $this;
     }
 
-    /** Reads and consumes the clear_history() flag. */
+    /** Was clear_history() called? Reading it also turns it off. */
     public function pull_clear_history(): bool
     {
         $clear = !empty($_SESSION[self::CLEAR_HISTORY]);
@@ -416,8 +426,8 @@ final class manager
     }
 
     /**
-     * One-shot data for the next page (page.flash on the client). Unlike props,
-     * it does not stay in the browser history.
+     * Data for the next page only (page.flash in the browser), such as a "Saved!" message. Unlike
+     * a prop, it does not come back when the visitor uses the browser's back button.
      *
      *   inertia()->flash('toast', ['type' => 'success', 'text' => 'Saved!']);
      *   res()->to('users.index');
@@ -437,7 +447,7 @@ final class manager
     }
 
     /**
-     * Reads and consumes flash data (inertia()->flash() and res()->success()/error()/...).
+     * Returns the flash data (inertia()->flash(), res()->success(), res()->error()...) and deletes it.
      *
      * @return array<string, mixed>
      */
@@ -455,33 +465,33 @@ final class manager
         return $flash;
     }
 
-    // Special props
+    // Special props. A "partial reload" is when the page asks for only some props again.
 
-    /** Resolved only on a partial reload that asks for it. */
+    /** Sent only when the page asks for it in a partial reload. */
     public function optional(\Closure $callback): optional_prop
     {
         return new optional_prop($callback);
     }
 
-    /** Loaded right after the page appears; props in the same group arrive together. */
+    /** Loaded right after the page appears. Props of the same group come in one request. */
     public function defer(\Closure $callback, string $group = 'default'): defer_prop
     {
         return new defer_prop($callback, $group);
     }
 
-    /** Sent even on partial reloads that did not ask for it. */
+    /** Always sent, even in a partial reload that did not ask for it. */
     public function always(mixed $value): always_prop
     {
         return new always_prop($value);
     }
 
-    /** The client appends the value to what it already has. */
+    /** The browser adds the value to the end of what it already has, instead of replacing it. */
     public function merge(mixed $value): merge_prop
     {
         return new merge_prop($value);
     }
 
-    /** Like merge(), also merging nested objects. */
+    /** Like merge(), but also joins the objects inside the value. */
     public function deep_merge(mixed $value): merge_prop
     {
         return (new merge_prop($value))->deep_merge();
@@ -489,14 +499,14 @@ final class manager
 
     // Root view
 
-    /** @internal Used by response while rendering the HTML. */
+    /** @internal Used by response while it produces the HTML. */
     public function set_page(?array $page): void
     {
         $this->page = $page;
     }
 
     /**
-     * Initial page (JSON) and the element where the app mounts. Print it in the
+     * The data of the first page (JSON) and the element where the app appears. Print it in the
      * root view with inertia_root():
      *
      *   <script data-page="app" type="application/json">{...}</script>
@@ -508,7 +518,7 @@ final class manager
             throw new \RuntimeException('inertia_root() só pode ser usado na root view do Inertia.');
         }
 
-        // JSON_HEX_TAG turns < and > into \u003C/\u003E so the JSON cannot close the <script>.
+        // JSON_HEX_TAG writes < and > as \u003C and \u003E, so the data cannot close the <script> tag.
         $json = json_encode(
             response::encode_page($this->page),
             JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP

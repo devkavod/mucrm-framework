@@ -5,11 +5,13 @@ namespace MUCRM\engine\support;
 use RuntimeException;
 
 /**
- * Symmetric AES-256-CBC encryption with HMAC-SHA256 (encrypt-then-MAC).
+ * Encrypts and decrypts data with the application key (AES-256-CBC). The result also carries
+ * an HMAC-SHA256: a signature that shows if someone changed the text. A changed text is refused.
  *
- * The key is system.app_key (see app_key): always encrypt with the current one and
- * decrypt by trying the current one, then the previous ones (APP_PREVIOUS_KEYS). After
- * php mucrm key:rotate, what was encrypted before stays readable; what is rewritten uses the new key.
+ * The key is system.app_key (see app_key). The current key always encrypts. To decrypt, the
+ * current one is tried first, then the previous ones (APP_PREVIOUS_KEYS). After
+ * php mucrm key:rotate, what was encrypted before can still be read, and what is written again
+ * uses the new key.
  *
  * Usage:
  *   crypt::encrypt(['cpf' => '123.456.789-09']);
@@ -19,18 +21,18 @@ use RuntimeException;
  *   crypt::is_current($payload);    // already on the current key?
  *   crypt::reencrypt($payload);     // decrypt with the old key and encrypt with the current one
  *
- * A project with no app_key keeps the old fixed key (the same in every project, which
- * does not really protect anything): generate one with php mucrm key:generate.
+ * Without an app_key, encrypting throws an error: generate one with php mucrm key:generate.
+ * Old data written without a key is read by putting 'legacy' in APP_PREVIOUS_KEYS.
  */
 class crypt
 {
     private const CIPHER = 'AES-256-CBC';
 
     /**
-     * Encrypts a value (arrays and objects are serialized automatically).
+     * Encrypts any value. Arrays and objects are turned into text first (serialize).
      *
      * @param mixed $value
-     * @throws RuntimeException
+     * @throws RuntimeException When there is no app_key.
      */
     public static function encrypt(mixed $value): string
     {
@@ -38,19 +40,25 @@ class crypt
     }
 
     /**
-     * Decrypts a payload produced by encrypt().
+     * Decrypts what encrypt() returned.
      *
-     * @throws RuntimeException
+     * @throws RuntimeException When the text was changed or no key opens it.
      */
     public static function decrypt(string $payload): mixed
     {
-        return unserialize(self::decrypt_string($payload));
+        [$value, $key] = self::open($payload);
+
+        // Everybody knows the old fixed key, so anyone could have written this data: never create
+        // objects from it.
+        $trusted = $key !== app_key::material(app_key::legacy());
+
+        return unserialize($value, ['allowed_classes' => $trusted]);
     }
 
     /**
-     * Encrypts a plain string (no serialize), with the current key.
+     * Encrypts text as it is, with the current key.
      *
-     * @throws RuntimeException
+     * @throws RuntimeException When there is no app_key.
      */
     public static function encrypt_string(string $value): string
     {
@@ -85,12 +93,22 @@ class crypt
     }
 
     /**
-     * Decrypts a payload produced by encrypt_string(), with the current key or a
-     * previous one.
+     * Decrypts what encrypt_string() returned, with the current key or a previous one.
      *
-     * @throws RuntimeException
+     * @throws RuntimeException When the text was changed or no key opens it.
      */
     public static function decrypt_string(string $payload): string
+    {
+        return self::open($payload)[0];
+    }
+
+    /**
+     * Decrypts and also tells which key worked.
+     *
+     * @return array{0: string, 1: string} Decrypted text and the key (32 bytes).
+     * @throws RuntimeException
+     */
+    private static function open(string $payload): array
     {
         [$iv, $raw, $mac] = self::parse($payload);
 
@@ -106,12 +124,12 @@ class crypt
             throw new RuntimeException('MUCRM Crypt: falha ao descriptografar.');
         }
 
-        return $decrypted;
+        return [$decrypted, $key];
     }
 
     /**
-     * Was the payload encrypted with the current key? false for a previous key or an
-     * invalid payload. Use it to find what still needs rewriting after a rotation.
+     * Tells whether the text was encrypted with the current key. false for a previous key or an
+     * invalid text. Use it to find what still has to be encrypted again after key:rotate.
      */
     public static function is_current(string $payload): bool
     {
@@ -125,8 +143,8 @@ class crypt
     }
 
     /**
-     * Decrypts (with any accepted key) and encrypts again with the current one. A payload
-     * already on the current key comes back unchanged, with no write cost.
+     * Decrypts with any accepted key and encrypts again with the current one. A text already on
+     * the current key comes back unchanged, so there is nothing to save.
      *
      * @throws RuntimeException
      */
@@ -140,7 +158,8 @@ class crypt
     }
 
     /**
-     * One-way HMAC with the current key.
+     * Makes a one-way code (HMAC) of the value with the current key: the same value always gives
+     * the same code, and the code cannot be turned back into the value.
      * Example: crypt::make('value')
      */
     public static function make(string $value): string
@@ -149,8 +168,7 @@ class crypt
     }
 
     /**
-     * Compares a plaintext value with an HMAC produced by make(), using the current key
-     * or a previous one.
+     * Tells whether a value matches a code from make(), with the current key or a previous one.
      */
     public static function check(string $value, string $hashedValue): bool
     {
@@ -164,43 +182,41 @@ class crypt
     }
 
     /**
-     * Binary key (32 bytes) used to encrypt: the current app_key or, without one, the old fixed key.
+     * Returns the key used to encrypt, as 32 bytes.
+     *
+     * @throws RuntimeException Without system.app_key.
      */
     protected static function encryption_key(): string
     {
-        return app_key::material(app_key::current() ?? app_key::legacy());
+        return app_key::material(app_key::require_current('A criptografia (crypt)'));
     }
 
     /**
-     * Binary keys accepted for decrypting, in order: current, then previous. With no app_key,
-     * the old fixed key and the previous ones.
+     * Returns the keys accepted for decrypting, as 32 bytes each: the current one, then the previous ones.
      *
      * @return list<string>
      */
     protected static function decryption_keys(): array
     {
-        $keys = app_key::current() === null
-            ? array_merge([app_key::legacy()], app_key::previous())
-            : app_key::all();
-
-        return array_values(array_unique(array_map([app_key::class, 'material'], $keys)));
+        return array_values(array_unique(array_map([app_key::class, 'material'], app_key::all())));
     }
 
     /**
-     * Kept for anyone who extended the class: the current binary key.
+     * Returns the current key. For classes that extend this one and call key().
      */
     protected static function key(): string
     {
         return self::encryption_key();
     }
 
+    /** Calculates the HMAC-SHA256 signature of the text with the key. */
     protected static function hash(string $value, string $key): string
     {
         return hash_hmac('sha256', $value, $key);
     }
 
     /**
-     * The key whose HMAC matches, or null.
+     * Finds the key that made this signature ($mac), or null when none did.
      */
     private static function key_for(string $data, string $mac): ?string
     {
@@ -214,10 +230,10 @@ class crypt
     }
 
     /**
-     * IV, ciphertext, and MAC of the payload.
+     * Splits the encrypted text into its parts.
      *
-     * @return array{0: string, 1: string, 2: string}
-     * @throws RuntimeException
+     * @return array{0: string, 1: string, 2: string} IV (random start value), encrypted data, and signature.
+     * @throws RuntimeException When the text is not in the expected format.
      */
     private static function parse(string $payload): array
     {

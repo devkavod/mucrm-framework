@@ -15,12 +15,13 @@ use MUCRM\engine\support\url_manager;
  *
  * Without a confirmed email: on the site, redirect to 'verification.notice' (the
  * "confirm your email" page from make:auth); on the API or a JSON request, 403.
- * With no login, authentication middleware decides.
+ * With nobody logged in, it lets the request through: checking the login is another middleware's job.
  */
 class verified extends middleware
 {
     protected string $alias = 'verified';
 
+    /** Lets the request through when the user confirmed the email. */
     public function handle(string $guard = 'user'): bool
     {
         $guard = $guard !== '' ? $guard : 'user';
@@ -30,8 +31,7 @@ class verified extends middleware
             return true;
         }
 
-        $path      = url_manager::request_path();
-        $wantsJson = $path === '/api' || str_starts_with($path, '/api/')
+        $wantsJson = url_manager::is_api_path()
             || (function_exists('request') && request()->expects_json());
 
         if ($wantsJson || !url_manager::has_route('verification.notice')) {

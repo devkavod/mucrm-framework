@@ -10,9 +10,10 @@ use MUCRM\http\handler;
  */
 class locale_handler extends handler
 {
+    /** Saves the language in the session, when it is one of the site's, and goes back to the page. */
     public function switch(string $locale): void
     {
-        $return = intended_url(route('home'));
+        $return = intended_url(to('home'));
 
         if (!translator::is_valid_locale($locale) || !in_array($locale, translator::available_locales(), true)) {
             redirect($return);

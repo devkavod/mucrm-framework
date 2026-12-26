@@ -26,6 +26,22 @@ class module_migrations_test extends console_case
         $this->assertStringContainsString("'mm_posts'", (string) file_get_contents($files[0]));
     }
 
+    public function test_migrations_created_in_the_same_second_keep_their_order(): void
+    {
+        // "zebras" vem depois de "avisos" no alfabeto, mas foi criada antes.
+        foreach (['zebras', 'mudas', 'avisos'] as $table) {
+            [$code, $output] = $this->run_command(make_migration_command::class, 'make:migration', "--create={$table}", '--module=mm_order');
+            $this->assertSame(0, $code, $output);
+        }
+
+        $files = array_map('basename', glob(base_path('app/modules/mm_order/migrations') . '/*.php'));
+        sort($files);
+
+        $this->assertStringEndsWith('_create_zebras_table.php', $files[0]);
+        $this->assertStringEndsWith('_create_mudas_table.php', $files[1]);
+        $this->assertStringEndsWith('_create_avisos_table.php', $files[2]);
+    }
+
     public function test_make_migration_rejects_module_and_path(): void
     {
         [$code, $output] = $this->run_command(make_migration_command::class, 'make:migration', '--create=x', '--module=mm_blog', '--path=db');

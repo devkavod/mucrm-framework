@@ -5,19 +5,22 @@ namespace MUCRM\engine\http;
 use MUCRM\engine\support\url_manager;
 
 /**
- * CORS: lets a front end on another domain (Vue app, mobile app, partner portal) call the API.
+ * CORS: rules that let a page on another domain (Vue app, mobile app, partner portal) call the API.
+ * Without them, the browser blocks the call.
  *
  * Configured in config/cors.php (php mucrm publish:cors). Without the file, or with
  * 'paths' empty, nothing changes. The kernel handles it before the router:
  *
- *   - preflight (OPTIONS with Origin and Access-Control-Request-Method) on paths in
- *     'paths' returns 204 with the headers, without reaching the handler or middleware;
+ *   - before some calls the browser asks for permission with an OPTIONS request (the
+ *     "preflight"). On the paths in 'paths' it gets a 204 with the headers, and neither the
+ *     handler nor the middleware runs;
  *   - on the other requests to those paths, the headers are added to the response.
  *
- * An origin not on the list does not get Access-Control-Allow-Origin (the browser blocks it).
- * With 'supports_credentials' => true, the origin is echoed back: never '*'.
+ * An origin (address of a site) that is not on the list does not get Access-Control-Allow-Origin,
+ * and the browser blocks the call. With 'supports_credentials' => true (cookies allowed), the
+ * header carries the origin itself, never '*'.
  *
- * The 'cors' middleware applies the same policy on a route outside 'paths'.
+ * The 'cors' middleware applies the same rules on a route outside 'paths'.
  */
 final class cors
 {
@@ -85,7 +88,7 @@ final class cors
         $method    = strtoupper((string) ($server['REQUEST_METHOD'] ?? 'GET'));
         $preflight = $method === 'OPTIONS' && !empty($server['HTTP_ACCESS_CONTROL_REQUEST_METHOD']);
 
-        // Vary: a cache (CDN, browser) must not serve one origin's response to another.
+        // Vary tells caches (CDN, browser) not to give one origin's response to another.
         $headers = ['Vary' => $preflight ? 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers' : 'Origin'];
 
         if (!self::origin_allowed($origin, $settings['allowed_origins'])) {
@@ -147,7 +150,7 @@ final class cors
     {
         if (!headers::sent()) {
             foreach ($result['headers'] as $name => $value) {
-                // Vary is appended to what is already there; the others replace.
+                // Vary is added to the one that already exists; the other headers replace the old value.
                 headers::set($name . ': ' . $value, $name !== 'Vary');
             }
 
@@ -207,7 +210,7 @@ final class cors
             }
 
             if (str_contains($entry, '*')) {
-                // The wildcard covers only that part of the host: 'https://*.example.com' does not accept 'https://example.com.evil.io'.
+                // '*' covers only that part of the address: 'https://*.example.com' does not accept 'https://example.com.evil.io'.
                 $regex = '#^' . str_replace('\*', '[a-z0-9-]+(\.[a-z0-9-]+)*', preg_quote($entry, '#')) . '$#';
 
                 if (preg_match($regex, $origin)) {

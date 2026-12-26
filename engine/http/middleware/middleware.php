@@ -25,8 +25,8 @@ abstract class middleware
     protected string $alias = '';
 
     /**
-     * Runs the check. Return false to stop the request (answer or redirect
-     * first, e.g. res()->to('/')).
+     * Runs before the route. Return true to continue, or false to stop the request (send an answer
+     * or a redirect first, e.g. res()->to('/')).
      */
     abstract public function handle(): bool;
 

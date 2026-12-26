@@ -5,15 +5,17 @@ namespace MUCRM\engine\console;
 use MUCRM\engine\support\lang_compiler;
 
 /**
- * lang:build — optional: compiles language catalogs (same as the Vite plugin).
+ * lang:build — turns the language files (lang/) into JavaScript files for the pages.
  *
- * Prefer `npm run build` / `npm run dev`: the mucrm() plugin compiles automatically.
+ * You rarely need it: npm run dev and npm run build already do it.
  *
  *   php mucrm lang:build
  */
 final class lang_build_command
 {
     /**
+     * Runs the command and returns the exit code: 0 when all went well.
+     *
      * @param list<string> $argv
      */
     public function handle(array $argv, output $out): int

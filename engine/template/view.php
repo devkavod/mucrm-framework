@@ -3,7 +3,7 @@
 namespace MUCRM\engine\template;
 
 /**
- * Renders .mucrm.php views, with layouts and content stacks.
+ * Produces the HTML of .mucrm.php views, with layouts and lists of styles and scripts (stacks).
  *
  *   view::render('news.index', ['news' => $news]);                  // no layout
  *   view::render('news.index', ['news' => $news], '_layouts.app');  // with a layout
@@ -11,15 +11,15 @@ namespace MUCRM\engine\template;
  * A view 'news.index' is looked up, in this order, in: the module (when the view
  * belongs to one: views/news/index.mucrm.php, then views/php/news/index.mucrm.php),
  * themes/{active theme}/news/index.mucrm.php, themes/{active theme}/php/news/index.mucrm.php,
- * the same under the default theme, themes/... (shared folders), and the engine's
- * internal views (interval/views). .mucrm.php views live at the theme root (and in
- * views/ on a module); the php/ folder is read for projects created in 2.3 through 2.5.
+ * the same under the default theme, themes/... (shared folders), and the views that come with
+ * the framework (interval/views). .mucrm.php views live at the theme root (and in
+ * views/ on a module); a php/ folder is also read.
  *
  * The layout receives the view HTML in $content.
  */
 final class view
 {
-    /** Folder read for compatibility (2.3 through 2.5); views live at the theme root and in views/ on a module. */
+    /** A folder that is also read; views normally live at the theme root and in views/ on a module. */
     public const PHP_FOLDER = 'php';
 
     private static ?string $layoutPath = null;
@@ -34,19 +34,19 @@ final class view
 
     private static int $renderDepth = 0;
 
-    /** On when the theme error page failed: errors.* comes only from the engine. */
+    /** true after the theme's error page failed: from then on, only the framework's error pages are used. */
     private static bool $engineErrors = false;
 
     /**
      * Sets the layout that wraps the view.
      *
-     * Called inside the view, like Blade's @extends, it wraps that view and wins
-     * over the handler's layout. Variables passed here reach the layout and win
-     * over the ones the view received:
+     * Called inside the view, it is the layout of that view, even if the handler chose another one.
+     * The variables passed here go to the layout and replace the ones with the same name that the
+     * view received:
      *
      *   <?php layout('errors.minimal', ['title' => 'Page not found', 'code' => 404]); ?>
      *
-     * Called outside a view, it applies to the next render.
+     * Called outside a view, it is used by the next view.
      *
      * @param string               $path Layout name (e.g. '_layouts.app').
      * @param array<string, mixed> $data Extra layout variables.
@@ -67,7 +67,7 @@ final class view
         }
     }
 
-    /** Content stacked so far, one item per line. */
+    /** Everything added to the stack so far, one item per line. */
     public static function stack(string $name): string
     {
         return implode("\n", self::$stacks[$name] ?? []);
@@ -111,8 +111,8 @@ final class view
             self::$layoutData = [];
         }
 
-        // On a view included inside another (e.g. view('_components.menu')), the layout
-        // the outer view already declared stays put: it belongs to that view, not this one.
+        // A view printed inside another (e.g. view('_components.menu')) does not change the layout
+        // that the outer view already chose.
         $outerLayout      = [self::$layoutPath, self::$layoutData];
         self::$layoutPath = null;
         self::$layoutData = [];
@@ -122,17 +122,22 @@ final class view
         $viewName       = is_file($viewInput) ? $viewInput : self::prepare_view_name($viewInput);
 
         self::$renderDepth++;
+        $level = ob_get_level();
 
         try {
             $viewPath = is_file($viewName) ? $viewName : self::resolve($viewName);
-            extract($data, EXTR_SKIP);
 
             ob_start();
+            self::include_view($viewPath, $data);
 
-            include $viewPath;
+            // If the view opened an output buffer and forgot to close it, its content goes to the page.
+            while (ob_get_level() > $level + 1) {
+                ob_end_flush();
+            }
+
             $html = (string) ob_get_clean();
 
-            // layout() called inside this view: it wraps this view, in place of the outer layout.
+            // layout() was called inside this view: use that layout.
             if (self::$layoutPath !== null) {
                 $wrapLayout       = self::$layoutPath;
                 $wrapData         = array_merge($wrapData, $data, self::$layoutData);
@@ -151,6 +156,11 @@ final class view
                 'content_for_layout' => $html,
             ]));
         } finally {
+            // The view failed halfway: discard what it printed, so it does not appear in the next response.
+            while (ob_get_level() > $level) {
+                ob_end_clean();
+            }
+
             [self::$layoutPath, self::$layoutData] = $outerLayout;
             self::$renderDepth--;
 
@@ -164,16 +174,34 @@ final class view
     }
 
     /**
-     * Error page, Laravel-style:
+     * Runs the view file with only its own variables, plus $data with all of them (unless
+     * one of them is already called 'data').
+     *
+     * @param array<string, mixed> $__data
+     */
+    private static function include_view(string $__path, array $__data): void
+    {
+        // EXTR_SKIP: data with a variable called '__path' cannot change the file that is included.
+        extract($__data, EXTR_SKIP);
+
+        if (!array_key_exists('data', $__data)) {
+            $data = $__data;
+        }
+
+        include $__path;
+    }
+
+    /**
+     * HTML of the error page, chosen in this order:
      *
      * - the errors.{code} view (404, 500...); without it, errors.4xx or errors.5xx;
-     * - the theme's wins over the engine's (php mucrm publish:view errors.404, or
-     *   publish:view errors to copy them all). The engine's use the errors.minimal
-     *   layout: publishing just that one changes the look of all of them;
-     * - if the theme's fails (e.g. its layout queries a database that is down), the engine's are used;
+     * - the theme's page is used before the framework's (php mucrm publish:view errors.404, or
+     *   publish:view errors to copy them all). The framework's pages use the errors.minimal
+     *   layout: copying only that one changes the look of all of them;
+     * - if the theme's page fails (e.g. it needs a database that is down), the framework's is used;
      * - with debug on (config/system.php), a 500 shows the engine's debug screen,
-     *   with the message, the file, and the stack trace;
-     * - if everything fails, a plain HTML snippet is returned.
+     *   with the message, the file, and the list of calls that led to the error;
+     * - if everything fails, a simple HTML text is returned.
      *
      * The view receives $code, plus $data.
      *
@@ -204,7 +232,7 @@ final class view
             try {
                 return self::render(self::error_view($code), $data);
             } catch (\Throwable) {
-                // The theme view failed: try again with only the engine views.
+                // The theme's page failed: try again only with the framework's pages.
                 while (ob_get_level() > $level) {
                     ob_end_clean();
                 }
@@ -308,6 +336,9 @@ final class view
         }
 
         $candidates = array_values(array_filter(array_unique([
+            // Only the name: 'dashboard' is themes/{theme}/_layouts/dashboard.mucrm.php, even when the
+            // theme also has a page called dashboard.
+            preg_match('/^[A-Za-z0-9_-]+$/', $layout) === 1 ? '_layouts.' . $layout : null,
             $layout,
             self::alternate_layout_path($layout),
             $layout === 'layout-default' ? '_layouts.app' : null,
@@ -331,7 +362,8 @@ final class view
     }
 
     /**
-     * Accepts layouts.app and _layouts.app (and the same under panels.admin.*).
+     * Another place to look for the layout: with '_' or without it (layouts.app and _layouts.app,
+     * and the same under panels.admin.*).
      */
     private static function alternate_layout_path(string $layout): ?string
     {
@@ -363,12 +395,12 @@ final class view
             }
         };
 
-        // The theme error page failed (render_error): errors.* from the engine only, layout included.
+        // The theme's error page failed (render_error): use only the framework's errors.* and layout.
         if (self::$engineErrors && preg_match('#^errors[./]#', $view) === 1) {
             return [self::interval_view_path($view)];
         }
 
-        // Explicit module prefix: hall_fame.compact, shop.admin.index
+        // The name starts with a module: hall_fame.compact, shop.admin.index
         if ($slug = self::extract_module_slug($view)) {
             $relative = self::strip_module_prefix($view, $slug);
             self::push_module_view_candidates($push, $slug, $relative);
@@ -387,7 +419,7 @@ final class view
             return array_values(array_unique($paths));
         }
 
-        // The theme root and, for compatibility (2.3 through 2.5), themes/{theme}/php/.
+        // The theme root, and also themes/{theme}/php/.
         foreach (self::theme_candidates() as $theme) {
             $push(self::theme_view_path($theme, $view));
             $push(self::theme_view_path($theme, self::PHP_FOLDER . '.' . $view));
@@ -395,7 +427,7 @@ final class view
 
         $push(self::shared_theme_path($view));
 
-        // Engine internal views (pagination, errors, layout-default, …)
+        // Views that come with the framework (pagination, errors, layout-default, …)
         $push(self::interval_view_path($view));
 
         if ($slug = self::module_from_including_file()) {
@@ -406,8 +438,8 @@ final class view
     }
 
     /**
-     * Shared folder at the themes/ root (mails, panels, gates, …).
-     * Any directory under themes/{name}/ that is not the active theme from config.
+     * Is it in a shared folder of themes/ (mails, panels, gates, …)? That is any folder of themes/
+     * that is not the theme in use.
      */
     private static function is_shared_theme_view(string $view): bool
     {
@@ -421,7 +453,7 @@ final class view
             return false;
         }
 
-        // The active theme (system.theme) does not count as a shared folder
+        // The theme in use (system.theme) is not a shared folder
         foreach (self::theme_candidates() as $theme) {
             if (strtolower($theme) === $first) {
                 return false;
@@ -438,8 +470,8 @@ final class view
      */
     private static function push_module_view_candidates(callable $push, string $moduleSlug, string $relative): void
     {
-        // The module view in the theme wins: themes/{theme}/modules/{module}/ and, for
-        // compatibility (2.3 through 2.5), themes/{theme}/php/modules/{module}/.
+        // The theme's version of a module view comes first: themes/{theme}/modules/{module}/, and also
+        // themes/{theme}/php/modules/{module}/.
         foreach (self::theme_candidates() as $theme) {
             foreach (['modules', self::PHP_FOLDER . '/modules'] as $folder) {
                 if (self::theme_has_modules_override($theme, $folder)) {
@@ -448,7 +480,7 @@ final class view
             }
         }
 
-        // Otherwise the module's own: app/modules/{module}/views/ and, for compatibility, views/php/.
+        // Then the module's own view: app/modules/{module}/views/, and also views/php/.
         $push(self::module_view_path($moduleSlug, $relative));
         $push(self::module_view_path($moduleSlug, self::PHP_FOLDER . '.' . $relative));
     }
@@ -560,7 +592,7 @@ final class view
     /**
      * Internal views: {engine}/interval/views/pagination/default.mucrm.php, and so on.
      *
-     * Resolved from the engine itself, which may live in app/engine (a folder)
+     * The path starts from this file, because the framework may be in app/engine (a folder)
      * or in vendor/ (a Composer package).
      */
     private static function interval_view_path(string $view): string
@@ -586,7 +618,7 @@ final class view
 
     /**
      * Absolute path at the project root (themes/, storage/, …).
-     * Preference: base_path → MUCRM_ROOT → dirname(MUCRM_APP_PATH).
+     * The root comes from base_path; without it, from MUCRM_ROOT, and then from MUCRM_APP_PATH.
      */
     private static function project_path(string $relative): string
     {
@@ -605,8 +637,8 @@ final class view
     }
 
     /**
-     * Active public theme and, when it is a different one, default as the fallback.
-     * The same order used to resolve .mucrm.php views.
+     * Theme in use and, after it, the default theme, where a missing view is looked for.
+     * .mucrm.php views are searched in this same order.
      *
      * @return list<string>
      */
@@ -618,7 +650,9 @@ final class view
     /** @return list<string> */
     private static function theme_candidates(): array
     {
-        $active = (string) (function_exists('config') ? config('system.theme') : 'default');
+        // The config class and not the config() function: publish:stack and the make: commands run
+        // without starting the framework, when the function does not exist yet.
+        $active = (string) \MUCRM\engine\core\config::get('system.theme');
 
         if ($active === '') {
             $active = 'default';

@@ -6,13 +6,16 @@ use MUCRM\engine\support\lang_compiler;
 use MUCRM\engine\support\translator;
 
 /**
- * lang:clear — removes public/build/lang (+ assets/lang) and flushes the translator cache.
+ * lang:clear — deletes the language files made for JavaScript (public/build/lang and
+ * public/build/assets/lang) and forgets the texts already loaded.
  *
  *   php mucrm lang:clear
  */
 final class lang_clear_command
 {
     /**
+     * Runs the command and returns the exit code: 0 when all went well.
+     *
      * @param list<string> $argv
      */
     public function handle(array $argv, output $out): int

@@ -11,7 +11,7 @@ use MUCRM\engine\support\request;
 use MUCRM\engine\support\request_context;
 
 /**
- * One row of the audit trail (audits table): who changed what, when and from where.
+ * One row of the change history (audits table): who changed what, when and from where.
  *
  * Rows are written by the auditable trait; the app only reads them:
  *
@@ -19,7 +19,7 @@ use MUCRM\engine\support\request_context;
  *       $audit->event;          // created, updated, deleted, restored, anonymized
  *       $audit->changes();      // ['limite_credito' => ['antes' => '5000.00', 'depois' => '7500.00']]
  *       $audit->user;           // who did it (the user model), or null
- *       $audit->ip;             // real IP (honors trusted proxies)
+ *       $audit->ip;             // the visitor's IP, even behind a trusted proxy
  *       $audit->request_id;     // the same one as that request's log
  *       $audit->created_at;
  *   }
@@ -41,7 +41,7 @@ class audit extends model
     /** Value that replaces personal data removed by anonymization. */
     public const ANONYMIZED = '[anonimizado]';
 
-    /** Value stored in place of an encrypted-cast field: shows it changed without exposing it. */
+    /** Stored in place of an encrypted field: shows that it changed without showing the value. */
     public const ENCRYPTED = '[cifrado]';
 
     protected string $table = 'audits';
@@ -56,13 +56,13 @@ class audit extends model
     /** true inside audit::without_auditing(). */
     private static bool $paused = false;
 
-    /** Author pinned by audit::as_user() (command, job). */
+    /** Author set by audit::as_user() (command, job). */
     private static ?object $actingUser = null;
 
     /** true while audit::as_user() is active (the author may be null on purpose). */
     private static bool $actingSet = false;
 
-    /** @var (callable(): ?object)|null */
+    /** @var (callable(): ?object)|null Function that finds the author (see resolve_user_using()). */
     private static $userResolver = null;
 
     public function __construct(array $attributes = [], bool $exists = false)
@@ -90,7 +90,7 @@ class audit extends model
     }
 
     /**
-     * Changed fields, with the before and the after.
+     * Changed fields, with the value before and the value after.
      *
      * @return array<string, array{antes: mixed, depois: mixed}>
      */
@@ -168,7 +168,7 @@ class audit extends model
     }
 
     /**
-     * Runs the callback with a fixed author: a command or job acting on someone's behalf.
+     * Runs the callback with a chosen author, for a command or job that works on someone's behalf.
      *
      *   audit::as_user($operador, fn () => $importacao->processar());
      */
@@ -189,7 +189,7 @@ class audit extends model
     }
 
     /**
-     * Changes how the author is found (another guard, the job's user). null goes back to the default.
+     * Changes how the author is found (the job's user, for example). null goes back to the default.
      *
      * @param (callable(): ?object)|null $resolver
      */
@@ -199,8 +199,8 @@ class audit extends model
     }
 
     /**
-     * Author of the change: as_user(), the app resolver, the API token's user or
-     * the user logged in on the session. Outside a request, null.
+     * Author of the change. Looks, in this order, at: as_user(), the function given to
+     * resolve_user_using(), the API token's user and the logged in user. Outside a request, null.
      */
     public static function current_user(): ?object
     {
@@ -224,7 +224,7 @@ class audit extends model
             return $apiUser;
         }
 
-        // Only reads the session if it already exists: auditing does not start a session.
+        // Only reads the session if it is already open: auditing never opens one.
         if (isset($_SESSION) && is_array($_SESSION) && isset($_SESSION['user_id'])) {
             $user = \MUCRM\engine\support\auth\auth::user('user');
 
@@ -235,7 +235,7 @@ class audit extends model
     }
 
     /**
-     * Replaces field values in this record's audits with the anonymized marker.
+     * Replaces field values in this record's audits with '[anonimizado]'.
      * Without $fields, replaces all of them. Returns how many rows changed.
      *
      * @param list<string>|null $fields
@@ -267,8 +267,8 @@ class audit extends model
     }
 
     /**
-     * model:prune deletes audits older than system.audit.retention_days.
-     * With no retention configured, nothing is deleted.
+     * The rows that model:prune deletes: older than system.audit.retention_days.
+     * Without that setting, nothing is deleted.
      */
     public function prunable(): builder
     {
@@ -290,6 +290,8 @@ class audit extends model
     }
 
     /**
+     * Replaces the values with '[anonimizado]', all of them or only those in $fields.
+     *
      * @param mixed             $values
      * @param list<string>|null $fields
      * @return mixed
@@ -309,7 +311,7 @@ class audit extends model
         return $values;
     }
 
-    /** Is there an HTTP request in this process (or one from test_case)? */
+    /** Is this process answering an HTTP request (or one simulated by a test)? */
     private static function in_request(): bool
     {
         return PHP_SAPI !== 'cli' || kernel::running_in_process();

@@ -9,7 +9,7 @@ use MUCRM\engine\eloquent\relations\collection;
 use MUCRM\engine\template\view;
 
 /**
- * Paginated result, returned by paginate().
+ * One page of results, returned by paginate().
  *
  *   $news = news::query()->order_by('id', 'desc')->paginate(10);
  *
@@ -32,7 +32,7 @@ class pagination implements IteratorAggregate, Countable
 
     /**
      * @param mixed $items       Items on this page (collection or array).
-     * @param int   $total       Total records across all pages.
+     * @param int   $total       Number of records in all the pages.
      * @param int   $perPage     Items per page.
      * @param int   $currentPage Current page (starting at 1).
      */
@@ -52,7 +52,7 @@ class pagination implements IteratorAggregate, Countable
 
     /**
      * Lets you use the object directly in foreach.
-     * Example: foreach ($amors as $amor)
+     * Example: foreach ($news as $item)
      */
     public function getIterator(): ArrayIterator
     {
@@ -60,7 +60,7 @@ class pagination implements IteratorAggregate, Countable
     }
 
     /**
-     * Lets you use count($pagination).
+     * Lets you use count($pagination): the number of items on this page.
      */
     public function count(): int
     {
@@ -68,7 +68,7 @@ class pagination implements IteratorAggregate, Countable
     }
 
     /**
-     * Whether there are more pages.
+     * Is there a next page?
      */
     public function has_more_pages(): bool
     {
@@ -101,7 +101,7 @@ class pagination implements IteratorAggregate, Countable
     }
 
     /**
-     * Returns the page numbers.
+     * Returns the page numbers to show in the links.
      * @return array<int|string>
      */
     public function get_page_numbers(): array
@@ -141,10 +141,10 @@ class pagination implements IteratorAggregate, Countable
     }
 
     /**
-     * Returns the pagination links.
+     * Returns the HTML with the links to the pages.
      *
-     * No argument → {engine}/interval/views/pagination/default.mucrm.php
-     * With a name → themes/{theme}/pagination/{name}.mucrm.php (or interval)
+     * Without a name → {engine}/interval/views/pagination/default.mucrm.php
+     * With a name → themes/{theme}/pagination/{name}.mucrm.php (or the interval folder)
      */
     public function links(?string $view = null): string
     {
@@ -166,7 +166,7 @@ class pagination implements IteratorAggregate, Countable
     }
 
     /**
-     * Used by the view to build the URL with the current query parameters.
+     * URL of a page, keeping the other parameters of the current URL. Used by the view.
      * @param int $page
      * @return string
      */
@@ -181,13 +181,13 @@ class pagination implements IteratorAggregate, Countable
             unset($queryParams[$param]);
         }
 
-        // Set the new page
+        // Change the page number
         $queryParams['page'] = $page;
 
         // Build the URL with the parameters
         $queryStr = http_build_query($queryParams);
 
-        // Escape special characters in the URL
+        // Make special characters safe, because the URL goes into the HTML
         $finalUrl = "{$baseUrl}?{$queryStr}";
 
         return htmlspecialchars($finalUrl, ENT_QUOTES, 'UTF-8');

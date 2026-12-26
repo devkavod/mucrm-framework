@@ -3,11 +3,11 @@
 namespace MUCRM\engine\http;
 
 /**
- * Sends the HTTP status with the reason phrase on the status line.
+ * Sends the HTTP status with its text ("419 Page Expired").
  *
- * http_response_code() alone sends only the number, and Apache (mod_php) replaces
- * codes it does not know with 500 — the CSRF 419 reached the browser as 500.
- * With the full line ("HTTP/1.1 419 Page Expired") the code arrives as set.
+ * http_response_code() sends only the number, and Apache (mod_php) changes a code it does not
+ * know to 500: the 419 of an expired form would arrive as 500. With the full line
+ * ("HTTP/1.1 419 Page Expired"), the browser gets the right code.
  *
  *   status::send(419);
  */
@@ -91,8 +91,6 @@ final class status
             return;
         }
 
-        headers::status($code);
-
         $protocol = (string) ($_SERVER['SERVER_PROTOCOL'] ?? 'HTTP/1.1');
 
         if (!preg_match('~^HTTP/\d(\.\d)?$~', $protocol)) {
@@ -102,7 +100,7 @@ final class status
         headers::set(sprintf('%s %d %s', $protocol, $code, self::text($code)), true, $code);
     }
 
-    /** Reason phrase for the code (e.g. 419 → "Page Expired"). */
+    /** Text of the code (e.g. 419 → "Page Expired"). */
     public static function text(int $code): string
     {
         return self::TEXTS[$code] ?? match (intdiv($code, 100)) {

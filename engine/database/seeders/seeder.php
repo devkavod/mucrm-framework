@@ -3,7 +3,7 @@
 namespace MUCRM\engine\database\seeders;
 
 /**
- * Seeder: writes rows to the database (seed data, test data), the Laravel way.
+ * Seeder: writes rows to the database (initial data, test data).
  *
  * Project seeders live in database/seeders, under MUCRM\database\seeders; a
  * module's seeders live in app/modules/{module}/seeders. php mucrm db:seed runs
@@ -27,7 +27,7 @@ abstract class seeder
     /** Namespace of the project's seeders (database/seeders). */
     public const NAMESPACE = 'MUCRM\\database\\seeders\\';
 
-    /** Receives progress lines ("Seeding: ...") — the terminal, during db:seed. */
+    /** Receives the progress lines ("Seeding: ..."). During db:seed they go to the terminal. */
     private ?\Closure $note = null;
 
     /** Writes the data. */
@@ -96,9 +96,9 @@ abstract class seeder
     }
 
     /**
-     * database/seeders is not in the Composer autoload (MUCRM\ → app/): the engine loads
-     * MUCRM\database\seeders\brand_seeder from database/seeders/brand_seeder.php.
-     * Module seeders (app/modules/...) already come through Composer.
+     * Teaches PHP to load MUCRM\database\seeders\brand_seeder from
+     * database/seeders/brand_seeder.php, because Composer only looks for MUCRM\ inside app/.
+     * The seeders of the modules (app/modules/...) are already loaded by Composer.
      */
     private static function register_autoload(): void
     {

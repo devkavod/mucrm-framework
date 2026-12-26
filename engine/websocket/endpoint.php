@@ -13,14 +13,14 @@ use MUCRM\engine\support\session;
 use MUCRM\engine\support\url_manager;
 
 /**
- * What the page asks the site before connecting. The kernel calls it before the router.
+ * The address the page calls before connecting to the WebSocket. The kernel calls it before the router.
  *
  *   GET /_websocket            200 {"url": "wss://site.com/ws", "token": "..."}
  *                              401 nobody signed in; 404 WebSocket off
  *   GET /_websocket/client.js  the client for .mucrm.php views (js_websocket())
  *
- * Asking does not count as using the site: a forgotten tab still loses its session at the
- * idle limit, and with it the connection.
+ * This request does not count as activity: a forgotten tab still loses its session after the
+ * idle time, and the connection ends with it.
  *
  * Mobile apps and front ends on another domain ask with the API token (Authorization:
  * Bearer), and it goes through the project's api.allow and auth:api, like any /api route.
@@ -34,6 +34,7 @@ final class endpoint
     /** Longest a connection lasts before the login is checked again, in seconds. */
     private const MAX_SECONDS = 3600;
 
+    /** Answers these two addresses and returns true; any other request returns false. */
     public static function intercept(): bool
     {
         $path = url_manager::request_path();

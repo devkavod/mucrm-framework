@@ -27,7 +27,7 @@ class status_and_container_test extends TestCase
 
         $this->assertSame(419, http_response_code(), 'códigos fora de 100–599 são ignorados');
 
-        http_response_code(200);
+        status::send(200);
     }
 
     public function test_factory_runs_once_and_only_when_used(): void

@@ -3,27 +3,29 @@
 namespace MUCRM\engine\telemetry;
 
 use MUCRM\engine\cache\cache_manager;
+use MUCRM\engine\cache\file_cache;
+use MUCRM\engine\cache\redis_cache;
 use MUCRM\engine\cache\store;
 use MUCRM\engine\queue\queue;
 use MUCRM\engine\queue\reports_queue_stats;
 use MUCRM\engine\support\log;
 
 /**
- * Metrics for Prometheus: counters, timings (histogram) and current values.
+ * Numbers about the app for Prometheus (a monitoring tool): counters, times and current values.
  *
  *   metrics::increment('pedidos_criados_total', ['canal' => 'site']);
  *   metrics::timing('erp_resposta_ms', 182.4, ['operacao' => 'consulta_estoque']);
  *   metrics::gauge('carrinhos_abertos', 37);
  *
- * The kernel, the database and the worker feed these on their own:
+ * The framework fills these by itself:
  *
  *   mucrm_http_requests_total{method, route, status}     requests per route
- *   mucrm_http_request_duration_ms{method, route}        latency per route (histogram)
- *   mucrm_db_queries_total / mucrm_db_query_duration_ms  database queries
+ *   mucrm_http_request_duration_ms{method, route}        time of the requests per route
+ *   mucrm_db_queries_total / mucrm_db_query_duration_ms  database queries and their time
  *   mucrm_queue_jobs_total{queue, job, status}           jobs processed and failed
  *   mucrm_queue_job_duration_ms{queue, job}              time of each job
- *   mucrm_queue_size{queue}                              jobs waiting (read at scrape time)
- *   mucrm_queue_oldest_job_age_seconds{queue}            lag of the oldest job
+ *   mucrm_queue_size{queue}                              jobs waiting (counted when Prometheus asks)
+ *   mucrm_queue_oldest_job_age_seconds{queue}            how long the oldest job has been waiting
  *
  * GET /metrics returns everything in Prometheus text format. Off by default; in
  * config/system.php:
@@ -33,21 +35,24 @@ use MUCRM\engine\support\log;
  *       'token'   => env('METRICS_TOKEN', ''),   // Authorization: Bearer {token}
  *   ],
  *
- * Values stay in memory during the request (or the job) and go to the cache store
- * once at the end, under a short lock. With Redis as the cache, several servers add
- * into the same place. When off, nothing is measured or stored.
+ * The values stay in memory during the request (or the job) and are saved in the cache once, at
+ * the end. With Redis as the cache, the numbers of all the servers are added together. When off,
+ * nothing is measured or saved.
  */
 final class metrics
 {
     public const PATH = '/metrics';
 
-    /** Histogram bucket bounds (ms), when config doesn't set others. */
+    /** Time ranges (ms) used to group the durations, when the config does not set others. */
     public const BUCKETS = [5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000];
 
     private const DATA_KEY = 'metrics:data';
     private const LOCK_KEY = 'metrics:lock';
 
-    /** Kept for a year (minutes): Prometheus keeps the history, here we only keep the total. */
+    /** Redis: a single hash (a key with many fields), with fields '{kind}|{part}|{series}' (see flush_to_redis()). */
+    private const HASH_KEY = 'metrics:series';
+
+    /** Kept for a year (in minutes). Prometheus keeps the history; only the totals stay here. */
     private const DATA_MINUTES = 525600;
 
     /** @var array{counters: array<string, array<string, mixed>>, histograms: array<string, array<string, mixed>>, gauges: array<string, array<string, mixed>>} */
@@ -74,7 +79,7 @@ final class metrics
     }
 
     /**
-     * Adds to the counter.
+     * Adds to a counter. The labels separate the counts (one per channel, for example).
      *
      * @param array<string, scalar|null> $labels
      */
@@ -93,7 +98,7 @@ final class metrics
     }
 
     /**
-     * Records a duration in milliseconds (histogram).
+     * Records how long something took, in milliseconds.
      *
      * @param array<string, scalar|null> $labels
      */
@@ -145,7 +150,7 @@ final class metrics
     }
 
     /**
-     * Times the callback and records it.
+     * Runs the function, records how long it took, and returns its result.
      *
      * @template T
      * @param callable(): T $callback
@@ -164,8 +169,11 @@ final class metrics
     }
 
     /**
-     * Writes what was measured in this request (or job) to the store and clears the buffer.
-     * Returns false when it couldn't get the lock (the buffer waits for next time).
+     * Saves what was measured in this request (or job) and empties the memory.
+     *
+     * Redis and the file cache add the numbers in one step. Other caches read, add and write while
+     * holding a lock, so two requests do not overwrite each other. If the lock is not available, it
+     * returns false and the numbers wait for the next time.
      */
     public static function flush(): bool
     {
@@ -175,6 +183,20 @@ final class metrics
 
         $store = self::store();
 
+        if ($store instanceof redis_cache) {
+            self::flush_to_redis($store);
+            self::$buffer = ['counters' => [], 'histograms' => [], 'gauges' => []];
+
+            return true;
+        }
+
+        if ($store instanceof file_cache) {
+            $store->update(self::DATA_KEY, self::add_buffer(...), self::DATA_MINUTES);
+            self::$buffer = ['counters' => [], 'histograms' => [], 'gauges' => []];
+
+            return true;
+        }
+
         if (!self::lock($store)) {
             log::warning('Métricas: trava ocupada; os valores ficam para o próximo envio.');
 
@@ -182,33 +204,7 @@ final class metrics
         }
 
         try {
-            $data = $store->get(self::DATA_KEY);
-            $data = is_array($data) ? $data : ['counters' => [], 'histograms' => [], 'gauges' => []];
-
-            foreach (self::$buffer['counters'] as $key => $series) {
-                $data['counters'][$key] ??= ['name' => $series['name'], 'labels' => $series['labels'], 'value' => 0.0];
-                $data['counters'][$key]['value'] += $series['value'];
-            }
-
-            foreach (self::$buffer['histograms'] as $key => $series) {
-                if (!isset($data['histograms'][$key])) {
-                    $data['histograms'][$key] = $series;
-                    continue;
-                }
-
-                foreach ($series['buckets'] as $limit => $count) {
-                    $data['histograms'][$key]['buckets'][$limit] = ($data['histograms'][$key]['buckets'][$limit] ?? 0) + $count;
-                }
-
-                $data['histograms'][$key]['sum']   += $series['sum'];
-                $data['histograms'][$key]['count'] += $series['count'];
-            }
-
-            foreach (self::$buffer['gauges'] as $key => $series) {
-                $data['gauges'][$key] = $series;
-            }
-
-            $store->put(self::DATA_KEY, $data, self::DATA_MINUTES);
+            $store->put(self::DATA_KEY, self::add_buffer($store->get(self::DATA_KEY)), self::DATA_MINUTES);
 
             self::$buffer = ['counters' => [], 'histograms' => [], 'gauges' => []];
 
@@ -219,28 +215,137 @@ final class metrics
     }
 
     /**
-     * What is stored (without the current request's buffer).
+     * What is stored plus what was measured in this request.
+     *
+     * @return array{counters: array<string, array<string, mixed>>, histograms: array<string, array<string, mixed>>, gauges: array<string, array<string, mixed>>}
+     */
+    private static function add_buffer(mixed $stored): array
+    {
+        $data = is_array($stored) ? $stored : ['counters' => [], 'histograms' => [], 'gauges' => []];
+
+        foreach (self::$buffer['counters'] as $key => $series) {
+            $data['counters'][$key] ??= ['name' => $series['name'], 'labels' => $series['labels'], 'value' => 0.0];
+            $data['counters'][$key]['value'] += $series['value'];
+        }
+
+        foreach (self::$buffer['histograms'] as $key => $series) {
+            if (!isset($data['histograms'][$key])) {
+                $data['histograms'][$key] = $series;
+                continue;
+            }
+
+            foreach ($series['buckets'] as $limit => $count) {
+                $data['histograms'][$key]['buckets'][$limit] = ($data['histograms'][$key]['buckets'][$limit] ?? 0) + $count;
+            }
+
+            $data['histograms'][$key]['sum']   += $series['sum'];
+            $data['histograms'][$key]['count'] += $series['count'];
+        }
+
+        foreach (self::$buffer['gauges'] as $key => $series) {
+            $data['gauges'][$key] = $series;
+        }
+
+        return $data;
+    }
+
+    /**
+     * Each number is a field of the hash, and Redis itself adds to it. This way two requests at the
+     * same moment never lose a value, and nobody waits for a lock.
+     *
+     *   counters|value|pedidos_total{canal="site"}   → 12
+     *   counters|series|pedidos_total{canal="site"}  → {"name": "pedidos_total", "labels": {"canal": "site"}}
+     *   histograms|bucket:250|erp_resposta_ms        → 7   (and |sum|, |count|, |series|)
+     */
+    private static function flush_to_redis(redis_cache $store): void
+    {
+        [$redis, $hash] = $store->raw(self::HASH_KEY);
+
+        $redis->multi();
+
+        foreach (self::$buffer as $kind => $all) {
+            foreach ($all as $key => $series) {
+                $redis->hSetNx($hash, "{$kind}|series|{$key}", json_encode(['name' => $series['name'], 'labels' => $series['labels']], JSON_THROW_ON_ERROR));
+
+                if ($kind === 'gauges') {
+                    $redis->hSet($hash, "{$kind}|value|{$key}", (string) $series['value']);
+                    continue;
+                }
+
+                if ($kind === 'counters') {
+                    $redis->hIncrByFloat($hash, "{$kind}|value|{$key}", (float) $series['value']);
+                    continue;
+                }
+
+                foreach ($series['buckets'] as $limit => $count) {
+                    $redis->hIncrBy($hash, "{$kind}|bucket:{$limit}|{$key}", $count);
+                }
+
+                $redis->hIncrByFloat($hash, "{$kind}|sum|{$key}", (float) $series['sum']);
+                $redis->hIncrBy($hash, "{$kind}|count|{$key}", $series['count']);
+            }
+        }
+
+        $redis->expire($hash, self::DATA_MINUTES * 60);
+        $redis->exec();
+    }
+
+    /**
+     * Reads the hash saved by flush_to_redis(), in the format of snapshot().
+     *
+     * @return array{counters: array<string, array<string, mixed>>, histograms: array<string, array<string, mixed>>, gauges: array<string, array<string, mixed>>}
+     */
+    private static function read_from_redis(redis_cache $store): array
+    {
+        [$redis, $hash] = $store->raw(self::HASH_KEY);
+
+        $data = ['counters' => [], 'histograms' => [], 'gauges' => []];
+
+        foreach ($redis->hGetAll($hash) ?: [] as $field => $value) {
+            [$kind, $part, $key] = explode('|', (string) $field, 3);
+
+            if ($part === 'series') {
+                $data[$kind][$key] = (array) json_decode((string) $value, true) + ($data[$kind][$key] ?? []);
+            } elseif (str_starts_with($part, 'bucket:')) {
+                $data[$kind][$key]['buckets'][substr($part, 7)] = (int) $value;
+            } else {
+                $data[$kind][$key][$part] = $part === 'count' ? (int) $value : (float) $value;
+            }
+        }
+
+        return $data;
+    }
+
+    /**
+     * What is saved (without what the current request measured).
      *
      * @return array{counters: array<string, array<string, mixed>>, histograms: array<string, array<string, mixed>>, gauges: array<string, array<string, mixed>>}
      */
     public static function snapshot(): array
     {
-        $data = self::store()->get(self::DATA_KEY);
+        $store = self::store();
+
+        if ($store instanceof redis_cache) {
+            return self::read_from_redis($store);
+        }
+
+        $data = $store->get(self::DATA_KEY);
 
         return is_array($data) ? $data + ['counters' => [], 'histograms' => [], 'gauges' => []] : ['counters' => [], 'histograms' => [], 'gauges' => []];
     }
 
-    /** Deletes everything (stored data and the buffer). */
+    /** Deletes everything, saved or still in memory. */
     public static function reset(): void
     {
         self::$buffer = ['counters' => [], 'histograms' => [], 'gauges' => []];
         self::store()->forget(self::DATA_KEY);
         self::store()->forget(self::LOCK_KEY);
+        self::store()->forget(self::HASH_KEY);
     }
 
     /**
-     * Everything in Prometheus text format (version 0.0.4), with queue size and lag
-     * read right now.
+     * Everything in the text format Prometheus reads (version 0.0.4), with the queue size and its
+     * oldest job counted now.
      */
     public static function render(): string
     {
@@ -351,7 +456,7 @@ final class metrics
         return $expected !== '' && hash_equals($expected, self::given_token($server ?? $_SERVER, $query ?? $_GET));
     }
 
-    /** Token from the Authorization: Bearer header, or from ?token= (for a scraper with no header). */
+    /** Token from the Authorization: Bearer header, or from ?token= when the tool cannot send headers. */
     public static function given_token(array $server, array $query): string
     {
         $header = (string) ($server['HTTP_AUTHORIZATION'] ?? $server['REDIRECT_HTTP_AUTHORIZATION'] ?? '');
@@ -363,7 +468,7 @@ final class metrics
         return is_string($query['token'] ?? null) ? $query['token'] : '';
     }
 
-    // Queue gauges
+    // Current numbers of the queue
 
     /** @return list<array{name: string, labels: array<string, string>, value: float}> */
     private static function queue_gauges(): array
@@ -396,7 +501,7 @@ final class metrics
         return self::$buffer['counters'] === [] && self::$buffer['histograms'] === [] && self::$buffer['gauges'] === [];
     }
 
-    /** Up to ~100 ms waiting on the lock (another request is writing). */
+    /** Tries to get the lock for up to ~100 ms (another request may be writing). */
     private static function lock(store $store): bool
     {
         for ($try = 0; $try < 20; $try++) {
@@ -459,7 +564,8 @@ final class metrics
                 throw new \InvalidArgumentException("Nome de label inválido: [{$label}].");
             }
 
-            $clean[$label] = is_bool($value) ? ($value ? 'true' : 'false') : (string) $value;
+            // mb_scrub replaces broken UTF-8, which would stop the metrics from being saved.
+            $clean[$label] = is_bool($value) ? ($value ? 'true' : 'false') : mb_scrub((string) $value, 'UTF-8');
         }
 
         ksort($clean);

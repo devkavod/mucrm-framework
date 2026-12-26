@@ -16,9 +16,9 @@ use MUCRM\engine\support\session;
  *   auth::attempt($credentials, remember: true);
  *   auth::login($user, 'user', remember: true);
  *
- * The time counts from the last use, so whoever keeps using the site never drops. It ends on
- * auth::logout(), on a password change, when 2FA is turned on, after the days below with no
- * use, or past system.session.absolute_minutes since the login.
+ * The days count from the last use, so whoever keeps using the site stays signed in. It ends on
+ * auth::logout(), when the password changes, when two-factor login is turned on, after the days
+ * below with no use, or past system.session.absolute_minutes since the login.
  *
  * Table remember_tokens, one row per device, with only the hash of the cookie's secret;
  * make:auth creates the migration (existing projects: php mucrm publish:remember). Without the
@@ -33,15 +33,16 @@ use MUCRM\engine\support\session;
  */
 final class remember_login
 {
-    /** Session key: guard => when to renew the deadline. */
+    /** Session key: guard => when to extend the cookie again. */
     private const SESSION_KEY = '__remember';
 
-    /** On a session that never goes idle, the deadline is renewed once a day. */
+    /** While the session is in use, the cookie is extended once a day. */
     private const RENEW_SECONDS = 86400;
 
-    /** A request with more cookies than this is not a browser with a few guards. */
+    /** Reads at most this many remember cookies per request; more than that is not a normal browser. */
     private const MAX_GUARDS = 5;
 
+    /** Table that stores the remembered devices. */
     public static function table(): string
     {
         $table = (string) (config('auth.remember.table') ?: 'remember_tokens');
@@ -53,6 +54,7 @@ final class remember_login
         return $table;
     }
 
+    /** Days a device stays remembered without being used (0 = off). */
     public static function days(): int
     {
         $configured = config('auth.remember.days');
@@ -60,6 +62,7 @@ final class remember_login
         return $configured === null ? 30 : max(0, (int) $configured);
     }
 
+    /** Cookie name for the guard. */
     public static function cookie_name(string $guard = 'user'): string
     {
         return self::cookie_prefix() . $guard;
@@ -107,8 +110,8 @@ final class remember_login
     }
 
     /**
-     * Signs in again every guard this device remembers and whose session is over. The kernel
-     * calls it before the router, because the CSRF check comes before the middleware.
+     * Signs in again on every guard that this device remembers and whose session ended. The kernel
+     * calls it before the router, because the CSRF check runs before the middleware.
      */
     public static function resume(?int $now = null): void
     {
@@ -138,7 +141,7 @@ final class remember_login
 
                 self::run('UPDATE ' . self::table() . ' SET expires_at = ? WHERE selector = ?', [self::deadline($now), $selector]);
             } catch (\Throwable $e) {
-                // Database down: the page goes on as a guest and the cookie is still good.
+                // The database is down: the visitor continues as a guest, and the cookie still works later.
                 log::warning('Não foi possível refazer o login lembrado: ' . $e->getMessage());
 
                 continue;
@@ -147,7 +150,7 @@ final class remember_login
             if (!$signedIn) {
                 auth::open_session($user, $guard);
                 session::reset_expired();
-                // The absolute limit counts from the login, not from here.
+                // The maximum session time counts from the original login, not from now.
                 $_SESSION['__started_at'] = (int) strtotime((string) $row['created_at']);
                 $tokens[]                 = self::csrf_token($secret);
             }
@@ -157,7 +160,7 @@ final class remember_login
         }
 
         if ($tokens !== []) {
-            // With several guards, the open page has the token of one of them.
+            // With several guards, the page already open has the CSRF token of only one of them.
             $page = $_COOKIE['XSRF-TOKEN'] ?? null;
             session::use_token(in_array($page, $tokens, true) ? $page : end($tokens));
         }
@@ -210,7 +213,8 @@ final class remember_login
     }
 
     /**
-     * What invalidates the device when it changes: the password and the 2FA secret.
+     * Text that changes when the password or the two-factor secret changes. When it does not match
+     * the saved one, the device is no longer remembered.
      */
     private static function mark(object $user): string
     {
@@ -220,8 +224,8 @@ final class remember_login
     }
 
     /**
-     * The CSRF token comes from the cookie's secret: the new session has the same one, and the
-     * page that was already open submits its form normally.
+     * The CSRF token is made from the cookie's secret, so the new session gets the same token and
+     * the page that was already open can still submit its form.
      */
     private static function csrf_token(string $secret): string
     {

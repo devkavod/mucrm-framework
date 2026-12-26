@@ -33,15 +33,15 @@ final class message
     public string $text = '';
 
     /**
-     * Attachments: name and mime, plus one source — path (a server file), content
-     * (bytes) or storage_path + disk (a storage file, read at send time).
+     * Attachments: name and mime (file type), plus where the content comes from: path (a file on the
+     * server), content (the bytes) or storage_path + disk (a storage file, read when sending).
      *
      * @var list<array{name: string, mime: ?string, path?: string, content?: string, storage_path?: string, disk?: ?string}>
      */
     public array $attachments = [];
 
     /**
-     * A validated address. Name with no line break (avoids an injected header).
+     * Checks an address. The name loses its line breaks, which could add a header to the email.
      *
      * @return array{address: string, name: string}
      */
@@ -93,7 +93,7 @@ final class message
     }
 
     /**
-     * Attachment bytes, read from the source.
+     * The bytes of the attachment.
      *
      * @param array{name: string, mime: ?string, path?: string, content?: string, storage_path?: string, disk?: ?string} $attachment
      */
@@ -127,7 +127,7 @@ final class message
     }
 
     /**
-     * Attachment MIME: the one given, or the one read from the content.
+     * File type (MIME) of the attachment: the one given, or the one found by its content.
      *
      * @param array{name: string, mime: ?string} $attachment
      */
@@ -143,9 +143,9 @@ final class message
     }
 
     /**
-     * A copy with file attachments (path) replaced by their content: the worker may
-     * run on another machine, or after the temp file is gone.
-     * Storage attachments stay as a reference (storage is shared).
+     * A copy with the content of the server files inside it. The worker may run on another machine,
+     * or after a temporary file was deleted. Storage files stay as a path, because every server can
+     * read the storage.
      */
     public function with_embedded_files(): self
     {
@@ -167,7 +167,7 @@ final class message
     }
 
     /**
-     * Array for the queue (JSON): attachment content goes in as base64.
+     * The message as an array, so it can go on the queue as JSON (the attachments become base64 text).
      *
      * @return array<string, mixed>
      */
@@ -198,7 +198,7 @@ final class message
     }
 
     /**
-     * Rebuilds the message from to_array(), validating the addresses again.
+     * Builds the message from the array of to_array(), checking the addresses again.
      *
      * @param array<string, mixed> $data
      */

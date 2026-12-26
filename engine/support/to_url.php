@@ -3,7 +3,7 @@
 namespace MUCRM\engine\support;
 
 /**
- * URL of a named route, returned by the to() helper; usable as a string.
+ * Address of a named route, returned by the to() helper. You can print it like text.
  *
  *   <a href="<?= to('shop') ?>" class="<?= to('shop')->is_route('*') ? 'active' : '' ?>">
  */
@@ -13,7 +13,7 @@ final class to_url implements \Stringable, \JsonSerializable
 
     /**
      * @param string               $name   Route name (or a path that starts with '/').
-     * @param array<string, mixed> $params Route parameters; leftovers go on the query string.
+     * @param array<string, mixed> $params Route parameters; the ones the route does not have go after the "?".
      */
     public function __construct(
         private readonly string $name,
@@ -23,9 +23,12 @@ final class to_url implements \Stringable, \JsonSerializable
     }
 
     /**
-     * True when the current request matches this URL, or any extra route.
-     * `*` — this URL and its children (/shop matches /shop/items, not /shopping).
-     * `admin.posts.*` — prefix of the admin.posts route URL.
+     * Tells whether the current page is this address, or one of the given routes. Useful to mark
+     * the active menu item.
+     *
+     *   is_route()                  this address only
+     *   is_route('*')               also what is inside it: /shop matches /shop/items, not /shopping
+     *   is_route('admin.posts.*')   also the address of the admin.posts route and what is inside it
      */
     public function is_route(string ...$routes): bool
     {
@@ -54,14 +57,15 @@ final class to_url implements \Stringable, \JsonSerializable
         return false;
     }
 
-    /** The full URL. */
+    /** The full address, as text. */
     public function __toString(): string
     {
         return $this->url;
     }
 
     /**
-     * The signed URL (see url_signer): works without login, only as it was generated.
+     * Adds a signature to the address (see url_signer): it opens without login, and any change to
+     * it makes it stop working.
      *
      *   to('orders.approve', ['order' => 42])->signed(60);   // valid for 60 minutes
      *   to('newsletter.leave', ['customer' => 7])->signed(); // no expiry
@@ -73,7 +77,7 @@ final class to_url implements \Stringable, \JsonSerializable
         return url_signer::sign($this->url, $expires);
     }
 
-    /** In JSON (Inertia props, API responses) this becomes the URL, not an object. */
+    /** In JSON (Inertia props, API answers) this becomes the address as text. */
     public function jsonSerialize(): string
     {
         return $this->url;

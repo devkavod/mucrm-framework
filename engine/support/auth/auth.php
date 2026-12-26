@@ -10,15 +10,18 @@ use MUCRM\engine\support\session;
 use MUCRM\engine\websocket\websocket;
 
 /**
- * Authenticates users and administrators in the MUCRM framework.
- * Uses guards so more than one session can be open at the same time.
+ * Signs users and administrators in and out.
  *
- * It does not preload relations: that belongs to the model (lazy) or to app code.
+ * A guard is the name of one login. Each guard has its own session data, so 'user' and
+ * 'admin' can be signed in at the same time in the same browser.
+ *
+ * Only the user's own row is loaded. Related data (orders, addresses) is read by the model
+ * when it is used.
  */
 class auth
 {
     /**
-     * Cache of the authenticated user, so the same request does not instantiate them more than once.
+     * Users already loaded in this request, by guard, so the database is asked only once.
      *
      * @var object[]
      */
@@ -28,8 +31,8 @@ class auth
     private const GUARDS = '__auth_guards';
 
     /**
-     * Login user model: app/shared/models/user.php. Another model only when the
-     * app asks for it: 'model' => \MUCRM\shared\models\admin::class in config/auth.php.
+     * Class of the user who signs in: app/shared/models/user.php. To use another model, set
+     * 'model' => \MUCRM\shared\models\admin::class in config/auth.php.
      *
      * @return class-string
      */
@@ -39,7 +42,7 @@ class auth
     }
 
     /**
-     * Starts the session with the same security flags as session::start().
+     * Starts the session with the same security settings as session::start().
      */
     public static function init()
     {
@@ -47,22 +50,22 @@ class auth
     }
 
     /**
-     * Authenticates a user on the session.
+     * Signs a user in: writes them to the session.
      *
      * @param object $user User model instance.
-     * @param string $guard Session prefix (for example 'user', 'admin').
+     * @param string $guard Name of the login (for example 'user', 'admin').
      * @param bool $remember "Stay signed in": see auth\remember_login.
      */
     public static function login(object $user, string $guard = 'user', bool $remember = false)
     {
         self::open_session($user, $guard);
 
-        // Without it, a cookie left by another login must not come back later.
+        // If this login did not ask to stay signed in, delete the cookie of an earlier one that did.
         $remember ? remember_login::remember($user, $guard) : remember_login::forget($guard);
     }
 
     /**
-     * Opens the guard's session, with no change to the remembered device.
+     * Writes the user to the session, without touching the "stay signed in" cookie.
      *
      * @internal Use login().
      */
@@ -70,14 +73,14 @@ class auth
     {
         self::init();
 
-        // Read the value: if the primary key is 'username', this stores 'maria.silva'.
+        // The value may be a number or text: with 'username' as primary key it is 'maria.silva'.
         $primaryKeyName = $user->get_primary_key();
         $_SESSION[$guard . '_id'] = $user->{$primaryKeyName};
 
-        // Do not persist the full to_array() (hashes and tokens could leak into session storage).
+        // Do not keep all the user's data here: it includes the password hash and tokens.
         unset($_SESSION[$guard . '_attributes']);
 
-        // Password mark: if it changes somewhere else, this session drops (see user()).
+        // Password mark: if the password changes somewhere else, this session ends (see user()).
         $_SESSION[$guard . '_password'] = self::password_fingerprint($user);
 
         $guards = is_array($_SESSION[self::GUARDS] ?? null) ? $_SESSION[self::GUARDS] : [];
@@ -98,7 +101,7 @@ class auth
     {
         $guards = is_array($_SESSION[self::GUARDS] ?? null) ? $_SESSION[self::GUARDS] : [];
 
-        // Sessions opened before this list existed.
+        // The session has the user id but not the list of guards.
         if (isset($_SESSION['user_id'])) {
             $guards[] = 'user';
         }
@@ -110,9 +113,9 @@ class auth
     }
 
     /**
-     * Returns the authenticated user instance.
+     * Returns the signed-in user, or null when nobody is signed in.
      *
-     * @param string $guard The session prefix.
+     * @param string $guard Name of the login (for example 'user', 'admin').
      *
      * @return \MUCRM\shared\models\user|null
      */
@@ -147,7 +150,7 @@ class auth
             return null;
         }
 
-        // A session opened before this mark existed: it gets one now.
+        // A session with no mark yet: it gets one now.
         if ($stored === null) {
             $_SESSION[$guard . '_password'] = $fingerprint;
         }
@@ -177,12 +180,20 @@ class auth
 
         $user = self::model()::query()->where('email', trim($credentials['email']))->first();
 
-        if (!$user || !hash::check((string) $credentials['password'], (string) $user->password)) {
+        if (!$user || (string) $user->password === '') {
+            // A wrong email must take as long as a wrong password: a faster answer would tell that the
+            // account does not exist. SHA-256 first because password_hash() refuses some characters.
+            hash::make(hash('sha256', (string) $credentials['password']));
+
             return false;
         }
 
-        // The hash algorithm or cost changed since the password was stored: rewrite it now,
-        // while we have the plaintext. A failure here does not block the login.
+        if (!hash::check((string) $credentials['password'], (string) $user->password)) {
+            return false;
+        }
+
+        // The way passwords are stored (algorithm or cost) changed since this one was saved: store it
+        // again now, while we have the typed password. A failure here does not block the login.
         if (hash::needs_rehash((string) $user->password)) {
             try {
                 self::force_fill($user, ['password' => hash::make((string) $credentials['password'])]);
@@ -200,7 +211,8 @@ class auth
 
         $remember ??= false;
 
-        // Password is fine, but 2FA is on: challenge, no session yet.
+        // The password is right, but the user has two-step login (2FA) on: ask for the code first.
+        // Nobody is signed in yet.
         if (two_factor::enabled($user)) {
             two_factor::challenge($user, $guard, $remember);
 
@@ -213,8 +225,13 @@ class auth
     }
 
     /**
-     * Creates a session from an OIDC identity.
-     * By default it resolves the user from the id_token email.
+     * Signs in a user who came from an external login (OIDC: Google, Microsoft Entra ID...).
+     *
+     * By default the user is found by email, and only when the provider confirmed that email
+     * (email_verified). Without this check, anyone could register someone else's address there
+     * and sign in here. Some providers (Entra ID) do not send email_verified: for them, give
+     * $resolve, a function that finds the user by issuer + subject (the provider and the
+     * person's id in it).
      *
      * @param callable(oidc_identity): (?object)|null $resolve
      */
@@ -249,13 +266,24 @@ class auth
             return null;
         }
 
+        $verified = $identity->claims['email_verified'] ?? null;
+
+        if ($verified !== true && $verified !== 'true') {
+            \MUCRM\engine\support\log::warning(
+                'Login OIDC recusado: o provedor não confirmou o e-mail (email_verified). Passe $resolve em auth::login_from_oidc() para ligar a conta por issuer + sub.',
+                ['issuer' => $identity->issuer]
+            );
+
+            return null;
+        }
+
         return self::model()::query()->where('email', trim($identity->email))->first();
     }
 
     /**
-     * Whether a user is authenticated on the given guard.
+     * Tells whether someone is signed in on this guard.
      *
-     * @param string $guard The session prefix.
+     * @param string $guard Name of the login (for example 'user', 'admin').
      *
      * @return bool
      */
@@ -265,9 +293,9 @@ class auth
     }
 
     /**
-     * Removes the user from the session (partial logout) and forgets this device.
+     * Signs the user out of this guard only and forgets "stay signed in" on this device.
      *
-     * @param string $guard The session prefix.
+     * @param string $guard Name of the login (for example 'user', 'admin').
      */
     public static function logout(string $guard = 'user')
     {
@@ -287,11 +315,11 @@ class auth
     }
 
     /**
-     * "Log out other devices": checks the current password and rewrites its hash (a new
-     * salt). The user's other sessions drop on the next request, on any session driver;
-     * this one stays.
+     * "Log out other devices": checks the current password and stores it again, which gives it a
+     * different hash. The user's other sessions end on their next request; this one stays. Works
+     * with any session driver.
      *
-     * @return bool false with no login or a wrong password.
+     * @return bool false when nobody is signed in or the password is wrong.
      */
     public static function logout_other_devices(string $password, string $guard = 'user'): bool
     {
@@ -307,8 +335,10 @@ class auth
     }
 
     /**
-     * Changes the user's password (already plaintext; the hash is made here) and keeps this session.
-     * Their other sessions drop on the next request.
+     * Changes the user's password and keeps this session. Give the password as it was typed: it is
+     * turned into a hash here.
+     * Their other sessions end on the next request, and their API tokens are deleted, except the
+     * one used on this request (config auth.revoke_tokens_on_password_change).
      *
      *   auth::update_password(auth('user'), $data['new_password']);
      */
@@ -316,6 +346,7 @@ class auth
     {
         self::force_fill($user, ['password' => hash::make($password)]);
         $user->save();
+        self::revoke_tokens($user);
 
         $key = $user->get_primary_key();
 
@@ -323,7 +354,7 @@ class auth
             $_SESSION[$guard . '_password'] = self::password_fingerprint($user);
             self::$cachedUsers[$guard]      = $user;
 
-            // The new password invalidated every remembered device: this one stays.
+            // The new password cancelled "stay signed in" on every device: turn it on again for this one.
             if (remember_login::remembered($guard)) {
                 remember_login::remember($user, $guard);
             }
@@ -333,8 +364,22 @@ class auth
     }
 
     /**
-     * Password mark stored on the session: SHA-256 of the stored hash (never the hash itself).
-     * A user with no password column (OIDC-only login): an empty mark, nothing to check.
+     * After a password change: deletes the user's API tokens, so whoever had the old password
+     * does not stay connected. Used by update_password() and password_reset::reset().
+     */
+    public static function revoke_tokens(object $user): void
+    {
+        if (!(bool) (config('auth.revoke_tokens_on_password_change') ?? true) || !method_exists($user, 'current_access_token')) {
+            return;
+        }
+
+        (new \MUCRM\engine\auth\token_manager())->revoke_others($user, $user->current_access_token());
+    }
+
+    /**
+     * Password mark kept in the session: SHA-256 of the stored hash (never the hash itself). When
+     * the password changes, the mark no longer matches. A user with no password (external login
+     * only) has an empty mark, and nothing is checked.
      */
     public static function password_fingerprint(object $user): string
     {
@@ -344,8 +389,8 @@ class auth
     }
 
     /**
-     * Writes user attributes even outside the model's $fillable (password, email
-     * confirmation date): the caller is the framework, not a form.
+     * Writes user columns even when they are not in the model's $fillable (password, email
+     * confirmation date). It is safe because the values come from the framework, not from a form.
      *
      * @param array<string, mixed> $attributes
      */
@@ -362,7 +407,7 @@ class auth
         }
     }
 
-    /** Tests and workers: forgets the users cached on this request. */
+    /** For tests and queue workers: forgets the users loaded in this request. */
     public static function flush_cache(): void
     {
         self::$cachedUsers = [];

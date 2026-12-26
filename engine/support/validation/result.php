@@ -3,8 +3,8 @@
 namespace MUCRM\engine\support\validation;
 
 /**
- * Result of one validation. Errors live here, not on a static: two
- * validator::validate() calls in the same process (worker, job, import) do not mix.
+ * Result of one validation: the errors and the data that passed. Each call has its own result, so two
+ * validations in the same process (queue worker, import) do not mix.
  *
  *   $result = validator::validate($row, ['document' => 'required|cnpj']);
  *
@@ -24,18 +24,20 @@ final class result
     ) {
     }
 
+    /** true when there is no error. */
     public function passes(): bool
     {
         return $this->errors === [];
     }
 
+    /** true when at least one field has an error. */
     public function fails(): bool
     {
         return $this->errors !== [];
     }
 
     /**
-     * One message per field, in rule order.
+     * Returns the errors: field => message (the first one of each field).
      *
      * @return array<string, string>
      */
@@ -44,13 +46,13 @@ final class result
         return $this->errors;
     }
 
-    /** Does the field have an error? */
+    /** Tells whether the field has an error. */
     public function has(string $field): bool
     {
         return isset($this->errors[$field]);
     }
 
-    /** Error for the field, or the first error of all when no field is given. */
+    /** Returns the error of the field, or the first of all when no field is given; null when there is none. */
     public function first(?string $field = null): ?string
     {
         if ($field !== null) {
@@ -63,7 +65,7 @@ final class result
     }
 
     /**
-     * Data for the top-level keys that had a rule (for 'items.*.price', the whole 'items' value).
+     * Returns the data of the fields that had a rule (for 'items.*.price', the whole 'items' value).
      *
      * @return array<string, mixed>
      */

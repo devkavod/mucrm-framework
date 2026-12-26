@@ -28,8 +28,8 @@ use MUCRM\engine\mail\mail;
 abstract class notification
 {
     /**
-     * true: channels that know how (mail, database, webhook, websocket) go through the queue.
-     * The content is built at send time; only data goes into the signed payload.
+     * true: the mail, database, webhook and websocket channels deliver through the queue. The
+     * content is prepared now, and only the result (signed) goes on the queue.
      */
     public bool $queue = false;
 
@@ -46,13 +46,14 @@ abstract class notification
      */
     abstract public function via(object $notifiable): array;
 
+    /** The email to send, for the mail channel. */
     public function to_mail(object $notifiable): ?mail
     {
         return null;
     }
 
     /**
-     * Payload stored by the database channel.
+     * What the database channel saves in the data column.
      *
      * @return array<string, mixed>
      */
@@ -62,7 +63,7 @@ abstract class notification
     }
 
     /**
-     * What the page receives on the websocket channel (onNotification()); null sends to_array().
+     * What the page receives in onNotification(), for the websocket channel. null uses to_array().
      *
      * @return array<string, mixed>|null
      */
@@ -72,7 +73,8 @@ abstract class notification
     }
 
     /**
-     * HTTP target: ['url' => string, 'payload' => array, 'method'?: string].
+     * Where the webhook channel sends the data: ['url' => string, 'payload' => array (the data),
+     * 'method'?: string].
      *
      * @return array{url: string, payload?: array<string, mixed>, method?: string}|null
      */

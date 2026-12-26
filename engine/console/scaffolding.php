@@ -5,12 +5,25 @@ namespace MUCRM\engine\console;
 use MUCRM\engine\core\kernel;
 
 /**
- * Helpers shared by the make:* commands.
+ * Functions the make:* and publish:* commands share: names, paths, files and arguments.
  */
 final class scaffolding
 {
+    /** Words PHP does not accept as a class name. */
+    private const RESERVED = [
+        'abstract', 'and', 'array', 'as', 'bool', 'break', 'callable', 'case', 'catch', 'class', 'clone',
+        'const', 'continue', 'declare', 'default', 'die', 'do', 'echo', 'else', 'elseif', 'empty',
+        'enddeclare', 'endfor', 'endforeach', 'endif', 'endswitch', 'endwhile', 'eval', 'exit', 'extends',
+        'false', 'final', 'finally', 'float', 'fn', 'for', 'foreach', 'function', 'global', 'goto', 'if',
+        'implements', 'include', 'include_once', 'instanceof', 'insteadof', 'int', 'interface', 'isset',
+        'iterable', 'list', 'match', 'mixed', 'namespace', 'never', 'new', 'null', 'object', 'or', 'parent',
+        'print', 'private', 'protected', 'public', 'readonly', 'require', 'require_once', 'return', 'self',
+        'static', 'string', 'switch', 'throw', 'trait', 'true', 'try', 'unset', 'use', 'var', 'void',
+        'while', 'xor', 'yield',
+    ];
+
     /**
-     * UserData / user-data / user_data → user_data
+     * Converts a name to snake_case: UserData / user-data / user_data → user_data
      */
     public static function snake(string $name): string
     {
@@ -23,7 +36,7 @@ final class scaffolding
     }
 
     /**
-     * Ensures the suffix (_handler, _job, _data...).
+     * Adds the suffix, if the name does not have it yet (_handler, _job, _data...).
      */
     public static function ensure_suffix(string $snake, string $suffix): string
     {
@@ -37,7 +50,7 @@ final class scaffolding
     }
 
     /**
-     * Simple plural for a table name.
+     * Makes a simple English plural, for the table name.
      */
     public static function pluralize(string $snake): string
     {
@@ -57,7 +70,9 @@ final class scaffolding
     }
 
     /**
-     * Validates a snake_case identifier (only a-z, 0-9, _).
+     * Checks that the name has only a-z, 0-9 and _.
+     *
+     * @throws \InvalidArgumentException
      */
     public static function assert_identifier(string $name, string $label = 'name'): void
     {
@@ -69,7 +84,37 @@ final class scaffolding
     }
 
     /**
-     * Normalizes a relative path (no .. / absolute).
+     * Refuses a new class that PHP could not load: its name is a reserved word (class list) or the same
+     * name as something the file imports (class data extends data).
+     *
+     * @throws \InvalidArgumentException
+     */
+    private static function assert_class_loads(string $contents): void
+    {
+        if (!preg_match('/^(?:final |abstract )*class (\w+)/m', $contents, $match)) {
+            return;
+        }
+
+        $class = strtolower($match[1]);
+
+        if (in_array($class, self::RESERVED, true)) {
+            throw new \InvalidArgumentException("'{$class}' is a reserved word in PHP and cannot be a class name. Choose another name.");
+        }
+
+        // Accepts: use A\b;  and  use A\{b, c};
+        preg_match_all('/^use ([^;]+);/m', $contents, $imports);
+
+        foreach (preg_split('/[{},]/', implode(',', $imports[1])) ?: [] as $import) {
+            $imported = strtolower((string) preg_replace('/^.*\\\\/', '', trim($import)));
+
+            if ($imported === $class) {
+                throw new \InvalidArgumentException("'{$class}' is the name of a framework class this file uses. Choose another name.");
+            }
+        }
+    }
+
+    /**
+     * Splits a path into its folders. Refuses '..' and an absolute path.
      *
      * @return list<string>
      */
@@ -102,7 +147,7 @@ final class scaffolding
     }
 
     /**
-     * UserProfile / user_profile / user-profile / userProfile → UserProfile
+     * Converts to PascalCase: UserProfile / user_profile / user-profile / userProfile → UserProfile
      * (a Vue/React component name).
      */
     public static function pascal(string $name): string
@@ -134,7 +179,7 @@ final class scaffolding
     }
 
     /**
-     * Writes a new file. Creates directories. Never overwrites.
+     * Writes a new file and creates its folders. Never overwrites.
      *
      * @throws files_exist_exception If the file already exists.
      */
@@ -144,15 +189,15 @@ final class scaffolding
     }
 
     /**
-     * Writes a set of new files: all or nothing.
+     * Writes several new files: all of them or none.
      *
      * Checks every destination before writing the first one. If any already exists, no
-     * file is created or changed and the exception lists the ones that exist. There is no --force:
+     * file is created or changed, and the error lists the ones that exist. There is no --force:
      * an existing file may have been customized and is never overwritten.
      *
      * @param array<string, string> $files absolute path => contents
-     * @param list<string>          $also  Other paths that, if they exist, also block generation.
-     * @param bool                  $lf    Writes line breaks as LF (generated stubs); false copies them as they came.
+     * @param list<string>          $also  Other paths that, if they exist, also stop everything.
+     * @param bool                  $lf    true writes the line breaks as LF (the Linux format); false keeps the original ones.
      * @throws files_exist_exception
      */
     public static function write_files(array $files, array $also = [], bool $lf = true): void
@@ -170,19 +215,25 @@ final class scaffolding
         }
 
         foreach ($files as $path => $contents) {
+            if (str_ends_with($path, '.php')) {
+                self::assert_class_loads($contents);
+            }
+        }
+
+        foreach ($files as $path => $contents) {
             $dir = dirname($path);
 
             if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
                 throw new \RuntimeException("Could not create the directory: {$dir}");
             }
 
-            // Always LF: the stubs live in the framework code and, in a checkout with
-            // core.autocrlf, would arrive as CRLF (or mixed with the generators' \n).
+            // Always \n: Git on Windows may change the framework's files to \r\n (core.autocrlf), and the
+            // new file would have both.
             if ($lf) {
                 $contents = str_replace("\r\n", "\n", $contents);
             }
 
-            // x: fails if the file appears between the check and the write.
+            // 'x' gives an error if someone created the file after the check above.
             $handle = @fopen($path, 'x');
 
             if ($handle === false || fwrite($handle, $contents) === false) {
@@ -194,8 +245,8 @@ final class scaffolding
     }
 
     /**
-     * Shows the error of a make:* command. Existing files are not a usage error:
-     * the message goes out on its own, without the "Usage:".
+     * Shows the error of a make:* command. When the problem is a file that already exists,
+     * only the message is shown, without the "Usage:".
      */
     public static function fail(output $out, \Throwable $e, callable $usage): int
     {
@@ -214,7 +265,7 @@ final class scaffolding
     }
 
     /**
-     * Path relative to the project root (for echo).
+     * Returns the path from the project root, to show on the terminal.
      */
     public static function relative(string $absolutePath): string
     {
@@ -229,12 +280,38 @@ final class scaffolding
     }
 
     /**
-     * Extracts flags and positional arguments from argv (after the command).
+     * Separates what was typed after the command: arguments and options (--name or --name=value).
+     *
+     * @param list<string>      $argv
+     * @param list<string>|null $allowed Options the command has (e.g. ['module', 'alias']); null: all of them.
+     * @param int               $max     How many arguments the command takes.
+     * @return array{0: list<string>, 1: array<string, string|bool>}
+     * @throws \InvalidArgumentException An option the command does not have, or too many arguments.
+     */
+    public static function parse_argv(array $argv, ?array $allowed = null, int $max = PHP_INT_MAX): array
+    {
+        [$positionals, $flags] = self::read_argv($argv);
+
+        foreach (array_keys($flags) as $flag) {
+            if ($allowed !== null && !in_array($flag, $allowed, true)) {
+                throw new \InvalidArgumentException("This command does not have the option --{$flag}.");
+            }
+        }
+
+        if (count($positionals) > $max) {
+            throw new \InvalidArgumentException('Unexpected argument: ' . $positionals[$max]);
+        }
+
+        return [$positionals, $flags];
+    }
+
+    /**
+     * Does the work of parse_argv(), without checking the options.
      *
      * @param list<string> $argv
      * @return array{0: list<string>, 1: array<string, string|bool>}
      */
-    public static function parse_argv(array $argv): array
+    private static function read_argv(array $argv): array
     {
         $positionals = [];
         $flags       = [];
@@ -285,6 +362,26 @@ final class scaffolding
                 continue;
             }
 
+            if (str_starts_with($arg, '--event=')) {
+                $flags['event'] = substr($arg, 8);
+                continue;
+            }
+
+            if ($arg === '--queue') {
+                $flags['queue'] = true;
+                continue;
+            }
+
+            if (in_array($arg, ['--php', '--vue', '--react', '--activate'], true)) {
+                $flags[substr($arg, 2)] = true;
+                continue;
+            }
+
+            if (str_starts_with($arg, '--theme=')) {
+                $flags['theme'] = substr($arg, 8);
+                continue;
+            }
+
             if ($arg === '--unit') {
                 $flags['unit'] = true;
                 continue;
@@ -295,7 +392,7 @@ final class scaffolding
                 continue;
             }
 
-            if (str_starts_with($arg, '--')) {
+            if (str_starts_with($arg, '-')) {
                 throw new \InvalidArgumentException("Unknown flag: {$arg}");
             }
 

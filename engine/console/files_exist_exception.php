@@ -3,8 +3,8 @@
 namespace MUCRM\engine\console;
 
 /**
- * Thrown by the generators and by publish when a destination file already exists.
- * Nothing was written: generation is all or nothing.
+ * Error of the make:* and publish:* commands when a file they would create already exists.
+ * Nothing was written: they create all the files or none.
  */
 final class files_exist_exception extends \RuntimeException
 {

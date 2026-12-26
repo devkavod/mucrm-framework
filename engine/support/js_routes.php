@@ -5,7 +5,7 @@ namespace MUCRM\engine\support;
 use MUCRM\engine\eloquent\container;
 
 /**
- * Named routes and asset URLs for JavaScript (to(), src(), ...).
+ * Gives JavaScript the named routes and file addresses that to(), src()... need.
  *
  * The page does not print the route list. The HTML only carries url and assets
  * (data-mucrm, on the Inertia div). Named routes go into the Vite bundle
@@ -16,14 +16,15 @@ final class js_routes
     private const JSON_FLAGS = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG
         | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR;
 
-    /** Empty on purpose: the old root view calls js_routes() and must not list routes again. */
+    /** Returns nothing on purpose: a root view that calls js_routes() must not print the route list. */
     public static function script(): string
     {
         return '';
     }
 
     /**
-     * url and assets for this visit, without routes. Goes on the data-mucrm attribute.
+     * Returns the site address and the file addresses for this visit, without the routes. Goes in
+     * the data-mucrm attribute.
      *
      * @return array{url: string, assets: array<string, string>}
      */
@@ -35,13 +36,15 @@ final class js_routes
         return $payload;
     }
 
-    /** JSON of the bundle routes. An object, never a list: with no routes it is {}. */
+    /** Routes as JSON, for the Vite files. With no routes it is {}, never []. */
     public static function client_json(): string
     {
         return json_encode((object) self::client_routes(), self::JSON_FLAGS);
     }
 
     /**
+     * Returns everything together: site address, named routes, and file addresses.
+     *
      * @return array{url: string, routes: object, assets: array<string, string>}
      */
     public static function payload(): array
@@ -62,8 +65,8 @@ final class js_routes
     }
 
     /**
-     * Public root of the default disk (public/uploads, R2, S3, ...), for JS storage_url().
-     * A badly configured disk does not take the page down: uploads show the error.
+     * Public address of the default disk (public/uploads, R2, S3, ...), for storage_url() in JavaScript.
+     * A disk with wrong settings does not break the page: the error shows up on upload.
      */
     private static function storage_base(): string
     {
@@ -75,7 +78,7 @@ final class js_routes
     }
 
     /**
-     * name => {uri: '/customers/{slug:string}', methods: ['GET']}. Every route with ->name().
+     * Lists every route that has ->name(): name => {uri: '/customers/{slug:string}', methods: ['GET']}.
      *
      * @return array<string, array{uri: string, methods: list<string>}>
      */
@@ -110,6 +113,8 @@ final class js_routes
     }
 
     /**
+     * Routes that JavaScript may use: all of the named ones.
+     *
      * @return array<string, array{uri: string, methods: list<string>}>
      */
     public static function client_routes(): array

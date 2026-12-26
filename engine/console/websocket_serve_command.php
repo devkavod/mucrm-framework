@@ -8,19 +8,21 @@ use MUCRM\engine\websocket\server;
 use MUCRM\engine\websocket\websocket;
 
 /**
- * websocket:serve: the process that keeps the browsers connected (websocket\server). It
- * stays up, so in production supervisor or systemd takes care of it, as with jobs:work.
+ * websocket:serve — the process that keeps the browsers connected (websocket\server). It
+ * never ends by itself, so in production supervisor or systemd keeps it running, as with jobs:work.
  *
  *   php mucrm websocket:serve
  *   php mucrm websocket:serve --host=0.0.0.0 --port=8090   instead of system.websocket
  *   php mucrm websocket:serve --max-connections=500        lower than what PHP can hold
  *
- * php mucrm jobs:restart (after a deploy) and key:rotate restart it as well. On SIGTERM it
- * says goodbye to the browsers, which connect again by themselves.
+ * php mucrm jobs:restart (after a deploy) and key:rotate restart it as well. When the system asks
+ * it to stop (SIGTERM), it closes the connections, and the browsers connect again by themselves.
  */
 final class websocket_serve_command
 {
     /**
+     * Runs the command and returns the exit code: 0 when all went well.
+     *
      * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
      */
     public function handle(array $argv, output $out): int
@@ -57,6 +59,12 @@ final class websocket_serve_command
 
         $startedAt = microtime(true);
         $server    = new server($host, $port, $limit);
+
+        // May be a list or, when it comes from .env, text separated by commas.
+        $origins = config('system.websocket.allowed_origins', []);
+        $origins = array_map('trim', is_array($origins) ? $origins : explode(',', (string) $origins));
+
+        $server->allowedOrigins = array_values(array_filter($origins, static fn (string $origin): bool => $origin !== ''));
         $server->listen();
 
         $this->stop_on_signals($server);

@@ -3,6 +3,7 @@
 namespace MUCRM\engine\database;
 
 use MUCRM\engine\eloquent\builder;
+use MUCRM\engine\eloquent\container;
 use MUCRM\engine\support\log;
 use PDO;
 use PDOException;
@@ -14,9 +15,10 @@ use PDOException;
  * (connection_proxy) used by the ORM and the DB facade: table(), select(), statement(),
  * transaction().
  *
- * With no replica, reads and writes share one PDO. With system.database.{driver}.read,
- * a SELECT outside a transaction goes to the replica; writes, and everything inside
- * DB::transaction(), go to the primary.
+ * A replica is a copy of the database used only for reading. Without one, reads and writes
+ * share the same PDO. With system.database.{driver}.read, a SELECT outside a transaction goes
+ * to the replica; writes, and everything inside DB::transaction(), go to the primary (the
+ * main database).
  *
  *   DB::transaction(function () {
  *       DB::table('accounts')->where('id', 1)->update(['balance' => 0]);
@@ -39,8 +41,8 @@ use PDOException;
  * A driver block's name works too: with system.database.sqlsrv filled in,
  * DB::connection('sqlsrv') opens that connection.
  *
- * On sqlsrv and dblib, the session starts with the SET options indexes require,
- * and those are checked right after.
+ * On sqlsrv and dblib, the connection starts with the SET options that indexes need,
+ * and right after that it checks whether they were accepted.
  */
 final class connection
 {
@@ -48,24 +50,24 @@ final class connection
     private static array $instances = [];
 
     /**
-     * Maximum time (ms) spent waiting on a lock inside DB::transaction().
-     * SQL Server's default is -1 (wait forever) — that becomes a request that never ends.
+     * Maximum time (ms) waiting for a row that another transaction has locked, inside
+     * DB::transaction(). SQL Server's default is -1 (wait forever): the request would never end.
      */
     public const DEFAULT_LOCK_TIMEOUT_MS = 8000;
 
-    /** Timeout de query PDO sqlsrv (segundos). */
+    /** Maximum time for one query on pdo_sqlsrv, in seconds. */
     public const DEFAULT_QUERY_TIMEOUT_SECONDS = 30;
 
-    /** @var array<string, list<array{0: int, 1: callable(): void}>> Callbacks after the outer commit, per connection and with the level they were scheduled at. */
+    /** @var array<string, list<array{0: int, 1: callable(): void}>> Functions to run after the commit, per connection and with the transaction level where they were scheduled. */
     private static array $after_commit = [];
 
     /**
-     * SQL Server session options for creating indexes, including filtered ones
-     * (unique on a nullable column, such as queue_jobs.signature).
+     * SQL Server connection options needed to create indexes, including filtered ones
+     * (an index with a WHERE, such as the unique one on queue_jobs.signature, which accepts null).
      *
-     * A table stores the ANSI_NULLS of the session that created it. The next index
-     * is accepted only when the table and the CREATE INDEX share these options — so
-     * they are set on the connection, before any migration, not in the migration file.
+     * A table remembers the ANSI_NULLS option of the connection that created it, and the index
+     * is only accepted when the table and the CREATE INDEX have these options on. That is why
+     * they are set on the connection, before any migration, and not in the migration file.
      *
      * @var list<string>
      */
@@ -81,7 +83,7 @@ final class connection
 
     /**
      * Drivers that talk to SQL Server: pdo_sqlsrv (Microsoft ODBC) and pdo_dblib
-     * (FreeTDS). Both get the options above. A FreeTDS session starts with
+     * (FreeTDS). Both get the options above. A FreeTDS connection starts with
      * ANSI_NULLS, ANSI_PADDING, ANSI_WARNINGS, ARITHABORT, and CONCAT_NULL_YIELDS_NULL
      * off, and without them an INSERT into a table with a filtered index is rejected.
      *
@@ -90,8 +92,8 @@ final class connection
     private const SQLSRV_DRIVERS = ['sqlsrv', 'dblib'];
 
     /**
-     * How each option must sit on the session (1 on, 0 off), and its bit
-     * in @@OPTIONS, used when the server does not report the option through SESSIONPROPERTY.
+     * Expected value of each option (1 on, 0 off) and its bit in @@OPTIONS, which is
+     * read when the server does not answer through SESSIONPROPERTY.
      *
      * @var array<string, array{0: int, 1: int}>
      */
@@ -106,7 +108,7 @@ final class connection
     ];
 
     /**
-     * The connection proxy, created on the first call and reused after that.
+     * The connection with this name: created on the first call, then the same one is reused.
      *
      * @param string|null $name Connection name; null or 'default' = the default.
      * @throws \RuntimeException When it cannot connect (details go to the log).
@@ -130,9 +132,13 @@ final class connection
 
             $reads = [];
             foreach ($settings['reads'] as $read) {
-                $read_pdo = self::make_pdo($driver, $read, $settings['query_timeout'], $settings['dblib'], $settings['sqlsrv']);
-                self::configure_session($read_pdo, $driver);
-                $reads[] = $read_pdo;
+                // Only opened on the first read: a replica that is down must not stop the writes.
+                $reads[] = static function () use ($driver, $read, $settings): PDO {
+                    $read_pdo = self::make_pdo($driver, $read, $settings['query_timeout'], $settings['dblib'], $settings['sqlsrv']);
+                    self::configure_session($read_pdo, $driver);
+
+                    return $read_pdo;
+                };
             }
 
             $repair = static function (PDO $pdo, PDOException $exception): bool {
@@ -161,8 +167,8 @@ final class connection
     }
 
     /**
-     * Canonical name of each connection: null, 'default', and the default's own name
-     * (e.g. 'mysql' when default = 'mysql') all point at the same one.
+     * One single name for each connection: null, 'default' and the default's own name
+     * (e.g. 'mysql' when default = 'mysql') are the same connection.
      */
     public static function canonical_name(?string $name): string
     {
@@ -176,10 +182,10 @@ final class connection
     }
 
     /**
-     * Resolved configuration of a connection.
+     * Settings of a connection, read from the config and already completed.
      *
      * 'default' uses system.database.default: the name of a driver block
-     * (system.database.mysql, as it always was) or of a named connection.
+     * (system.database.mysql) or of a named connection.
      * Any other name is looked up in system.database.connections and then in a driver block.
      *
      * @return array{driver: string, write: array{host: string, port: string, database: string, username: string, password: string}, reads: list<array{host: string, port: string, database: string, username: string, password: string}>, query_timeout: int, lock_timeout_ms: int, dblib: array<string, mixed>}
@@ -195,13 +201,13 @@ final class connection
             $base   = $named;
             $read   = $named['read'] ?? null;
         } elseif (is_array(config("system.database.{$target}.connection"))) {
-            // Driver block (the usual shape): system.database.{driver}.connection.
+            // Driver block: system.database.{driver}.connection.
             $driver = $target;
             $base   = (array) config("system.database.{$target}.connection");
             $read   = config("system.database.{$target}.read");
             $named  = [];
         } elseif ($name === 'default') {
-            // No block: keep the old behavior (connect with whatever is there).
+            // There is no block with this name: try to connect with what the config has.
             $driver = $target;
             $base   = [];
             $read   = null;
@@ -230,12 +236,12 @@ final class connection
             ?? config('system.database.lock_timeout_ms')
             ?? self::DEFAULT_LOCK_TIMEOUT_MS;
 
-        // dblib: charset/version on the named connection's array, or on the dblib block.
+        // dblib: charset and version come from the named connection or from the dblib block.
         $dblib = is_array($named) && $named !== []
             ? array_intersect_key($named, ['charset' => true, 'version' => true])
             : (array) (config('system.database.dblib.connection') ?? []);
 
-        // sqlsrv: encrypt/trust_server_certificate, the same way.
+        // sqlsrv: encrypt and trust_server_certificate come from the same places.
         $sqlsrvKeys = ['encrypt' => true, 'trust_server_certificate' => true];
         $sqlsrv     = is_array($named) && $named !== []
             ? array_intersect_key($named, $sqlsrvKeys)
@@ -253,9 +259,9 @@ final class connection
     }
 
     /**
-     * List of read overrides. Empty = use the primary.
+     * Settings of each replica: the primary's, with what 'read' changes. Empty = no replica.
      *
-     * Formatos:
+     * Accepted formats:
      *   'read' => [['host' => 'replica-1'], ['host' => 'replica-2']]
      *   'read' => ['host' => ['replica-1', 'replica-2']]
      *   'read' => ['host' => 'replica-1']
@@ -300,6 +306,8 @@ final class connection
     }
 
     /**
+     * Opens the PDO connection to the server.
+     *
      * @param array{host: string, port: string, database: string, username: string, password: string} $cfg
      * @param array<string, mixed> $dblib  PDO_DBLIB charset/version.
      * @param array<string, mixed> $sqlsrv pdo_sqlsrv encrypt/trust_server_certificate.
@@ -332,7 +340,7 @@ final class connection
     }
 
     /**
-     * PDO options for each driver: errors as exceptions, fetch as object, timeout, and
+     * PDO options for each driver: errors as exceptions, rows as objects, time limit, and
      * whatever else that driver needs.
      *
      * @return array<int, mixed>
@@ -348,14 +356,14 @@ final class connection
         if ($driver === 'dblib') {
             $options[PDO::ATTR_EMULATE_PREPARES] = true;
 
-            // On PDO_DBLIB, ATTR_TIMEOUT applies to the login and to every query.
+            // On PDO_DBLIB, ATTR_TIMEOUT is the limit for the login and for every query.
             $options[PDO::ATTR_TIMEOUT] = $queryTimeout;
 
-            // UNIQUEIDENTIFIER: without this, PDO_DBLIB returns the raw 16 bytes, in SQL
-            // Server's internal order (the first three groups reversed). Those bytes do not
-            // go back as a parameter (PDO_DBLIB builds the value as quoted text) and
-            // bin2hex() of them is a different UUID. With the option, it comes back as 36
-            // uppercase characters, the same as pdo_sqlsrv, and that value works in WHERE/UPDATE.
+            // UNIQUEIDENTIFIER (the UUID type of SQL Server): without this option, PDO_DBLIB returns
+            // 16 raw bytes in SQL Server's own order (the first three groups are reversed). They
+            // cannot be sent back as a parameter, and bin2hex() of them is a different UUID. With the
+            // option, the value comes as 36 uppercase characters, the same as in pdo_sqlsrv, and
+            // works in WHERE and UPDATE.
             $stringifyUuid = self::dblib_stringify_uuid_attribute();
 
             if ($stringifyUuid !== null) {
@@ -365,7 +373,7 @@ final class connection
             $options[PDO::SQLSRV_ATTR_ENCODING] = PDO::SQLSRV_ENCODING_UTF8;
 
             // DECIMAL/NUMERIC smaller than 1: without this, pdo_sqlsrv returns '.30' instead
-            // of '0.30' (reports and text comparisons go wrong). Available since 5.6.
+            // of '0.30', which breaks reports and text comparisons.
             if (defined('PDO::SQLSRV_ATTR_FORMAT_DECIMALS')) {
                 $options[PDO::SQLSRV_ATTR_FORMAT_DECIMALS] = true;
             }
@@ -384,7 +392,7 @@ final class connection
     }
 
     /**
-     * PDO_DBLIB (FreeTDS) DSN.
+     * Builds the PDO_DBLIB (FreeTDS) DSN: the text with the server address and options.
      *
      * Options in $options (default: system.database.dblib.connection):
      *   - charset: default 'UTF-8', like pdo_sqlsrv. Without it FreeTDS uses the
@@ -412,7 +420,7 @@ final class connection
                 continue;
             }
 
-            // These values go into the DSN: no ';' or '=' that would open another option.
+            // These values go into the DSN: ';' or '=' would let them add another option.
             if (preg_match('/^[A-Za-z0-9_.\-]+$/', $value) !== 1) {
                 throw new \InvalidArgumentException("Valor inválido em system.database.dblib.connection.{$option}: {$value}");
             }
@@ -424,7 +432,7 @@ final class connection
     }
 
     /**
-     * pdo_sqlsrv DSN.
+     * Builds the pdo_sqlsrv DSN: the text with the server address and options.
      *
      * Options in $options (default: none, so the ODBC driver's default applies):
      *   - encrypt: true/false, or 'strict' (TDS 8). ODBC Driver 18 encrypts by default and
@@ -442,7 +450,7 @@ final class connection
         $encrypt = $options['encrypt'] ?? null;
 
         if ($encrypt !== null && $encrypt !== '') {
-            // Do .env chega texto ('true'); do config, bool.
+            // From .env it comes as text ('true'); from the config, as a boolean.
             $text = is_bool($encrypt) ? ($encrypt ? 'true' : 'false') : strtolower(trim((string) $encrypt));
 
             $value = match ($text) {
@@ -467,8 +475,8 @@ final class connection
     }
 
     /**
-     * The PDO_DBLIB attribute that returns UNIQUEIDENTIFIER as text, or null when the
-     * extension does not offer it. PHP 8.4 exposes it on Pdo\Dblib; before that, only on PDO.
+     * The PDO_DBLIB option that returns UNIQUEIDENTIFIER as text, or null when the extension
+     * does not have it. In PHP 8.4 it is in Pdo\Dblib; before that, only in PDO.
      */
     public static function dblib_stringify_uuid_attribute(): ?int
     {
@@ -484,13 +492,18 @@ final class connection
     }
 
     /**
-     * SELECT / SHOW / DESCRIBE / EXPLAIN / WITH (no write) → a read.
+     * Does this SQL only read? SELECT, SHOW, DESCRIBE, EXPLAIN and WITH, when they do not write or lock rows.
      */
     public static function is_read_sql(string $sql): bool
     {
         $sql = ltrim($sql);
 
         if (preg_match('/^(INSERT|UPDATE|DELETE|REPLACE|MERGE|CREATE|ALTER|DROP|TRUNCATE|GRANT|REVOKE|CALL|EXEC|EXECUTE|SET|DECLARE|BEGIN|COMMIT|ROLLBACK)\b/i', $sql) === 1) {
+            return false;
+        }
+
+        // A SELECT that locks rows must run on the primary; SELECT ... INTO creates a table.
+        if (preg_match('/^SELECT\b.*\b(FOR\s+(UPDATE|SHARE|NO\s+KEY\s+UPDATE)|UPDLOCK|INTO)\b/is', $sql) === 1) {
             return false;
         }
 
@@ -506,8 +519,8 @@ final class connection
     }
 
     /**
-     * Wraps the statement with an execute span when the tracer is on, and with
-     * timing when metrics are on.
+     * When tracing or metrics are on, wraps the statement so its execution is measured.
+     * Otherwise returns the same statement.
      *
      * @return \PDOStatement|traced_statement|false
      */
@@ -521,8 +534,8 @@ final class connection
     }
 
     /**
-     * Runs a query inside the db.query span and records it in the metrics
-     * (db_queries_total and db_query_duration_ms, by operation).
+     * Runs a query and measures it: a db.query entry in the tracing, plus the metrics
+     * db_queries_total and db_query_duration_ms, separated by operation.
      *
      * @template T
      * @param callable(): T $run
@@ -556,7 +569,7 @@ final class connection
         }
     }
 
-    /** select, insert, update, delete ou other: a primeira palavra do SQL (WITH conta como select). */
+    /** select, insert, update, delete, merge or other: what the SQL does (a WITH that only reads counts as select). */
     public static function sql_operation(string $sql): string
     {
         if (preg_match('/^\s*(\w+)/', $sql, $m) !== 1) {
@@ -572,6 +585,7 @@ final class connection
         return in_array($word, ['select', 'insert', 'update', 'delete', 'merge'], true) ? $word : 'other';
     }
 
+    /** The SQL in a single line, ready to be written to the tracing. */
     public static function span_sql(string $sql): string
     {
         $sql = preg_replace('/\s+/', ' ', trim($sql)) ?? $sql;
@@ -584,7 +598,7 @@ final class connection
     }
 
     /**
-     * Injects PDOs in tests (in-memory SQLite, and so on). No lock timeout.
+     * Uses the given PDOs as the connection (tests, for example SQLite in memory). No lock timeout.
      *
      * @param list<PDO> $reads
      * @param string    $name  Connection to replace ('default' or a named one).
@@ -607,7 +621,124 @@ final class connection
         );
     }
 
-    /** Clears the cached connections (tests). */
+    /**
+     * @internal Transaction level of each open connection (0 = none open). The queue worker reads it before
+     * a job and passes it to rollback_to_levels() afterwards.
+     *
+     * @return array<string, int>
+     */
+    public static function transaction_levels(): array
+    {
+        $levels = [];
+
+        foreach (self::$instances as $name => $instance) {
+            $levels[$name] = $instance->transaction_level();
+        }
+
+        return $levels;
+    }
+
+    /**
+     * @internal Rolls back the transactions opened above those levels and not closed.
+     *
+     * @param array<string, int> $levels From transaction_levels(); a connection opened later counts as 0.
+     * @return bool true if something had been left open.
+     */
+    public static function rollback_to_levels(array $levels): bool
+    {
+        $found = false;
+
+        foreach (self::$instances as $name => $instance) {
+            $level = $levels[$name] ?? 0;
+
+            try {
+                while ($instance->transaction_level() > $level) {
+                    $found = true;
+                    $instance->rollBack();
+                }
+
+                // Opened directly on the PDO, so the proxy did not count it.
+                if ($level === 0 && $instance->inTransaction()) {
+                    $found = true;
+                    $instance->rollBack();
+                }
+            } catch (\Throwable $e) {
+                // The connection is gone and the server undoes the transaction by itself: open another one next time.
+                log::warning('Rollback falhou; a conexão será reaberta: ' . $e->getMessage(), ['connection' => $name]);
+                self::forget($name);
+            }
+        }
+
+        return $found;
+    }
+
+    /**
+     * @internal Does this error mean that the server closed the connection (restart, wait_timeout, network)?
+     */
+    public static function lost_connection(\Throwable $e): bool
+    {
+        $signs = [
+            'server has gone away',
+            'Lost connection',
+            'server closed the connection',
+            'terminating connection',
+            'no connection to the server',
+            'could not receive data from server',
+            'could not send data to server',
+            'connection is no longer usable',
+            'Communication link failure',
+            'TCP Provider',
+            'Error while sending',
+            'SSL connection has been closed',
+            'Adaptive Server connection failed',
+            'Write to the server failed',
+            'Read from the server failed',
+            'DBPROCESS is dead',
+        ];
+
+        for ($current = $e; $current !== null; $current = $current->getPrevious()) {
+            if (!$current instanceof PDOException) {
+                continue;
+            }
+
+            foreach ($signs as $sign) {
+                if (stripos($current->getMessage(), $sign) !== false) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @internal Forgets this connection: the next get_instance() opens a new one. Used when the
+     * server closed it and the process keeps running (queue worker).
+     */
+    public static function forget(?string $name = null): void
+    {
+        $name = self::canonical_name($name);
+
+        unset(self::$instances[$name], self::$after_commit[$name]);
+
+        // Models and the DB facade read the default connection from the container.
+        if ($name === 'default' && container::has('db')) {
+            container::factory('db', static fn () => self::get_instance());
+        }
+    }
+
+    /**
+     * Lets reads use the replicas again. After a write, reads stay on the primary until the end
+     * of the process; a worker calls this between one job and the next.
+     */
+    public static function forget_writes(): void
+    {
+        foreach (self::$instances as $instance) {
+            $instance->forget_writes();
+        }
+    }
+
+    /** Forgets all the open connections (tests). */
     public static function flush(): void
     {
         self::$instances    = [];
@@ -615,12 +746,12 @@ final class connection
     }
 
     /**
-     * Schedules a callback for after the connection's outer transaction commits. With
-     * no open transaction, it runs immediately. On rollback the callback is dropped; on
-     * rollback of a nested transaction, only the ones it scheduled.
+     * Runs the callback after the commit of the outermost transaction. With no open
+     * transaction, it runs right away. On a rollback it does not run; when only a nested
+     * transaction is rolled back, only the callbacks scheduled inside it are dropped.
      *
      * @param callable(): void $callback
-     * @param string|null      $connection Connection whose transaction is in charge (default: the default).
+     * @param string|null      $connection Connection whose transaction it waits for (default: the default one).
      */
     public static function after_commit(callable $callback, ?string $connection = null): void
     {
@@ -628,7 +759,7 @@ final class connection
         $instance = self::$instances[$name] ?? null;
         $level    = $instance !== null && $instance->inTransaction() ? max(1, $instance->transaction_level()) : 0;
 
-        // In the test transaction (and outside a transaction), there is no commit to wait for.
+        // Outside a transaction, or in the one that a test opens, there is no commit to wait for.
         if ($level <= ($instance?->transaction_base() ?? 0)) {
             $callback();
 
@@ -638,24 +769,44 @@ final class connection
         self::$after_commit[$name][] = [$level, $callback];
     }
 
-    /** @internal Outer transaction commit: runs everything scheduled on it. */
+    /** @internal Called after the commit of the outermost transaction: runs everything that was scheduled. */
     public static function run_after_commit(string $connection = 'default'): void
     {
         $callbacks = self::$after_commit[$connection] ?? [];
         unset(self::$after_commit[$connection]);
 
+        $first = null;
+
+        // The data is already saved: an error in one callback must not stop the others.
         foreach ($callbacks as [, $callback]) {
-            $callback();
+            try {
+                $callback();
+            } catch (\Throwable $e) {
+                if ($first === null) {
+                    $first = $e;
+
+                    continue;
+                }
+
+                log::error('Falha em outro callback depois do commit: ' . $e->getMessage(), [
+                    'file' => $e->getFile(),
+                    'line' => $e->getLine(),
+                ]);
+            }
+        }
+
+        if ($first !== null) {
+            throw $first;
         }
     }
 
-    /** @internal Outer transaction rollback: drops everything scheduled on it. */
+    /** @internal Called after the rollback of the outermost transaction: drops everything that was scheduled. */
     public static function clear_after_commit(string $connection = 'default'): void
     {
         unset(self::$after_commit[$connection]);
     }
 
-    /** @internal Savepoint commit: what it scheduled moves up one level. */
+    /** @internal A nested transaction ended well: its callbacks now wait for the transaction outside it. */
     public static function merge_after_commit_level(int $level, string $connection = 'default'): void
     {
         foreach (self::$after_commit[$connection] ?? [] as $i => [$scheduled, $callback]) {
@@ -665,7 +816,7 @@ final class connection
         }
     }
 
-    /** @internal Savepoint rollback: drops what it (and the ones inside it) scheduled. */
+    /** @internal A nested transaction was rolled back: drops the callbacks scheduled in it and inside it. */
     public static function discard_after_commit_level(int $level, string $connection = 'default'): void
     {
         self::$after_commit[$connection] = array_values(array_filter(
@@ -675,13 +826,13 @@ final class connection
     }
 
     /**
-     * Applies the driver's session options on this PDO connection.
+     * Sets the options that the driver needs on a new connection.
      *
-     * sqlsrv and dblib (both talk to SQL Server) get the SETs from
-     * SQLSRV_SESSION_OPTIONS, and the session is checked right after: if the server did not
-     * keep an option, the connection is not used and the error names which one. MySQL,
-     * PostgreSQL, and the rest are left unchanged. Every new PDO (the write one, each
-     * read one, and every reconnect from get_instance()) goes through here.
+     * sqlsrv and dblib (both talk to SQL Server) receive the SETs of
+     * SQLSRV_SESSION_OPTIONS, and the result is checked right after: if the server did not
+     * keep an option, the connection is not used and the error says which one. MySQL,
+     * PostgreSQL and the others need nothing. Every new PDO passes through here: write,
+     * read and reconnection.
      *
      * @throws \RuntimeException When a SET fails or the server does not keep the option.
      */
@@ -722,9 +873,9 @@ final class connection
     }
 
     /**
-     * How this SQL Server PDO's session looks right now: option => 1 (ON), 0 (OFF), or
-     * null (the server did not report it). Reads SESSIONPROPERTY and, for an option it does not
-     * answer, the @@OPTIONS bit (both have existed since SQL Server 2000).
+     * Current value of each option on this SQL Server connection: 1 (ON), 0 (OFF) or
+     * null (the server did not say). Reads SESSIONPROPERTY and, when it does not
+     * answer, the option's bit in @@OPTIONS.
      *
      * @return array<string, int|null>
      */
@@ -733,7 +884,7 @@ final class connection
         $columns = [];
 
         foreach (array_keys(self::SQLSRV_EXPECTED_OPTIONS) as $option) {
-            // CAST: SESSIONPROPERTY returns sql_variant, which FreeTDS does not read well.
+            // CAST: SESSIONPROPERTY returns the sql_variant type, which FreeTDS does not read well.
             $columns[] = "CAST(SESSIONPROPERTY('{$option}') AS int) AS [{$option}]";
         }
 
@@ -766,9 +917,9 @@ final class connection
     }
 
     /**
-     * A table stores the ANSI_NULLS of the session that created it. A later SET does not change
-     * that, and a filtered index requires the option on. Recreates the table on this session
-     * (already configured), keeping columns, the key, indexes, foreign keys, and rows.
+     * A table remembers the ANSI_NULLS of the connection that created it. A later SET does not
+     * change that, and a filtered index needs the option on. So this creates the table again on
+     * this connection, keeping columns, primary key, indexes, foreign keys and rows.
      */
     private static function repaired_ansi_nulls_table(PDO $pdo, PDOException $exception): bool
     {
@@ -840,8 +991,8 @@ final class connection
             if (!$index['primary']) {
                 continue;
             }
-            // The primary key name is unique in the database. The copy is born unnamed and gets the original
-            // back after the old table is gone.
+            // The name of a primary key cannot repeat in the database. The copy starts without one and
+            // gets the original name after the old table is removed.
             $primaryName = $index['name'];
             $definitions[] = 'PRIMARY KEY (' . implode(', ', $index['keys']) . ')';
         }
@@ -920,6 +1071,8 @@ final class connection
     }
 
     /**
+     * Rows of a query as arrays.
+     *
      * @return list<array<string, mixed>>
      */
     private static function sqlsrv_rows(PDO $pdo, string $sql): array
@@ -932,6 +1085,8 @@ final class connection
     }
 
     /**
+     * The table's indexes, each one with its columns.
+     *
      * @return list<array{name: string, primary: bool, unique: bool, filter: string, keys: list<string>, included: list<string>}>
      */
     private static function sqlsrv_index_groups(PDO $pdo, string $objectId): array
@@ -976,6 +1131,8 @@ final class connection
     }
 
     /**
+     * The foreign keys that leave this table or point to it.
+     *
      * @return list<array{name: string, parent: string, referenced: string, parent_columns: list<string>, referenced_columns: list<string>, actions: string}>
      */
     private static function sqlsrv_foreign_keys(PDO $pdo, string $objectId): array
@@ -1023,7 +1180,11 @@ final class connection
         return array_values($groups);
     }
 
-    /** @param array<string, mixed> $column */
+    /**
+     * SQL that defines one column, to create the table again.
+     *
+     * @param array<string, mixed> $column
+     */
     private static function sqlsrv_column_ddl(array $column): string
     {
         $computed = (string) ($column['computed_definition'] ?? '');
@@ -1075,7 +1236,7 @@ final class connection
     }
 
     /**
-     * Raw PDO (associative mode) for direct queries.
+     * The PDO object itself, for direct queries whose rows come as arrays.
      */
     public static function pdo(?string $name = null): PDO
     {

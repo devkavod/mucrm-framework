@@ -3,16 +3,17 @@
 namespace MUCRM\engine\console;
 
 use MUCRM\engine\core\kernel;
+use MUCRM\engine\foundation\autoload_runtime;
 use MUCRM\engine\queue\worker;
 use MUCRM\engine\support\app_key;
 
 /**
- * key:rotate — replaces app_key without losing what was already encrypted or signed.
+ * key:rotate — changes app_key without losing what was already encrypted or signed.
  *
  *   php mucrm key:rotate             a new key; the current one moves to the previous keys
  *   php mucrm key:rotate --keep=3    and keeps only the 3 most recent previous keys
  *
- * Writes where the key already lives: in .env (APP_KEY and APP_PREVIOUS_KEYS) when
+ * Writes where the key already is: in .env (APP_KEY and APP_PREVIOUS_KEYS) when
  * config/system.php reads from there, or straight in config/system.php ('app_key' and
  * 'previous_keys', comma-separated text). Then it asks the queue workers to restart
  * (jobs:restart), so they pick up the new key.
@@ -20,7 +21,7 @@ use MUCRM\engine\support\app_key;
  * Use it after a leak, when someone with server access leaves, or on the yearly rotation. Once
  * everything has been rewritten with the new key (crypt::reencrypt), drop the old ones.
  *
- * Does not boot the engine.
+ * It does not start the framework.
  */
 final class key_rotate_command
 {
@@ -28,7 +29,7 @@ final class key_rotate_command
 
     private const PREVIOUS = "/^([ \\t]*(['\"])previous_keys\\2[ \\t]*=>[ \\t]*)(['\"])(.*?)\\3/m";
 
-    /** 'previous_keys' => [ ... ] (a PHP list: the command does not rewrite it). */
+    /** Finds 'previous_keys' => [ ... ] (a PHP list, which the command does not change). */
     private const PREVIOUS_ARRAY = "/(['\"])previous_keys\\1\\s*=>\\s*(\\[|array\\s*\\()/";
 
     private const KEY_FROM_ENV = "/(['\"])app_key\\1\\s*=>\\s*env\\(\\s*(['\"])APP_KEY\\2/";
@@ -40,6 +41,8 @@ final class key_rotate_command
     private const ENV_PREVIOUS = '/^([ \t]*(?:export[ \t]+)?APP_PREVIOUS_KEYS[ \t]*=)(.*)$/m';
 
     /**
+     * Runs the command and returns the exit code: 0 when all went well.
+     *
      * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
      */
     public function handle(array $argv, output $out): int
@@ -71,6 +74,8 @@ final class key_rotate_command
             return $result;
         }
 
+        self::clear_compiled_config($out);
+
         try {
             worker::request_restart();
             $out->line('Queue workers: restart requested (jobs:restart). On other servers,');
@@ -83,7 +88,22 @@ final class key_rotate_command
     }
 
     /**
-     * New previous-key list: the current one first, no duplicates, cut to $keep.
+     * Deletes the config file made by cache:compile. The site reads the key from it: without
+     * deleting it, the new key would have no effect. Also used by key:generate.
+     */
+    public static function clear_compiled_config(output $out): void
+    {
+        if (!is_file(kernel::base_path('storage/framework/cache/config.php'))) {
+            return;
+        }
+
+        autoload_runtime::clear_production_cache(kernel::base_path());
+
+        $out->line('The compiled cache still had the old key and was deleted: run php mucrm cache:compile.');
+    }
+
+    /**
+     * Builds the new list of previous keys: the current one first, none repeated, at most $keep.
      *
      * @param list<string> $previous
      * @return list<string>
@@ -134,13 +154,13 @@ final class key_rotate_command
         $list     = implode(',', self::next_previous($current, $previous, $keep));
         $newline  = str_contains($source, "\r\n") ? "\r\n" : "\n";
 
-        // Keeps the \r of a CRLF .env: the pattern's (.*) stops before the \n.
+        // Keep the \r when the .env has Windows line breaks (\r\n): the pattern takes it with the value.
         $updated = preg_replace_callback(self::ENV_KEY, static fn (array $m): string => $m[1] . $new . (str_ends_with($m[2], "\r") ? "\r" : ''), $source, 1);
 
         if (preg_match(self::ENV_PREVIOUS, (string) $updated)) {
             $updated = preg_replace_callback(self::ENV_PREVIOUS, static fn (array $m): string => $m[1] . $list . (str_ends_with($m[2], "\r") ? "\r" : ''), (string) $updated, 1);
         } else {
-            // Right below APP_KEY.
+            // Write the line right below APP_KEY.
             $updated = preg_replace_callback(self::ENV_KEY, static function (array $m) use ($list, $newline): string {
                 $cr = str_ends_with($m[2], "\r") ? "\r" : '';
 
@@ -210,7 +230,7 @@ final class key_rotate_command
         return 0;
     }
 
-    /** .env value with spaces and quotes stripped. */
+    /** Removes the spaces and quotes around a .env value. */
     private static function unquote(string $value): string
     {
         return trim($value, " \t\r\"'");

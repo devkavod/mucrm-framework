@@ -3,25 +3,27 @@
 namespace MUCRM\engine\console;
 
 /**
- * make:command — creates an app command on the CLI.
+ * make:command — creates a command of the app, to run with php mucrm.
  *
  *   php mucrm make:command import_customers --command=customers:import
  *       → app/console/commands/import_customers_command.php   (php mucrm customers:import)
  *   php mucrm make:command close_month --module=finance
  *       → app/modules/finance/commands/close_month_command.php (php mucrm finance:close-month)
  *
- * Without --command, the CLI name is app:{name} (or {module}:{name}), with '-' instead of '_'.
+ * Without --command, the command name is app:{name} (or {module}:{name}), with '-' instead of '_'.
  * The command shows up in "php mucrm" and can be scheduled (schedule()).
  */
 final class make_command_command
 {
     /**
+     * Runs the command and returns the exit code: 0 when all went well.
+     *
      * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
      */
     public function handle(array $argv, output $out): int
     {
         try {
-            [$positionals, $flags] = scaffolding::parse_argv($argv);
+            [$positionals, $flags] = scaffolding::parse_argv($argv, ['module', 'command'], 1);
 
             if ($positionals === []) {
                 $this->usage($out);
@@ -92,8 +94,8 @@ class {$class} extends command
     ];
 
     /**
-     * Optional cron ('0 2 * * *', '@daily'): cron:run puts the command on the queue.
-     * null = only runs when called.
+     * When to run by itself ('0 2 * * *' = every day at 2 am, or '@daily').
+     * null = only when called.
      */
     public function schedule(): ?string
     {

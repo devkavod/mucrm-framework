@@ -3,8 +3,8 @@
 namespace MUCRM\engine\inertia\props;
 
 /**
- * Left off the first visit; the client asks for the value right after the page
- * appears. Props in the same group arrive together in one request.
+ * A prop left out of the first visit. The browser asks for it right after the page appears.
+ * Props of the same group come in one request.
  *
  *   'stats' => inertia()->defer(fn () => report::stats(), 'dashboard')
  */
@@ -17,6 +17,7 @@ final class defer_prop extends prop implements ignore_first_load
         parent::__construct($callback);
     }
 
+    /** Name of the group ('default' when none was given). */
     public function group(): string
     {
         return $this->group !== '' ? $this->group : 'default';

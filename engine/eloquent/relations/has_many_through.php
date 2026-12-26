@@ -5,8 +5,8 @@ namespace MUCRM\engine\eloquent\relations;
 use MUCRM\engine\eloquent\{builder, model};
 
 /**
- * Has-many-through: the parent reaches rows in a third table by going
- * through a middle table.
+ * One-to-many relation through another table: the parent reaches the rows of a third table
+ * by passing through the middle one.
  *
  *   department (id) → employees (department_id, id) → time_entries (employee_id)
  *
@@ -18,36 +18,36 @@ use MUCRM\engine\eloquent\{builder, model};
  *       }
  *   }
  *
- * SQL (lazy):
+ * SQL when reading $department->time_entries:
  *   SELECT time_entries.* FROM time_entries
  *   INNER JOIN employees ON employees.id = time_entries.employee_id
  *   WHERE employees.department_id = ?
  *
- * Eager load, where_has, and with_count use the same join. If the middle
- * model uses soft delete, its deleted rows are left out.
+ * with(), where_has, and with_count use the same join. If the middle
+ * model uses soft delete, its deleted rows do not count.
  */
 class has_many_through extends relation
 {
     /** Middle table (employees). */
     protected string $throughTable;
 
-    /** Key on the middle table that points at the parent (employees.department_id). */
+    /** Column of the middle table that points to the parent (employees.department_id). */
     protected string $firstKey;
 
-    /** Key on the far table that points at the middle one (time_entries.employee_id). */
+    /** Column of the last table that points to the middle one (time_entries.employee_id). */
     protected string $secondKey;
 
-    /** Middle-table key compared with $secondKey (employees.id). */
+    /** Column of the middle table compared with $secondKey (employees.id). */
     protected string $secondLocalKey;
 
-    /** Soft-delete column of the middle model, or null. */
+    /** Column that marks the middle row as deleted (soft delete), or null. */
     protected ?string $throughDeletedAt;
 
     protected bool $throughJoined = false;
 
     /**
-     * @param builder $query          Query for the far model.
-     * @param model   $parent         Model that declares the relation (department).
+     * @param builder $query          Query of the last model (time_entry).
+     * @param model   $parent         Model that has the relation (department).
      * @param model   $through        Middle model (employee).
      * @param string  $firstKey       employees.department_id
      * @param string  $secondKey      time_entries.employee_id
@@ -66,16 +66,12 @@ class has_many_through extends relation
 
         $this->ensure_through_join();
 
-        if ($this->parent->get_attribute($this->localKey) !== null) {
-            $this->add_constraints();
-        } else {
-            $this->constrain_to_nothing();
-        }
+        $this->link_to_parent(fn () => $this->add_constraints());
     }
 
     /**
-     * JOIN the middle table once. Selects only the far table's columns:
-     * with SELECT * the middle table's "id" would overwrite the record's.
+     * Adds the JOIN with the middle table, only once. Selects only the columns of the last table:
+     * with SELECT *, the middle table's "id" would replace the record's "id".
      */
     protected function ensure_through_join(): void
     {
@@ -100,7 +96,7 @@ class has_many_through extends relation
     }
 
     /**
-     * Soft delete on the middle model: a deleted employee does not bring its entries.
+     * Leaves out the rows whose middle row was deleted: a deleted employee does not bring its entries.
      */
     protected function add_through_conditions(builder $query): void
     {
@@ -109,16 +105,26 @@ class has_many_through extends relation
         }
     }
 
+    /** Column of the middle table that points to the parent, with the table name in front. */
     public function get_qualified_foreign_key_name(): string
     {
         return "{$this->throughTable}.{$this->firstKey}";
     }
 
+    /** Does the query read the parent's own table? The middle table may be the same one. */
+    public function reads_parent_table(): bool
+    {
+        return parent::reads_parent_table()
+            || strcasecmp($this->throughTable, $this->parent->get_table()) === 0;
+    }
+
+    /** Parent's key with the table name in front. */
     public function get_qualified_owner_key_name(): string
     {
         return $this->parent->get_table() . '.' . $this->localKey;
     }
 
+    /** Limits the query to the rows of this parent. */
     public function add_constraints(): void
     {
         $this->ensure_through_join();
@@ -135,6 +141,7 @@ class has_many_through extends relation
         $this->add_through_conditions($this->query);
     }
 
+    /** Limits the query to the rows of several parents at once (with()). */
     public function add_eager_constraints(array $models): void
     {
         $this->ensure_through_join();
@@ -151,23 +158,26 @@ class has_many_through extends relation
         $this->add_through_conditions($this->query);
     }
 
+    /** Column of the middle table that points to the parent. */
     public function get_eager_match_column(): string
     {
         return "{$this->throughTable}.{$this->firstKey}";
     }
 
+    /** Value of the parent's key. */
     public function get_eager_parent_key(model $model): mixed
     {
         return $this->raw_attribute($model, $this->localKey);
     }
 
+    /** Always true: this relation returns a list. */
     public function is_eager_many(): bool
     {
         return true;
     }
 
     /**
-     * Far-table query with the join and the middle model's soft delete (where_has, with_count).
+     * Query of the last table with the join and without the deleted middle rows (where_has, with_count).
      */
     public function get_relation_query(): builder
     {
@@ -178,6 +188,7 @@ class has_many_through extends relation
         return $query;
     }
 
+    /** Returns the related records. */
     public function get()
     {
         return $this->query->get();

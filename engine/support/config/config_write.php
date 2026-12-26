@@ -15,18 +15,22 @@ use Exception;
 class config_write
 {
     /**
-     * Returns the base path of the framework configuration directory.
+     * Returns the project's config folder.
      */
     protected static function get_config_base_path(): string
     {
-        // Root of the consuming project (not the engine folder, which may live in vendor/).
+        // Root of the project, not of the framework (which may be inside vendor/).
         $root = \MUCRM\engine\core\kernel::base_path();
 
         return ($root !== '' ? $root : dirname(__DIR__, 4)) . '/config';
     }
 
     /**
-     * Safely changes a single key in a PHP configuration file.
+     * Changes one setting in its config/ file.
+     *
+     * @param string $keyPath File and name of the setting ('system.theme').
+     * @return bool
+     * @throws Exception See set_many().
      */
     public static function set(string $keyPath, $newValue): bool
     {
@@ -34,9 +38,9 @@ class config_write
     }
 
     /**
-     * Changes several values in configuration files, opening and saving each file once per batch.
+     * Changes several settings. Each file is opened and saved only once.
      *
-     * @param array $data Associative array such as ['app.admin.username' => 'new_user', 'app.admin.password' => '123']
+     * @param array $data Setting => new value: ['app.admin.username' => 'new_user', 'app.admin.password' => '123']
      * @return bool
      * @throws Exception
      */
@@ -46,7 +50,7 @@ class config_write
             return true;
         }
 
-        // Group keys by file name so each file is opened only once
+        // Group the settings by file, so each file is opened only once.
         $filesToUpdate = [];
 
         foreach ($data as $keyPath => $value) {
@@ -68,7 +72,7 @@ class config_write
             throw new Exception("Diretório de configuração indisponível.");
         }
 
-        // Process each file on its own, in a single batch
+        // Change one file at a time.
         foreach ($filesToUpdate as $fileName => $changes) {
             $filePath = $basePath . DIRECTORY_SEPARATOR . $fileName . '.php';
             $realFile = realpath($filePath);
@@ -77,7 +81,7 @@ class config_write
                 throw new Exception("O arquivo de configuração [{$fileName}.php] não foi encontrado.");
             }
 
-            // Load the file into memory once
+            // Read the file.
             $config = include $realFile;
 
             if (!is_array($config)) {
@@ -102,7 +106,7 @@ class config_write
                 $headerComments = "<?php\n\n";
             }
 
-            // Apply every change for this file in memory, using references
+            // Apply every change of this file in memory.
             foreach ($changes as $internalPath => $newValue) {
                 $newValue = self::normalize_value($newValue);
                 $parts    = explode('.', $internalPath);
@@ -116,24 +120,13 @@ class config_write
                     $current = &$current[$key];
                 }
                 $current = $newValue;
-                unset($current); // Drop the reference each cycle so it does not leak
+                unset($current); // Forget the reference, or the next change would write in the wrong place.
             }
 
-            // Export the changed block with modern [] syntax
-            $exportedArray = var_export($config, true);
-            $exportedArray = preg_replace("/\barray\s*\(/", '[', $exportedArray);
-            $exportedArray = preg_replace("/\)(?=\s*(,|$))/", ']', $exportedArray);
+            // Contents of the whole file.
+            $finalContent = rtrim($headerComments) . "\n\nreturn " . self::to_php($config) . ";\n";
 
-            $exportedArray = rtrim($exportedArray);
-
-            if (substr($exportedArray, -1) === ')') {
-                $exportedArray = substr($exportedArray, 0, -1) . ']';
-            }
-
-            // Build the final contents of the whole file
-            $finalContent = rtrim($headerComments) . "\n\nreturn " . $exportedArray . ";\n";
-
-            // Write to disk once to close the batch
+            // Save the file.
             if (file_put_contents($realFile, $finalContent, LOCK_EX) === false) {
                 $success = false;
             }
@@ -143,7 +136,7 @@ class config_write
     }
 
     /**
-     * Turns values coming from the request into the right native types.
+     * Turns text from a form into the right type: 'true' becomes true, '587' becomes 587.
      */
     protected static function normalize_value($value)
     {
@@ -162,13 +155,14 @@ class config_write
                 return false;
             }
 
-            // Thousands separator (example: 32.767 -> 32767)
-            if (strpos($trimmed, '.') !== false && ctype_digit(str_replace('.', '', $trimmed))) {
+            // Dots as thousands separators (example: 32.767 → 32767). An IP is not a number.
+            if (preg_match('/^[1-9]\d{0,2}(\.\d{3})+$/', $trimmed) && filter_var($trimmed, FILTER_VALIDATE_IP) === false) {
                 $trimmed = str_replace('.', '', $trimmed);
             }
 
-            if (ctype_digit($trimmed)) {
-                return (int)$trimmed;
+            // '0123' stays text: as a number it would lose the zero.
+            if ((string) (int) $trimmed === $trimmed && ctype_digit($trimmed)) {
+                return (int) $trimmed;
             }
 
             if (is_numeric($trimmed) && strpos($trimmed, '.') !== false) {
@@ -177,5 +171,26 @@ class config_write
         }
 
         return $value;
+    }
+
+    /** Writes a value as PHP code, with [] for arrays. Text is written exactly as it is. */
+    private static function to_php(mixed $value, string $indent = ''): string
+    {
+        if (!is_array($value)) {
+            return var_export($value, true);
+        }
+
+        if ($value === []) {
+            return '[]';
+        }
+
+        $lines = '';
+
+        foreach ($value as $key => $item) {
+            $lines .= $indent . '    ' . (array_is_list($value) ? '' : var_export($key, true) . ' => ')
+                . self::to_php($item, $indent . '    ') . ",\n";
+        }
+
+        return "[\n" . $lines . $indent . ']';
     }
 }

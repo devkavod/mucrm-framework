@@ -3,9 +3,10 @@
 namespace MUCRM\engine\support;
 
 /**
- * Context for one cycle: the request id and whatever the kernel hangs on it.
- * Opens in handle_request, in the worker when a job is restored, and closes at the end.
- * The log, the queue, and the HTTP client read it on their own — the app does not have to pass it.
+ * Keeps data about the current request or job while it runs: the request id, the user id...
+ *
+ * It starts when the kernel receives a request, or when the worker takes a job, and ends with
+ * it. The log, the queue, and the HTTP client read it by themselves.
  *
  *   request_context::id();           // string|null
  *   request_id();                    // helper
@@ -15,11 +16,11 @@ final class request_context
 {
     public const HEADER = 'X-Request-ID';
 
-    /** @var array<string, mixed>|null */
+    /** @var array<string, mixed>|null Stored values; null when no request or job is running. */
     private static ?array $bag = null;
 
     /**
-     * Opens the context. Without $id, reuses the incoming header or generates a new one.
+     * Starts the context. Without $id, uses the one that came in the request header or creates a new one.
      */
     public static function start(?string $id = null): void
     {
@@ -34,17 +35,19 @@ final class request_context
         ];
     }
 
-    /** Closes the context of the current cycle. */
+    /** Ends the context and forgets its values. */
     public static function end(): void
     {
         self::$bag = null;
     }
 
+    /** Tells whether a context was started. */
     public static function active(): bool
     {
         return self::$bag !== null;
     }
 
+    /** Returns the id of this request, or null outside a request or job. */
     public static function id(): ?string
     {
         $id = self::$bag['request_id'] ?? null;
@@ -52,6 +55,7 @@ final class request_context
         return is_string($id) && $id !== '' ? $id : null;
     }
 
+    /** Reads one value, or $default when it does not exist. */
     public static function get(string $key, mixed $default = null): mixed
     {
         if (self::$bag === null) {
@@ -61,6 +65,7 @@ final class request_context
         return array_key_exists($key, self::$bag) ? self::$bag[$key] : $default;
     }
 
+    /** Stores a value. Starts the context if there is none. */
     public static function set(string $key, mixed $value): void
     {
         if (self::$bag === null) {
@@ -70,14 +75,18 @@ final class request_context
         self::$bag[$key] = $value;
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * Returns all the values.
+     *
+     * @return array<string, mixed>
+     */
     public static function all(): array
     {
         return self::$bag ?? [];
     }
 
     /**
-     * Adds request_id to the log context array, without overwriting one that was passed in.
+     * Adds request_id to the log data, unless the caller already gave one.
      *
      * @param array<string, mixed> $context
      * @return array<string, mixed>
@@ -93,13 +102,15 @@ final class request_context
         return $context;
     }
 
+    /** Creates a new random id (32 characters). */
     public static function generate_id(): string
     {
         return bin2hex(random_bytes(16));
     }
 
     /**
-     * Reads X-Request-ID (or X-Correlation-ID) from the current request.
+     * Returns the id that came in the X-Request-ID (or X-Correlation-ID) header, or null. An id
+     * with strange characters or longer than 128 is ignored.
      */
     public static function incoming_id(): ?string
     {

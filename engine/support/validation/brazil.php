@@ -3,8 +3,8 @@
 namespace MUCRM\engine\support\validation;
 
 /**
- * Brazilian documents and contacts: CPF, CNPJ (numeric and alphanumeric), postal code, and phone.
- * Values are accepted with or without a mask. Used by the cpf, cnpj, cep, and phone_br rules,
+ * Checks Brazilian documents and contacts: CPF, CNPJ (numeric and alphanumeric), postal code, and phone.
+ * Values are accepted with or without the punctuation (mask). Used by the cpf, cnpj, cep, and phone_br rules,
  * and available to the app (import, formatting).
  *
  *   brazil::is_cnpj('12.ABC.345/01DE-35');   // true (alphanumeric CNPJ)
@@ -13,19 +13,19 @@ namespace MUCRM\engine\support\validation;
  */
 final class brazil
 {
-    /** Digits only, stripped from the text. */
+    /** Keeps only the digits of the text. */
     public static function digits(string $value): string
     {
         return (string) preg_replace('/\D/', '', $value);
     }
 
     /**
-     * CPF: 11 digits with both check digits correct.
-     * Repeated sequences (111.111.111-11) pass the math but do not exist, so they are refused.
+     * Tells whether the CPF is valid: 11 digits, and the last two match the calculation.
+     * The same digit repeated (111.111.111-11) passes the calculation but does not exist, so it is refused.
      */
     public static function is_cpf(string $value): bool
     {
-        // Only the mask is tolerated: letters or other symbols make it invalid.
+        // Only digits and the usual punctuation are accepted.
         if (!preg_match('/^[\d.\-\s]+$/', $value)) {
             return false;
         }
@@ -36,7 +36,8 @@ final class brazil
             return false;
         }
 
-        // Each check digit: weighted sum (weights counting down to 2), remainder of 11.
+        // Calculate each of the last two digits: multiply the previous ones by decreasing numbers
+        // that end in 2, add everything, and take the remainder of the division by 11.
         for ($length = 9; $length <= 10; $length++) {
             $sum = 0;
 
@@ -55,10 +56,10 @@ final class brazil
     }
 
     /**
-     * CNPJ: 12 characters (digits or, from July 2026, uppercase letters)
-     * and 2 check digits. Under the Receita rule, each character is its ASCII
-     * code minus 48: '0'..'9' are 0..9 and 'A'..'Z' are 17..42. Lowercase letters
-     * are accepted and treated as uppercase.
+     * Tells whether the CNPJ is valid: 12 characters (digits or, from July 2026, letters) and 2
+     * check digits that match the calculation. In the calculation, each character is worth its
+     * ASCII code minus 48: '0'..'9' are 0..9 and 'A'..'Z' are 17..42. Lower case letters count
+     * as upper case.
      */
     public static function is_cnpj(string $value): bool
     {
@@ -74,7 +75,8 @@ final class brazil
 
         $weights = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
 
-        // First digit: 12 characters with weights 5..2, 9..2. Second: 13 with 6..2, 9..2.
+        // Same idea as the CPF, with other multipliers: 5 to 2 and then 9 to 2 for the first digit;
+        // 6 to 2 and then 9 to 2 for the second.
         for ($length = 12; $length <= 13; $length++) {
             $sum         = 0;
             $usedWeights = array_slice($weights, 13 - $length);
@@ -94,7 +96,10 @@ final class brazil
         return true;
     }
 
-    /** Postal code: 8 digits, with or without a hyphen (01310-100). 00000-000 does not exist. */
+    /**
+     * Tells whether the postal code (CEP) has 8 digits, with or without a hyphen (01310-100).
+     * 00000-000 does not exist.
+     */
     public static function is_cep(string $value): bool
     {
         if (!preg_match('/^\d{5}-?\d{3}$/', trim($value))) {
@@ -105,9 +110,9 @@ final class brazil
     }
 
     /**
-     * Phone with area code: landline (10 digits, number starting from 2 to 8) or mobile
-     * (11 digits, number starting with 9). Accepts a leading +55 and the usual
-     * mask: (11) 98765-4321, 11 3456-7890, +55 11 98765-4321.
+     * Tells whether the phone is valid, with area code: landline (10 digits, number starting
+     * from 2 to 8) or mobile (11 digits, number starting with 9). Accepts +55 in front and the
+     * usual punctuation: (11) 98765-4321, 11 3456-7890, +55 11 98765-4321.
      */
     public static function is_phone(string $value): bool
     {

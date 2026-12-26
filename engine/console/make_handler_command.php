@@ -3,7 +3,8 @@
 namespace MUCRM\engine\console;
 
 /**
- * make:handler — creates a handler and its view (or page), on the project's stack.
+ * make:handler — creates a handler (the class that answers a route) and its view (or page), on the
+ * project's stack.
  *
  *   php mucrm make:handler Home                  → app/http/home_handler.php
  *                                                  + themes/default/home.mucrm.php         (stack php)
@@ -20,12 +21,14 @@ namespace MUCRM\engine\console;
  * The stack comes from config/system.php ('stack'). The _handler suffix is automatic and folders
  * come out in snake_case. If any of the files already exists, nothing is created.
  *
- * Older forms still work: make:handler web/user profile and
- * make:handler modules/finance/admin entry.
+ * These forms also work: make:handler web/user profile and make:handler modules/finance/admin
+ * entry.
  */
 final class make_handler_command
 {
     /**
+     * Runs the command.
+     *
      * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
      * @param output       $out  Command output (terminal or buffer).
      * @return int Exit code: 0 on success.
@@ -33,7 +36,7 @@ final class make_handler_command
     public function handle(array $argv, output $out): int
     {
         try {
-            [$positionals, $flags] = scaffolding::parse_argv($argv);
+            [$positionals, $flags] = scaffolding::parse_argv($argv, ['module', 'resource'], 2);
 
             if ($positionals === [] || count($positionals) > 2) {
                 $this->usage($out);
@@ -67,8 +70,9 @@ final class make_handler_command
     }
 
     /**
-     * --resource: the handler with index/create/store/edit/update/destroy and one page per
-     * screen (Index, Create and Edit), each in its own file. Prints the routes to paste.
+     * --resource: creates the handler with index/create/store/edit/update/destroy and one page per
+     * screen (Index, Create and Edit), each in its own file. Prints the routes for you to paste in
+     * routes/web.php.
      *
      * @param array{path: string, namespace: string, class: string, page: string} $handler
      */
@@ -105,7 +109,7 @@ final class make_handler_command
     }
 
     /**
-     * modules/blog/admin/entry (the older form) → ['admin/entry', 'blog'].
+     * Separates the module from the name: modules/blog/admin/entry → ['admin/entry', 'blog'].
      *
      * @return array{0: string, 1: ?string}
      */

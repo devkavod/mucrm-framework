@@ -6,7 +6,7 @@ use MUCRM\engine\http\middleware\middleware;
 use MUCRM\engine\support\translator;
 
 /**
- * Applies the session language, or keeps the one from config/system.php.
+ * On each request, applies the language saved in the session, or keeps the one from config/system.php.
  *
  * Registered globally in bootstrap/app.php.
  */
@@ -14,6 +14,7 @@ class set_locale extends middleware
 {
     protected string $alias = 'locale';
 
+    /** Applies the language and lets the request continue. */
     public function handle(): bool
     {
         $locale = $_SESSION['locale'] ?? null;

@@ -5,13 +5,13 @@ namespace MUCRM\engine\websocket;
 use MUCRM\engine\support\app_key;
 
 /**
- * The pass a browser shows when it connects: who it is, signed with APP_KEY.
+ * The pass a browser shows when it connects. It says who the person is, and it is signed with
+ * APP_KEY.
  *
  *   {content in base64url}.{HMAC-SHA256 in base64url}
  *
- * It has to be used within a minute, and it says until when the connection may stay open
- * (the end of the login session). Only the app can issue one, so nobody chooses whose
- * messages to receive.
+ * It must be used within a minute, and it says until when the connection may stay open (the end
+ * of the login). Only the app can create one, so nobody can ask for another person's messages.
  */
 final class token
 {
@@ -34,7 +34,7 @@ final class token
     }
 
     /**
-     * Content of a valid token; null when it was tampered with or is past its time.
+     * Content of the token, or null when it was changed by someone or its time is over.
      *
      * @return array{to: list<string>, until: int}|null
      */
@@ -58,7 +58,7 @@ final class token
         return $addresses === [] ? null : ['to' => $addresses, 'until' => (int) $data['until']];
     }
 
-    /** Signed with the current key, or with a previous one during a key change? */
+    /** Is the signature right, with the current APP_KEY or with an old one (while it is being changed)? */
     private static function signed(string $content, string $signature): bool
     {
         foreach (app_key::all() as $key) {

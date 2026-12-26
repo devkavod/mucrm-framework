@@ -3,7 +3,7 @@
 namespace MUCRM\engine\http\middleware;
 
 /**
- * Registry of middleware aliases (admin, user, auth:api, ...).
+ * Keeps the short names (aliases) of the middleware used on routes: admin, user, auth:api...
  */
 class middleware_registry
 {
@@ -11,7 +11,7 @@ class middleware_registry
     protected static array $aliases = [];
 
     /**
-     * Middleware that ships with the framework. The same alias in the app wins.
+     * Middleware that ships with the framework. If the app uses the same alias, the app's one is used.
      *
      * @var array<string, class-string>
      */
@@ -27,7 +27,7 @@ class middleware_registry
     ];
 
     /**
-     * Registers middleware found in the folder (namespace MUCRM\http\middlewares).
+     * Finds the middleware classes in the folder (namespace MUCRM\http\middlewares) and registers them.
      * With no folder given: app/http/middlewares and app/modules/{module}/middlewares.
      *
      * @param string|null $directory Folder; default: app/http/middlewares and the modules'.
@@ -131,7 +131,7 @@ class middleware_registry
         return [self::resolve($alias), array_map('trim', explode(',', $parameters))];
     }
 
-    /** @return array<string, class-string> */
+    /** @return array<string, class-string> Every alias and its class. */
     public static function all(): array
     {
         return self::$aliases;

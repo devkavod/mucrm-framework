@@ -3,7 +3,7 @@
 namespace MUCRM\engine\support;
 
 /**
- * Fluent builder for outgoing HTTP responses (MUCRM v3).
+ * Builds the answer to the browser or API client. Returned by the res() helper.
  *
  * Usage:
  *   res()->status(201)->json(['ok' => true]);
@@ -18,7 +18,7 @@ class responder
     protected array $headers = [];
 
     /**
-     * Sets the HTTP status code of the response.
+     * Sets the HTTP status code of the answer (200, 201, 404...).
      */
     public function status(int $code): self
     {
@@ -28,7 +28,7 @@ class responder
     }
 
     /**
-     * Adds (or overwrites) an HTTP header.
+     * Adds an HTTP header, or replaces it.
      */
     public function header(string $key, string $value): self
     {
@@ -38,7 +38,7 @@ class responder
     }
 
     /**
-     * Sets a flash message on the session (same contract as request::message).
+     * Sets the message shown once, on the next page.
      *
      * @param string $text Message to show.
      * @param string $type Alert type (success, error, warning, info).
@@ -51,7 +51,7 @@ class responder
     }
 
     /**
-     * Success flash.
+     * Success message for the next page.
      */
     public function success(string $text): self
     {
@@ -59,7 +59,7 @@ class responder
     }
 
     /**
-     * Error flash.
+     * Error message for the next page.
      */
     public function error(string $text): self
     {
@@ -67,7 +67,7 @@ class responder
     }
 
     /**
-     * Warning flash.
+     * Warning message for the next page.
      */
     public function warning(string $text): self
     {
@@ -75,7 +75,7 @@ class responder
     }
 
     /**
-     * Info flash.
+     * Information message for the next page.
      */
     public function info(string $text): self
     {
@@ -83,7 +83,7 @@ class responder
     }
 
     /**
-     * Redirects to a named route (or a safe path/URL via request::redirect).
+     * Redirects to a named route, or to a path or URL of this same site, and ends the request.
      *
      * @return never
      */
@@ -94,7 +94,7 @@ class responder
     }
 
     /**
-     * Redirects back to the previous page (with Referer checks) or a named route.
+     * Redirects to the given route or, without one, to the previous page (if it is on this site).
      *
      * @return never
      */
@@ -107,8 +107,8 @@ class responder
     /**
      * Sends JSON and ends the request.
      *
-     * @param mixed    $data   Data to serialize.
-     * @param int|null $status HTTP status; null uses the one set on the responder.
+     * @param mixed    $data   Data to send (array or object), or text that is already JSON.
+     * @param int|null $status HTTP status; null uses the one from status().
      */
     public function json(mixed $data, ?int $status = null): never
     {
@@ -116,7 +116,7 @@ class responder
     }
 
     /**
-     * Applies headers and the HTTP status before a redirect.
+     * Sends the headers and the status before a redirect.
      */
     protected function prepare_redirect(): void
     {
@@ -125,7 +125,7 @@ class responder
     }
 
     /**
-     * Applies the registered headers.
+     * Sends the headers added with header().
      */
     protected function apply_headers(): void
     {
@@ -134,7 +134,7 @@ class responder
         }
     }
 
-    /** Records a validation error for the field and keeps the submitted value (old input). */
+    /** Keeps the error message of a field and what the user typed in it, to show both on the next page. */
     public function with_input(string $name, string $message): self
     {
         request()->with_input($name, $message);
@@ -143,7 +143,7 @@ class responder
     }
 
     /**
-     * A server file to download. Return it from the handler.
+     * Sends a file of the server as a download. Return it from the handler.
      *
      *   return res()->download(storage_path('app/notas/0042.pdf'), 'nota-0042.pdf');
      *
@@ -155,7 +155,7 @@ class responder
     }
 
     /**
-     * A server file to open in the browser (PDF, image), without forcing a download.
+     * Sends a file of the server to open in the browser (PDF, image), without downloading.
      *
      * @param array<string, string> $headers Extra headers.
      */
@@ -165,8 +165,8 @@ class responder
     }
 
     /**
-     * A response built in pieces: the callback prints and each chunk goes out immediately.
-     * With $name, the browser downloads it as a file.
+     * Sends the answer in pieces: what the callback prints goes out right away, without waiting
+     * for the end. With $name, the browser downloads it as a file.
      *
      * @param callable(): void      $callback
      * @param array<string, string> $headers
@@ -177,7 +177,8 @@ class responder
     }
 
     /**
-     * CSV row by row (use with lazy_by_id for large reports).
+     * Sends a CSV file, one row at a time, so a large report does not fill the memory (use it
+     * with lazy_by_id()).
      *
      *   return res()->csv(customer::lazy_by_id(), 'clientes.csv', ['id' => 'Código', 'name' => 'Nome'],
      *       ['delimiter' => ';', 'bom' => true]);   // Excel in Portuguese

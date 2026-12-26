@@ -1,10 +1,10 @@
 const EXTENSION = /\.(vue|jsx|tsx|js|ts)$/
 
-// Chrome, Firefox, Safari and Vite's CSS preload. An error in the page's own code is not here.
+// Messages of Chrome, Firefox, Safari and Vite when a file does not load. An error in the page's own code is not here.
 const NOT_LOADED = /dynamically imported module|importing a module script failed|unable to preload css/i
 
 /**
- * Finds the page the server asked for inside an import.meta.glob map.
+ * Finds the page the server asked for in the list of files from import.meta.glob.
  *
  *   inertia('users/Index')        → pages/users/Index.vue
  *   inertia('shop::admin/Index')  → theme modules/shop/admin/Index.vue (override)
@@ -16,8 +16,8 @@ const NOT_LOADED = /dynamically imported module|importing a module script failed
  *       '/app/modules/*\/views/vue/**\/*.vue',
  *   ])),
  *
- * With js_recovery() in the root view, a page file that does not load (old tab after a
- * deploy, for example) reloads the page instead of leaving it blank.
+ * With js_recovery() in the root view, when a page file does not load (a tab open since before
+ * a deploy, for example), the page reloads instead of staying blank.
  */
 export async function resolvePage(name, pages) {
     const loader = find(String(name), pages || {})
@@ -32,8 +32,8 @@ export async function resolvePage(name, pages) {
 }
 
 /**
- * Session that expired in the middle of a form (419). Without this, Inertia opens the error
- * page in a white window over everything.
+ * Handles a session that expired in the middle of a form (419). Without this, Inertia shows the
+ * error page in a white window over everything.
  *
  *   handleExpiredSession(router, toast.error)
  *
@@ -109,7 +109,7 @@ async function load(loader) {
         console.error(error)
         retry()
 
-        // The page is about to reload: the visit stays pending instead of failing.
+        // The page is about to reload: never answer, so no error appears before that.
         return new Promise(() => {})
     }
 }

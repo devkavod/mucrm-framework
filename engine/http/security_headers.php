@@ -6,11 +6,14 @@ use MUCRM\engine\core\config;
 use InvalidArgumentException;
 
 /**
- * Security headers on the response: CSP (optional), HSTS, and
- * X-Content-Type-Options. CSP is off by default; HSTS only on HTTPS;
- * CSP only on HTML. API/JSON does not get the page policy.
+ * Security headers of the response:
  *
- * The kernel registers the send. Adjust it in config/security.php
+ *   - CSP: which scripts, styles and images the page may load. Off by default, only on HTML;
+ *   - HSTS: tells the browser to always use HTTPS. Sent only on HTTPS;
+ *   - X-Frame-Options: other sites cannot show this page inside theirs;
+ *   - X-Content-Type-Options: the browser does not guess the file type.
+ *
+ * The kernel already sends them. Adjust them in config/security.php
  * (php mucrm publish:security).
  */
 final class security_headers
@@ -18,9 +21,8 @@ final class security_headers
     private static bool $registered = false;
 
     /**
-     * Built-in restrictive CSP (own origin).
-     * Used when CSP is on and no valid policy was given.
-     * Does not include 'unsafe-inline', 'unsafe-eval', or broad wildcards.
+     * CSP used when it is on and the config has no valid one: only files from this same site.
+     * It does not include 'unsafe-inline', 'unsafe-eval', or '*'.
      */
     public static function default_csp(): string
     {
@@ -39,7 +41,7 @@ final class security_headers
     }
 
     /**
-     * Builds the headers for the response type and the request scheme.
+     * The headers for this type of response, over HTTPS or not.
      *
      * @return array<string, string>
      */
@@ -73,6 +75,13 @@ final class security_headers
         }
 
         if (self::is_html_content_type($content_type)) {
+            // Another site cannot put the page in an iframe to steal clicks. An empty string turns it off.
+            $frame = config::get('security.headers.x_frame_options', 'SAMEORIGIN');
+
+            if (is_string($frame) && $frame !== '') {
+                $out['X-Frame-Options'] = self::sanitize_header_value($frame, 'X-Frame-Options');
+            }
+
             $csp = self::resolve_csp_header();
 
             if ($csp !== null) {
@@ -84,7 +93,7 @@ final class security_headers
     }
 
     /**
-     * Resolves the CSP header from config.
+     * The CSP header according to the config, or null when it is off.
      *
      * @return array{name: string, value: string}|null
      */
@@ -98,7 +107,7 @@ final class security_headers
 
         $policy = $cfg['policy'];
 
-        // null = the built-in restrictive policy. Empty string or whitespace = invalid.
+        // null = the framework's strict CSP. Empty text or only spaces = invalid.
         if ($policy === null) {
             $policy = self::default_csp();
         } elseif (!is_string($policy) || trim($policy) === '') {
@@ -120,14 +129,14 @@ final class security_headers
     }
 
     /**
-     * Normalizes the CSP config (current format and the legacy one).
+     * Reads the CSP config, which can be written in two ways.
      *
-     * Current:
+     * As an array:
      *   ['enabled' => false, 'mode' => 'enforce', 'policy' => null]
      *
-     * Legacy:
-     *   non-empty string → CSP enforce with that policy
-     *   null → off (the current default)
+     * As text or null:
+     *   text → CSP on, with this policy
+     *   null → off
      *
      * @return array{enabled: bool, mode: string, policy: ?string}
      */
@@ -164,7 +173,7 @@ final class security_headers
             ];
         }
 
-        // Legacy: string = custom policy (enforce).
+        // Text: CSP on, with this policy.
         if (is_string($raw) && trim($raw) !== '') {
             return [
                 'enabled' => true,
@@ -173,7 +182,7 @@ final class security_headers
             ];
         }
 
-        // null / empty / unexpected types → CSP off.
+        // null, empty or another type: CSP off.
         return [
             'enabled' => false,
             'mode'    => 'enforce',
@@ -182,7 +191,7 @@ final class security_headers
     }
 
     /**
-     * Validates the CSP policy: not empty, and no CRLF or control bytes.
+     * Checks the CSP text: not empty, and with no line breaks or control characters.
      */
     public static function sanitize_csp_policy(string $policy): string
     {
@@ -198,7 +207,7 @@ final class security_headers
     }
 
     /**
-     * Blocks injecting extra headers through CRLF or NUL.
+     * Refuses line breaks and NUL, which could add another header to the response.
      */
     public static function sanitize_header_value(string $value, string $header_name): string
     {
@@ -212,14 +221,15 @@ final class security_headers
     }
 
     /**
-     * HTTPS directly, or through a trusted proxy (X-Forwarded-Proto only counts from a
-     * proxy listed in system.trusted_proxies).
+     * Is the request on HTTPS? It can be direct, or through a proxy listed in
+     * system.trusted_proxies (only then X-Forwarded-Proto is believed).
      */
     public static function is_https(): bool
     {
         return trusted_proxy::is_secure();
     }
 
+    /** Is it an HTML response? An empty Content-Type counts as HTML, PHP's default. */
     public static function is_html_content_type(string $content_type): bool
     {
         $type = strtolower(trim(explode(';', $content_type)[0]));
@@ -232,8 +242,7 @@ final class security_headers
     }
 
     /**
-     * Registers header sending for the moment PHP sends the response.
-     * Can be called more than once; it registers only once.
+     * Makes PHP send these headers together with the response. Calling it again has no effect.
      */
     public static function register(): void
     {
@@ -249,8 +258,8 @@ final class security_headers
     }
 
     /**
-     * Sends the headers based on the Content-Type already set (or HTML by default).
-     * Does not duplicate names already on the response.
+     * Sends the headers for the Content-Type of the response (HTML when there is none).
+     * A header the response already has is not repeated.
      */
     public static function send(): void
     {
@@ -266,7 +275,7 @@ final class security_headers
     }
 
     /**
-     * Tests only: clears the registration flag.
+     * Tests only: allows register() to run again.
      */
     public static function reset(): void
     {

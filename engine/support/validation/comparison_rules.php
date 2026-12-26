@@ -3,7 +3,7 @@
 namespace MUCRM\engine\support\validation;
 
 /**
- * Comparison with another field or a fixed value.
+ * Rules that compare the field with another field or with a fixed value.
  *
  *   'password'   => 'required|min:8|confirmed',            // equal to password_confirmation
  *   'ends_at'    => 'required|date|after:starts_at',        // another field
@@ -12,7 +12,7 @@ namespace MUCRM\engine\support\validation;
  *
  * Dates: the parameter is a field, when that field exists in the data, or a date ('today',
  * '2026-12-31'). With date_format on the same field, both dates are read in that format.
- * Numbers: compared as exact decimal text ('10.10' > '10.09', no float).
+ * Numbers: compared digit by digit, so money has no rounding error ('10.10' > '10.09').
  */
 trait comparison_rules
 {
@@ -105,8 +105,8 @@ trait comparison_rules
     }
 
     /**
-     * Timestamp of a date: DateTimeInterface, the field's date_format,
-     * or whatever strtotime understands.
+     * Turns a date into a unix timestamp: a date object, text in the field's date_format, or text
+     * that strtotime() understands.
      */
     private function timestamp_of(mixed $value): ?int
     {
@@ -133,7 +133,7 @@ trait comparison_rules
         return $timestamp === false ? null : $timestamp;
     }
 
-    /** date_format from the rules of the field being validated, when there is one. */
+    /** Returns the date_format of the field being validated, when it has one. */
     private function current_date_format(): ?string
     {
         foreach ($this->currentRules as $rule) {
@@ -149,7 +149,7 @@ trait comparison_rules
      * Compares numbers: the parameter is a field, when it exists in the data, or a number.
      *
      * @param list<string>        $params
-     * @param callable(int): bool $test Receives -1, 0, or 1 (value relative to the parameter).
+     * @param callable(int): bool $test Receives -1 (value is smaller), 0 (equal), or 1 (value is larger).
      */
     private function compare_with(mixed $value, array $params, callable $test): bool
     {
@@ -171,8 +171,8 @@ trait comparison_rules
     }
 
     /**
-     * Compares two numbers as text without going through float: '0.30' == '0.3', '-1' < '0',
-     * '100.01' > '100.009'. Scientific notation (1e3) falls back to float.
+     * Compares two numbers written as text, digit by digit: '0.30' == '0.3', '-1' < '0',
+     * '100.01' > '100.009'. Only numbers such as 1e3 are compared as float.
      */
     private static function compare_numbers(string $a, string $b): int
     {
@@ -191,7 +191,7 @@ trait comparison_rules
             return 0;
         }
 
-        // Same sign: compare the magnitude (integer part by length, then digit by digit).
+        // Same sign: the longer integer part is larger; with the same length, compare digit by digit.
         $magnitude = strlen($intA) <=> strlen($intB);
 
         if ($magnitude === 0) {
@@ -207,6 +207,7 @@ trait comparison_rules
     }
 
     /**
+     * Splits a number into sign, integer part, and decimals, without useless zeros:
      * '-0012.500' => [-1, '12', '5']; zero => [0, '', ''].
      *
      * @return array{0: int, 1: string, 2: string}

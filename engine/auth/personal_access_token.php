@@ -7,9 +7,8 @@ use MUCRM\engine\eloquent\model;
 /**
  * Model for personal API access tokens (table `api_tokens`).
  *
- * Part of the engine infrastructure: the application does not need to declare it.
- * The plaintext token exists only at creation time (new_access_token);
- * only the hash is stored here.
+ * It ships with the framework: the app does not need to create it. Only the hash of the token
+ * is stored here; the token text exists only when it is created (new_access_token).
  *
  * @property int         $id
  * @property string      $tokenable_type
@@ -32,8 +31,8 @@ class personal_access_token extends model
     protected array $guarded = [];
 
     /**
-     * Keeps scalars in attributes for PDO insert/update.
-     * abilities is a JSON string; decoded in can() / get_abilities().
+     * No conversion: values stay as they come from the database. abilities is a JSON text, read by
+     * can() and get_abilities().
      */
     protected $casts = [];
 
@@ -42,7 +41,7 @@ class personal_access_token extends model
     ];
 
     /**
-     * Decoded abilities.
+     * List of what this token is allowed to do.
      */
     public function get_abilities(): array
     {
@@ -60,7 +59,7 @@ class personal_access_token extends model
     }
 
     /**
-     * Finds a token by the SHA-256 hash of the plaintext.
+     * Finds a token by the SHA-256 hash of its text.
      */
     public static function find_by_token_hash(string $hash): ?self
     {
@@ -86,7 +85,7 @@ class personal_access_token extends model
     }
 
     /**
-     * Whether the token has the given ability.
+     * Whether the token has this ability ('*' allows everything).
      */
     public function can(string $ability): bool
     {
@@ -100,7 +99,7 @@ class personal_access_token extends model
     }
 
     /**
-     * Resolves the tokenable entity (User, and so on).
+     * The owner of the token (a user, for example), read from the database.
      */
     public function resolve_tokenable(): ?object
     {

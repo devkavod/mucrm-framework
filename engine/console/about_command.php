@@ -4,10 +4,10 @@ namespace MUCRM\engine\console;
 
 use MUCRM\engine\core\kernel;
 use MUCRM\engine\foundation\{health, maintenance};
-use MUCRM\engine\support\{env, stack, storage};
+use MUCRM\engine\support\{env, stack, storage, url_manager};
 
 /**
- * about — a snapshot of the project on this machine, to find a server problem quickly.
+ * about — shows how the project is on this machine, to find a server problem quickly.
  *
  *   php mucrm about
  *
@@ -25,6 +25,8 @@ final class about_command
     private array $problems = [];
 
     /**
+     * Runs the command and returns the exit code: 0 when all went well.
+     *
      * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
      */
     public function handle(array $argv, output $out): int
@@ -60,6 +62,16 @@ final class about_command
         return 0;
     }
 
+    /** Warning shown by the commands of a deploy (migrate and cache:compile) when APP_URL is missing. */
+    public static function warn_missing_address(output $out): void
+    {
+        if (url_manager::address_is_missing()) {
+            $out->line();
+            $out->line('WARNING: APP_URL is empty in .env. Fill in the address of the site, such as https://www.example.com.');
+            $out->line('Without it, the "forgot password" and email confirmation messages are not sent.');
+        }
+    }
+
     private function application(output $out): void
     {
         $environment = (string) (config('system.environment') ?: 'production');
@@ -73,11 +85,16 @@ final class about_command
         $this->row($out, 'Debug', $debug ? 'on' : 'off');
         $this->row($out, 'URL', (string) (config('system.url') ?: '(automatic)'));
         $this->row($out, 'Timezone', (string) (config('system.timezone') ?: date_default_timezone_get()));
-        $this->row($out, 'Tema', (string) (config('system.theme') ?: 'default'));
+        $this->row($out, 'Theme', (string) (config('system.theme') ?: 'default'));
         $this->row($out, 'Stack', stack::current());
 
         if ($debug && $environment === 'production') {
             $this->problems[] = 'debug is on in production: APP_DEBUG=false in .env';
+        }
+
+        // Without the site address, emails with links are refused (url_manager::require_fixed_url).
+        if (url_manager::address_is_missing()) {
+            $this->problems[] = 'the site address is empty: APP_URL in .env (without it the password reset and email confirmation links are refused)';
         }
     }
 
@@ -143,7 +160,7 @@ final class about_command
         $this->row($out, 'Upload disk', $disk . ($config['driver'] === 's3' ? ' (S3, bucket ' . ($config['bucket'] ?? '') . ')' : ''));
         $this->row($out, 'Upload URL', storage::base_url($disk) ?: '(not public)');
 
-        // R2 does not serve files from the API address: it needs the public domain.
+        // R2 only shows the files on a public domain, not at the API address.
         if ($config['driver'] === 's3' && (string) ($config['url'] ?? '') === ''
             && str_contains((string) ($config['endpoint'] ?? ''), 'r2.cloudflarestorage.com')) {
             $this->problems[] = 'R2 without AWS_URL: set the bucket public domain (your own domain or r2.dev), or images will not open';
@@ -157,8 +174,8 @@ final class about_command
     }
 
     /**
-     * The local disk folder is born on the first upload (storage creates it): missing is fine,
-     * as long as the folder above it is writable.
+     * Checks the folder of the uploaded files. It is created on the first upload, so it may not
+     * exist yet, as long as the folder above it is writable.
      */
     private function uploads_folder(output $out, string $folder): void
     {
@@ -184,7 +201,7 @@ final class about_command
         $this->problems[] = "PHP cannot create {$folder}/: grant write permission on " . ($parent === '.' ? 'the project root' : "{$parent}/");
     }
 
-    /** Line "folder/ ... writable"; a missing folder or one without permission goes into the problems. */
+    /** Prints "folder/ ... writable". A missing folder, or one that cannot be written, becomes a problem. */
     private function writable(output $out, string $folder): void
     {
         $path = kernel::base_path($folder);
@@ -233,7 +250,7 @@ final class about_command
             $this->problems[] = 'APP_KEY is empty: php mucrm key:generate';
         }
 
-        // Previous keys (key:rotate): they only read; once everything has been rewritten, they can go.
+        // The previous keys only read old data. After everything is encrypted with the new key, they can be removed.
         $previous = \MUCRM\engine\support\app_key::previous();
 
         if ($previous !== []) {
@@ -256,7 +273,7 @@ final class about_command
         }
     }
 
-    /** Framework version installed by Composer. */
+    /** Returns the framework version installed by Composer. */
     private function version(): string
     {
         try {
@@ -272,7 +289,7 @@ final class about_command
         $out->line($title);
     }
 
-    /** "  Name ............ value" */
+    /** Prints "  Name ............ value". */
     private function row(output $out, string $label, string $value): void
     {
         $dots = max(2, self::LABEL_WIDTH - mb_strlen($label));

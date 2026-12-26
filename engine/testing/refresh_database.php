@@ -9,17 +9,17 @@ use MUCRM\engine\database\connection;
 use MUCRM\engine\support\env;
 
 /**
- * A clean database on every test (use inside a testing\test_case):
+ * Gives each test a clean database (use it inside a testing\test_case):
  *
- *   - the first time in the process, it runs migrate:fresh on the test database (with
- *     seeders if the test has protected bool $seed = true);
- *   - each test runs in a transaction rolled back at the end: what it wrote disappears,
- *     and the next test starts with the database as it was.
+ *   - on the first test, migrate:fresh creates the tables of the test database again (and runs
+ *     the seeders if the test has protected bool $seed = true);
+ *   - each test runs in a transaction that is undone at the end, so what it wrote disappears
+ *     and the next test finds the database as it was.
  *
  * The test database comes from .env.testing (DB_DATABASE=loja_test) or the CI environment.
  * Without it, or with the same name as the .env database, the test stops before touching any table.
  *
- * Named connections join the transaction too if the test lists them:
+ * To undo what was written on other connections too, list them in the test:
  *
  *   protected function connections_to_transact(): array
  *   {
@@ -63,7 +63,7 @@ trait refresh_database
         }
     }
 
-    /** @return list<string> Connections with a transaction per test. */
+    /** @return list<string> Connections where each test runs in a transaction. */
     protected function connections_to_transact(): array
     {
         return ['default'];

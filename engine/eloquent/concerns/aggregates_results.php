@@ -4,12 +4,13 @@ namespace MUCRM\engine\eloquent\concerns;
 
 use Closure;
 use InvalidArgumentException;
+use MUCRM\engine\database\{pretend_statement, traced_statement};
 use MUCRM\engine\eloquent\query\expression;
 
 /**
  * Trait aggregates_results
  *
- * Reports computed in the database, without loading the rows into memory:
+ * Totals calculated by the database, without loading the rows into memory:
  *
  *   invoice::where_month('issued_at', 3)->sum('total');           // SELECT SUM(...)
  *   invoice::where('status', 'paid')->avg('total');
@@ -22,8 +23,8 @@ use MUCRM\engine\eloquent\query\expression;
  *       ->get();
  *   invoice::when($status, fn ($q, $status) => $q->where('status', $status))->get();
  *
- * Aggregates honor the query's WHERE, JOIN, and soft delete. With GROUP BY,
- * HAVING, or DISTINCT they run over the rows the query would return
+ * The totals respect the query's WHERE, JOIN, and soft delete. With GROUP BY,
+ * HAVING, or DISTINCT, the total is made from the rows that the query would return
  * (the query becomes a subquery).
  *
  * Used only by {@see \MUCRM\engine\eloquent\builder}.
@@ -33,7 +34,7 @@ trait aggregates_results
     // Query
 
     /**
-     * SELECT DISTINCT: drops duplicate rows.
+     * SELECT DISTINCT: removes repeated rows.
      *
      *   invoice::select('customer_id')->distinct()->get();
      */
@@ -50,8 +51,8 @@ trait aggregates_results
      *   ->group_by('customer_id')->having(raw('SUM(total)'), '>', 1000)
      *   ->group_by('customer_id')->having('SUM(total)', '>', 1000)
      *
-     * For the same code to run on all three databases, compare the aggregate
-     * expression (SUM(total)), not the select alias: only MySQL accepts an alias in HAVING.
+     * To make the same code work on all the databases, compare the calculation
+     * (SUM(total)), not the name given to it in the select: only MySQL accepts that name in HAVING.
      *
      * @param string|expression $column   Column or aggregate (SUM(total), COUNT(id)).
      * @param mixed             $operator Operator, or the value when called with two arguments.
@@ -91,7 +92,7 @@ trait aggregates_results
     }
 
     /**
-     * HAVING as raw SQL. Values always go in as ? in the SQL and in the $bindings array.
+     * HAVING written in SQL. Put a ? in place of each value and the values in $bindings.
      *
      *   ->having_raw('SUM(total) BETWEEN ? AND ?', [1000, 5000])
      */
@@ -111,7 +112,7 @@ trait aggregates_results
     }
 
     /**
-     * Raw HAVING joined with OR.
+     * HAVING written in SQL, joined with OR.
      */
     public function or_having_raw(string $sql, array $bindings = []): static
     {
@@ -119,18 +120,18 @@ trait aggregates_results
     }
 
     /**
-     * Runs $callback only when $value is truthy (an optional screen filter).
+     * Runs $callback only when $value is filled in (for a filter that the user may leave empty).
      *
      *   invoice::when($request->status, fn ($q, $status) => $q->where('status', $status))
      *       ->when($request->from, fn ($q, $from) => $q->where('issued_at', '>=', $from), fn ($q) => $q->where_month('issued_at', date('n')))
      *       ->get();
      *
-     * The callback receives the query and the value. If it returns something, that
-     * continues the chain; if it returns nothing, the query itself continues.
+     * The callback receives the query and the value. If it returns something, the next
+     * methods are called on that; if it returns nothing, they are called on the query.
      *
-     * @param mixed         $value    Condition (a Closure is called with the query).
-     * @param callable      $callback Run when $value is truthy.
-     * @param callable|null $default  Run when $value is falsy.
+     * @param mixed         $value    Condition (a function is called with the query to get it).
+     * @param callable      $callback Runs when $value counts as true.
+     * @param callable|null $default  Runs when $value counts as false (null, '', 0, []...).
      */
     public function when($value, callable $callback, ?callable $default = null): mixed
     {
@@ -148,7 +149,7 @@ trait aggregates_results
     }
 
     /**
-     * The opposite of when(): runs $callback when $value is falsy.
+     * The opposite of when(): runs $callback when $value counts as false.
      */
     public function unless($value, callable $callback, ?callable $default = null): mixed
     {
@@ -168,10 +169,10 @@ trait aggregates_results
     // Aggregates
 
     /**
-     * SUM(column). Returns 0 when there are no rows.
+     * Sum of a column. Returns 0 when there are no rows.
      *
      * An integer column returns int. DECIMAL returns the exact text from the database
-     * ('1530.75'), without going through float, so a cent is not lost.
+     * ('1530.75') and not a float, so no cent is lost.
      *
      *   invoice::where_month('issued_at', 3)->where_year('issued_at', 2026)->sum('total');
      *   order_item::where('order_id', 7)->sum(raw('quantity * unit_price'));
@@ -186,7 +187,7 @@ trait aggregates_results
     }
 
     /**
-     * AVG(column) as a float. Returns null when there are no rows.
+     * Average of a column, as float. Returns null when there are no rows.
      *
      * @param string|expression $column
      */
@@ -198,7 +199,7 @@ trait aggregates_results
     }
 
     /**
-     * Shortcut for avg().
+     * The same as avg().
      */
     public function average($column): ?float
     {
@@ -206,7 +207,7 @@ trait aggregates_results
     }
 
     /**
-     * MIN(column), as the database returns it (number, text, or date). No rows: null.
+     * Smallest value of the column, as the database returns it (number, text, or date). No rows: null.
      *
      * @param string|expression $column
      */
@@ -216,7 +217,7 @@ trait aggregates_results
     }
 
     /**
-     * MAX(column), as the database returns it (number, text, or date). No rows: null.
+     * Largest value of the column, as the database returns it (number, text, or date). No rows: null.
      *
      * @param string|expression $column
      */
@@ -226,13 +227,13 @@ trait aggregates_results
     }
 
     /**
-     * Values of one column, without building models. With $key, the array is indexed
-     * by that column:
+     * Values of one column, without creating models. With $key, that column gives the
+     * keys of the array:
      *
      *   customer::order_by('name')->pluck('name');        // ['Acme', 'Beta']
      *   customer::pluck('name', 'id');                     // [1 => 'Acme', 2 => 'Beta']
      *
-     * Values come raw from the database (without the model's casts).
+     * Values come as the database returns them (without the model's casts).
      *
      * @param string|expression      $column
      * @param string|expression|null $key
@@ -266,7 +267,7 @@ trait aggregates_results
     }
 
     /**
-     * One column from the first row (or null). Honors ORDER BY.
+     * The value of one column in the first row (or null). Follows the ORDER BY.
      *
      *   $status = order::where('number', 'PED-1001')->value('status');
      *
@@ -288,7 +289,7 @@ trait aggregates_results
     }
 
     /**
-     * Runs an aggregate (SUM, AVG, MIN, MAX, COUNT) and returns the raw value.
+     * Runs SUM, AVG, MIN, MAX or COUNT and returns the value as it came from the database.
      *
      * @param string|expression $column
      */
@@ -306,7 +307,7 @@ trait aggregates_results
 
         $q = $this->prepare_column_query();
 
-        // Only the aggregate in the SELECT: ORDER BY and the select_raw bindings are dropped.
+        // Only the total goes in the SELECT: the ORDER BY and the values of select_raw() are removed.
         $q->columns        = [$this->grammar->compile_aggregate($function, $this->aggregate_column($column)) . ' AS ' . $this->grammar->wrap('aggregate')];
         $q->selectBindings = [];
         $q->order          = '';
@@ -321,12 +322,12 @@ trait aggregates_results
     }
 
     /**
-     * Aggregate over the rows the query would return (GROUP BY, HAVING, DISTINCT):
+     * The total of the rows that the query would return (GROUP BY, HAVING, DISTINCT):
      *
      *   SELECT AVG([spent]) FROM (SELECT customer_id, SUM(total) AS spent ... GROUP BY ...) AS mucrm_aggregate
      *
-     * The column is looked up by name inside the subquery: use the select
-     * alias (spent) or the column name without the table.
+     * The column is searched by its name in the subquery: use the name given in the
+     * select (spent) or the column name without the table.
      *
      * @param string|expression $column
      */
@@ -379,8 +380,8 @@ trait aggregates_results
     // Helpers
 
     /**
-     * A copy of the query without eager loading, counts, or lock: the base for aggregates,
-     * pluck(), and value().
+     * A copy of the query without relations, counts, or lock. The totals, pluck()
+     * and value() start from it.
      */
     protected function prepare_column_query(): static
     {
@@ -393,7 +394,7 @@ trait aggregates_results
     }
 
     /**
-     * Compiles the SELECT of $q, runs it, and returns every row in the requested mode.
+     * Runs the SELECT of $q and returns all the rows in the requested PDO format.
      */
     protected function run_select(self $q, int $mode, string $method): array
     {
@@ -419,10 +420,10 @@ trait aggregates_results
     }
 
     /**
-     * Binds the values to the statement with the right type (int, bool, null, text),
-     * the same way get() does.
+     * Gives the values to the statement with the right type (int, bool, null, text),
+     * as get() does.
      */
-    protected function bind_values(\PDOStatement $stmt, array $values): void
+    protected function bind_values(\PDOStatement|traced_statement|pretend_statement $stmt, array $values): void
     {
         foreach (array_values($values) as $index => $value) {
             $position = $index + 1;
@@ -430,7 +431,8 @@ trait aggregates_results
             if (is_int($value)) {
                 $stmt->bindValue($position, $value, \PDO::PARAM_INT);
             } elseif (is_bool($value)) {
-                $stmt->bindValue($position, $value ? 1 : 0, \PDO::PARAM_INT);
+                $value = $this->grammar->boolean_value($value);
+                $stmt->bindValue($position, $value, is_int($value) ? \PDO::PARAM_INT : \PDO::PARAM_STR);
             } elseif ($value === null) {
                 $stmt->bindValue($position, null, \PDO::PARAM_NULL);
             } else {
@@ -440,7 +442,7 @@ trait aggregates_results
     }
 
     /**
-     * Column of an aggregate: raw() is inserted literally, '*' is only valid for COUNT, text is escaped.
+     * Column of a total: raw() goes in as it is, '*' is only accepted in COUNT, text is quoted safely.
      */
     protected function aggregate_column($column): string
     {
@@ -456,7 +458,7 @@ trait aggregates_results
     }
 
     /**
-     * Column of pluck()/value(): raw() is inserted literally, text is escaped.
+     * Column of pluck() and value(): raw() goes in as it is, text is quoted safely.
      */
     protected function select_column($column): string
     {
@@ -468,7 +470,7 @@ trait aggregates_results
     }
 
     /**
-     * A plain column (with or without a table), no alias.
+     * Accepts only a column name (with or without the table), without a new name (AS).
      */
     protected function plain_column($column, string $where): string
     {
@@ -484,8 +486,8 @@ trait aggregates_results
     }
 
     /**
-     * HAVING column: raw() is inserted literally; text is escaped and may be an aggregate
-     * (SUM(total) becomes SUM([total])).
+     * Column of the HAVING: raw() goes in as it is; text is quoted safely and may have a
+     * function (SUM(total) becomes SUM([total])).
      */
     protected function having_column($column): string
     {
@@ -501,8 +503,8 @@ trait aggregates_results
     }
 
     /**
-     * A database number for PHP: an integer becomes int, a decimal stays as the exact text.
-     * SQL Server without formatting returns '.30'; here that becomes '0.30'.
+     * Converts a number from the database: an integer becomes int, a decimal stays as exact text.
+     * SQL Server may return '.30'; here it becomes '0.30'.
      */
     protected function normalize_number(mixed $value): int|float|string
     {
@@ -515,7 +517,7 @@ trait aggregates_results
         if (preg_match('/^-?\d+$/', $value)) {
             $int = (int) $value;
 
-            // An integer larger than PHP_INT_MAX stays as text so it does not become a float.
+            // An integer too large for PHP stays as text, because as a float it would lose digits.
             return (string) $int === ltrim($value, '+') ? $int : $value;
         }
 

@@ -35,6 +35,8 @@ class webhook_server_test extends TestCase
 
         $this->savedKey = config::get('system.app_key');
         config::set('system.app_key', 'chave-do-teste-de-webhook-servidor-0123456789');
+        // O ERP fica na rede da própria empresa.
+        config::set('system.webhooks.allow_internal', true);
         notifier::flush_for_test();
         http_fake::clear();
 
@@ -109,6 +111,7 @@ PHP);
 
         notifier::flush_for_test();
         config::set('system.app_key', $this->savedKey);
+        config::set('system.webhooks.allow_internal', null);
     }
 
     /** @return list<array<string, mixed>> */
@@ -138,6 +141,17 @@ PHP);
         $this->assertSame('MUCRM-Webhook', $received[0]['agente']);
         $this->assertMatchesRegularExpression('/^[0-9a-f]{32}$/', $received[0]['id']);
         $this->assertSame('{"evento":"pedido.enviado","pedido":5581,"transportadora":"Correios","rastreio":"BR123456789BR"}', $received[0]['corpo']);
+    }
+
+    public function test_internal_address_is_refused_unless_the_app_allows_it(): void
+    {
+        config::set('system.webhooks.allow_internal', null);
+
+        (new ws_customer($this->url(), self::SECRET))->notify(new ws_order_shipped(5580));
+
+        $this->assertSame([], $this->received(), 'nada chegou ao servidor interno');
+        $this->assertCount(1, notifier::failures());
+        $this->assertStringContainsString('rede interna', notifier::failures()[0]['error']);
     }
 
     public function test_wrong_secret_is_refused_by_the_erp_and_becomes_a_failure(): void

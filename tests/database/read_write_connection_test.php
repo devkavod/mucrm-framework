@@ -101,7 +101,6 @@ class read_write_connection_test extends TestCase
     public function test_read_configs_aceita_lista_e_host_array(): void
     {
         $method = new \ReflectionMethod(connection::class, 'read_configs');
-        $method->setAccessible(true);
 
         $write = [
             'host'     => 'primary',

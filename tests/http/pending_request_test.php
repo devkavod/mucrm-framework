@@ -102,6 +102,50 @@ class pending_request_test extends TestCase
         });
     }
 
+    public function test_patch_e_head(): void
+    {
+        http_fake::fake(['*' => ['body' => '', 'status' => 204]]);
+
+        http::patch('https://api.exemplo.com/pedidos/7', ['status' => 'pago']);
+        http::head('https://cdn.exemplo.com/nota.pdf', ['v' => 2]);
+
+        $calls = array_map(static fn (array $call): array => [$call['method'], $call['url'], $call['data']], http_fake::recorded());
+
+        $this->assertSame([
+            ['PATCH', 'https://api.exemplo.com/pedidos/7', ['status' => 'pago']],
+            ['HEAD', 'https://cdn.exemplo.com/nota.pdf?v=2', []],
+        ], $calls);
+    }
+
+    public function test_content_type_de_quem_chamou_e_respeitado(): void
+    {
+        http_fake::fake(['*' => ['body' => '', 'status' => 200]]);
+
+        http::with_headers(['content-type' => 'application/vnd.api+json'])->post('https://api.exemplo.com/a', ['x' => 1]);
+        http::with_headers(['content-type' => 'text/plain'])->with_body('<nfe/>', 'application/xml')->post('https://api.exemplo.com/b');
+        http::post('https://api.exemplo.com/c', ['x' => 1]);
+        http::as_form()->post('https://api.exemplo.com/d', ['x' => 1]);
+
+        $types = array_map(
+            static fn (array $call): array => array_values(array_filter($call['headers'], static fn ($name): bool => strcasecmp((string) $name, 'Content-Type') === 0, ARRAY_FILTER_USE_KEY)),
+            http_fake::recorded()
+        );
+
+        $this->assertSame([['application/vnd.api+json'], ['application/xml'], ['application/json'], ['application/x-www-form-urlencoded']], $types);
+    }
+
+    public function test_dado_que_nao_vira_json_falha_sem_repetir(): void
+    {
+        http_fake::fake(['*' => ['body' => '', 'status' => 200]]);
+
+        try {
+            http::retry(3, 0)->post('https://api.exemplo.com/a', ['nome' => "\xB1"]);
+            $this->fail('Deveria falhar em vez de mandar o corpo vazio.');
+        } catch (\JsonException) {
+            $this->assertSame([], http_fake::recorded());
+        }
+    }
+
     public function test_prefixo_com_metodo_no_stub(): void
     {
         http_fake::fake([

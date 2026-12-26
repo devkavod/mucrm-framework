@@ -16,7 +16,7 @@ namespace MUCRM\engine\support;
  *
  *   storage::url($path);   // URL for the page
  *
- * Older methods, which write straight into public/:
+ * These methods write straight into public/:
  *
  *   $file = uploaded_file::resolve('avatar');
  *
@@ -63,7 +63,7 @@ class uploaded_file
      */
     protected array $file;
 
-    /** true when created by from_path() (a server file, not an HTTP upload). */
+    /** true when it came from from_path() (a file already on the server). */
     protected bool $local = false;
 
     /**
@@ -139,7 +139,7 @@ class uploaded_file
     }
 
     /**
-     * Treats a file already on the server as if it were an upload (imports, tests).
+     * Lets you use a file already on the server as if it had been uploaded (imports, tests).
      */
     public static function from_path(string $path, ?string $name = null): self
     {
@@ -208,8 +208,8 @@ class uploaded_file
     }
 
     /**
-     * Extension stored for the real MIME (text/csv and text/plain get mixed up in finfo:
-     * the name's extension wins when it is one of those two).
+     * Returns the extension that goes with the real file type. PHP cannot tell CSV from plain
+     * text, so for those two the extension of the name is used.
      */
     private function extension_for(string $mime): ?string
     {
@@ -229,8 +229,8 @@ class uploaded_file
     }
 
     /**
-     * Path of the file to read: the upload temp (checked with is_uploaded_file)
-     * or the server file from from_path().
+     * Returns the path of the file to read: the uploaded one (checked with is_uploaded_file) or
+     * the one given to from_path().
      */
     private function source_path(): string
     {
@@ -244,7 +244,7 @@ class uploaded_file
     }
 
     /**
-     * Path of the file to read, or null when it is not a valid upload
+     * Returns the path of the file to read, or null when it is not a valid upload
      * (sent with an error, temp file gone, path that did not come from an upload).
      */
     public function readable_path(): ?string
@@ -257,7 +257,7 @@ class uploaded_file
     }
 
     /**
-     * Real MIME, read from the contents (finfo), or null when the file is not readable.
+     * Returns the real type (MIME), found by the contents of the file, or null when it cannot be read.
      */
     public function real_mime(): ?string
     {
@@ -273,7 +273,7 @@ class uploaded_file
     }
 
     /**
-     * Original file name, as it came from the browser (not trustworthy).
+     * Returns the name the file had on the visitor's computer. Do not trust it: it can be anything.
      */
     public function get_client_original_name(): string
     {
@@ -281,7 +281,7 @@ class uploaded_file
     }
 
     /**
-     * Extension of the original name, in lower case.
+     * Returns the extension of the original name, in lower case.
      */
     public function get_client_original_extension(): string
     {
@@ -289,7 +289,7 @@ class uploaded_file
     }
 
     /**
-     * Real MIME of the file, detected from the contents (finfo).
+     * Returns the real type (MIME) of the file, found by its contents.
      */
     public function get_mime_type_original(): string
     {
@@ -307,7 +307,7 @@ class uploaded_file
     {
         $path = $this->file['tmp_name'] ?? '';
 
-        // Checks that the path exists and that it is a valid file.
+        // Check that PHP really received this file in this request.
         if ($path && is_uploaded_file($path)) {
             return $path;
         }
@@ -376,9 +376,6 @@ class uploaded_file
 
         $success = \imagewebp($canvas, $fullPath, $quality);
 
-        \imagedestroy($image);
-        \imagedestroy($canvas);
-
         return $success;
     }
 
@@ -440,7 +437,7 @@ class uploaded_file
      */
     public function is_valid_mime(array $allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/jpg']): bool
     {
-        // finfo reads the file bytes, without trusting the MIME the browser reported.
+        // finfo looks at the contents of the file, not at the type the browser said.
         $finfo    = new \finfo(FILEINFO_MIME_TYPE);
         $realMime = $finfo->file($this->file['tmp_name']);
 

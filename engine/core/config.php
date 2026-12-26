@@ -3,7 +3,7 @@
 namespace MUCRM\engine\core;
 
 /**
- * Configuration repository read by the config() helper.
+ * Keeps the settings of the config/ files in memory. The config() helper reads from here.
  *
  * Each file under config/ becomes a dot-notation key: config/system.php
  * is 'system' and config/webshop/options.php is 'webshop.options'.
@@ -11,7 +11,7 @@ namespace MUCRM\engine\core;
  *   config('system.environment');
  *   config('mail.port', 587);   // default when the key is missing
  *
- * Boot keeps this repository in sync with support\config\config.
+ * support\config\config keeps its own copy, and boot loads the same settings into both.
  */
 final class config
 {
@@ -22,11 +22,15 @@ final class config
      * Reloads configuration. Root files are read before nested ones,
      * which are merged into them.
      *
-     * @param string $root The config directory, or a project root that contains it.
+     * @param string            $root The config directory, or a project root that contains it.
+     * @param list<string>|null $only Reads only these files or folders ('inertia'), keeping what
+     *                                is already loaded; null reads everything again.
      */
-    public static function load(string $root): void
+    public static function load(string $root, ?array $only = null): void
     {
-        self::$items = [];
+        if ($only === null) {
+            self::$items = [];
+        }
 
         $configPath = rtrim(str_replace('\\', '/', $root), '/');
 
@@ -55,7 +59,7 @@ final class config
             $relative = ltrim(substr($absolute, strlen($configPath)), '/');
             $key      = str_replace('/', '.', substr($relative, 0, -4));
 
-            if ($key === '') {
+            if ($key === '' || ($only !== null && !in_array(explode('.', $key)[0], $only, true))) {
                 continue;
             }
 
@@ -66,8 +70,8 @@ final class config
             }
         }
 
-        // Root files first (webshop.php), then nested ones (webshop/excellent_options.php),
-        // so they merge into the array already loaded, same as support/config.
+        // Files in the root come first (webshop.php), then the ones in subfolders
+        // (webshop/excellent_options.php), which are added to the array already loaded.
         foreach ($rootFiles as $key => $absolute) {
             self::dot_set($key, require $absolute);
         }
@@ -132,7 +136,7 @@ final class config
     }
 
     /**
-     * Writes with nested dot notation:
+     * Saves the value, creating the arrays in between:
      * webshop/excellent_options.php → $items['webshop']['excellent_options']
      */
     private static function dot_set(string $key, mixed $value): void

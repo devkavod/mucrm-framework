@@ -7,7 +7,8 @@ use MUCRM\engine\support\request_context;
 use MUCRM\engine\testing\http_fake;
 
 /**
- * Builds and runs HTTP requests via cURL (or through http_fake in tests).
+ * One HTTP request being prepared: set the options, then call get(), post()... It is sent with
+ * cURL (or answered by http_fake in tests).
  *
  *   http::timeout(5)->retry(3, 200)->get('https://api.example.com/status');
  */
@@ -30,7 +31,10 @@ class pending_request
     /** How many attempts in total (1 = no retry). */
     protected int $tries = 1;
 
-    /** Base wait between attempts, in milliseconds (grows on each attempt). */
+    /** Refuses addresses of this server and of its internal network (public_only). */
+    protected bool $public_only = false;
+
+    /** Base wait between attempts, in milliseconds (the 2nd wait is twice this, the 3rd is three times...). */
     protected int $retry_delay_ms = 100;
 
     /**
@@ -43,11 +47,13 @@ class pending_request
         return $this;
     }
 
+    /** Sends the header "Authorization: Bearer {token}". */
     public function with_token(string $token, string $type = 'Bearer'): self
     {
         return $this->with_headers(['Authorization' => trim($type . ' ' . $token)]);
     }
 
+    /** Sends the data as a form instead of JSON. */
     public function as_form(): self
     {
         $this->bodyFormat = 'form';
@@ -63,6 +69,12 @@ class pending_request
      */
     public function with_body(string $body, string $contentType = 'application/json'): self
     {
+        foreach (array_keys($this->headers) as $name) {
+            if (strcasecmp((string) $name, 'Content-Type') === 0) {
+                unset($this->headers[$name]);
+            }
+        }
+
         $this->rawBody = $body;
         $this->headers['Content-Type'] = $contentType;
 
@@ -90,8 +102,21 @@ class pending_request
     }
 
     /**
+     * Accepts only addresses on the public internet. Use it whenever a customer typed the URL:
+     * without it, they could make this server call services of your internal network.
+     *
+     * @throws \InvalidArgumentException On the call, when the URL points to an internal address.
+     */
+    public function public_only(bool $enabled = true): self
+    {
+        $this->public_only = $enabled;
+
+        return $this;
+    }
+
+    /**
      * How many attempts in total, and the base wait (ms) between them.
-     * The wait grows: the 1st retry uses the base, the 2nd double that, and so on.
+     * The wait grows: the base before the 2nd attempt, twice the base before the 3rd, and so on.
      * Retries on a cURL error and on status 408, 429, 500, 502, 503, and 504.
      */
     public function retry(int $times, int $sleep_milliseconds = 100): self
@@ -102,6 +127,7 @@ class pending_request
         return $this;
     }
 
+    /** Sends a GET. $query is added to the URL (?key=value). */
     public function get(string $url, array $query = []): response
     {
         if ($query !== []) {
@@ -112,23 +138,44 @@ class pending_request
         return $this->send('GET', $url);
     }
 
+    /** Sends a POST with $data in the body. */
     public function post(string $url, array $data = []): response
     {
         return $this->send('POST', $url, $data);
     }
 
+    /** Sends a PUT with $data in the body. */
     public function put(string $url, array $data = []): response
     {
         return $this->send('PUT', $url, $data);
     }
 
+    /** Sends a PATCH with $data in the body. */
+    public function patch(string $url, array $data = []): response
+    {
+        return $this->send('PATCH', $url, $data);
+    }
+
+    /** Sends a DELETE with $data in the body. */
     public function delete(string $url, array $data = []): response
     {
         return $this->send('DELETE', $url, $data);
     }
 
+    /** Status and headers only, without the body (does the file exist? how big is it?). */
+    public function head(string $url, array $query = []): response
+    {
+        if ($query !== []) {
+            $url .= (str_contains($url, '?') ? '&' : '?') . http_build_query($query);
+        }
+
+        return $this->send('HEAD', $url);
+    }
+
     /**
-     * @throws Exception On a cURL error after the attempts are used up.
+     * Sends the request, trying again when it is worth it.
+     *
+     * @throws Exception On a cURL error, when there are no attempts left.
      */
     protected function send(string $method, string $url, array $data = []): response
     {
@@ -148,6 +195,12 @@ class pending_request
                 }
 
                 return $response;
+            } catch (\JsonException $e) {
+                // The data cannot become JSON: trying again gives the same error.
+                throw $e;
+            } catch (\InvalidArgumentException $e) {
+                // Address refused by public_only(): it stays refused.
+                throw $e;
             } catch (Exception $e) {
                 $last_error = $e;
 
@@ -163,6 +216,8 @@ class pending_request
     }
 
     /**
+     * Makes one attempt.
+     *
      * @throws Exception
      */
     protected function perform(string $method, string $url, array $data = []): response
@@ -174,17 +229,20 @@ class pending_request
             $body = $this->rawBody;
             $headers['Content-Length'] = (string) strlen($body);
 
-            // The fake records the data: the raw JSON becomes an array for the usual assertions.
+            // The fake records the data as an array, so tests can check it: turn the JSON back into one.
             $decoded = json_decode($body, true);
             $data    = is_array($decoded) ? $decoded : [];
         } elseif ($data !== []) {
-            if ($this->bodyFormat === 'json') {
-                $body = json_encode($data);
-                $headers['Content-Type']   = 'application/json';
-                $headers['Content-Length'] = (string) strlen((string) $body);
-            } else {
-                $body = http_build_query($data);
-                $headers['Content-Type'] = 'application/x-www-form-urlencoded';
+            $is_json = $this->bodyFormat === 'json';
+            $body    = $is_json ? json_encode($data, JSON_THROW_ON_ERROR) : http_build_query($data);
+
+            // Keep the Content-Type the caller chose (application/vnd.api+json, for example).
+            if (!self::has_header($headers, 'Content-Type')) {
+                $headers['Content-Type'] = $is_json ? 'application/json' : 'application/x-www-form-urlencoded';
+            }
+
+            if ($is_json) {
+                $headers['Content-Length'] = (string) strlen($body);
             }
         }
 
@@ -211,7 +269,7 @@ class pending_request
             },
             [
                 'http.method' => $method,
-                'http.url'    => $url,
+                'http.url'    => \MUCRM\engine\telemetry\tracer::without_query($url),
             ]
         );
     }
@@ -222,10 +280,21 @@ class pending_request
      */
     private function perform_curl(string $method, string $url, array $headers, ?string $body): response
     {
-        $ch = curl_init();
+        $target = $this->public_only ? public_address::resolve($url) : null;
+        $ch     = curl_init();
 
         curl_setopt($ch, CURLOPT_URL, $url);
+
+        if ($target !== null) {
+            // Connect to the addresses already checked. Looking the name up again could give another address.
+            curl_setopt($ch, CURLOPT_RESOLVE, ["{$target['host']}:{$target['port']}:" . implode(',', $target['addresses'])]);
+        }
+
+        // Only http and https: with file:// or gopher://, a URL typed by a customer could read files here.
+        curl_setopt($ch, CURLOPT_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS);
         curl_setopt($ch, CURLOPT_CUSTOMREQUEST, $method);
+        // On HEAD there is no body to wait for.
+        curl_setopt($ch, CURLOPT_NOBODY, $method === 'HEAD');
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
         curl_setopt($ch, CURLOPT_HEADER, true);
         curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
@@ -251,7 +320,6 @@ class pending_request
         $statusCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
         $headerSize = (int) curl_getinfo($ch, CURLINFO_HEADER_SIZE);
 
-        curl_close($ch);
 
         if ($error !== '') {
             throw new Exception('MUCRM Http Error: ' . $error);
@@ -263,18 +331,20 @@ class pending_request
         return new response($responseBody, $statusCode, $responseHeaders);
     }
 
+    /** Is this a temporary error, worth another attempt? */
     protected function is_transient_status(int $status): bool
     {
         return in_array($status, [408, 429, 500, 502, 503, 504], true);
     }
 
+    /** Waits before the next attempt. */
     protected function wait_before_retry(int $attempt): void
     {
         if ($this->retry_delay_ms <= 0) {
             return;
         }
 
-        // Growing wait: attempt 1 → base, attempt 2 → 2× base, ...
+        // Attempt 1 waits the base, attempt 2 waits twice the base, and so on.
         usleep($this->retry_delay_ms * $attempt * 1000);
     }
 

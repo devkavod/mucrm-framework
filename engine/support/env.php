@@ -37,7 +37,7 @@ final class env
     private static ?array $values = null;
 
     /**
-     * The variable's value, or $default when it does not exist.
+     * Returns the variable's value, or $default when it does not exist.
      *
      * The .env is read on the first call, from the project root.
      */
@@ -75,7 +75,7 @@ final class env
     }
 
     /**
-     * Files read, in order: .env and, in tests, .env.testing.
+     * Returns the files to read, in order: .env and, in tests, .env.testing.
      *
      * @return list<string>
      */
@@ -91,7 +91,7 @@ final class env
         return $files;
     }
 
-    /** APP_ENV=testing in the process environment (phpunit.xml sets it). */
+    /** Tells whether this is a test run: APP_ENV=testing, set by phpunit.xml. */
     public static function testing(): bool
     {
         return self::from_server('APP_ENV') === 'testing';
@@ -112,6 +112,11 @@ final class env
     public static function parse(string $content): array
     {
         $values = [];
+
+        // Windows Notepad may save the file with an invisible mark (BOM) at the start.
+        if (str_starts_with($content, "\u{FEFF}")) {
+            $content = substr($content, strlen("\u{FEFF}"));
+        }
 
         foreach (preg_split('/\r\n|\n|\r/', $content) ?: [] as $line) {
             $line = trim($line);
@@ -136,20 +141,26 @@ final class env
                 continue;
             }
 
-            $values[$name] = self::value(trim(substr($line, $equals + 1)));
+            $values[$name] = self::value(substr($line, $equals + 1));
         }
 
         return $values;
     }
 
     /**
-     * Value after "=":
+     * Reads the value after "=":
      *   "double quoted"  accepts \n, \t, \" and \\
      *   'single quoted'  stays exactly as written
-     *   unquoted         stops at " #" of a trailing comment
+     *   unquoted         ends where a " # comment" starts (DB_PASSWORD= # none is '')
      */
     private static function value(string $raw): string
     {
+        if (preg_match('/^\s+#/', $raw) === 1) {
+            return '';
+        }
+
+        $raw = trim($raw);
+
         if ($raw === '') {
             return '';
         }
@@ -163,7 +174,7 @@ final class env
         }
 
         if ($quote === '"') {
-            // Up to the next quote that is not preceded by a backslash.
+            // Up to the closing quote; a quote written as \" does not close it.
             preg_match('/^"((?:[^"\\\\]|\\\\.)*)"?/s', $raw, $match);
 
             return strtr($match[1] ?? '', ['\\n' => "\n", '\\r' => "\r", '\\t' => "\t", '\\"' => '"', '\\\\' => '\\']);

@@ -3,31 +3,31 @@
 namespace MUCRM\engine\console;
 
 /**
- * Output for console commands.
+ * Where the commands print their messages.
  *
- * - output::cli():    normal terminal output (echo, as it always was) and errors on STDERR.
+ * - output::cli():    prints on the terminal, with the errors on STDERR (the error output).
  * - output::buffer(): keeps the messages in memory, marked 'out' or 'err',
- *                     for whoever runs commands from web PHP (e.g. MUCRM Studio).
+ *                     for a web page that runs commands (e.g. MUCRM Studio).
  *
  * Commands never use echo/STDERR directly: the STDIN/STDOUT/STDERR constants
- * only exist in the PHP CLI and cause a fatal error in web PHP.
+ * only exist on the terminal and stop a web page with an error.
  */
 final class output
 {
     public const OUT = 'out';
     public const ERR = 'err';
 
-    /** @var list<array{stream: string, text: string}> */
+    /** @var list<array{stream: string, text: string}> Messages kept in memory. */
     private array $lines = [];
 
-    /** @var resource|null */
+    /** @var resource|null Error output of the terminal. */
     private $stderr = null;
 
     private function __construct(private readonly bool $buffered)
     {
     }
 
-    /** Terminal: stdout via echo and errors on php://stderr. */
+    /** Prints on the terminal. */
     public static function cli(): self
     {
         $output         = new self(false);
@@ -36,13 +36,13 @@ final class output
         return $output;
     }
 
-    /** Memory: for running from web PHP. */
+    /** Keeps the messages in memory, for a web page. */
     public static function buffer(): self
     {
         return new self(true);
     }
 
-    /** Normal output (one line). */
+    /** Prints a normal line. */
     public function line(string $text = ''): void
     {
         if ($this->buffered) {
@@ -54,7 +54,7 @@ final class output
         echo $text . "\n";
     }
 
-    /** Error output (one line). */
+    /** Prints an error line. */
     public function error(string $text): void
     {
         if ($this->buffered) {
@@ -69,7 +69,7 @@ final class output
     }
 
     /**
-     * Stored messages (buffer mode only).
+     * Returns the messages kept in memory (only with buffer()).
      *
      * @return list<array{stream: string, text: string}>
      */

@@ -10,7 +10,25 @@
  * antes das constantes.
  */
 
-$basePath = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'mucrm-framework-tests';
+// Uma pasta por processo: duas execuções ao mesmo tempo não apagam os arquivos uma da outra.
+$basePath = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'mucrm-framework-tests-' . getmypid();
+
+register_shutdown_function(static function () use ($basePath): void {
+    if (!is_dir($basePath)) {
+        return;
+    }
+
+    $items = new RecursiveIteratorIterator(
+        new RecursiveDirectoryIterator($basePath, FilesystemIterator::SKIP_DOTS),
+        RecursiveIteratorIterator::CHILD_FIRST
+    );
+
+    foreach ($items as $item) {
+        $item->isDir() ? @rmdir($item->getPathname()) : @unlink($item->getPathname());
+    }
+
+    @rmdir($basePath);
+});
 
 if (!is_dir($basePath . '/storage/logs')) {
     mkdir($basePath . '/storage/logs', 0777, true);

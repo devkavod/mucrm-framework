@@ -3,7 +3,7 @@
 namespace MUCRM\engine\schema;
 
 /**
- * A column on a blueprint. Modifiers can be chained:
+ * A column of a table. The settings can be called one after the other:
  *
  *   $table->string('email', 150)->nullable()->unique();
  *   $table->integer('level')->default(1)->after('name');
@@ -14,15 +14,15 @@ class column_definition
 
     public string $type;
 
-    /** @var array<string, mixed> */
+    /** @var array<string, mixed> Settings of the column (nullable, default, length...). */
     public array $attributes = [];
 
     public bool $change = false;
 
     /**
      * @param string               $name       Column name.
-     * @param string               $type       Logical type (string, integer, uuid…).
-     * @param array<string, mixed> $attributes Initial modifiers.
+     * @param string               $type       Column type (string, integer, uuid…).
+     * @param array<string, mixed> $attributes First settings.
      */
     public function __construct(string $name, string $type, array $attributes = [])
     {
@@ -39,7 +39,7 @@ class column_definition
         return $this;
     }
 
-    /** Default value: null, boolean, number, or text (text is escaped). */
+    /** Default value: null, boolean, number, or text (quotes in the text are made safe). */
     public function default(mixed $value): self
     {
         unset($this->attributes['defaultRaw']);
@@ -48,7 +48,7 @@ class column_definition
         return $this;
     }
 
-    /** Default as a raw SQL expression, not escaped (e.g. 'CURRENT_TIMESTAMP'). */
+    /** Default value written as SQL (e.g. 'CURRENT_TIMESTAMP'). It goes in as it is: never use user input. */
     public function default_raw(string $expression): self
     {
         unset($this->attributes['default']);
@@ -57,13 +57,13 @@ class column_definition
         return $this;
     }
 
-    /** Alias of default_raw(). */
+    /** The same as default_raw(). */
     public function defaultRaw(string $expression): self
     {
         return $this->default_raw($expression);
     }
 
-    /** Unsigned numeric column (MySQL). */
+    /** Number column that does not accept negative values (MySQL). */
     public function unsigned(bool $value = true): self
     {
         $this->attributes['unsigned'] = $value;
@@ -71,7 +71,7 @@ class column_definition
         return $this;
     }
 
-    /** Auto-increment column. */
+    /** The database fills the column with the next number. */
     public function auto_increment(bool $value = true): self
     {
         $this->attributes['autoIncrement'] = $value;
@@ -79,7 +79,7 @@ class column_definition
         return $this;
     }
 
-    /** Alias of auto_increment(). */
+    /** The same as auto_increment(). */
     public function autoIncrement(bool $value = true): self
     {
         return $this->auto_increment($value);
@@ -93,7 +93,7 @@ class column_definition
         return $this;
     }
 
-    /** Adds an index on the column. */
+    /** Adds an index on the column. Pass a text to choose its name: ->index('orders_date'). */
     public function index(bool|string $value = true): self
     {
         $this->attributes['index'] = $value;
@@ -109,7 +109,7 @@ class column_definition
         return $this;
     }
 
-    /** Column comment (MySQL; ignored on SQL Server). */
+    /** Column comment (only on MySQL and MariaDB; ignored on SQL Server and PostgreSQL). */
     public function comment(string $value): self
     {
         $this->attributes['comment'] = $value;
@@ -155,7 +155,7 @@ class column_definition
         return $this;
     }
 
-    /** Alias of use_current(). */
+    /** The same as use_current(). */
     public function useCurrent(): self
     {
         return $this->use_current();
@@ -169,7 +169,7 @@ class column_definition
         return $this;
     }
 
-    /** Alias of use_current_on_update(). */
+    /** The same as use_current_on_update(). */
     public function useCurrentOnUpdate(): self
     {
         return $this->use_current_on_update();
@@ -184,8 +184,8 @@ class column_definition
     }
 
     /**
-     * Stored generated column: GENERATED ALWAYS AS (expr) STORED on MySQL and
-     * AS (expr) PERSISTED on SQL Server. The expression is raw SQL, not escaped.
+     * Column calculated by the database and saved in the table: GENERATED ALWAYS AS (expr) STORED
+     * on MySQL and PostgreSQL, AS (expr) PERSISTED on SQL Server. The expression is SQL and goes in as it is.
      */
     public function stored_as(string $expression): self
     {
@@ -194,15 +194,15 @@ class column_definition
         return $this;
     }
 
-    /** Alias of stored_as(). */
+    /** The same as stored_as(). */
     public function storedAs(string $expression): self
     {
         return $this->stored_as($expression);
     }
 
     /**
-     * Virtual generated column: GENERATED ALWAYS AS (expr) VIRTUAL on MySQL and
-     * AS (expr) on SQL Server. The expression is raw SQL, not escaped.
+     * Column calculated by the database each time it is read: GENERATED ALWAYS AS (expr) VIRTUAL on
+     * MySQL, AS (expr) on SQL Server. The expression is SQL and goes in as it is.
      */
     public function virtual_as(string $expression): self
     {
@@ -211,7 +211,7 @@ class column_definition
         return $this;
     }
 
-    /** Alias of virtual_as(). */
+    /** The same as virtual_as(). */
     public function virtualAs(string $expression): self
     {
         return $this->virtual_as($expression);

@@ -7,10 +7,11 @@ use MUCRM\engine\support\log;
 
 /**
  * Does not send: writes the email to the log (recipients, subject, attachments and the text).
- * For development and staging, where nobody outside should receive it.
+ * For development and test servers, where no real person should receive the email.
  */
 final class log_driver implements mail_driver
 {
+    /** Writes the message to the log. */
     public function send(message $message): void
     {
         $attachments = [];

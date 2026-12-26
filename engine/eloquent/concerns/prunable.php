@@ -5,7 +5,7 @@ namespace MUCRM\engine\eloquent\concerns;
 use MUCRM\engine\eloquent\builder;
 
 /**
- * Retention: the model says what is past its deadline, and php mucrm model:prune deletes it.
+ * Deletes old records: the model says which ones are too old, and php mucrm model:prune deletes them.
  *
  *   class access_log extends model
  *   {
@@ -23,12 +23,12 @@ use MUCRM\engine\eloquent\builder;
  *       }
  *   }
  *
- * Each record is deleted through the model's delete(): events run (the audit
- * log records it) and, with soft_deletes, the row is removed for real (force_delete),
- * including rows already in the trash.
+ * Each record is deleted with the model's delete(), so the events run (and the audit
+ * records it). With soft_deletes the row is really removed (force_delete),
+ * including the ones already in the trash.
  *
- * model:prune joins cron:run on its own (config system.prune.schedule, default 03:00)
- * when the app has any model using this trait.
+ * cron:run calls model:prune by itself (config system.prune.schedule, default 03:00)
+ * when any model of the app uses this trait.
  */
 trait prunable
 {
@@ -36,7 +36,7 @@ trait prunable
     abstract public function prunable(): builder;
 
     /**
-     * Deletes, in batches, everything prunable() returns. Returns how many were removed.
+     * Deletes, in blocks, everything prunable() returns. Returns how many were deleted.
      */
     public static function prune_all(int $chunk = 1000): int
     {
@@ -66,8 +66,8 @@ trait prunable
 
             $total += $deleted;
 
-            // A listener that cancels the delete would hand back the same records
-            // forever: if the batch deleted nothing, stop.
+            // If an event cancels the delete, the same records would come back forever.
+            // So if nothing was deleted in this block, stop.
             if ($deleted === 0 || count($records) < $chunk) {
                 break;
             }
@@ -76,7 +76,7 @@ trait prunable
         return $total;
     }
 
-    /** How many records prune would delete right now (model:prune --pretend). */
+    /** How many records would be deleted now (model:prune --pretend). */
     public static function prunable_count(): int
     {
         return static::prunable_query()->count();
@@ -87,7 +87,7 @@ trait prunable
     {
     }
 
-    /** prunable() including the trash, when the model uses soft_deletes. */
+    /** The query of prunable() plus the records in the trash, when the model uses soft_deletes. */
     private static function prunable_query(): builder
     {
         $instance = new static();

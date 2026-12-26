@@ -232,6 +232,9 @@ class sqlsrv_session_test extends TestCase
             $this->assertCount(2, $reads);
             $this->assertSessionOptions($db);
 
+            // A réplica só abre na primeira leitura: aqui abre as duas para conferir a sessão.
+            $reads = array_map(static fn ($read) => $read instanceof \Closure ? $read() : $read, $reads);
+
             foreach ([$db->getPdo(), ...$reads] as $pdo) {
                 $this->assertSame(
                     ['ANSI_NULLS' => 1, 'QUOTED_IDENTIFIER' => 1, 'ANSI_PADDING' => 1, 'ANSI_WARNINGS' => 1, 'ARITHABORT' => 1, 'CONCAT_NULL_YIELDS_NULL' => 1, 'NUMERIC_ROUNDABORT' => 0],

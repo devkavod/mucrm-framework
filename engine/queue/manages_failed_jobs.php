@@ -3,9 +3,9 @@
 namespace MUCRM\engine\queue;
 
 /**
- * Queue driver that keeps jobs that failed for good and can list them,
+ * For a queue driver that keeps the jobs that failed for good and can list them,
  * put them back on the queue and delete them. The database and redis drivers
- * implement this; an app's own driver only needs to if it wants the
+ * have it; a driver written by the app only needs it for the
  * jobs:failed, jobs:retry, jobs:forget and jobs:flush commands.
  *
  * Each failed job is an object with: id, queue, payload, exception and failed_at
@@ -25,7 +25,7 @@ interface manages_failed_jobs
     public function find_failed(string $id): ?object;
 
     /**
-     * Puts the failed job back on its original queue (tries reset, available now)
+     * Puts the failed job back on its original queue (tries start from zero, ready to run now)
      * and removes it from the failed list.
      *
      * @return bool false if the id does not exist.

@@ -3,33 +3,33 @@
 namespace MUCRM\engine\eloquent;
 
 /**
- * Registers and retrieves global dependencies (service container).
- * Used to store database instances, configuration, and services.
+ * Keeps objects that the whole application uses (the database connection, for example)
+ * under a name, to be found from anywhere.
  *
- *   container::set('mailer', $mailer);                              // ready-made instance
+ *   container::set('mailer', $mailer);                              // object that already exists
  *   container::factory('db', fn () => connection::get_instance());  // created on the first get()
  */
 class container
 {
     /**
-     * Stores registered instances and values.
+     * Objects and values already created.
      *
      * @var array<string, mixed>
      */
     protected static $entries = [];
 
     /**
-     * Factories not yet resolved.
+     * Functions that create the objects not used yet.
      *
      * @var array<string, callable>
      */
     protected static $factories = [];
 
     /**
-     * Registers a service or value in the container (replaces a factory with the same id).
+     * Keeps an object or value under a name (replaces what had the same name).
      *
-     * @param string $id Unique identifier (e.g. 'db', 'config').
-     * @param mixed $value The instance or value to store.
+     * @param string $id Name (e.g. 'db', 'config').
+     * @param mixed $value Object or value to keep.
      */
     public static function set(string $id, $value)
     {
@@ -39,11 +39,11 @@ class container
     }
 
     /**
-     * Registers a factory: the service is created on the first get() and reused after that.
-     * The database connection, for example, opens only when something actually uses it.
+     * Keeps a function that creates the object on the first get(); after that the same object is used.
+     * The database connection, for example, only opens when something needs it.
      *
-     * @param string $id Unique identifier.
-     * @param callable $factory Creates the service.
+     * @param string $id Name.
+     * @param callable $factory Function that creates and returns the object.
      */
     public static function factory(string $id, callable $factory): void
     {
@@ -53,10 +53,10 @@ class container
     }
 
     /**
-     * Retrieves a service or value from the container.
+     * Returns the object or value kept under this name.
      *
-     * @param string $id Unique identifier.
-     * @param mixed $default Value returned when the id does not exist.
+     * @param string $id Name.
+     * @param mixed $default Returned when the name does not exist.
      * @return mixed
      */
     public static function get(string $id, $default = null)
@@ -72,9 +72,9 @@ class container
     }
 
     /**
-     * Checks whether a service or value exists in the container (without creating pending factories).
+     * Is there something under this name? (It does not create the object.)
      *
-     * @param string $id Unique identifier.
+     * @param string $id Name.
      * @return bool
      */
     public static function has(string $id): bool

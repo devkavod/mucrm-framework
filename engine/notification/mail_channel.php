@@ -8,21 +8,26 @@ use MUCRM\engine\mail\message;
 use RuntimeException;
 
 /**
- * Delivers through the mailer (system.mail.driver, or mail_fake in tests).
+ * Delivers by email, through mailer (system.mail.driver, or mail_fake in tests).
  * With $queue = true, it goes through mailer::queue().
  */
 final class mail_channel implements queueable_channel
 {
+    /** Sends the email now. */
     public function send(object $notifiable, notification $notification): void
     {
         mailer::send(self::address($notifiable), self::mail($notifiable, $notification));
     }
 
+    /** Puts the email on the queue. */
     public function queue(object $notifiable, notification $notification): void
     {
-        mailer::queue(self::address($notifiable), self::mail($notifiable, $notification), $notification->delay, $notification->onQueue);
+        if (!mailer::queue(self::address($notifiable), self::mail($notifiable, $notification), $notification->delay, $notification->onQueue)) {
+            throw new RuntimeException('A fila recusou o e-mail da notificação.');
+        }
     }
 
+    /** Sends an email that was already prepared. */
     public function deliver(array $prepared): void
     {
         mailer::send_message(message::from_array((array) ($prepared['message'] ?? [])));

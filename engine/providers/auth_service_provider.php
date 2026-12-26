@@ -7,19 +7,19 @@ use MUCRM\engine\eloquent\container;
 use MUCRM\engine\http\middleware\middleware_registry;
 
 /**
- * Registra os serviços de autenticação da API e descobre os middlewares da aplicação.
+ * Registers the API login services and finds the app's middleware.
  *
- * Registros no container:
+ * In the container:
  *   auth.tokens      → token_manager
  *   auth.token_model → personal_access_token::class
  *
- * Os middlewares são descobertos automaticamente em app/http/middlewares,
- * sem precisar listá-los aqui.
+ * The middleware classes in app/http/middlewares and in the modules are found on their own:
+ * there is no need to list them here.
  */
 class auth_service_provider extends service_provider
 {
     /**
-     * {@inheritdoc}
+     * Registers the token_manager and the token model.
      */
     public function register(): void
     {
@@ -28,7 +28,7 @@ class auth_service_provider extends service_provider
     }
 
     /**
-     * {@inheritdoc}
+     * Finds and registers the middleware.
      */
     public function boot(): void
     {

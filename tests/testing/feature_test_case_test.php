@@ -104,6 +104,33 @@ PHP);
         $this->get('/onde-estou', [])->assert_json(['method' => 'GET']);
     }
 
+    public function test_flag_service_is_ready_before_the_flag_helper(): void
+    {
+        $this->get('/')->assert_ok();
+
+        app('flag')->define('checkout_v2', true);
+        $this->assertTrue(flag('checkout_v2'));
+    }
+
+    public function test_title_of_the_previous_page_is_forgotten(): void
+    {
+        \MUCRM\engine\support\facades\uri::get('/contato', static fn () => title('Contato'));
+
+        $response = $this->with_session(['__page_title' => 'Painel'])->get('/contato');
+
+        $response->assert_ok()->assert_see('Contato')->assert_dont_see('Painel');
+    }
+
+    public function test_wrong_login_keeps_what_was_typed_except_the_password(): void
+    {
+        \MUCRM\engine\support\facades\uri::post('/entrar', static fn () => res()->with_input('password', 'Senha errada.')->back());
+        \MUCRM\engine\support\facades\uri::get('/entrar', static fn () => 'e-mail=' . old('email') . ' senha=' . old('password', 'vazia'));
+
+        $this->from('/entrar')->post('/entrar', ['email' => 'ana@empresa.com.br', 'password' => 'segredo'])->assert_redirect('/loja/entrar');
+
+        $this->get('/entrar')->assert_ok()->assert_see('e-mail=ana@empresa.com.br senha=vazia');
+    }
+
     public function test_view_escapes_and_shows_values(): void
     {
         $user = user::factory()->create(['name' => 'Ana <Financeiro>']);
@@ -123,6 +150,25 @@ PHP);
         $response->assert_status(500);
         $this->assertInstanceOf(\RuntimeException::class, $response->exception);
         $this->assertSame('Falha ao falar com o ERP', $response->exception->getMessage());
+    }
+
+    public function test_record_that_does_not_exist_is_404(): void
+    {
+        $user = user::factory()->create();
+
+        $response = $this->acting_as($user)->put('/clientes/999', ['name' => 'Ninguém']);
+        $response->assert_not_found()->assert_header('Content-Type', 'text/html; charset=UTF-8');
+        $this->assertInstanceOf(\MUCRM\engine\eloquent\model_not_found_exception::class, $response->exception);
+
+        $this->acting_as($user)
+            ->put('/clientes/999', ['name' => 'Ninguém'], ['Accept' => 'application/json'])
+            ->assert_not_found()
+            ->assert_exact_json(['message' => 'Página não encontrada']);
+    }
+
+    public function test_head_has_status_and_no_body(): void
+    {
+        $this->assertSame('', $this->call('HEAD', '/')->assert_ok()->body);
     }
 
     public function test_without_exception_handling_throws_the_error(): void

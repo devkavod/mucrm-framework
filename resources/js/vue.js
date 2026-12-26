@@ -2,7 +2,7 @@ import { to } from './url.js'
 import { asset, plugin_src, resource, src, storage_url, theme_asset, theme_src } from './asset.js'
 
 /**
- * Plugin Vue: to(), src() e os demais helpers direto no template.
+ * Vue plugin: makes to(), src() and the other helpers available in the template.
  *
  *   createApp(...).use(plugin).use(mucrm).mount(el)
  *   <Link :href="to('customers.show', { slug })">

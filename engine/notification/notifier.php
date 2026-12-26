@@ -7,7 +7,7 @@ use Throwable;
 
 /**
  * Sends the notification through the channels declared in via().
- * A failure on one channel is recorded and does not cancel the others.
+ * An error on one channel is recorded, and the other channels still deliver.
  *
  *   notifier::send($user, new order_shipped($order));
  */
@@ -19,6 +19,7 @@ final class notifier
     /** @var list<array{channel: string, error: string}> */
     private static array $failures = [];
 
+    /** Delivers through each channel of via(). The errors are in failures(). */
     public static function send(object $notifiable, notification $notification): void
     {
         self::boot_defaults();
@@ -40,7 +41,7 @@ final class notifier
             try {
                 $channel = self::$channels[$name];
 
-                // A channel that can't queue (an app channel) still sends now, even with $queue = true.
+                // A channel of the app that has no queue() delivers now, even with $queue = true.
                 if ($notification->queue && $channel instanceof queueable_channel) {
                     $channel->queue($notifiable, $notification);
                 } else {
@@ -56,6 +57,7 @@ final class notifier
         }
     }
 
+    /** Registers a channel of the app, to be used by this name in via(). */
     public static function extend(string $name, channel $channel): void
     {
         self::$channels[strtolower($name)] = $channel;
@@ -70,6 +72,8 @@ final class notifier
     }
 
     /**
+     * The channels that failed in the last send().
+     *
      * @return list<array{channel: string, error: string}>
      */
     public static function failures(): array
@@ -77,6 +81,7 @@ final class notifier
         return self::$failures;
     }
 
+    /** Tests: forgets the registered channels and the errors. */
     public static function flush_for_test(): void
     {
         self::$channels = [];

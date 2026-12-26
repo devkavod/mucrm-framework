@@ -6,18 +6,18 @@ use DateTimeInterface;
 use MUCRM\engine\cache\cache_manager;
 use MUCRM\engine\eloquent\model;
 use MUCRM\engine\eloquent\relations\collection;
+use MUCRM\engine\schema\schema;
 use MUCRM\engine\websocket\websocket;
 
 /**
- * Central manager for personal API access tokens: creates, validates,
- * revokes, and caches Bearer tokens.
+ * Creates, checks, deletes and caches API access tokens (Bearer).
  *
  * Registered in the container as `auth.tokens` by auth_service_provider.
  */
 class token_manager
 {
     /**
-     * Creates a personal access token for the tokenable.
+     * Creates an API token for its owner ($tokenable: a user, for example).
      *
      * @param model                  $tokenable
      * @param string                 $name
@@ -52,7 +52,7 @@ class token_manager
     }
 
     /**
-     * Finds a token by the Bearer plaintext (hashes it with SHA-256).
+     * Finds a token by its text, as it comes in the Authorization header (it is turned into the hash).
      */
     public function find_by_plain_text(string $plain): ?personal_access_token
     {
@@ -80,7 +80,7 @@ class token_manager
     }
 
     /**
-     * Lists the tokenable's tokens.
+     * The owner's tokens.
      */
     public function tokens_for(model $tokenable): Collection
     {
@@ -90,7 +90,7 @@ class token_manager
     }
 
     /**
-     * Revokes every token of the tokenable.
+     * Deletes every token of the owner.
      */
     public function revoke_all(model $tokenable): bool
     {
@@ -112,7 +112,7 @@ class token_manager
     }
 
     /**
-     * Revokes tokens by name.
+     * Deletes the owner's tokens with the given name.
      */
     public function revoke_by_name(model $tokenable, string $name): bool
     {
@@ -135,7 +135,34 @@ class token_manager
         return $revoked;
     }
 
-    /** The app that lost its token stops receiving notifications too. */
+    /**
+     * Deletes the user's tokens, except $keep. Does nothing in an app that never created the
+     * api_tokens table: the user model may have the trait without using the API.
+     */
+    public function revoke_others(model $tokenable, ?personal_access_token $keep = null): int
+    {
+        if (!schema::has_table((new personal_access_token())->get_table())) {
+            return 0;
+        }
+
+        $revoked = 0;
+
+        foreach ($this->tokens_for($tokenable) as $token) {
+            if ($keep !== null && (string) $token->id === (string) $keep->id) {
+                continue;
+            }
+
+            personal_access_token::where('id', $token->id)->destroy();
+            $this->invalidate_cache($token);
+            $revoked++;
+        }
+
+        $this->refresh_connections($tokenable, $revoked);
+
+        return $revoked;
+    }
+
+    /** Connected apps that lost their token stop receiving WebSocket notifications too. */
     private function refresh_connections(model $tokenable, int $revoked): void
     {
         if ($revoked > 0) {
@@ -144,8 +171,8 @@ class token_manager
     }
 
     /**
-     * Invalidates the validation / touch cache of a token.
-     * The cache key uses the SHA-256 hash already stored in the `token` column.
+     * Removes a token from the cache, so the next request reads it from the database.
+     * The cache key is the SHA-256 hash stored in the `token` column.
      */
     public function invalidate_cache(personal_access_token $token): void
     {
@@ -159,7 +186,8 @@ class token_manager
     }
 
     /**
-     * Updates last_used_at with a cache throttle (avoids an UPDATE on every request).
+     * Updates last_used_at, at most once every auth.last_used_throttle_minutes (default 5), so
+     * the database is not written on every request.
      */
     public function touch_last_used(personal_access_token $token): void
     {

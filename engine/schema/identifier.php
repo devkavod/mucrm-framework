@@ -3,13 +3,13 @@
 namespace MUCRM\engine\schema;
 
 /**
- * Validation of table, column, and index names used in DDL.
+ * Checks the names of tables, columns and indexes before they go into the SQL.
  */
 final class identifier
 {
     /**
-     * Validates a table, column, or index name (letters, numbers, and _, not starting
-     * with a number).
+     * Accepts only letters, numbers, and _, not starting with a number. This keeps
+     * SQL commands from being hidden inside a name.
      *
      * @param string $name  Name to validate.
      * @param string $label Description used in the error message.

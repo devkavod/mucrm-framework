@@ -7,7 +7,9 @@ use MUCRM\engine\console\command_registry;
 use MUCRM\engine\console\model_prune_command;
 use MUCRM\engine\console\run_command_job;
 use MUCRM\engine\support\cron;
+use MUCRM\engine\support\log;
 use ReflectionClass;
+use Throwable;
 
 /**
  * Scheduler: queues the jobs and app commands whose schedule() matches the
@@ -17,10 +19,14 @@ use ReflectionClass;
  *
  *   * * * * * php /caminho/do/projeto/mucrm cron:run
  *
- * It looks for jobs in app/shared/jobs, app/modules/{modulo}/jobs and the legacy app/Jobs
- * folder, and commands in app/console/commands and app/modules/{modulo}/commands. The
+ * It looks for jobs in app/shared/jobs, app/modules/{modulo}/jobs and app/Jobs, and for
+ * commands in app/console/commands and app/modules/{modulo}/commands. A
  * command goes on the queue as run_command_job and runs on the worker (jobs:work or jobs:run).
- * The lock (scheduler_lock) stops two processes from firing the same task in the same minute.
+ * The lock (scheduler_lock) stops two processes from queueing the same task in the same minute.
+ * With several servers, it needs a cache they all share (system.cache.default = redis).
+ *
+ * A task with a problem (invalid schedule(), queue down) goes to the log and the others are
+ * queued as usual. A task still running when its time comes again is queued again.
  *
  * Retention: if any model uses the prunable trait (or audits have a retention),
  * model:prune goes on the queue at system.prune.schedule (default '0 3 * * *';
@@ -41,27 +47,49 @@ class scheduler
     public function run(): void
     {
         foreach ($this->discover_jobs() as $jobClass) {
-            $job = new $jobClass();
+            $this->guard($jobClass, function () use ($jobClass): void {
+                $job = new $jobClass();
 
-            $expression = $job->schedule();
-
-            if (!$expression) {
-                continue;
-            }
-
-            if (!cron::matches($expression)) {
-                continue;
-            }
-
-            if (!$this->lock->acquire($jobClass)) {
-                continue;
-            }
-
-            queue::push($job);
+                $this->queue_when_due($jobClass, $job->schedule(), static fn (): job => $job);
+            });
         }
 
-        $this->run_commands();
-        $this->run_prune();
+        $this->guard('commands', fn () => $this->run_commands());
+        $this->guard('model:prune', fn () => $this->run_prune());
+    }
+
+    /** Runs one task; its error goes to the log and does not stop the others. */
+    private function guard(string $task, callable $work): void
+    {
+        try {
+            $work();
+        } catch (Throwable $e) {
+            log::error("A tarefa agendada {$task} não entrou na fila: " . $e->getMessage(), [
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
+            ]);
+        }
+    }
+
+    /**
+     * Puts the task on the queue if it is due and nobody has done it in this minute.
+     *
+     * @param callable(): job $job
+     */
+    private function queue_when_due(string $task, ?string $expression, callable $job): void
+    {
+        if (!$expression || !cron::matches($expression) || !$this->lock->acquire($task)) {
+            return;
+        }
+
+        try {
+            queue::push($job());
+        } catch (Throwable $e) {
+            // The task was not queued: another cron:run in this minute may try.
+            $this->lock->release($task);
+
+            throw $e;
+        }
     }
 
     /** Default model:prune time: every day at 03:00. */
@@ -78,49 +106,48 @@ class scheduler
             ? $prune['schedule']
             : self::PRUNE_SCHEDULE;
 
-        if (!is_string($expression) || $expression === '' || !cron::matches($expression)) {
+        // The time is checked first because models() opens every model file, which is slower.
+        if (!is_string($expression) || $expression === '' || !cron::matches($expression) || model_prune_command::models() === []) {
             return;
         }
 
-        if (model_prune_command::models() === []) {
-            return;
-        }
-
-        if (!$this->lock->acquire('command:model:prune')) {
-            return;
-        }
-
-        queue::push(new run_command_job(['command' => 'model:prune', 'arguments' => []]));
+        $this->queue_when_due('command:model:prune', $expression, static fn (): job => new run_command_job([
+            'command'   => 'model:prune',
+            'arguments' => [],
+        ]));
     }
 
     /**
-     * App commands with schedule(): they go on the queue with scheduled_arguments().
+     * Queues the app commands that have a schedule(), with the arguments from scheduled_arguments().
      */
     private function run_commands(): void
     {
         $commands = command_registry::discover(application::engine_commands())['commands'];
 
         foreach ($commands as $name => $class) {
-            $command    = new $class();
-            $expression = $command->schedule();
+            $this->guard($name, function () use ($name, $class): void {
+                $command = new $class();
 
-            if (!$expression || !cron::matches($expression)) {
-                continue;
-            }
+                $this->queue_when_due('command:' . $name, $command->schedule(), static function () use ($name, $command): job {
+                    $data = [
+                        'command'   => $name,
+                        'arguments' => array_values(array_map('strval', $command->scheduled_arguments())),
+                    ];
 
-            if (!$this->lock->acquire('command:' . $name)) {
-                continue;
-            }
+                    if ($command->scheduled_timeout() > 0) {
+                        $data['timeout'] = $command->scheduled_timeout();
+                    }
 
-            queue::push(new run_command_job([
-                'command'   => $name,
-                'arguments' => array_values(array_map('strval', $command->scheduled_arguments())),
-            ]));
+                    return new run_command_job($data);
+                });
+            });
         }
     }
 
     /**
-     * @return list<class-string<job>> Concrete jobs that were found.
+     * Finds the job classes of the app (abstract classes are left out).
+     *
+     * @return list<class-string<job>>
      */
     protected function discover_jobs(): array
     {

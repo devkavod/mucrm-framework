@@ -38,6 +38,20 @@ test('sem input, compila a entrada de cada tema', () => {
     assert.equal(config.build.outDir, path.join('public', 'build'))
 })
 
+test('tema com Vue e React compila as duas entradas', () => {
+    file('themes/default/react/app.jsx')
+
+    try {
+        assert.deepEqual(mucrm().config({}, { command: 'build' }).build.rollupOptions.input, [
+            'themes/default/react/app.jsx',
+            'themes/default/vue/app.js',
+            'themes/loja/react/app.jsx',
+        ])
+    } finally {
+        fs.rmSync(path.join(root, 'themes/default/react'), { recursive: true })
+    }
+})
+
 test('input explícito e erros de entrada', () => {
     const config = mucrm('themes/loja/react/app.jsx').config({}, { command: 'serve' })
 
@@ -64,6 +78,38 @@ test('@/ aponta para a pasta do tema de quem importa', async () => {
     )
 
     assert.equal(await plugin.resolveId.call(context, 'vue', importer, {}), null)
+})
+
+test('página de módulo usa o tema da mesma stack quando o projeto tem Vue e React', async () => {
+    const plugin = mucrm()
+    const module = path.join(root, 'app', 'modules', 'shop', 'views')
+    const vue = path.join(root, 'themes', 'default', 'vue')
+    const react = path.join(root, 'themes', 'loja', 'react')
+    const context = { resolve: async (id) => ({ id }) }
+    const target = async (importer) => (await plugin.resolveId.call(context, '@/layouts/AppLayout', importer, {})).id
+
+    assert.equal(await target(path.join(module, 'react', 'Index.jsx')), path.join(react, 'layouts', 'AppLayout'))
+    assert.equal(await target(path.join(module, 'vue', 'Index.vue')), path.join(vue, 'layouts', 'AppLayout'))
+    // Um arquivo .js da pasta react também é da React.
+    assert.equal(await target(path.join(module, 'react', 'format.js')), path.join(react, 'layouts', 'AppLayout'))
+})
+
+test('página de módulo usa o tema default mesmo com um painel em themes/admin', async () => {
+    const admin = path.join(root, 'themes', 'admin')
+    fs.mkdirSync(path.join(admin, 'vue'), { recursive: true })
+    fs.writeFileSync(path.join(admin, 'vue', 'app.js'), '')
+
+    const plugin = mucrm()
+    const context = { resolve: async (id) => ({ id }) }
+    const target = async (importer) => (await plugin.resolveId.call(context, '@/layouts/AppLayout.vue', importer, {})).id
+
+    assert.equal(
+        await target(path.join(root, 'app', 'modules', 'shop', 'views', 'vue', 'Index.vue')),
+        path.join(root, 'themes', 'default', 'vue', 'layouts', 'AppLayout.vue'),
+    )
+    assert.equal(await target(path.join(admin, 'vue', 'pages', 'Orders.vue')), path.join(admin, 'vue', 'layouts', 'AppLayout.vue'))
+
+    fs.rmSync(admin, { recursive: true, force: true })
 })
 
 test('a entrada do tema importa as rotas, e o HTML não as imprime', async () => {

@@ -24,7 +24,7 @@ namespace MUCRM\engine\eloquent\concerns;
 trait soft_deletes
 {
     /**
-     * true while force_delete() is running: delete() then removes the row for real.
+     * true while force_delete() is running: delete() then really removes the row.
      */
     protected bool $forceDeleting = false;
 
@@ -37,7 +37,7 @@ trait soft_deletes
     }
 
     /**
-     * Every query on the model starts out filtering deleted records.
+     * Every query of the model starts without the deleted records.
      */
     public function new_query(): \MUCRM\engine\eloquent\builder
     {
@@ -45,8 +45,8 @@ trait soft_deletes
     }
 
     /**
-     * Marks the record as deleted (UPDATE deleted_at). The model stays
-     * around: trashed() becomes true and restore() undoes it.
+     * Marks the record as deleted (UPDATE deleted_at). The row stays in the table:
+     * trashed() returns true and restore() brings it back.
      */
     public function delete()
     {
@@ -73,25 +73,23 @@ trait soft_deletes
             $columns[$this->updatedAt] = $now;
         }
 
-        // new_base_query() has no soft-delete filter: it updates by key.
+        // new_base_query() does not hide the deleted rows: it updates by the key.
         $result = $this->new_base_query()->update($columns, $id);
 
         if ($result) {
             foreach ($columns as $column => $value) {
-                $this->attributes[$column] = $value;
-                $this->original[$column]   = $value;
+                $this->attributes[$column] = $this->cast_attribute($column, $value);
+                $this->original[$column]   = $this->attributes[$column];
             }
 
             $this->fire_event('deleted');
         }
 
-        static::forget_cache($id);
-
         return $result;
     }
 
     /**
-     * Deletes the row for real (DELETE), ignoring soft delete.
+     * Really removes the row (DELETE).
      */
     public function force_delete(): bool
     {
@@ -106,7 +104,7 @@ trait soft_deletes
 
     /**
      * Takes the record out of the trash (deleted_at = NULL).
-     * Fires the restoring and restored events.
+     * Runs the restoring and restored events.
      */
     public function restore(): bool
     {
@@ -129,7 +127,7 @@ trait soft_deletes
     }
 
     /**
-     * Whether the record is deleted (in the trash).
+     * Is the record deleted (in the trash)?
      */
     public function trashed(): bool
     {
@@ -137,7 +135,7 @@ trait soft_deletes
     }
 
     /**
-     * Registers a callback for the 'restoring' event (before restore; false cancels).
+     * Runs before restore(). Returning false cancels it.
      */
     public static function restoring($callback)
     {
@@ -145,7 +143,7 @@ trait soft_deletes
     }
 
     /**
-     * Registers a callback for the 'restored' event (after restore).
+     * Runs after restore().
      */
     public static function restored($callback)
     {

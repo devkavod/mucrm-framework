@@ -12,7 +12,7 @@ use PHPUnit\Framework\Assert;
  *       ->assert_json(['total' => 10])
  *       ->assert_json_count(10, 'data');
  *
- * Asserts return the response itself, so you can chain them.
+ * Each assert returns this same object, so you can call one after the other.
  */
 final class test_response
 {
@@ -84,6 +84,7 @@ final class test_response
 
     // Status
 
+    /** Fails if the status is not this one. */
     public function assert_status(int $expected): self
     {
         Assert::assertSame($expected, $this->status, "Esperava o status {$expected} e veio {$this->status}." . $this->details());
@@ -91,31 +92,37 @@ final class test_response
         return $this;
     }
 
+    /** The status is 200. */
     public function assert_ok(): self
     {
         return $this->assert_status(200);
     }
 
+    /** The status is 201 (record created). */
     public function assert_created(): self
     {
         return $this->assert_status(201);
     }
 
+    /** The status is 204 (done, with no content). */
     public function assert_no_content(): self
     {
         return $this->assert_status(204);
     }
 
+    /** The status is 403 (no permission). */
     public function assert_forbidden(): self
     {
         return $this->assert_status(403);
     }
 
+    /** The status is 404. */
     public function assert_not_found(): self
     {
         return $this->assert_status(404);
     }
 
+    /** The status is 422 (the data did not pass the validation). */
     public function assert_unprocessable(): self
     {
         return $this->assert_status(422);
@@ -147,7 +154,7 @@ final class test_response
 
     // Body
 
-    /** The text shows up in the body (HTML-escaped, the way the view prints it). */
+    /** The text appears in the body (as the view prints it: < becomes &lt;, for example). */
     public function assert_see(string $text, bool $escape = true): self
     {
         $needle = $escape ? htmlspecialchars($text, ENT_QUOTES, 'UTF-8') : $text;
@@ -157,6 +164,7 @@ final class test_response
         return $this;
     }
 
+    /** The text does not appear in the body. */
     public function assert_dont_see(string $text, bool $escape = true): self
     {
         $needle = $escape ? htmlspecialchars($text, ENT_QUOTES, 'UTF-8') : $text;
@@ -168,7 +176,7 @@ final class test_response
 
     /**
      * The JSON contains these values (keys you didn't pass don't matter).
-     * A dotted key walks into the JSON: ['data.0.name' => 'Padaria Sol'].
+     * A key with dots goes inside the JSON: ['data.0.name' => 'Padaria Sol'].
      *
      * @param array<string, mixed> $subset
      */
@@ -221,6 +229,7 @@ final class test_response
         return $this;
     }
 
+    /** The JSON does not have this key. */
     public function assert_json_missing_path(string $path): self
     {
         Assert::assertFalse(self::path_exists($this->json(), $path), "O JSON não deveria ter a chave [{$path}].");
@@ -230,6 +239,7 @@ final class test_response
 
     // Headers and cookies
 
+    /** The response has this header (and this value, if given). */
     public function assert_header(string $name, ?string $value = null): self
     {
         $actual = $this->header($name);
@@ -243,6 +253,7 @@ final class test_response
         return $this;
     }
 
+    /** The response does not have this header. */
     public function assert_header_missing(string $name): self
     {
         Assert::assertNull($this->header($name), "A resposta não deveria ter o cabeçalho [{$name}].");
@@ -250,6 +261,7 @@ final class test_response
         return $this;
     }
 
+    /** The response sent this cookie (and this value, if given). */
     public function assert_cookie(string $name, ?string $value = null): self
     {
         Assert::assertArrayHasKey($name, $this->cookies, "A resposta não gravou o cookie [{$name}].");
@@ -278,6 +290,7 @@ final class test_response
         return $this;
     }
 
+    /** The session does not have this key. */
     public function assert_session_missing(string $key): self
     {
         Assert::assertFalse(self::path_exists($this->session, $key), "A sessão não deveria ter a chave [{$key}].");
@@ -352,8 +365,8 @@ final class test_response
     // Inertia
 
     /**
-     * Component and props of the Inertia page (dotted props; a value, or a function
-     * that returns true).
+     * The Inertia page is this one and has these props. A key with dots goes inside the prop. The
+     * value can be a function that receives the prop and returns true.
      *
      * @param array<string, mixed> $props
      */

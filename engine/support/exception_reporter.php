@@ -9,40 +9,43 @@ use Throwable;
 use WeakMap;
 
 /**
- * Single place exceptions are reported: report(), the global error handler, the
- * HTTP kernel, and the queue worker all come through here.
+ * The one place that reports errors (exceptions): report(), the global error handler, the
+ * HTTP kernel, and the queue worker all use it.
  *
  *   report($e);                                   // helper
  *   exception_reporter::report($e, ['invoice_id' => 77]);
  *
  * What it does:
  *   - writes to the log (error level) the class, message, file, line, stack
- *     trace, previous exceptions (getPrevious), and the request method and path;
- *     the log adds request_id, trace_id, and user_id;
- *   - the same exception (class + file + line) is reported once per window
- *     (system.log.dedupe_seconds, default 60); the next one after the window carries
- *     'repeated' with how many were suppressed;
+ *     trace (the calls that led to the error), previous exceptions (getPrevious), and the
+ *     request method and path; the log adds request_id, trace_id, and user_id;
+ *   - the same error (class + file + line) is reported once every
+ *     system.log.dedupe_seconds (default 60). The repeated ones are only counted, and the
+ *     next report brings that number in 'repeated';
  *   - with system.log.report_to, it also sends over HTTP: a Sentry DSN
  *     (https://key@o1.ingest.sentry.io/123) or a webhook URL, which receives JSON;
  *   - ignores the classes in system.log.dont_report;
- *   - never throws: a failure while reporting becomes PHP's error_log().
+ *   - never throws: a failure while reporting goes to PHP's error_log().
  */
 final class exception_reporter
 {
-    /** Exceptions already reported on this request (the kernel and the global handler do not repeat them). */
+    /**
+     * Exceptions already reported on this request, so the kernel and the global handler do not
+     * report the same one twice.
+     */
     private static ?WeakMap $reported = null;
 
-    /** Repeat-window store swapped in tests. */
+    /** Cache used in tests to count repeated errors; null = the real one. */
     private static ?store $store = null;
 
-    /** Maximum stack-trace frames sent to Sentry. */
+    /** Maximum number of calls of the stack trace sent to Sentry. */
     private const MAX_FRAMES = 50;
 
     /** Maximum characters of the stack trace written to the log. */
     private const MAX_TRACE = 16000;
 
     /**
-     * Reports the exception. Safe to call anywhere: it never throws.
+     * Reports the exception. You can call it anywhere: it never throws an error.
      *
      * @param array<string, mixed> $context Extra data (sensitive keys become ***).
      */
@@ -56,7 +59,7 @@ final class exception_reporter
     }
 
     /**
-     * Whether this exception instance was already reported.
+     * Tells whether this same exception object was already reported.
      */
     public static function reported(Throwable $exception): bool
     {
@@ -64,7 +67,7 @@ final class exception_reporter
     }
 
     /**
-     * Tests: swaps the repeat-window store (null goes back to the 'exceptions' cache).
+     * For tests: changes the cache that counts repeated errors (null goes back to the 'exceptions' cache).
      */
     public static function use_store(?store $store): void
     {
@@ -72,7 +75,7 @@ final class exception_reporter
     }
 
     /**
-     * Tests: forgets the exceptions already reported and clears the repeat window of the swapped store.
+     * For tests: forgets what was already reported and clears the cache given to use_store().
      */
     public static function flush_for_test(): void
     {
@@ -84,6 +87,8 @@ final class exception_reporter
     }
 
     /**
+     * Does the work of report(): writes to the log and sends over HTTP.
+     *
      * @param array<string, mixed> $context
      */
     private static function handle(Throwable $exception, array $context): void
@@ -117,7 +122,11 @@ final class exception_reporter
         self::send_remote($exception, $details, $context);
     }
 
-    /** @return WeakMap<Throwable, true> */
+    /**
+     * Returns the list of exceptions already reported (creates it on the first call).
+     *
+     * @return WeakMap<Throwable, true>
+     */
     private static function reported_map(): WeakMap
     {
         return self::$reported ??= new WeakMap();
@@ -129,7 +138,7 @@ final class exception_reporter
     }
 
     /**
-     * system.log.dont_report: classes (or parent classes) that are not reported.
+     * Tells whether the exception's class, or a parent class, is in system.log.dont_report.
      */
     private static function ignored(Throwable $exception): bool
     {
@@ -143,10 +152,10 @@ final class exception_reporter
     }
 
     /**
-     * Repeat window: [is this the first in the window?, how many were suppressed before].
-     * With no store available, it always reports.
+     * Tells whether to report this error now or only count it (see dedupe_seconds).
+     * When the cache does not work, it always reports.
      *
-     * @return array{0: bool, 1: int}
+     * @return array{0: bool, 1: int} [report now?, how many were only counted since the last report]
      */
     private static function throttle(Throwable $exception): array
     {
@@ -174,14 +183,14 @@ final class exception_reporter
 
             return [false, 0];
         } catch (Throwable) {
-            // A cache that is down must not hide the error.
+            // The error must be reported even when the cache is down.
             return [true, 0];
         }
     }
 
     /**
-     * Identity of the exception for the repeat window: class, file, and line (the
-     * message often carries ids that change on every occurrence).
+     * Code that identifies the error, made from class, file, and line. The message is left out
+     * because it often has ids that change every time.
      */
     public static function fingerprint(Throwable $exception): string
     {
@@ -189,7 +198,7 @@ final class exception_reporter
     }
 
     /**
-     * What goes to the log.
+     * Collects what goes to the log.
      *
      * @return array<string, mixed>
      */
@@ -233,7 +242,7 @@ final class exception_reporter
     }
 
     /**
-     * Method and path of the current HTTP request (without the query string, which may hold a token).
+     * Returns the method and path of the current request, without the query string (it may hold a token).
      *
      * @return array{method?: string, path?: string}
      */
@@ -251,9 +260,11 @@ final class exception_reporter
         ];
     }
 
-    // HTTP delivery
+    // Sending over HTTP
 
     /**
+     * Sends the error to the address in system.log.report_to.
+     *
      * @param array<string, mixed> $details
      * @param array<string, mixed> $context
      */
@@ -289,8 +300,8 @@ final class exception_reporter
     }
 
     /**
-     * Sentry DSN (https://key@host/123 or https://key:secret@host/prefix/123)
-     * → store endpoint URL and the X-Sentry-Auth header; null when it is not a DSN.
+     * Reads a Sentry DSN (https://key@host/123 or https://key:secret@host/prefix/123) and returns
+     * the address to send to and the X-Sentry-Auth header; null when it is not a DSN.
      *
      * @return array{url: string, auth: string}|null
      */
@@ -327,7 +338,7 @@ final class exception_reporter
     }
 
     /**
-     * Event in Sentry's format (also accepted by GlitchTip and Bugsink).
+     * Builds the error in Sentry's format (also accepted by GlitchTip and Bugsink).
      *
      * @param array<string, mixed> $details
      * @param array<string, mixed> $context
@@ -335,7 +346,7 @@ final class exception_reporter
      */
     public static function sentry_event(Throwable $exception, array $details, array $context): array
     {
-        // Sentry wants the cause first and the thrown exception last.
+        // Sentry wants the first cause at the start and the exception that was thrown at the end.
         $chain = [];
 
         for ($current = $exception; $current !== null && count($chain) < 6; $current = $current->getPrevious()) {
@@ -377,8 +388,8 @@ final class exception_reporter
     }
 
     /**
-     * Stack-trace frames from oldest to newest (Sentry's order),
-     * ending at the throw point.
+     * Lists the calls that led to the error, from the oldest to the newest (Sentry's order).
+     * The last one is the line that threw it.
      *
      * @return list<array{filename: string, lineno: int, function?: string}>
      */
@@ -402,7 +413,7 @@ final class exception_reporter
     }
 
     /**
-     * JSON sent to any webhook.
+     * Builds the data sent as JSON to a webhook that is not Sentry.
      *
      * @param array<string, mixed> $details
      * @param array<string, mixed> $context
@@ -412,7 +423,7 @@ final class exception_reporter
     {
         $payload = [
             'event'       => 'exception',
-            'app'         => (string) self::config_value('system.name', ''),
+            'app'         => (string) self::config_value('system.name', self::config_value('app.server.name', '')),
             'environment' => (string) self::config_value('system.environment', 'production'),
             'occurred_at' => date(DATE_ATOM),
             'exception'   => [

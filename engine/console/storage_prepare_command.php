@@ -9,23 +9,25 @@ use MUCRM\engine\core\kernel;
  *
  *   php mucrm storage:prepare
  *
- * Creates the folders the engine writes (storage/app, storage/framework/cache and storage/logs) and
+ * Creates the folders the framework writes to (storage/app, storage/framework/cache and storage/logs) and
  * applies 775 to folders and 664 to files, only inside storage. The skeleton runs this
  * command itself on composer create-project and composer install (deploy).
  *
  * 775/664 let the owner and the group write: on Linux, the deploy user and the web
  * server user (www-data, nginx...) need to be in the same group as the folder. It never uses 777.
- * On Windows chmod only toggles "read-only", so the command runs with no side effect.
+ * On Windows these permissions do not exist: the command runs and changes almost nothing.
  */
 final class storage_prepare_command
 {
-    /** Folders the engine writes. storage/framework comes along with storage/framework/cache. */
+    /** Folders the framework writes to. Creating storage/framework/cache also creates storage/framework. */
     private const DIRECTORIES = ['storage/app', 'storage/framework/cache', 'storage/logs'];
 
     private const DIRECTORY_MODE = 0775;
     private const FILE_MODE      = 0664;
 
     /**
+     * Runs the command and returns the exit code: 0 when all went well.
+     *
      * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
      */
     public function handle(array $argv, output $out): int
@@ -48,8 +50,8 @@ final class storage_prepare_command
             }
         }
 
-        // storage itself and everything inside it. Symlinks stay out: they point
-        // outside storage, and chmod would change the target.
+        // storage and everything inside it, except symbolic links: they point outside, and chmod
+        // would change the other folder.
         $paths = [$storage];
         $items = new \RecursiveIteratorIterator(
             new \RecursiveDirectoryIterator($storage, \FilesystemIterator::SKIP_DOTS),
@@ -62,7 +64,8 @@ final class storage_prepare_command
             }
         }
 
-        // mkdir follows the system umask (022 leaves 755): chmod locks in 775 and 664.
+        // mkdir() takes away the permissions the system says (umask; often 775 becomes 755), so chmod
+        // sets 775 and 664 afterwards.
         $directories = 0;
         $files       = 0;
         $failed      = [];
@@ -81,8 +84,8 @@ final class storage_prepare_command
 
         $out->line("storage ready: {$directories} folders (775) and {$files} files (664).");
 
-        // No permission to change it (another user's file): warn, but do not stop
-        // composer install. The file owner, or root, fixes it with chown/chmod.
+        // Files of another user cannot be changed. Warn, but do not stop composer install: the owner
+        // of the files, or root, fixes it with chown/chmod.
         if ($failed !== []) {
             $out->error('Warning: could not change the permission of ' . count($failed) . ' item(s), owned by another user:');
 

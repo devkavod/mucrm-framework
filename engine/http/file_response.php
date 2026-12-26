@@ -20,8 +20,8 @@ final class file_response implements responsable
     private const CHUNK = 65536;
 
     /**
-     * Download types that are not on the upload list (uploaded_file), left out on
-     * purpose: here the file belongs to the server, not to whoever uploaded it.
+     * File types this class can send but uploads do not accept (uploaded_file). Here the file
+     * belongs to the server, not to someone who uploaded it.
      */
     private const EXTRA_TYPES = [
         'jpeg' => 'image/jpeg',
@@ -95,7 +95,7 @@ final class file_response implements responsable
 
         $range = self::range((string) ($server['HTTP_RANGE'] ?? ''), $size);
 
-        // If-Range: use the range only if the file is the same one the browser already has.
+        // If-Range: send only the part when the browser already has the start of this same file.
         $ifRange = trim((string) ($server['HTTP_IF_RANGE'] ?? ''));
 
         if ($ifRange !== '' && $ifRange !== $etag && strtotime($ifRange) !== $modified) {
@@ -144,6 +144,11 @@ final class file_response implements responsable
     public function send(): void
     {
         $plan = $this->prepare($_SERVER);
+
+        // Release the session lock: during a big download, the visitor's other tabs keep working.
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
 
         // Anything already printed (a space, a notice) would corrupt the file.
         if (PHP_SAPI !== 'cli') {
@@ -208,7 +213,8 @@ final class file_response implements responsable
     }
 
     /**
-     * Content-Disposition with the name in ASCII (older browsers) and in UTF-8 (RFC 6266).
+     * Content-Disposition header, which tells the browser the file name. The name goes without
+     * accents (for older browsers) and in UTF-8 (RFC 6266).
      *
      *   disposition('attachment', 'Relatório março.csv')
      *   → attachment; filename="Relatorio marco.csv"; filename*=UTF-8''Relat%C3%B3rio%20mar%C3%A7o.csv
@@ -239,7 +245,7 @@ final class file_response implements responsable
     }
 
     /**
-     * Content-Type from the displayed name or, with no known extension, from the contents.
+     * Content-Type found by the extension of the name or, when it is unknown, by the file content.
      */
     public static function mime_for(string $name, ?string $path = null): string
     {
@@ -249,10 +255,6 @@ final class file_response implements responsable
         if ($mime === null && $path !== null && function_exists('finfo_open')) {
             $finfo    = finfo_open(FILEINFO_MIME_TYPE);
             $detected = $finfo ? finfo_file($finfo, $path) : false;
-
-            if ($finfo) {
-                finfo_close($finfo);
-            }
 
             $mime = is_string($detected) && $detected !== '' ? $detected : null;
         }
@@ -267,8 +269,8 @@ final class file_response implements responsable
     }
 
     /**
-     * Reads the Range header. null: no range (the whole file); false: an impossible
-     * range (416); [start, end]: the slice.
+     * Reads the Range header (the part of the file the browser asked for). null: the whole file;
+     * false: a part that does not exist (416); [start, end]: first and last byte.
      *
      * Several ranges ('0-10,20-30') are rare: the whole file is sent.
      *

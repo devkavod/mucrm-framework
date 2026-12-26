@@ -3,8 +3,8 @@
 namespace MUCRM\engine\inertia\props;
 
 /**
- * The client appends the new value to what it already has, instead of replacing
- * it (infinite pagination, feeds). deep_merge() also merges nested objects.
+ * Lets a prop be added to what the page already has, instead of replacing it (a list that
+ * grows on scroll). deep_merge() also joins the objects inside the value.
  */
 trait mergeable
 {
@@ -12,6 +12,7 @@ trait mergeable
 
     protected bool $deep_merge = false;
 
+    /** Adds the new value to the end of the old one. */
     public function merge(): static
     {
         $this->merge = true;
@@ -19,6 +20,7 @@ trait mergeable
         return $this;
     }
 
+    /** Like merge(), but also joins the objects inside the value. */
     public function deep_merge(): static
     {
         $this->merge      = true;
@@ -27,11 +29,13 @@ trait mergeable
         return $this;
     }
 
+    /** Was merge() or deep_merge() called? */
     public function should_merge(): bool
     {
         return $this->merge;
     }
 
+    /** Was deep_merge() called? */
     public function should_deep_merge(): bool
     {
         return $this->deep_merge;

@@ -82,6 +82,40 @@ class tracer_test extends TestCase
         $this->assertArrayHasKey('traceparent', array_change_key_case($recorded['headers'], CASE_LOWER));
     }
 
+    public function test_exporter_that_makes_requests_does_not_measure_itself(): void
+    {
+        request_context::start('req-loop');
+        http_fake::fake(['*' => ['body' => '{}', 'status' => 200]]);
+
+        $exporter = new class () implements \MUCRM\engine\telemetry\span_exporter {
+            public int $calls = 0;
+
+            public function export(array $spans): void
+            {
+                $this->calls++;
+                http::post('https://spans.exemplo.com', ['name' => $spans[0]->name]);
+
+                throw new \RuntimeException('coletor fora do ar');
+            }
+        };
+        tracer::set_exporter($exporter);
+
+        $this->assertSame(7, tracer::measure('db.query', static fn (): int => 7), 'o erro do coletor não chega na página');
+        $this->assertSame(1, $exporter->calls);
+    }
+
+    public function test_address_is_kept_without_the_query_and_the_password(): void
+    {
+        tracer::set_exporter($this->exporter);
+        http_fake::fake(['*' => ['body' => '{}', 'status' => 200]]);
+
+        http::get('https://ana:segredo@api.exemplo.com/pedidos?token=abc');
+
+        $this->assertSame('https://api.exemplo.com/pedidos', $this->exporter->named('http.client')[0]->attributes['http.url']);
+        $this->assertSame('/reset', tracer::without_query('/reset?token=abc'));
+        $this->assertSame('/perfil/@ana', tracer::without_query('/perfil/@ana'));
+    }
+
     public function test_queue_job_span_name(): void
     {
         tracer::set_exporter($this->exporter);

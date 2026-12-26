@@ -6,7 +6,7 @@ use MUCRM\engine\inertia\response;
 use PHPUnit\Framework\Assert;
 
 /**
- * Inertia page asserts for the app's tests (PHPUnit).
+ * Checks for Inertia pages in the app's tests (PHPUnit).
  *
  *   use MUCRM\engine\testing\inertia_assertions;
  *
@@ -25,8 +25,8 @@ use PHPUnit\Framework\Assert;
  *       }
  *   }
  *
- * Props are checked the way the browser receives them: closures run, models and
- * to() already as JSON. Dotted keys walk into arrays (customer.name).
+ * The props are checked as the browser receives them: closures already ran, and models and to()
+ * are already JSON. A key with dots goes inside the arrays (customer.name).
  */
 trait inertia_assertions
 {

@@ -6,21 +6,25 @@ use MUCRM\engine\privacy\privacy;
 use MUCRM\engine\support\clock;
 
 /**
- * Subject requests (LGPD), through models that implement personal_data.
+ * Answers what a person can ask about their own data under the LGPD, the Brazilian data
+ * protection law. Uses the models that implement personal_data.
  *
  *   php mucrm privacy:export {subject} [--output=file.json]
- *       Right of access: writes the file with the subject's data. Default:
+ *       The person asks for a copy of their data: writes it to a file. Default:
  *       storage/app/privacy/titular_{hash}_{date}.json (the name does not include the CPF).
  *
  *   php mucrm privacy:anonymize {subject} [--force]
- *       Right to erasure: without --force it only lists what would be anonymized; with
- *       --force it anonymizes, in one transaction. Records with retention_reason() stay.
+ *       The person asks to be forgotten: replaces the data that identifies them. Without
+ *       --force it only lists what would change; with --force it changes, and if one part
+ *       fails nothing is changed. Records that must be kept (retention_reason()) stay.
  *
- * {subject} is what the models use in of_subject(): CPF, email, the customer id.
+ * {subject} identifies the person, as the models expect in of_subject(): CPF, email, customer id.
  */
 final class privacy_command
 {
     /**
+     * Runs the command and returns the exit code: 0 when all went well.
+     *
      * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
      */
     public function handle(array $argv, output $out): int

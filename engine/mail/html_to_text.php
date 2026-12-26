@@ -3,17 +3,18 @@
 namespace MUCRM\engine\mail;
 
 /**
- * Plain-text version of an HTML email, for clients that don't render HTML
- * and for spam filters (HTML-only mail scores worse).
+ * Turns the HTML of an email into plain text, for email programs that do not show HTML. Spam
+ * filters also distrust emails that have only HTML.
  *
  *   html_to_text::convert('<h1>Fatura</h1><p>Total: <b>R$ 10,00</b></p>');
  *   // "Fatura\n\nTotal: R$ 10,00"
  */
 final class html_to_text
 {
+    /** The text of the HTML, with line breaks and with the address after each link. */
     public static function convert(string $html): string
     {
-        // Parts that aren't content.
+        // Parts that are not text of the email.
         $html = (string) preg_replace('#<(head|style|script|title)\b[^>]*>.*?</\1\s*>#is', '', $html);
         $html = (string) preg_replace('#<!--.*?-->#s', '', $html);
 
@@ -37,7 +38,7 @@ final class html_to_text
             $html
         );
 
-        // Breaks: <br> is a line; blocks become paragraphs; a table cell is separated with spaces.
+        // <br> becomes a line break, blocks become paragraphs, and table cells are separated by spaces.
         $html = (string) preg_replace('#<br\s*/?>#i', "\n", $html);
         $html = (string) preg_replace('#<li\b[^>]*>#i', "\n- ", $html);
         $html = (string) preg_replace('#<hr\b[^>]*>#i', "\n\n----------\n\n", $html);

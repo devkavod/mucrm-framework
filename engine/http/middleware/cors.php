@@ -5,18 +5,19 @@ namespace MUCRM\engine\http\middleware;
 use MUCRM\engine\http\cors as policy;
 
 /**
- * CORS middleware: applies the config/cors.php policy on a route that is not in
- * 'paths' (paths listed there are handled by the kernel, including preflight).
+ * Middleware 'cors': applies the rules of config/cors.php on a route that is not in 'paths'
+ * (the kernel already handles the ones in 'paths').
  *
  *   uri::get('/catalog.json', [catalog_handler::class, 'index'])->middleware('cors');
  *
- * Preflight (OPTIONS) only reaches here if there is an OPTIONS route; to skip
- * that route, put the path in 'paths'.
+ * The browser's permission request (OPTIONS, the "preflight") only arrives here if the route
+ * accepts OPTIONS. To avoid creating that route, put the path in 'paths'.
  */
 class cors extends middleware
 {
     protected string $alias = 'cors';
 
+    /** Adds the CORS headers. Stops the request when it was only the browser asking for permission. */
     public function handle(): bool
     {
         $result = policy::resolve($_SERVER, null, true);
@@ -25,7 +26,7 @@ class cors extends middleware
             return true;
         }
 
-        // Preflight already answered: do not continue to the handler.
+        // The permission request was already answered: the handler does not run.
         return !policy::emit($result);
     }
 }

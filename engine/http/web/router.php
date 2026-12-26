@@ -5,9 +5,9 @@ namespace MUCRM\engine\http\web;
 /**
  * Small router: GET, POST, PUT, and DELETE routes with {name} parameters and middleware.
  *
- * Part of the small http\web stack (router, request, response, and dispatcher).
+ * Part of the small http\web group of classes (router, request, response, and dispatcher).
  * Application routing uses MUCRM\engine\router (the uri facade); request and response
- * from this stack are what the module() helper uses when calling module handlers.
+ * from this group are what the module() helper uses when calling module handlers.
  */
 final class router
 {

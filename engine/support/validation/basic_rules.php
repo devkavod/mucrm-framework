@@ -54,7 +54,10 @@ trait basic_rules
 
     private function rule_url(mixed $value, array $params, string $path): bool
     {
-        return is_string($value) && filter_var($value, FILTER_VALIDATE_URL) !== false;
+        // PHP accepts javascript://x/%0aalert(1) as a URL, but it runs code when someone clicks it.
+        return is_string($value)
+            && filter_var($value, FILTER_VALIDATE_URL) !== false
+            && preg_match('/^\s*(javascript|vbscript|data):/i', $value) !== 1;
     }
 
     /** Letters only (no accents, spaces, or symbols). */
@@ -96,7 +99,10 @@ trait basic_rules
             return false;
         }
 
-        return $value >= (int) ($params[0] ?? 0) && $value <= (int) ($params[1] ?? 0);
+        $min = is_numeric($params[0] ?? null) ? $params[0] : '0';
+        $max = is_numeric($params[1] ?? null) ? $params[1] : '0';
+
+        return self::compare_numbers((string) $value, $min) >= 0 && self::compare_numbers((string) $value, $max) <= 0;
     }
 
     /** Number whose digit count is between min and max (digits_between:4,6). */
@@ -131,7 +137,7 @@ trait basic_rules
         return $value === $this->lookup($params[0] ?? '')[1];
     }
 
-    /** A date strtotime understands (2026-03-04, 'today'). For d/m/Y use date_format. */
+    /** A date PHP's strtotime() understands (2026-03-04, 'today'). For d/m/Y use date_format. */
     private function rule_date(mixed $value, array $params, string $path): bool
     {
         if ($value instanceof \DateTimeInterface) {
@@ -143,7 +149,7 @@ trait basic_rules
 
     /**
      * A row exists in the database: exists:table,column[,extra_column,extra_value].
-     * Empty passes (let required reject it).
+     * An empty value passes; add required to refuse it.
      */
     private function rule_exists(mixed $value, array $params, string $path): bool
     {
@@ -160,7 +166,7 @@ trait basic_rules
         $extraColumn = isset($params[2]) ? preg_replace('/[^a-zA-Z0-9_]/', '', $params[2]) : null;
         $extraValue  = $params[3] ?? null;
 
-        // 'true'/'false' become 1/0 (TINYINT/BIT columns).
+        // 'true' and 'false' become 1 and 0, as the database stores them.
         if ($extraValue !== null) {
             $lower = strtolower($extraValue);
 
@@ -190,7 +196,7 @@ trait basic_rules
 
     /**
      * Value is not already used: unique:table,column[,ignored_id,id_column[,column,value...]].
-     * The ignored id is for edits (the row itself does not count).
+     * The ignored id is for editing: the row being edited does not count as already used.
      */
     private function rule_unique(mixed $value, array $params, string $path): bool
     {
@@ -210,13 +216,13 @@ trait basic_rules
         $sql   = "SELECT 1 FROM {$table} WHERE {$column} = ?";
         $binds = [$value];
 
-        // Empty = create: ignore nothing.
+        // Empty id = a new row: nothing to ignore.
         if ($ignoreValue !== null && $ignoreValue !== '' && $ignoreValue !== 'null') {
             $sql .= " AND {$ignoreColumn} != ?";
             $binds[] = $ignoreValue;
         }
 
-        // 'column', 'value' pairs starting at index 4.
+        // From position 4 on, the parameters are pairs: column, value.
         for ($i = 4; $i < count($params); $i += 2) {
             if (isset($params[$i], $params[$i + 1])) {
                 $extraCol = preg_replace('/[^a-zA-Z0-9_]/', '', $params[$i]);
@@ -240,7 +246,7 @@ trait basic_rules
     }
 
     /**
-     * Did the query return a row? Uses the container's default connection (the same one as DB::).
+     * Tells whether the query found a row. Uses the same connection as DB::.
      *
      * @param list<mixed> $binds
      */

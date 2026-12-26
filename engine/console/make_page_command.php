@@ -12,19 +12,21 @@ namespace MUCRM\engine\console;
  *   php mucrm make:page Home --module=blog    → app/modules/blog/views/{stack}/...
  *
  * The stack comes from config/system.php ('stack'); the command never asks. With app.ts /
- * app.tsx in the theme, the page is born in TypeScript. If the file already exists, nothing is created.
+ * app.tsx in the theme, the page is created in TypeScript. If the file already exists, nothing is created.
  *
- * Does not boot the engine: it only reads config/system.php and writes the file.
+ * It does not start the framework: it only reads config/system.php and writes the file.
  */
 final class make_page_command
 {
     /**
+     * Runs the command and returns the exit code: 0 when all went well.
+     *
      * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
      */
     public function handle(array $argv, output $out): int
     {
         try {
-            [$positionals, $flags] = scaffolding::parse_argv($argv);
+            [$positionals, $flags] = scaffolding::parse_argv($argv, ['module'], 1);
 
             if (count($positionals) !== 1) {
                 $this->usage($out);

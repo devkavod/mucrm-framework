@@ -3,21 +3,37 @@
 namespace MUCRM\engine\console;
 
 use MUCRM\engine\core\kernel;
+use MUCRM\engine\support\env;
 
 /**
- * php mucrm docker — publishes the compose file (Redis + the project's database) and starts the containers.
- * PHP stays on the machine. Without Docker installed, it only publishes the files.
+ * php mucrm docker — creates the Docker compose file (Redis + the project's
+ * database) and starts the containers.
+ * PHP stays on the machine. Without Docker installed, it only creates the files.
  *
  *   php mucrm docker
  *   php mucrm docker --publish-only
+ *
+ * The containers use the DB_* values from .env. An empty DB_PASSWORD gets a generated one,
+ * written to .env: the database images refuse to start (or to create the user) without it.
  */
 final class docker_command
 {
     /**
+     * Runs the command and returns the exit code: 0 when all went well.
+     *
      * @param list<string> $argv
      */
     public function handle(array $argv, output $out): int
     {
+        foreach (array_slice($argv, 2) as $arg) {
+            if ($arg !== '--publish-only') {
+                $out->error("Unknown option: {$arg}");
+                $out->error('Usage: php mucrm docker [--publish-only]');
+
+                return 1;
+            }
+        }
+
         $publishOnly = in_array('--publish-only', $argv, true);
         $root        = kernel::base_path();
         $stubs       = dirname(__DIR__, 2) . '/stubs/docker';
@@ -40,7 +56,7 @@ final class docker_command
             $driver = 'mysql';
         }
 
-        $compose = $this->build_compose($stubs, $driver);
+        $compose = $this->build_compose($stubs, $driver, $this->env_values($root)['DB_USERNAME'] ?? '');
         $target  = $root . '/docker-compose.yml';
 
         if (!is_file($target)) {
@@ -51,6 +67,9 @@ final class docker_command
             }
 
             $out->line('  created  docker-compose.yml (Redis + ' . $driver . ')');
+
+            // Only when the file is new: a database that already exists has its own password.
+            $this->ensure_password($root, $driver, $out);
         } else {
             $out->line('  exists   docker-compose.yml (not overwritten)');
         }
@@ -85,12 +104,18 @@ final class docker_command
         return 0;
     }
 
-    private function build_compose(string $stubs, string $driver): string
+    private function build_compose(string $stubs, string $driver, string $user): string
     {
         $base = (string) file_get_contents($stubs . '/docker-compose.yml');
         $db   = (string) file_get_contents($stubs . '/docker-compose.' . $driver . '.yml');
 
-        // Merges the Redis and database services into one compose file.
+        // The MySQL image does not start with MYSQL_USER=root, because root already exists (its
+        // password is MYSQL_ROOT_PASSWORD).
+        if ($driver === 'mysql' && strtolower($user) === 'root') {
+            $db = (string) preg_replace('/^\s*MYSQL_(USER|PASSWORD):.*\R/m', '', $db);
+        }
+
+        // Join the Redis and database services in one compose file.
         $baseServices = $this->extract_services_block($base);
         $dbServices   = $this->extract_services_block($db);
         $volumes      = array_unique(array_merge(
@@ -121,6 +146,8 @@ final class docker_command
     }
 
     /**
+     * Returns the volume names declared in the compose file.
+     *
      * @return list<string>
      */
     private function extract_volume_names(string $yml): array
@@ -132,6 +159,49 @@ final class docker_command
         preg_match_all('/^\s{2}([a-zA-Z0-9_]+):\s*$/m', $m[1], $names);
 
         return $names[1] ?? [];
+    }
+
+    /**
+     * Reads the project's .env.
+     *
+     * @return array<string, string> Empty when there is no file.
+     */
+    private function env_values(string $root): array
+    {
+        $path = $root . '/.env';
+
+        return is_file($path) ? env::parse((string) file_get_contents($path)) : [];
+    }
+
+    /**
+     * Creates a password when DB_PASSWORD is empty in .env, so the container and the application
+     * use the same one.
+     */
+    private function ensure_password(string $root, string $driver, output $out): void
+    {
+        $values = $this->env_values($root);
+
+        // The SQL Server image only has the sa user.
+        if ($driver === 'sqlsrv' && ($values['DB_USERNAME'] ?? 'sa') !== 'sa') {
+            $out->line('  .env     the SQL Server container only has the user sa: DB_USERNAME=sa');
+        }
+
+        if (!array_key_exists('DB_PASSWORD', $values) || $values['DB_PASSWORD'] !== '') {
+            return;
+        }
+
+        // Upper case, lower case, digit and symbol: SQL Server refuses a password without them.
+        $password = 'Mucrm_' . bin2hex(random_bytes(8)) . '1';
+        $path     = $root . '/.env';
+        $updated  = preg_replace('/^([ \t]*DB_PASSWORD[ \t]*=)[^\r\n]*/m', '${1}' . $password, (string) file_get_contents($path), 1);
+
+        if (!is_string($updated) || file_put_contents($path, $updated) === false) {
+            $out->error('Could not write DB_PASSWORD to .env. Set a password there before starting the containers.');
+
+            return;
+        }
+
+        $out->line('  .env     DB_PASSWORD was empty: a password was generated for the container');
     }
 
     private function ensure_env_hints(string $root, string $driver, output $out): void

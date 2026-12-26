@@ -15,12 +15,14 @@ use MUCRM\engine\core\kernel;
 final class make_test_command
 {
     /**
+     * Runs the command and returns the exit code: 0 when all went well.
+     *
      * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
      */
     public function handle(array $argv, output $out): int
     {
         try {
-            [$positionals, $flags] = scaffolding::parse_argv($argv);
+            [$positionals, $flags] = scaffolding::parse_argv($argv, ['unit'], 1);
 
             if ($positionals === []) {
                 $this->usage($out);
@@ -78,7 +80,7 @@ class {$class} extends TestCase
 PHP;
     }
 
-    /** Feature test: calls the routes through the kernel (testing\test_case). */
+    /** Contents of a feature test: it opens the routes of the app as a visitor would (testing\test_case). */
     private static function feature_stub(string $class, string $subject): string
     {
         return <<<PHP
@@ -96,8 +98,8 @@ use MUCRM\\engine\\testing\\test_case;
 /**
  * Test: {$subject}.
  *
- * With a database: use MUCRM\\engine\\testing\\refresh_database; inside the class. The database is the one in
- * .env.testing and each test runs in a transaction that is rolled back at the end.
+ * With a database: use MUCRM\\engine\\testing\\refresh_database; inside the class. The test uses
+ * the database in .env.testing, and everything it writes is undone when it ends.
  */
 class {$class} extends test_case
 {

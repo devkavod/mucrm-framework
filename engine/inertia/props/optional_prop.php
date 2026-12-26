@@ -3,7 +3,7 @@
 namespace MUCRM\engine\inertia\props;
 
 /**
- * Left off the first visit; resolved only when a partial reload asks for it:
+ * A prop sent only when the page asks for it:
  *
  *   'users' => inertia()->optional(fn () => user::all())
  *   router.reload({ only: ['users'] })

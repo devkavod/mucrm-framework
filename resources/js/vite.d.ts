@@ -1,9 +1,9 @@
 import type { Plugin } from 'vite'
 
 export interface MucrmOptions {
-    /** Manual entries. Without input, each theme entry is used (themes/{theme}/vue/app.js, react/app.jsx, …). */
+    /** Files where the build starts. Without input, each theme's own is used (themes/{theme}/vue/app.js, react/app.jsx, …). */
     input?: string | string[]
-    /** Full browser reload when a .php under app/, config/, routes/, or themes/ changes. Default: true. */
+    /** Reload the browser when a .php file in app/, config/, routes/, or themes/ changes. Default: true. */
     refresh?: boolean
     /** Default: 'public'. */
     publicDirectory?: string
@@ -11,5 +11,5 @@ export interface MucrmOptions {
     buildDirectory?: string
 }
 
-/** Vite plugin for MUCRM: theme entries, public/hot, manifest, and @ / @mucrm aliases. */
+/** Vite plugin of MUCRM: finds the themes, connects Vite to PHP, and creates the @ and @mucrm shortcuts. */
 export default function mucrm(options?: string | string[] | MucrmOptions): Plugin

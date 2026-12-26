@@ -5,7 +5,7 @@ namespace MUCRM\engine\testing;
 use MUCRM\engine\websocket\websocket;
 
 /**
- * Stand-in for the WebSocket server: records the messages and does not open a connection.
+ * Replaces the WebSocket server in tests: records the messages and connects to nothing.
  *
  *   websocket_fake::fake();
  *   $user->notify(new invoice_paid_notification($invoice));
@@ -23,17 +23,20 @@ final class websocket_fake
     /** @var list<array{to: list<string>, event: string, data: array<string, mixed>}> */
     private static array $sent = [];
 
+    /** Starts recording the messages. */
     public static function fake(): void
     {
         self::$active = true;
         self::$sent   = [];
     }
 
+    /** Is the fake on? */
     public static function active(): bool
     {
         return self::$active;
     }
 
+    /** Forgets the messages and goes back to the real server. */
     public static function clear(): void
     {
         self::$active = false;
@@ -41,6 +44,8 @@ final class websocket_fake
     }
 
     /**
+     * Records a message. Called by websocket while the fake is on.
+     *
      * @param list<string>         $to
      * @param array<string, mixed> $data
      */
@@ -75,6 +80,7 @@ final class websocket_fake
         throw new \RuntimeException("Nenhuma mensagem [{$event}] do WebSocket para {$address}.");
     }
 
+    /** Fails if the number of messages is different. */
     public static function assert_sent_count(int $count): void
     {
         $actual = count(self::$sent);
@@ -84,6 +90,7 @@ final class websocket_fake
         }
     }
 
+    /** Fails if any message was sent. */
     public static function assert_nothing_sent(): void
     {
         self::assert_sent_count(0);

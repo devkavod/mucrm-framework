@@ -45,6 +45,30 @@ class key_rotate_test extends console_case
         parent::tearDown();
     }
 
+    public function test_compiled_cache_with_the_old_key_is_deleted(): void
+    {
+        $cache = 'storage/framework/cache/config.php';
+        $this->put('config/system.php', self::ENV_CONFIG);
+        $this->put('.env', "APP_KEY=velha\n");
+        $this->put($cache, "<?php return ['system' => ['app_key' => 'velha']];\n");
+
+        [$code, $output] = $this->rotate();
+
+        $this->assertSame(0, $code, $output);
+        $this->assertFileDoesNotExist(base_path($cache));
+        $this->assertStringContainsString('run php mucrm cache:compile', $output);
+
+        // Sem cache compilado, não há o que avisar.
+        $this->assertStringNotContainsString('cache:compile', $this->rotate()[1]);
+
+        // key:generate também grava uma chave nova.
+        $this->put('.env', "APP_KEY=\n");
+        $this->put($cache, "<?php return ['system' => ['app_key' => '']];\n");
+        [$code] = $this->run_command(\MUCRM\engine\console\key_generate_command::class, 'key:generate');
+        $this->assertSame(0, $code);
+        $this->assertFileDoesNotExist(base_path($cache));
+    }
+
     private function restore(string $relative, ?string $contents): void
     {
         if ($contents === null) {

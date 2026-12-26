@@ -2,6 +2,7 @@
 
 namespace MUCRM\Tests\orm;
 
+use MUCRM\engine\core\config;
 use MUCRM\engine\eloquent\builder;
 use MUCRM\engine\eloquent\container;
 use MUCRM\engine\eloquent\model;
@@ -55,6 +56,7 @@ class scopes_relations_test extends TestCase
 
     protected function tearDown(): void
     {
+        config::set('system.app_key', '');
         tenant::$company = 1;
         model::flush_morph_map();
         model::strict_mode(false);
@@ -94,20 +96,24 @@ class scopes_relations_test extends TestCase
         $this->assertSame(5700, sc_invoice::query()->sum('total'));
     }
 
-    public function test_find_cache_does_not_leak_between_companies(): void
+    public function test_find_always_reads_the_database_and_respects_the_company(): void
     {
         tenant::$company = 2;
         $this->assertSame('Delta', sc_customer::find(4)->name);
 
         tenant::$company = 1;
-        $this->assertNull(sc_customer::find(4), 'o cache do find() não pode devolver o cliente da outra empresa');
+        $this->assertNull(sc_customer::find(4), 'o find() não pode devolver o cliente da outra empresa');
 
-        // Model sem escopo global continua usando o cache.
+        // Model sem escopo global: também consulta o banco a cada find().
         $this->pdo->exec("INSERT INTO sc_attachments VALUES (1, NULL, NULL, 'a.pdf')");
         $first = sc_attachment::find(1);
         $this->pdo->reset_statements();
         $this->assertSame($first->file_name, sc_attachment::find(1)->file_name);
-        $this->assertSame([], $this->pdo->statements);
+        $this->assertCount(1, $this->pdo->statements);
+
+        $this->pdo->exec("UPDATE sc_attachments SET file_name = 'b.pdf' WHERE id = 1");
+        $this->assertSame('b.pdf', sc_attachment::find(1)->file_name);
+        $this->assertSame('b.pdf', $first->refresh()->file_name);
     }
 
     public function test_or_where_never_escapes_the_company(): void
@@ -460,6 +466,8 @@ class scopes_relations_test extends TestCase
 
     public function test_encrypted_cast(): void
     {
+        config::set('system.app_key', 'chave-do-teste-de-cast-0123456789');
+
         $customer = sc_customer::create(['company_id' => 1, 'name' => 'Eva', 'status' => 'active', 'segment' => 'varejo', 'document' => '123.456.789-09', 'tags' => ['vip', 'lgpd' => true]]);
 
         $raw = $this->pdo->query("SELECT document, tags FROM sc_customers WHERE name = 'Eva'")->fetch(\PDO::FETCH_ASSOC);

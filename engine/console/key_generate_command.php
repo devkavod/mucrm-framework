@@ -11,22 +11,24 @@ use MUCRM\engine\core\kernel;
  *   php mucrm key:generate          writes a new key, if app_key is empty
  *   php mucrm key:generate --show   only prints a key, without writing
  *
- * An app_key that is already set is never replaced: it signs queue jobs, and changing
- * the key invalidates the ones waiting. To generate another, clear the current value and run it again.
+ * An app_key that is already set is never replaced: it signs the queue jobs, and changing
+ * it here would make the waiting ones be refused. To change the key safely, use php mucrm key:rotate.
  *
- * Does not boot the engine: it works before the database is configured.
+ * It does not start the framework, so it works before the database is configured.
  */
 final class key_generate_command
 {
     private const KEY = "/^([ \\t]*(['\"])app_key\\2[ \\t]*=>[ \\t]*)(['\"])(.*?)\\3/m";
 
-    /** 'app_key' => env('APP_KEY'...) in config/system.php. */
+    /** Finds 'app_key' => env('APP_KEY'...) in config/system.php. */
     private const FROM_ENV = "/(['\"])app_key\\1\\s*=>\\s*env\\(\\s*(['\"])APP_KEY\\2/";
 
-    /** The APP_KEY=... line in .env. */
+    /** Finds the APP_KEY=... line in .env. */
     private const ENV_LINE = '/^([ \t]*(?:export[ \t]+)?APP_KEY[ \t]*=)(.*)$/m';
 
     /**
+     * Runs the command and returns the exit code: 0 when all went well.
+     *
      * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
      */
     public function handle(array $argv, output $out): int
@@ -83,6 +85,7 @@ final class key_generate_command
         }
 
         $out->line('app_key written to config/system.php.');
+        key_rotate_command::clear_compiled_config($out);
 
         return 0;
     }
@@ -117,7 +120,7 @@ final class key_generate_command
                 return 1;
             }
 
-            // Keeps the \r of a CRLF .env: the pattern's (.*) stops before the \n.
+            // Keep the \r when the .env has Windows line breaks (\r\n): the pattern takes it with the value.
             $eol     = str_ends_with($match[2], "\r") ? "\r" : '';
             $updated = preg_replace_callback(self::ENV_LINE, static fn (array $m): string => $m[1] . $key . $eol, $source, 1);
         } else {
@@ -134,6 +137,7 @@ final class key_generate_command
         \MUCRM\engine\support\env::reset();
 
         $out->line('APP_KEY written to .env.');
+        key_rotate_command::clear_compiled_config($out);
 
         return 0;
     }

@@ -25,8 +25,8 @@ namespace MUCRM\engine\database\migrations;
 abstract class migration
 {
     /**
-     * Reserved: the migrator does not run migrations inside a transaction
-     * (on MySQL, DDL commits implicitly).
+     * Not used yet: migrations do not run inside a transaction
+     * (on MySQL, creating or changing a table commits by itself).
      */
     public bool $withinTransaction = false;
 

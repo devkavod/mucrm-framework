@@ -5,13 +5,14 @@ namespace MUCRM\engine\console;
 use MUCRM\engine\core\kernel;
 
 /**
- * make:factory — creates a model's factory (tests and seeders).
+ * make:factory — creates a factory: a class that makes records with fake data, for tests and
+ * seeders.
  *
  *   php mucrm make:factory customer                  → database/factories/customer_factory.php
  *   php mucrm make:factory order --module=vendas     → app/modules/vendas/factories/order_factory.php
  *   php mucrm make:factory customer --model=MUCRM\\shared\\models\\cliente
  *
- * If the model already exists, the definition comes out with the $fillable fields and a
+ * If the model already exists, the factory already has its $fillable fields and a
  * fake value guessed from each name (cnpj, email, total, *_at...).
  */
 final class make_factory_command
@@ -42,12 +43,14 @@ final class make_factory_command
     ];
 
     /**
+     * Runs the command and returns the exit code: 0 when all went well.
+     *
      * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
      */
     public function handle(array $argv, output $out): int
     {
         try {
-            [$positionals, $flags] = scaffolding::parse_argv($argv);
+            [$positionals, $flags] = scaffolding::parse_argv($argv, ['module', 'model'], 1);
 
             if ($positionals === []) {
                 $this->usage($out);
@@ -92,7 +95,7 @@ final class make_factory_command
     }
 
     /**
-     * Definition lines: the model's $fillable fields, with the guessed value.
+     * Writes one line per $fillable field of the model, with the guessed value.
      *
      * @return list<string>
      */
@@ -115,7 +118,8 @@ final class make_factory_command
         foreach ($fields as $field) {
             $line = '            ' . str_pad("'{$field}'", $width) . ' => ' . self::guess($field) . ',';
 
-            // Key of another table: the related model's factory creates the record.
+            // A field such as customer_id points to another table: use the factory of that model to
+            // create the record.
             if (preg_match('/^(.+)_id$/', strtolower($field), $related)) {
                 $line .= " // e.g. {$related[1]}::factory()";
             }
@@ -126,7 +130,9 @@ final class make_factory_command
         return $lines;
     }
 
-    /** Fake value for the field, guessed from the name (no guess: a word). */
+    /**
+     * Returns the code of the fake value for the field, guessed from its name (when nothing matches: a word).
+     */
     public static function guess(string $field): string
     {
         $field = strtolower($field);
@@ -173,7 +179,7 @@ class {$class} extends factory
         ];
     }
 
-    // Named state: {$short}::factory()->inactive()->create()
+    // A variation of the record: {$short}::factory()->inactive()->create()
     // public function inactive(): static
     // {
     //     return \$this->state(['active' => false]);

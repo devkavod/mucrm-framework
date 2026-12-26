@@ -3,7 +3,7 @@
 namespace MUCRM\engine\websocket;
 
 /**
- * Reads and writes WebSocket frames (RFC 6455, section 5).
+ * Reads and writes WebSocket frames, the packets a message travels in (RFC 6455, section 5).
  *
  *   byte 1:  FIN (1 bit), RSV (3 bits, always 0 here), opcode (4 bits)
  *   byte 2:  MASK (1 bit), length (7 bits; 126 = next 2 bytes, 127 = next 8 bytes)
@@ -21,7 +21,7 @@ final class frame
 
     private const OPCODES = [self::CONTINUATION, self::TEXT, self::BINARY, self::CLOSE, self::PING, self::PONG];
 
-    /** A frame from the server: complete and with no mask, as the RFC asks. */
+    /** A frame from the server: whole and without a mask (only browsers have to mask theirs). */
     public static function encode(string $content, int $opcode = self::TEXT): string
     {
         $length = strlen($content);
@@ -45,13 +45,13 @@ final class frame
     }
 
     /**
-     * Takes the next frame sent by a browser out of the buffer. Returns null while the
-     * frame has not fully arrived.
+     * Takes the next frame of a browser out of $buffer. Returns null when it has not arrived
+     * completely yet.
      *
      * @param int $limit Biggest content accepted, in bytes.
      * @return array{final: bool, opcode: int, content: string}|null
      *
-     * @throws protocol_error
+     * @throws protocol_error When the frame does not follow the standard or is too big.
      */
     public static function take(string &$buffer, int $limit): ?array
     {
@@ -99,7 +99,7 @@ final class frame
             $offset = 10;
         }
 
-        // Checked before waiting for the content. Negative: the 64th bit was on.
+        // Check the size before waiting for the content. A size too big for PHP appears as negative.
         if ($length < 0 || $length > $limit) {
             throw new protocol_error('message too big', 1009);
         }

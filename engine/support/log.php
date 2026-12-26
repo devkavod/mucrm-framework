@@ -12,7 +12,7 @@ use Throwable;
  *   log::info('Order created', ['order_id' => 981]);
  *   log::channel('billing')->error('Gateway refused', ['invoice_id' => 77]);
  *
- * PSR-3 levels, from lowest to highest: debug, info, notice, warning, error,
+ * Levels, from the least to the most serious (PSR-3 standard): debug, info, notice, warning, error,
  * critical, alert, emergency. Anything below system.log.level is not written.
  *
  * Configuration (config/system.php, log key; everything is optional):
@@ -36,7 +36,7 @@ class log
     public const DEFAULT_CHANNEL = 'mucrm';
 
     /**
-     * PSR-3 levels and the weight of each one (the same as Monolog).
+     * Levels and the number that orders them: a higher number is more serious.
      */
     public const LEVELS = [
         'debug'     => 100,
@@ -50,8 +50,8 @@ class log
     ];
 
     /**
-     * Default sensitive keys: a list item only has to be contained in the key name
-     * (password catches new_password and password_confirmation).
+     * Sensitive names used by default. It is enough for the key to contain one of them
+     * (password also covers new_password and password_confirmation).
      */
     public const DEFAULT_REDACT = [
         'password',
@@ -70,17 +70,17 @@ class log
     /** Text written in place of a sensitive value. */
     public const REDACTED = '***';
 
-    /** Active channel for direct static calls. */
+    /** Channel used by the static calls (log::info(), log::error()...). */
     private static string $defaultChannel = self::DEFAULT_CHANNEL;
 
     /** @var array<string, log_writer> */
     private static array $writers = [];
 
-    /** @var resource|null Stderr driver output swapped in tests. */
+    /** @var resource|null Where the stderr driver writes in tests; null = the real error output. */
     private static $stderr = null;
 
     /**
-     * Returns a fluent writer for the given channel.
+     * Returns the object that writes to this channel (its own log file).
      *
      * Usage: log::channel('admin')->info('Panel opened');
      */
@@ -96,7 +96,7 @@ class log
     }
 
     /**
-     * Sanitizes the channel name for use on the filesystem.
+     * Removes from the channel name what cannot be in a file name.
      */
     private static function sanitize_channel(string $channel): string
     {
@@ -107,10 +107,10 @@ class log
     }
 
     /**
-     * Writes an entry on the default channel.
+     * Writes a message on the default channel.
      *
      * @param string $level   PSR-3 level (debug ... emergency).
-     * @param string $message Descriptive message for the event.
+     * @param string $message What happened.
      * @param array  $context Extra data (optional).
      */
     public static function write(string $level, string $message, array $context = []): void
@@ -118,41 +118,49 @@ class log
         self::channel(self::$defaultChannel)->write($level, $message, $context);
     }
 
+    /** Details that only matter while you are looking for a problem. */
     public static function debug(string $message, array $context = []): void
     {
         self::write('debug', $message, $context);
     }
 
+    /** Normal events (order created, user signed in). */
     public static function info(string $message, array $context = []): void
     {
         self::write('info', $message, $context);
     }
 
+    /** Normal events that deserve attention. */
     public static function notice(string $message, array $context = []): void
     {
         self::write('notice', $message, $context);
     }
 
+    /** Something unexpected that did not stop the work. */
     public static function warning(string $message, array $context = []): void
     {
         self::write('warning', $message, $context);
     }
 
+    /** Something failed, but the application keeps running. */
     public static function error(string $message, array $context = []): void
     {
         self::write('error', $message, $context);
     }
 
+    /** An important part of the application failed. */
     public static function critical(string $message, array $context = []): void
     {
         self::write('critical', $message, $context);
     }
 
+    /** Someone must act right away. */
     public static function alert(string $message, array $context = []): void
     {
         self::write('alert', $message, $context);
     }
 
+    /** The application cannot be used. */
     public static function emergency(string $message, array $context = []): void
     {
         self::write('emergency', $message, $context);
@@ -161,7 +169,7 @@ class log
     // Configuration
 
     /**
-     * Log configuration with the defaults applied (file, debug, line, 14 days).
+     * Returns the log settings; what is missing in config gets the default (file, debug, line, 14 days).
      *
      * @return array{driver: string, level: string, format: string, days: int, redact: list<string>}
      */
@@ -185,7 +193,7 @@ class log
     }
 
     /**
-     * Weight of the level; a name outside PSR-3 counts as info.
+     * Returns the number of the level, to compare two levels. An unknown name counts as info.
      */
     public static function priority(string $level): int
     {
@@ -195,10 +203,10 @@ class log
     // Context
 
     /**
-     * request_id, trace_id, and user_id of the current cycle, when they exist.
+     * Returns request_id, trace_id, and user_id of the current request or job, when they exist.
      *
      * user_id comes from request_context::set('user_id', ...) or from the 'user'
-     * guard session, without querying the database (the log must not depend on it).
+     * guard session. The database is not used: the log must work even when it is down.
      *
      * @return array<string, string|int>
      */
@@ -232,7 +240,7 @@ class log
     }
 
     /**
-     * Replaces the values of sensitive keys with ***, at any depth.
+     * Replaces the values of sensitive keys with ***, also inside nested arrays.
      *
      * @param array<array-key, mixed> $context
      * @param list<string>|null       $keys Key list; null uses system.log.redact.
@@ -250,6 +258,8 @@ class log
     }
 
     /**
+     * Does the work of redact() on one level of the array and calls itself for the next.
+     *
      * @param array<array-key, mixed> $context
      * @param list<string>            $keys
      * @return array<array-key, mixed>
@@ -272,6 +282,8 @@ class log
     }
 
     /**
+     * Tells whether the key name contains one of the sensitive names.
+     *
      * @param list<string> $keys
      */
     private static function is_sensitive(string $name, array $keys): bool
@@ -285,6 +297,26 @@ class log
         }
 
         return false;
+    }
+
+    /**
+     * Prepares the values of a database query for the log. redact() cannot help here because the
+     * values have no name, and one may be a password hash or a document number. So the text is
+     * written only with system.debug on; otherwise, just the type and size ('string(11)', 'int').
+     *
+     * @param array<array-key, mixed> $bindings
+     * @return array<array-key, mixed>
+     */
+    public static function bindings(array $bindings): array
+    {
+        if (function_exists('config') && config('system.debug')) {
+            return $bindings;
+        }
+
+        return array_map(
+            static fn (mixed $value): string => is_string($value) ? 'string(' . strlen($value) . ')' : get_debug_type($value),
+            $bindings
+        );
     }
 
     /**
@@ -329,7 +361,7 @@ class log
     // Stderr output
 
     /**
-     * Writes to the process stderr (or the output swapped by use_stderr_for_test).
+     * Writes a line to the error output of the process (stderr), or to the one set by use_stderr_for_test().
      */
     public static function write_stderr(string $line): void
     {
@@ -345,7 +377,8 @@ class log
     }
 
     /**
-     * Tests: the stderr driver writes to this stream (php://memory, for example); null goes back to the real one.
+     * For tests: the stderr driver writes to this stream (php://memory, for example); null goes
+     * back to the real one.
      *
      * @param resource|null $stream
      */

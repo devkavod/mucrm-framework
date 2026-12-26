@@ -5,8 +5,8 @@ namespace MUCRM\engine\eloquent\relations;
 use MUCRM\engine\eloquent\{builder, model};
 
 /**
- * One-to-many polymorphic relation: one table (attachments, comments,
- * history) serves any model, storing the owner's type and key.
+ * One-to-many relation for a table shared by several models (attachments, comments, history).
+ * Each row stores which model is its owner and the owner's key. This is called polymorphic.
  *
  *   attachments: id, attachable_type, attachable_id, file_name
  *
@@ -22,7 +22,7 @@ use MUCRM\engine\eloquent\{builder, model};
  *   customer::with('attachments')->get();           // one query for the whole list
  *   $customer->attachments()->create(['file_name' => 'contrato.pdf']);
  *
- * The stored type is the model's alias in model::morph_map() or, with no map,
+ * The type stored is the short name of the model in model::morph_map() or, without one,
  * the class name.
  */
 class morph_many extends has_many
@@ -30,14 +30,14 @@ class morph_many extends has_many
     /** Type column (attachable_type). */
     protected string $morphType;
 
-    /** Type value for this owner ('customer', or the class name). */
+    /** What is stored in the type column for this owner ('customer', or the class name). */
     protected string $morphClass;
 
     /**
-     * @param builder $query    Query for the related model (attachment).
+     * @param builder $query    Query of the related model (attachment).
      * @param model   $parent   Owner (customer).
-     * @param string  $type     Type column (attachable_type).
-     * @param string  $id       Owner key column (attachable_id).
+     * @param string  $type     Column with the owner's type (attachable_type).
+     * @param string  $id       Column with the owner's key (attachable_id).
      * @param string  $localKey Owner key (customers.id).
      */
     public function __construct(builder $query, model $parent, string $type, string $id, string $localKey)
@@ -49,7 +49,7 @@ class morph_many extends has_many
     }
 
     /**
-     * Type column qualified with the related table.
+     * Type column with the table name in front.
      */
     public function get_qualified_morph_type(): string
     {
@@ -57,7 +57,7 @@ class morph_many extends has_many
     }
 
     /**
-     * Value stored in the type column for this owner.
+     * What is stored in the type column for this owner.
      */
     public function get_morph_class(): string
     {
@@ -65,11 +65,11 @@ class morph_many extends has_many
     }
 
     /**
-     * The owner key is sent as text: the id column (attachable_id) is usually text,
-     * so it can serve owners with a numeric key and owners with a UUID. PostgreSQL
-     * will not compare text with an integer, SQL Server would cast the column to a
-     * number (and fail on a UUID), and MySQL would compare it as a number. As text,
-     * all four databases compare the same way.
+     * Limits the query to the rows of this owner. The key is sent as text, because the
+     * id column (attachable_id) is usually text: it has to accept numbers and UUIDs. PostgreSQL
+     * does not compare text with an integer, SQL Server would turn the column into a
+     * number (and give an error on a UUID), and MySQL would compare as numbers. As text,
+     * the comparison is the same in all the databases.
      */
     public function add_constraints(): void
     {
@@ -85,8 +85,8 @@ class morph_many extends has_many
     }
 
     /**
-     * Owner key as text (see add_constraints()). Also used by with() and
-     * with_count(), which match each row to its owner by this key.
+     * Owner's key as text (see add_constraints()). with() and with_count() also use it
+     * to know the owner of each row.
      */
     public function get_eager_parent_key(model $model): mixed
     {
@@ -96,13 +96,20 @@ class morph_many extends has_many
     }
 
     /**
-     * where_has() / where_doesnt_have(): owner key cast to text.
+     * Used by where_has() and where_doesnt_have(): compares the owner's key as text.
      */
     public function add_exists_constraint(builder $query): void
     {
         $query->where_column_as_text($this->get_qualified_owner_key_name(), $this->get_qualified_foreign_key_name());
     }
 
+    /** The owner's key is compared as text. */
+    public function compares_as_text(): bool
+    {
+        return true;
+    }
+
+    /** Limits the query to the rows of several owners, all of this type (with()). */
     public function add_eager_constraints(array $models): void
     {
         parent::add_eager_constraints($models);
@@ -111,7 +118,7 @@ class morph_many extends has_many
     }
 
     /**
-     * Query for related rows of this owner type (where_has, with_count).
+     * Query of the related rows of this type of owner (where_has, with_count).
      */
     public function get_relation_query(): builder
     {
@@ -123,12 +130,13 @@ class morph_many extends has_many
     }
 
     /**
-     * Creates the related row with the owner's type and key already set.
+     * Creates the related record, already with the owner's type and key.
      */
     public function create(array $attributes)
     {
-        $attributes[$this->morphType] = $this->morphClass;
-
-        return parent::create($attributes);
+        return $this->create_related($attributes, [
+            $this->foreignKey => $this->parent->{$this->localKey},
+            $this->morphType  => $this->morphClass,
+        ]);
     }
 }

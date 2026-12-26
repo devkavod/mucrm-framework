@@ -11,7 +11,7 @@ use MUCRM\engine\queue\queue;
 use MUCRM\engine\testing\mail_fake;
 
 /**
- * Sends email. The transport comes from system.mail.driver:
+ * Sends email. How it is sent comes from system.mail.driver:
  *
  *   smtp  — SMTP server (default);
  *   log   — writes to the log and does not send (development, staging);
@@ -47,9 +47,9 @@ class mailer
     }
 
     /**
-     * Builds the email now and hands it to the queue; the worker sends it.
-     * Only the data goes on the queue (the finished message), not the object: file
-     * attachments go into the payload, storage attachments are read at send time.
+     * Builds the email now and puts it on the queue; the worker sends it later. Only the finished
+     * message goes on the queue, not the object. Files from the server are copied into it; files
+     * from storage are read when the email is sent.
      *
      * @param string|array<int|string, string> $to
      * @param int         $delay Seconds until the send.
@@ -80,8 +80,8 @@ class mailer
     }
 
     /**
-     * Driver in use: the one swapped by use_driver(), or system.mail.driver
-     * (system.mail.mailer is also read, for older projects).
+     * Driver in use: the one set by use_driver(), or the one in system.mail.driver
+     * (system.mail.mailer is also accepted).
      */
     public static function driver(): mail_driver
     {
@@ -121,7 +121,7 @@ class mailer
         self::$extensions[strtolower($name)] = $factory;
     }
 
-    /** Forgets the swapped driver and app drivers (for tests). */
+    /** Tests: forgets the driver set by use_driver() and the app's drivers. */
     public static function flush(): void
     {
         self::$driver     = null;

@@ -19,12 +19,14 @@ use MUCRM\engine\core\kernel;
 final class make_mail_command
 {
     /**
+     * Runs the command and returns the exit code: 0 when all went well.
+     *
      * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
      */
     public function handle(array $argv, output $out): int
     {
         try {
-            [$positionals, $flags] = scaffolding::parse_argv($argv);
+            [$positionals, $flags] = scaffolding::parse_argv($argv, ['module'], 1);
 
             if ($positionals === []) {
                 $this->usage($out);
@@ -49,7 +51,7 @@ final class make_mail_command
     }
 
     /**
-     * Email files (also used by make:notification).
+     * Returns the files of the email, still not written (make:notification also uses it).
      *
      * @return array{class: string, namespace: string, view: string, files: array<string, string>}
      */
@@ -80,7 +82,7 @@ final class make_mail_command
         ];
     }
 
-    /** invoice_paid → "Invoice paid" (the project replaces it with the real subject). */
+    /** Subject from the name: invoice_paid → "Invoice paid". The project changes it to the real one. */
     private static function subject(string $base): string
     {
         return ucfirst(str_replace('_', ' ', $base));
@@ -107,7 +109,7 @@ use MUCRM\\engine\\mail\\mail;
 class {$class} extends mail
 {
     /**
-     * @param array<string, mixed> \$data View data (plain values only: the email may go through the queue).
+     * @param array<string, mixed> \$data Data for the view. Use only text, numbers and arrays: the email may wait on the queue.
      */
     public function __construct(private array \$data = [])
     {

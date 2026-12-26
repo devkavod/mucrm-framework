@@ -5,8 +5,8 @@ namespace MUCRM\engine\testing;
 use MUCRM\engine\http\response;
 
 /**
- * Stand-in for the HTTP client. Intercepts get/post/put/delete on pending_request
- * and records what was asked, without opening a socket.
+ * Replaces the HTTP calls in tests: http::get(), post()... get the answers you prepare here,
+ * and nothing goes to the network. Each call is recorded.
  *
  *   http_fake::fake([
  *       'https://api.exemplo.com/status' => ['body' => '{"ok":true}', 'status' => 200],
@@ -31,8 +31,9 @@ final class http_fake
     private static array $sequence_index = [];
 
     /**
-     * Turns the fake on. Array of URL => response, or callable(method, url, data, headers).
-     * A response is a response, an array {body, status, headers?} or a list of those (a queue).
+     * Turns the fake on. Receives an array of URL => answer, or a function (method, url, data,
+     * headers) that returns the answer. An answer is a response object, an array {body, status,
+     * headers?}, or a list of them (one for each call, in order).
      *
      * @param array<string, mixed>|callable $stub
      */
@@ -44,11 +45,13 @@ final class http_fake
         self::$sequence_index = [];
     }
 
+    /** Is the fake on? */
     public static function active(): bool
     {
         return self::$active;
     }
 
+    /** Forgets everything and goes back to real calls. */
     public static function clear(): void
     {
         self::$active         = false;
@@ -58,6 +61,8 @@ final class http_fake
     }
 
     /**
+     * Records the call and returns the prepared answer. Called by pending_request.
+     *
      * @param array<string, string> $headers
      */
     public static function intercept(string $method, string $url, array $data, array $headers, ?string $body = null): response
@@ -67,7 +72,7 @@ final class http_fake
             'url'     => $url,
             'data'    => $data,
             'headers' => $headers,
-            // The body as it would go out on cURL (JSON, a form, or with_body()).
+            // The body as it would be sent (JSON, a form, or with_body()).
             'body'    => $body,
         ];
 
@@ -112,6 +117,8 @@ final class http_fake
     }
 
     /**
+     * Fails if no call makes the function return true.
+     *
      * @param callable(string, string, array, array<string, string>): bool $callback
      */
     public static function assert_sent(callable $callback): void
@@ -125,6 +132,7 @@ final class http_fake
         throw new \RuntimeException('Nenhuma requisição HTTP gravada bate com a asserção.');
     }
 
+    /** Fails if the number of calls is different. */
     public static function assert_sent_count(int $count): void
     {
         $actual = count(self::$recorded);
@@ -134,13 +142,14 @@ final class http_fake
         }
     }
 
+    /** Fails if any call was made. */
     public static function assert_nothing_sent(): void
     {
         self::assert_sent_count(0);
     }
 
     /**
-     * Shortcut for building the stub response.
+     * Builds an answer to use in fake().
      *
      * @param array<string, mixed>|string $body
      */

@@ -3,8 +3,9 @@
 namespace MUCRM\engine\support;
 
 /**
- * Manages the user's session state and CSRF protection.
- * A small interface over the $_SESSION superglobal.
+ * The visitor's session, and the CSRF token: a secret in each form that proves it came from
+ * this site.
+ * Reads and writes PHP's $_SESSION.
  */
 class session
 {
@@ -14,28 +15,30 @@ class session
     private static ?string $expired = null;
 
     /**
-     * Starts the session with security flags and generates the CSRF token.
+     * Starts the session with safe cookie settings and creates the CSRF token.
      *
      * With system.session.idle_minutes (idle time) or absolute_minutes (maximum
-     * time since login), a session past its limit is cleared here: the user leaves
+     * time since it started), a session past its limit is cleared here: the user leaves
      * every guard and session::expired() says why.
      */
     public static function start(): void
     {
-        if (\MUCRM\engine\core\kernel::running_in_process()) {
-            // Feature test: the session is the $_SESSION array, kept by test_case
-            // from one request to the next (CLI has no cookie and no session file).
+        $terminal = PHP_SAPI === 'cli' && session_status() === PHP_SESSION_NONE && headers_sent();
+
+        if (\MUCRM\engine\core\kernel::running_in_process() || $terminal) {
+            // In feature tests, and in a command that already wrote on the screen, there is no
+            // browser, so no cookie and no session file: the session is just the $_SESSION array.
             if (!isset($_SESSION) || !is_array($_SESSION)) {
                 $_SESSION = [];
             }
 
             self::enforce_lifetime();
         } elseif (session_status() === PHP_SESSION_NONE) {
-            // Before the driver: Redis reads the TTL from gc_maxlifetime when it is created.
+            // Must come first: the Redis driver reads gc_maxlifetime when it is created.
             self::configure_lifetime();
             self::configure_driver();
 
-            // Session cookie security settings
+            // httponly: JavaScript cannot read the cookie. samesite: other sites cannot send it in a form.
             session_start([
                 'cookie_httponly'  => true,
                 'cookie_secure'    => \MUCRM\engine\http\trusted_proxy::is_secure(),
@@ -47,7 +50,7 @@ class session
             self::enforce_lifetime();
         }
 
-        // Unique CSRF token for forms (compatible with the legacy _csrf_token)
+        // CSRF token of the forms. An old session may have it under the name _csrf_token.
         if (!self::has('_token')) {
             $legacy = self::get('_csrf_token');
 
@@ -64,9 +67,9 @@ class session
     }
 
     /**
-     * Sets a value on the session.
+     * Stores a value in the session.
      *
-     * @param string $key Identifying key.
+     * @param string $key Name of the value.
      * @param mixed $value Value to store.
      */
     public static function set(string $key, mixed $value): void
@@ -83,7 +86,7 @@ class session
     }
 
     /**
-     * Whether a key exists.
+     * Tells whether the session has this value.
      */
     public static function has(string $key): bool
     {
@@ -91,7 +94,7 @@ class session
     }
 
     /**
-     * Removes an item from the session.
+     * Removes a value from the session.
      */
     public static function forget(string $key): void
     {
@@ -99,7 +102,7 @@ class session
     }
 
     /**
-     * Returns the current CSRF token.
+     * Returns the CSRF token, and creates it if there is none.
      *
      * @return string
      */
@@ -112,7 +115,10 @@ class session
         return (string) self::get('_token', '');
     }
 
-    /** Checks the CSRF token against the session (constant-time comparison). */
+    /**
+     * Tells whether the CSRF token is the one in the session. hash_equals() always takes the same
+     * time, so nobody can guess the token by measuring the answer.
+     */
     public static function validate_token(?string $token): bool
     {
         $token = trim((string) $token);
@@ -125,8 +131,8 @@ class session
     }
 
     /**
-     * Regenerates the session id and the CSRF token.
-     * Needed to prevent session fixation after login.
+     * Changes the session id and the CSRF token. Must be called after login: if someone made the
+     * visitor use an id they already knew, that id stops working (session fixation attack).
      */
     public static function regenerate(): void
     {
@@ -160,8 +166,8 @@ class session
     }
 
     /**
-     * Cookie read by JavaScript (Fetch/Alpine) and sent back as X-XSRF-TOKEN.
-     * It is not HttpOnly: the client has to read the value.
+     * Sends the CSRF token in a cookie, for JavaScript (Fetch/Alpine) to send back in the
+     * X-XSRF-TOKEN header. The cookie is not HttpOnly because JavaScript has to read it.
      */
     private static function share_xsrf_cookie(): void
     {
@@ -183,7 +189,7 @@ class session
     }
 
     /**
-     * Session times in minutes: [idle, absolute]. 0 = no limit.
+     * Returns the time limits in minutes: [without use, since it started]. 0 = no limit.
      *
      * @return array{0: int, 1: int}
      */
@@ -200,8 +206,9 @@ class session
     }
 
     /**
-     * Has the session run out of time? 'idle' (idle for more than $idle minutes), 'absolute'
-     * (open for more than $absolute minutes), or null. A session with no marks (a new one) does not expire.
+     * Tells whether the session passed a time limit: 'idle' (more than $idle minutes without
+     * use), 'absolute' (open for more than $absolute minutes), or null. A new session, with no
+     * times written yet, does not expire.
      *
      * @param array<string, mixed> $session
      */
@@ -222,8 +229,9 @@ class session
     }
 
     /**
-     * Checks the open session's times and marks activity. When it has expired: clears the data,
-     * changes the id, and returns the reason. Called by start(); public for tests.
+     * Checks the time limits and writes down that the session is in use now. When a limit was
+     * passed, clears the data, changes the id, and returns the reason. start() calls it; it is
+     * public because of the tests.
      */
     public static function enforce_lifetime(?int $now = null): ?string
     {
@@ -248,7 +256,7 @@ class session
 
         $_SESSION['__started_at'] ??= $now;
 
-        // The page renewing its WebSocket token is not someone using the site.
+        // When the page only renews its WebSocket token, nobody is using the site: do not count it.
         if (!isset($_SESSION['__last_activity']) || !\MUCRM\engine\websocket\endpoint::is_token_request()) {
             $_SESSION['__last_activity'] = $now;
         }
@@ -257,7 +265,7 @@ class session
     }
 
     /**
-     * Seconds until this session ends if nobody uses it again; null = no limit configured.
+     * Tells how many seconds are left until the session ends if nobody uses it. null = no limit.
      */
     public static function remaining_seconds(?int $now = null): ?int
     {
@@ -277,7 +285,7 @@ class session
     }
 
     /**
-     * Was this request's session ended because of time? 'idle', 'absolute', or null.
+     * Tells whether the session was ended in this request because of time: 'idle', 'absolute', or null.
      * Useful for a notice such as "Your session expired from inactivity. Sign in again."
      */
     public static function expired(): ?string
@@ -285,15 +293,15 @@ class session
         return self::$expired;
     }
 
-    /** Tests: forgets the expiry reason from the previous request. */
+    /** For tests: forgets why the session of the previous request ended. */
     public static function reset_expired(): void
     {
         self::$expired = null;
     }
 
     /**
-     * Feature tests: forgets what belongs to a single request (the XSRF-TOKEN cookie already
-     * sent and the expiry reason). The $_SESSION data stays.
+     * For feature tests: forgets what belongs to a single request (whether the XSRF-TOKEN cookie
+     * was sent and why the session ended). The $_SESSION data stays.
      */
     public static function forget_request_state(): void
     {
@@ -302,8 +310,8 @@ class session
     }
 
     /**
-     * With times configured, PHP (and the Redis TTL) keeps the session at least that
-     * long; otherwise the garbage collector would delete it sooner (PHP's default: 24 minutes).
+     * Makes PHP (or Redis) keep the session at least as long as the limits. Without this, PHP
+     * deletes a session after 24 minutes without use.
      */
     private static function configure_lifetime(): void
     {
@@ -316,7 +324,7 @@ class session
     }
 
     /**
-     * Session driver: native (default) or redis (system.session.driver).
+     * Chooses where the sessions are kept: PHP files (native, the default) or redis (system.session.driver).
      */
     private static function configure_driver(): void
     {
@@ -354,7 +362,7 @@ class session
     }
 
     /**
-     * Destroys all session data and clears the superglobal.
+     * Ends the session and deletes its data.
      */
     public static function destroy(): void
     {
@@ -366,7 +374,7 @@ class session
     }
 
     /**
-     * Reads and removes a flash value from the session.
+     * Returns a value stored with request()->with() and removes it, so it is read only once.
      *
      * @return mixed null when it does not exist.
      */

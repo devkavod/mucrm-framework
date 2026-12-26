@@ -6,8 +6,9 @@ use MUCRM\engine\cache\cache_manager;
 use MUCRM\engine\cache\store;
 
 /**
- * Stores and reads idempotent responses (Idempotency-Key header).
- * Used by the idempotency middleware; the store is the cache store.
+ * Stores the response of requests sent with the Idempotency-Key header, so a repeated request
+ * gets the same response instead of running twice. Used by the idempotency middleware; the
+ * responses stay in the cache.
  */
 final class idempotency
 {
@@ -21,19 +22,37 @@ final class idempotency
 
     private static bool $buffering = false;
 
-    /** A 5xx response for this key is not stored (webhook: the sender tries again). */
+    /** When true, a 5xx response is not stored, so the next attempt runs again (webhooks use it). */
     private static bool $retryOnServerError = false;
 
+    /**
+     * Answers that do not mean the operation was done (sign in again, wait, try later). They are
+     * not stored, so the next attempt with the same key runs normally.
+     */
+    private const NOT_STORED = [401, 408, 419, 425, 429];
+
+    /** Headers that belong to one person or one moment: they are not sent again with a repeat. */
+    private const NOT_REPEATED = ['set-cookie', 'transfer-encoding', 'content-length', 'date'];
+
+    /** Is this request already registered under a key? */
+    public static function in_progress(): bool
+    {
+        return self::$activeKey !== null;
+    }
+
+    /** Cache store where the responses are kept. */
     public static function store(): store
     {
         return self::$store ??= cache_manager::store('idempotency');
     }
 
+    /** Uses another store (tests); null goes back to the 'idempotency' store. */
     public static function set_store(?store $store): void
     {
         self::$store = $store;
     }
 
+    /** Tests: forgets everything about the current request. */
     public static function flush_for_test(): void
     {
         self::$activeKey   = null;
@@ -43,13 +62,14 @@ final class idempotency
         self::$retryOnServerError = false;
     }
 
+    /** Cache key for an Idempotency-Key (a hash, so any text works as a key). */
     public static function cache_key(string $idempotencyKey): string
     {
         return 'idempotency:' . hash('sha256', $idempotencyKey);
     }
 
     /**
-     * Fingerprint of the request: method + path + body.
+     * Hash of the method, path and body. It shows whether a repeated key came with the same request.
      */
     public static function fingerprint(string $method, string $path, string $body): string
     {
@@ -57,6 +77,8 @@ final class idempotency
     }
 
     /**
+     * What is stored for the key: still running, or finished with its response. null when there is nothing.
+     *
      * @return array{status: string, fingerprint?: string, code?: int, body?: string, headers?: array<string, string>}|null
      */
     public static function get(string $idempotencyKey): ?array
@@ -67,7 +89,7 @@ final class idempotency
     }
 
     /**
-     * Marks the key as in progress. false if another request already holds it.
+     * Marks the key as in progress. Returns false if another request already has it.
      */
     public static function begin(string $idempotencyKey, string $fingerprint, int $ttl = 86400, bool $retryOnServerError = false): bool
     {
@@ -84,7 +106,7 @@ final class idempotency
         self::$fingerprint = $fingerprint;
         self::$retryOnServerError = $retryOnServerError;
 
-        // Buffer only on real HTTP (not in the CLI / PHPUnit).
+        // Capture the output only on a real HTTP request (not on the command line or in PHPUnit).
         if (PHP_SAPI !== 'cli' && !self::$buffering) {
             ob_start();
             self::$buffering = true;
@@ -95,8 +117,8 @@ final class idempotency
     }
 
     /**
-     * Stores the captured response (shutdown). test_case passes the body it
-     * captured: a test has neither the buffer nor the shutdown.
+     * Stores the response when the script ends. In tests, test_case calls it and passes the body
+     * it captured.
      */
     public static function finish(?string $capturedBody = null): void
     {
@@ -117,7 +139,10 @@ final class idempotency
         foreach (headers::all() as $line) {
             if (str_contains($line, ':')) {
                 [$name, $value] = explode(':', $line, 2);
-                $headers[trim($name)] = trim($value);
+
+                if (!in_array(strtolower(trim($name)), self::NOT_REPEATED, true)) {
+                    $headers[trim($name)] = trim($value);
+                }
             }
         }
 
@@ -129,8 +154,14 @@ final class idempotency
             'headers'     => $headers,
         ];
 
-        if (self::$retryOnServerError && $record['code'] >= 500) {
-            // Failed on our side: the sender's next attempt is processed again.
+        // The cache stores JSON, which cannot hold a PDF or an image: they go in as base64 text.
+        if (preg_match('//u', $body) !== 1) {
+            $record['body']   = base64_encode($body);
+            $record['base64'] = true;
+        }
+
+        if (in_array($record['code'], self::NOT_STORED, true) || (self::$retryOnServerError && $record['code'] >= 500)) {
+            // The operation was not done: forget the key, so the next attempt runs.
             self::store()->forget(self::cache_key(self::$activeKey));
         } else {
             self::store()->set_seconds(self::cache_key(self::$activeKey), $record, 86400);
@@ -142,9 +173,9 @@ final class idempotency
     }
 
     /**
-     * Sends a response that was already stored.
+     * Sends the stored response again.
      *
-     * @param array{code?: int, body?: string, headers?: array<string, string>} $record
+     * @param array{code?: int, body?: string, base64?: bool, headers?: array<string, string>} $record
      */
     public static function replay(array $record): never
     {
@@ -154,7 +185,7 @@ final class idempotency
             status::send($code);
 
             foreach ($record['headers'] ?? [] as $name => $value) {
-                if (strcasecmp((string) $name, 'Transfer-Encoding') === 0) {
+                if (in_array(strtolower((string) $name), self::NOT_REPEATED, true)) {
                     continue;
                 }
 
@@ -164,7 +195,9 @@ final class idempotency
             headers::set('Idempotent-Replayed: true');
         }
 
-        echo (string) ($record['body'] ?? '');
+        $body = (string) ($record['body'] ?? '');
+
+        echo empty($record['base64']) ? $body : base64_decode($body);
 
         \MUCRM\engine\core\kernel::terminate();
     }

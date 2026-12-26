@@ -3,7 +3,8 @@
 namespace MUCRM\engine\console;
 
 /**
- * make:notification — creates a notification and its email.
+ * make:notification — creates a notification (a message to a user, by email or other channels) and
+ * its email.
  *
  *   php mucrm make:notification invoice_paid
  *       → app/shared/notifications/invoice_paid_notification.php
@@ -16,12 +17,14 @@ namespace MUCRM\engine\console;
 final class make_notification_command
 {
     /**
+     * Runs the command and returns the exit code: 0 when all went well.
+     *
      * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
      */
     public function handle(array $argv, output $out): int
     {
         try {
-            [$positionals, $flags] = scaffolding::parse_argv($argv);
+            [$positionals, $flags] = scaffolding::parse_argv($argv, ['module'], 1);
 
             if ($positionals === []) {
                 $this->usage($out);
@@ -39,7 +42,7 @@ final class make_notification_command
 
             $files = [$target['path'] => $this->stub($target['namespace'], $class, $mail['namespace'], $mail['class'])];
 
-            // The email already exists: only the notification is new.
+            // The email already exists: create only the notification.
             $mailPath = array_key_first($mail['files']);
 
             if (!is_file($mailPath)) {
@@ -87,13 +90,13 @@ class {$class} extends notification
     public bool \$queue = true;
 
     /**
-     * @param array<string, mixed> \$data Plain values only (they go to the email view).
+     * @param array<string, mixed> \$data Data for the email view. Use only text, numbers and arrays: it waits on the queue.
      */
     public function __construct(private array \$data = [])
     {
     }
 
-    /** Channels: mail, database, webhook. */
+    /** Channels: mail, database, websocket, webhook. */
     public function via(object \$notifiable): array
     {
         return ['mail'];

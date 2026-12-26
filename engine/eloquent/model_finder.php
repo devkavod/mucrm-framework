@@ -6,16 +6,16 @@ namespace MUCRM\engine\eloquent;
  * Finds the app's models: every file in a models folder under app/
  * (app/shared/models, app/modules/{module}/models, app/http/admin/models...).
  *
- * The namespace follows the folder, the same way the project autoload does:
+ * The namespace is made from the folder, as in the project's autoload:
  * app/modules/vendas/models/pedido.php → MUCRM\modules\vendas\models\pedido.
  *
  *   model_finder::using(prunable::class);              // models using the trait
- *   model_finder::implementing(personal_data::class);   // models implementing the contract
+ *   model_finder::implementing(personal_data::class);   // models with this interface
  */
 final class model_finder
 {
     /**
-     * Every concrete model in the app.
+     * All the models of the app (abstract classes are left out).
      *
      * @return list<class-string<model>>
      */
@@ -40,15 +40,15 @@ final class model_finder
             $relative = substr(str_replace('\\', '/', $file->getPathname()), strlen($app) + 1);
             $segments = explode('/', substr($relative, 0, -4));
 
-            // Only files that live in a models folder (at any depth).
+            // Only files inside a models folder (at any level).
             if (!in_array('models', array_slice($segments, 0, -1), true)) {
                 continue;
             }
 
             $class = 'MUCRM\\' . implode('\\', $segments);
 
-            // Without the project autoload (tests, Studio): load the file, the same
-            // way command_registry loads commands.
+            // When the project's autoload is not active (tests, for example), load the file, as
+            // command_registry does with the commands.
             if (!class_exists($class)) {
                 require_once $file->getPathname();
             }
@@ -72,7 +72,7 @@ final class model_finder
     }
 
     /**
-     * Models that use the trait (directly, through a parent, or through another trait).
+     * Models that use the trait (in the class itself, in a parent class, or inside another trait).
      *
      * @return list<class-string<model>>
      */
@@ -85,7 +85,7 @@ final class model_finder
     }
 
     /**
-     * Models that implement the interface.
+     * Models that have this interface.
      *
      * @return list<class-string<model>>
      */
@@ -98,7 +98,7 @@ final class model_finder
     }
 
     /**
-     * Traits of the class, of its parents, and of the traits those use.
+     * Traits of the class, of its parent classes, and the ones used inside those traits.
      *
      * @return list<string>
      */

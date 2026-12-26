@@ -3,7 +3,8 @@
 namespace MUCRM\Tests\queue;
 
 /**
- * Redis em memória com só o que o redis_queue usa: listas, hashes e zsets.
+ * Redis em memória com só o que o redis_queue usa: listas, hashes, zsets, conjuntos e textos.
+ * MULTI/EXEC roda cada comando na hora: num processo só, não há com quem disputar.
  */
 class fake_redis extends \Redis
 {
@@ -15,6 +16,83 @@ class fake_redis extends \Redis
 
     /** @var array<string, array<string, float>> */
     public array $zsets = [];
+
+    /** @var array<string, array<string, true>> */
+    public array $sets = [];
+
+    /** @var array<string, string> */
+    public array $strings = [];
+
+    public function multi(int $value = \Redis::MULTI): bool|\Redis
+    {
+        return $this;
+    }
+
+    public function exec(): \Redis|array|false
+    {
+        return [true];
+    }
+
+    public function watch(array|string $key, string ...$other_keys): \Redis|bool
+    {
+        return true;
+    }
+
+    public function unwatch(): \Redis|bool
+    {
+        return true;
+    }
+
+    public function clearLastError(): bool
+    {
+        return true;
+    }
+
+    public function getLastError(): ?string
+    {
+        return null;
+    }
+
+    public function get(string $key): mixed
+    {
+        return $this->strings[$key] ?? false;
+    }
+
+    public function expire(string $key, int $timeout, ?string $mode = null): \Redis|bool
+    {
+        return isset($this->strings[$key]);
+    }
+
+    public function sAdd(string $key, mixed $value, mixed ...$other_values): \Redis|int|false
+    {
+        $this->sets[$key][(string) $value] = true;
+
+        return 1;
+    }
+
+    public function sMembers(string $key): \Redis|array|false
+    {
+        return array_map('strval', array_keys($this->sets[$key] ?? []));
+    }
+
+    public function lIndex(string $key, int $index): mixed
+    {
+        return $this->lists[$key][$index] ?? false;
+    }
+
+    /** Só LEFT → RIGHT, o único sentido que o redis_queue usa. */
+    public function lMove(string $src, string $dst, string $wherefrom, string $whereto): \Redis|string|false
+    {
+        $item = $this->lPop($src);
+
+        if (!is_string($item)) {
+            return false;
+        }
+
+        $this->rPush($dst, $item);
+
+        return $item;
+    }
 
     public function rPush(string $key, mixed ...$elements): \Redis|int|false
     {
@@ -69,11 +147,11 @@ class fake_redis extends \Redis
         $count = 0;
 
         foreach (array_merge((array) $key, $other_keys) as $name) {
-            if (isset($this->lists[$name]) || isset($this->hashes[$name]) || isset($this->zsets[$name])) {
+            if (isset($this->lists[$name]) || isset($this->hashes[$name]) || isset($this->zsets[$name]) || isset($this->strings[$name])) {
                 $count++;
             }
 
-            unset($this->lists[$name], $this->hashes[$name], $this->zsets[$name]);
+            unset($this->lists[$name], $this->hashes[$name], $this->zsets[$name], $this->strings[$name]);
         }
 
         return $count;
@@ -136,6 +214,11 @@ class fake_redis extends \Redis
         return $count;
     }
 
+    public function zScore(string $key, mixed $member): \Redis|float|false
+    {
+        return $this->zsets[$key][(string) $member] ?? false;
+    }
+
     public function zCard(string $key): \Redis|int|false
     {
         return count($this->zsets[$key] ?? []);
@@ -164,6 +247,12 @@ class fake_redis extends \Redis
 
     public function set(string $key, mixed $value, mixed $options = null): \Redis|string|bool
     {
+        if (is_array($options) && in_array('nx', $options, true) && isset($this->strings[$key])) {
+            return false;
+        }
+
+        $this->strings[$key] = (string) $value;
+
         return true;
     }
 }

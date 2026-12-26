@@ -5,8 +5,8 @@ namespace MUCRM\engine\console;
 use MUCRM\engine\support\stack;
 
 /**
- * make:auth files for password and email: "forgot password", "reset password" and
- * "confirm your email". They live here so make_auth_command only decides where to write.
+ * Contents of the files make:auth creates for password and email: "forgot password", "reset password" and
+ * "confirm your email". make_auth_command decides where to write them.
  *
  * Each method returns one file's contents, ready for the project to edit.
  */
@@ -15,17 +15,17 @@ final class make_auth_stubs
     // Handlers
 
     /**
-     * password_handler: request the link (GET/POST /forgot-password) and change the password
+     * password_handler: asks for the link (GET/POST /forgot-password) and changes the password
      * (GET /reset-password/{token}, POST /reset-password).
      */
     public static function password_handler(string $stack, string $forgotPage, string $resetPage): string
     {
         $showForgot = $stack === stack::PHP
-            ? "return \$this->view('{$forgotPage}')->title('Forgot password');"
+            ? "return \$this->view('{$forgotPage}')->title(__('auth.forgot_password'));"
             : "return inertia('{$forgotPage}');";
 
         $showReset = $stack === stack::PHP
-            ? "return \$this->view('{$resetPage}', ['token' => \$token, 'email' => (string) request('email')])->title('New password');"
+            ? "return \$this->view('{$resetPage}', ['token' => \$token, 'email' => (string) request('email')])->title(__('auth.new_password'));"
             : "return inertia('{$resetPage}', ['token' => \$token, 'email' => (string) request('email')]);";
 
         return <<<PHP
@@ -69,12 +69,11 @@ class password_handler extends handler
         \$limiter = new rate_limiter();
         \$key     = 'password-reset:' . request()->ip();
 
-        if (\$limiter->too_many_attempts(\$key, self::MAX_REQUESTS)) {
+        if (!\$limiter->attempt(\$key, self::MAX_REQUESTS, 60)) {
             \$seconds = \$limiter->available_in(\$key);
-            res()->with_input('email', "Too many requests. Try again in {\$seconds} seconds.")->back();
+            res()->with_input('email', __('auth.too_many_requests', ['seconds' => \$seconds]))->back();
         }
 
-        \$limiter->hit(\$key, 60);
 
         // The email goes through the queue (php mucrm jobs:work): the answer takes the same
         // time whether or not the account exists.
@@ -85,7 +84,7 @@ class password_handler extends handler
         });
 
         // The same message with or without an account: saying "does not exist" reveals who is a customer.
-        res()->success('If there is an account with this email, we sent a link to create a new password.')->back();
+        res()->success(__('auth.link_sent'))->back();
     }
 
     /** GET /reset-password/{token}?email=... */
@@ -101,14 +100,10 @@ class password_handler extends handler
         \$result = password_reset::reset(\$data['email'], \$data['token'], \$data['password']);
 
         if (\$result !== true) {
-            \$message = \$result === 'expired'
-                ? 'This link expired. Ask for a new one on "Forgot password".'
-                : 'This link is no longer valid. Ask for a new one on "Forgot password".';
-
-            res()->with_input('email', \$message)->back();
+            res()->with_input('email', __(\$result === 'expired' ? 'auth.link_expired' : 'auth.link_invalid'))->back();
         }
 
-        res()->success('Password changed. Sign in with the new password.')->to('login');
+        res()->success(__('auth.password_changed'))->to('login');
     }
 }
 
@@ -116,12 +111,12 @@ PHP;
     }
 
     /**
-     * verification_handler: the "confirm your email" page, the email link and the resend.
+     * verification_handler: the "confirm your email" page, the link of the email, and sending it again.
      */
     public static function verification_handler(string $stack, string $noticePage): string
     {
         $showNotice = $stack === stack::PHP
-            ? "return \$this->view('{$noticePage}', ['email' => \$user->email])->title('Confirm your email');"
+            ? "return \$this->view('{$noticePage}', ['email' => \$user->email])->title(__('auth.confirm_email'));"
             : "return inertia('{$noticePage}', ['email' => \$user->email]);";
 
         return <<<PHP
@@ -181,10 +176,10 @@ class verification_handler extends handler
         \$user = user::find(\$id);
 
         if (\$user === null || !email_verification::verify(\$user, \$hash)) {
-            res()->error('This confirmation link is no longer valid. Ask for a new one.')->to('home');
+            res()->error(__('auth.confirmation_invalid'))->to('home');
         }
 
-        res()->success('Email confirmed. Thank you!')->to('home');
+        res()->success(__('auth.email_confirmed'))->to('home');
     }
 
     /** POST /email/resend (with login) */
@@ -199,23 +194,23 @@ class verification_handler extends handler
         \$limiter = new rate_limiter();
         \$key     = 'verify-email:' . \$user->id;
 
-        if (\$limiter->too_many_attempts(\$key, self::MAX_RESENDS)) {
+        if (!\$limiter->attempt(\$key, self::MAX_RESENDS, 600)) {
             \$minutes = (int) ceil(\$limiter->available_in(\$key) / 60);
-            res()->error("We already sent a few links. Try again in {\$minutes} minute(s).")->back();
+            res()->error(__('auth.too_many_links', ['minutes' => \$minutes]))->back();
         }
 
-        \$limiter->hit(\$key, 600);
         self::send_link(\$user);
 
-        res()->success('We sent a new link to ' . \$user->email . '.')->back();
+        res()->success(__('auth.link_resent', ['email' => \$user->email]))->back();
     }
 }
 
 PHP;
     }
 
-    // Data (validation)
+    // Data classes (form rules)
 
+    /** forgot_password_data: rules of the "forgot password" form. */
     public static function forgot_password_data(string $namespace): string
     {
         return <<<PHP
@@ -244,8 +239,16 @@ class forgot_password_data extends data
     public function messages(): array
     {
         return [
-            'email.required' => 'Enter the account email.',
-            'email.email'    => 'This email does not look valid.',
+            'email.required' => __('auth.email_required'),
+            'email.email'    => __('auth.email_invalid'),
+        ];
+    }
+
+    /** Field names inside the messages. */
+    public function attributes(): array
+    {
+        return [
+            'email' => __('auth.attributes.email'),
         ];
     }
 }
@@ -253,6 +256,7 @@ class forgot_password_data extends data
 PHP;
     }
 
+    /** reset_password_data: rules of the "new password" form. */
     public static function reset_password_data(string $namespace): string
     {
         return <<<PHP
@@ -286,11 +290,21 @@ class reset_password_data extends data
     public function messages(): array
     {
         return [
-            'token.required'              => 'Open the link we sent by email.',
-            'email.required'              => 'Enter the account email.',
-            'email.email'                 => 'This email does not look valid.',
-            'password.required'           => 'Create a password.',
-            'password_confirmation.match' => 'The passwords do not match.',
+            'token.required'              => __('auth.token_required'),
+            'email.required'              => __('auth.email_required'),
+            'email.email'                 => __('auth.email_invalid'),
+            'password.required'           => __('auth.password_create'),
+            'password_confirmation.match' => __('auth.password_mismatch'),
+        ];
+    }
+
+    /** Field names inside the messages. */
+    public function attributes(): array
+    {
+        return [
+            'email'                 => __('auth.attributes.email'),
+            'password'              => __('auth.attributes.password'),
+            'password_confirmation' => __('auth.attributes.password_confirmation'),
         ];
     }
 }
@@ -300,6 +314,7 @@ PHP;
 
     // Emails
 
+    /** reset_password_mail: the email with the link to create a new password. */
     public static function reset_password_mail(): string
     {
         return <<<'PHP'
@@ -333,7 +348,7 @@ class reset_password_mail extends mail
 
     public function subject(): string
     {
-        return 'Create a new password';
+        return __('auth.mail.reset_subject');
     }
 
     public function data(): array
@@ -349,6 +364,7 @@ class reset_password_mail extends mail
 PHP;
     }
 
+    /** verify_email_mail: the email with the link that confirms the address. */
     public static function verify_email_mail(): string
     {
         return <<<'PHP'
@@ -381,7 +397,7 @@ class verify_email_mail extends mail
 
     public function subject(): string
     {
-        return 'Confirm your email';
+        return __('auth.mail.verify_subject');
     }
 
     public function data(): array
@@ -396,41 +412,43 @@ class verify_email_mail extends mail
 PHP;
     }
 
+    /** HTML of the "new password" email. */
     public static function reset_password_mail_view(): string
     {
         return <<<'PHP'
 <?php // Email: app/shared/mailers/reset_password_mail.php ?>
 <div style="font-family: Arial, sans-serif; max-width: 520px; margin: 0 auto; color: #1f2937;">
-    <p>Hello, <?= e($name) ?>.</p>
+    <p><?= e(__('auth.mail.hello', ['name' => $name])) ?></p>
 
-    <p>We received a request to create a new password for your account.</p>
+    <p><?= e(__('auth.mail.reset_intro')) ?></p>
 
     <p style="margin: 24px 0;">
-        <a href="<?= e($link) ?>" style="background: #111827; color: #ffffff; padding: 12px 20px; border-radius: 6px; text-decoration: none;">Create a new password</a>
+        <a href="<?= e($link) ?>" style="background: #111827; color: #ffffff; padding: 12px 20px; border-radius: 6px; text-decoration: none;"><?= e(__('auth.mail.reset_button')) ?></a>
     </p>
 
-    <p>The link is valid for <?= (int) $minutes ?> minutes and works only once.</p>
+    <p><?= e(__('auth.mail.reset_expires', ['minutes' => (int) $minutes])) ?></p>
 
-    <p style="color: #6b7280; font-size: 13px;">If it was not you, ignore this email: the current password stays the same.</p>
+    <p style="color: #6b7280; font-size: 13px;"><?= e(__('auth.mail.reset_ignore')) ?></p>
 </div>
 
 PHP;
     }
 
+    /** HTML of the "confirm your email" email. */
     public static function verify_email_mail_view(): string
     {
         return <<<'PHP'
 <?php // Email: app/shared/mailers/verify_email_mail.php ?>
 <div style="font-family: Arial, sans-serif; max-width: 520px; margin: 0 auto; color: #1f2937;">
-    <p>Hello, <?= e($name) ?>.</p>
+    <p><?= e(__('auth.mail.hello', ['name' => $name])) ?></p>
 
-    <p>Confirm your email to use every feature of the account.</p>
+    <p><?= e(__('auth.mail.verify_intro')) ?></p>
 
     <p style="margin: 24px 0;">
-        <a href="<?= e($link) ?>" style="background: #111827; color: #ffffff; padding: 12px 20px; border-radius: 6px; text-decoration: none;">Confirm email</a>
+        <a href="<?= e($link) ?>" style="background: #111827; color: #ffffff; padding: 12px 20px; border-radius: 6px; text-decoration: none;"><?= e(__('auth.mail.verify_button')) ?></a>
     </p>
 
-    <p style="color: #6b7280; font-size: 13px;">If you did not create an account, ignore this email.</p>
+    <p style="color: #6b7280; font-size: 13px;"><?= e(__('auth.mail.verify_ignore')) ?></p>
 </div>
 
 PHP;
@@ -438,12 +456,13 @@ PHP;
 
     // Migrations
 
-    /** Same file that publish:remember copies. */
+    /** Migration of the "stay signed in" table. The same file that publish:remember copies. */
     public static function remember_tokens_migration(): string
     {
         return (string) file_get_contents(dirname(__DIR__, 2) . '/stubs/database/migrations/create_remember_tokens_table.php');
     }
 
+    /** Migration of the table that keeps the "forgot password" links. */
     public static function password_tokens_migration(): string
     {
         return <<<'PHP'
@@ -454,7 +473,8 @@ use MUCRM\engine\schema\blueprint;
 use MUCRM\engine\schema\schema;
 
 /**
- * "Forgot password" links (php mucrm make:auth). Only the token hash is stored.
+ * "Forgot password" links (php mucrm make:auth). The table keeps only a hash of the
+ * token, so whoever reads the database cannot use the link.
  */
 return new class extends migration
 {
@@ -477,6 +497,7 @@ return new class extends migration
 PHP;
     }
 
+    /** Migration that adds the email_verified_at column to users. */
     public static function email_verified_migration(): string
     {
         return <<<'PHP'
@@ -519,6 +540,7 @@ PHP;
 
     // Pages
 
+    /** "Forgot password" page, on the project's stack (php, vue or react). */
     public static function forgot_page(string $stack): string
     {
         return match ($stack) {
@@ -527,8 +549,8 @@ PHP;
 <?php $flash = flash_message(); ?>
 
 <main style="width: 100%; max-width: 380px;">
-    <h1 style="margin: 0 0 8px; color: #f8fafc;">Forgot password</h1>
-    <p style="margin: 0 0 24px;">Enter the account email. We will send a link to create a new password.</p>
+    <h1 style="margin: 0 0 8px; color: #f8fafc;"><?= e(__('auth.forgot_password')) ?></h1>
+    <p style="margin: 0 0 24px;"><?= e(__('auth.forgot_password_help')) ?></p>
 
     <?php if ($flash): ?>
         <p style="color: <?= $flash['type'] === 'success' ? '#4ade80' : '#f87171' ?>;"><?= e($flash['message']) ?></p>
@@ -538,21 +560,22 @@ PHP;
         <?= csrf() ?>
 
         <label style="display: block; margin-bottom: 24px;">
-            Email
+            <?= e(__('auth.labels.email')) ?>
             <input type="email" name="email" value="<?= e(old('email')) ?>" autocomplete="email" required style="display: block; width: 100%; padding: 8px;" />
             <small style="color: #f87171;"><?= e(error('email')) ?></small>
         </label>
 
-        <button type="submit" style="width: 100%; padding: 10px;">Send link</button>
+        <button type="submit" style="width: 100%; padding: 10px;"><?= e(__('auth.send_link')) ?></button>
     </form>
 
-    <p><a href="<?= e(to('login')) ?>">Back to sign in</a></p>
+    <p><a href="<?= e(to('login')) ?>"><?= e(__('auth.back_to_sign_in')) ?></a></p>
 </main>
 
 PHP,
             stack::VUE => <<<'VUE'
 <script setup>
 import { Head, Link, useForm } from '@inertiajs/vue3'
+import { t } from '@mucrm/lang.js'
 import { to } from '@mucrm/url'
 import AppLayout from '@/layouts/AppLayout.vue'
 
@@ -568,33 +591,34 @@ function submit() {
 </script>
 
 <template>
-    <Head title="Forgot password" />
+    <Head :title="t('auth.forgot_password')" />
 
-    <main class="mx-auto w-full max-w-sm py-12">
-        <h1 class="mb-2 text-2xl font-bold">Forgot password</h1>
-        <p class="mb-6 text-sm">Enter the account email. We will send a link to create a new password.</p>
+    <div class="mx-auto w-full max-w-sm py-12">
+        <h1 class="mb-2 text-2xl font-bold">{{ t('auth.forgot_password') }}</h1>
+        <p class="mb-6 text-sm">{{ t('auth.forgot_password_help') }}</p>
 
         <p v-if="$page.flash?.success" class="mb-4 text-sm text-green-600">{{ $page.flash.success }}</p>
 
         <form class="space-y-4" @submit.prevent="submit">
             <label class="block">
-                <span class="text-sm">Email</span>
+                <span class="text-sm">{{ t('auth.labels.email') }}</span>
                 <input v-model="form.email" type="email" autocomplete="email" required class="mt-1 block w-full rounded border px-3 py-2" />
                 <small v-if="form.errors.email" class="text-red-600">{{ form.errors.email }}</small>
             </label>
 
-            <button type="submit" class="w-full rounded bg-black px-3 py-2 text-white" :disabled="form.processing">Send link</button>
+            <button type="submit" class="w-full rounded bg-blue-600 hover:bg-blue-500 px-3 py-2 text-white" :disabled="form.processing">{{ t('auth.send_link') }}</button>
         </form>
 
         <p class="mt-6 text-sm">
-            <Link :href="to('login')" class="underline">Back to sign in</Link>
+            <Link :href="to('login')" class="underline">{{ t('auth.back_to_sign_in') }}</Link>
         </p>
-    </main>
+    </div>
 </template>
 
 VUE,
             default => <<<'JSX'
 import { Head, Link, useForm, usePage } from '@inertiajs/react'
+import { t } from '@mucrm/lang.js'
 import { to } from '@mucrm/url'
 import AppLayout from '@/layouts/AppLayout'
 
@@ -609,28 +633,28 @@ export default function ForgotPassword() {
 
     return (
         <>
-            <Head title="Forgot password" />
+            <Head title={t('auth.forgot_password')} />
 
-            <main className="mx-auto w-full max-w-sm py-12">
-                <h1 className="mb-2 text-2xl font-bold">Forgot password</h1>
-                <p className="mb-6 text-sm">Enter the account email. We will send a link to create a new password.</p>
+            <div className="mx-auto w-full max-w-sm py-12">
+                <h1 className="mb-2 text-2xl font-bold">{t('auth.forgot_password')}</h1>
+                <p className="mb-6 text-sm">{t('auth.forgot_password_help')}</p>
 
                 {flash?.success && <p className="mb-4 text-sm text-green-600">{flash.success}</p>}
 
                 <form className="space-y-4" onSubmit={submit}>
                     <label className="block">
-                        <span className="text-sm">Email</span>
+                        <span className="text-sm">{t('auth.labels.email')}</span>
                         <input type="email" autoComplete="email" required value={form.data.email} onChange={(e) => form.setData('email', e.target.value)} className="mt-1 block w-full rounded border px-3 py-2" />
                         {form.errors.email && <small className="text-red-600">{form.errors.email}</small>}
                     </label>
 
-                    <button type="submit" className="w-full rounded bg-black px-3 py-2 text-white" disabled={form.processing}>Send link</button>
+                    <button type="submit" className="w-full rounded bg-blue-600 hover:bg-blue-500 px-3 py-2 text-white" disabled={form.processing}>{t('auth.send_link')}</button>
                 </form>
 
                 <p className="mt-6 text-sm">
-                    <Link href={to('login')} className="underline">Back to sign in</Link>
+                    <Link href={to('login')} className="underline">{t('auth.back_to_sign_in')}</Link>
                 </p>
-            </main>
+            </div>
         </>
     )
 }
@@ -641,6 +665,7 @@ JSX,
         };
     }
 
+    /** "New password" page, on the project's stack. */
     public static function reset_page(string $stack): string
     {
         return match ($stack) {
@@ -648,31 +673,31 @@ JSX,
 <?php // New password. Handler: app/http/web/handlers/password_handler.php ($token and $email come from the link) ?>
 
 <main style="width: 100%; max-width: 380px;">
-    <h1 style="margin: 0 0 24px; color: #f8fafc;">New password</h1>
+    <h1 style="margin: 0 0 24px; color: #f8fafc;"><?= e(__('auth.new_password')) ?></h1>
 
     <form method="post" action="<?= e(to('password.update')) ?>">
         <?= csrf() ?>
         <input type="hidden" name="token" value="<?= e($token) ?>" />
 
         <label style="display: block; margin-bottom: 16px;">
-            Email
+            <?= e(__('auth.labels.email')) ?>
             <input type="email" name="email" value="<?= e(old('email') ?: $email) ?>" autocomplete="email" required style="display: block; width: 100%; padding: 8px;" />
             <small style="color: #f87171;"><?= e(error('email')) ?></small>
         </label>
 
         <label style="display: block; margin-bottom: 16px;">
-            New password
+            <?= e(__('auth.new_password')) ?>
             <input type="password" name="password" autocomplete="new-password" required style="display: block; width: 100%; padding: 8px;" />
             <small style="color: #f87171;"><?= e(error('password')) ?></small>
         </label>
 
         <label style="display: block; margin-bottom: 24px;">
-            Repeat the password
+            <?= e(__('auth.labels.password_confirmation')) ?>
             <input type="password" name="password_confirmation" autocomplete="new-password" required style="display: block; width: 100%; padding: 8px;" />
             <small style="color: #f87171;"><?= e(error('password_confirmation')) ?></small>
         </label>
 
-        <button type="submit" style="width: 100%; padding: 10px;">Save password</button>
+        <button type="submit" style="width: 100%; padding: 10px;"><?= e(__('auth.save_password')) ?></button>
     </form>
 </main>
 
@@ -680,6 +705,7 @@ PHP,
             stack::VUE => <<<'VUE'
 <script setup>
 import { Head, useForm } from '@inertiajs/vue3'
+import { t } from '@mucrm/lang.js'
 import { to } from '@mucrm/url'
 import AppLayout from '@/layouts/AppLayout.vue'
 
@@ -705,38 +731,39 @@ function submit() {
 </script>
 
 <template>
-    <Head title="New password" />
+    <Head :title="t('auth.new_password')" />
 
-    <main class="mx-auto w-full max-w-sm py-12">
-        <h1 class="mb-6 text-2xl font-bold">New password</h1>
+    <div class="mx-auto w-full max-w-sm py-12">
+        <h1 class="mb-6 text-2xl font-bold">{{ t('auth.new_password') }}</h1>
 
         <form class="space-y-4" @submit.prevent="submit">
             <label class="block">
-                <span class="text-sm">Email</span>
+                <span class="text-sm">{{ t('auth.labels.email') }}</span>
                 <input v-model="form.email" type="email" autocomplete="email" required class="mt-1 block w-full rounded border px-3 py-2" />
                 <small v-if="form.errors.email" class="text-red-600">{{ form.errors.email }}</small>
             </label>
 
             <label class="block">
-                <span class="text-sm">New password</span>
+                <span class="text-sm">{{ t('auth.new_password') }}</span>
                 <input v-model="form.password" type="password" autocomplete="new-password" required class="mt-1 block w-full rounded border px-3 py-2" />
                 <small v-if="form.errors.password" class="text-red-600">{{ form.errors.password }}</small>
             </label>
 
             <label class="block">
-                <span class="text-sm">Repeat the password</span>
+                <span class="text-sm">{{ t('auth.labels.password_confirmation') }}</span>
                 <input v-model="form.password_confirmation" type="password" autocomplete="new-password" required class="mt-1 block w-full rounded border px-3 py-2" />
                 <small v-if="form.errors.password_confirmation" class="text-red-600">{{ form.errors.password_confirmation }}</small>
             </label>
 
-            <button type="submit" class="w-full rounded bg-black px-3 py-2 text-white" :disabled="form.processing">Save password</button>
+            <button type="submit" class="w-full rounded bg-blue-600 hover:bg-blue-500 px-3 py-2 text-white" :disabled="form.processing">{{ t('auth.save_password') }}</button>
         </form>
-    </main>
+    </div>
 </template>
 
 VUE,
             default => <<<'JSX'
 import { Head, useForm } from '@inertiajs/react'
+import { t } from '@mucrm/lang.js'
 import { to } from '@mucrm/url'
 import AppLayout from '@/layouts/AppLayout'
 
@@ -758,19 +785,19 @@ export default function ResetPassword({ token, email }) {
 
     return (
         <>
-            <Head title="New password" />
+            <Head title={t('auth.new_password')} />
 
-            <main className="mx-auto w-full max-w-sm py-12">
-                <h1 className="mb-6 text-2xl font-bold">New password</h1>
+            <div className="mx-auto w-full max-w-sm py-12">
+                <h1 className="mb-6 text-2xl font-bold">{t('auth.new_password')}</h1>
 
                 <form className="space-y-4" onSubmit={submit}>
-                    {field('email', 'Email', 'email', 'email')}
-                    {field('password', 'New password', 'password', 'new-password')}
-                    {field('password_confirmation', 'Repeat the password', 'password', 'new-password')}
+                    {field('email', t('auth.labels.email'), 'email', 'email')}
+                    {field('password', t('auth.new_password'), 'password', 'new-password')}
+                    {field('password_confirmation', t('auth.labels.password_confirmation'), 'password', 'new-password')}
 
-                    <button type="submit" className="w-full rounded bg-black px-3 py-2 text-white" disabled={form.processing}>Save password</button>
+                    <button type="submit" className="w-full rounded bg-blue-600 hover:bg-blue-500 px-3 py-2 text-white" disabled={form.processing}>{t('auth.save_password')}</button>
                 </form>
-            </main>
+            </div>
         </>
     )
 }
@@ -781,6 +808,7 @@ JSX,
         };
     }
 
+    /** "Confirm your email" page, on the project's stack. */
     public static function verify_page(string $stack): string
     {
         return match ($stack) {
@@ -789,9 +817,9 @@ JSX,
 <?php $flash = flash_message(); ?>
 
 <main style="width: 100%; max-width: 420px;">
-    <h1 style="margin: 0 0 16px; color: #f8fafc;">Confirm your email</h1>
+    <h1 style="margin: 0 0 16px; color: #f8fafc;"><?= e(__('auth.confirm_email')) ?></h1>
 
-    <p>We sent a link to <strong><?= e($email) ?></strong>. Open the email and click the link to continue.</p>
+    <p><?= e(__('auth.confirm_email_help', ['email' => $email])) ?></p>
 
     <?php if ($flash): ?>
         <p style="color: <?= $flash['type'] === 'success' ? '#4ade80' : '#f87171' ?>;"><?= e($flash['message']) ?></p>
@@ -799,12 +827,12 @@ JSX,
 
     <form method="post" action="<?= e(to('verification.send')) ?>" style="margin-bottom: 12px;">
         <?= csrf() ?>
-        <button type="submit" style="width: 100%; padding: 10px;">Send the link again</button>
+        <button type="submit" style="width: 100%; padding: 10px;"><?= e(__('auth.resend_link')) ?></button>
     </form>
 
     <form method="post" action="<?= e(to('logout')) ?>">
         <?= csrf() ?>
-        <button type="submit" style="width: 100%; padding: 10px;">Sair</button>
+        <button type="submit" style="width: 100%; padding: 10px;"><?= e(__('auth.sign_out')) ?></button>
     </form>
 </main>
 
@@ -812,6 +840,7 @@ PHP,
             stack::VUE => <<<'VUE'
 <script setup>
 import { Head, Link, useForm } from '@inertiajs/vue3'
+import { t } from '@mucrm/lang.js'
 import { to } from '@mucrm/url'
 import AppLayout from '@/layouts/AppLayout.vue'
 
@@ -829,25 +858,26 @@ function resend() {
 </script>
 
 <template>
-    <Head title="Confirm your email" />
+    <Head :title="t('auth.confirm_email')" />
 
-    <main class="mx-auto w-full max-w-sm py-12">
-        <h1 class="mb-4 text-2xl font-bold">Confirm your email</h1>
+    <div class="mx-auto w-full max-w-sm py-12">
+        <h1 class="mb-4 text-2xl font-bold">{{ t('auth.confirm_email') }}</h1>
 
-        <p class="mb-6 text-sm">We sent a link to <strong>{{ email }}</strong>. Open the email and click the link to continue.</p>
+        <p class="mb-6 text-sm">{{ t('auth.confirm_email_help', { email }) }}</p>
 
         <p v-if="$page.flash?.success" class="mb-4 text-sm text-green-600">{{ $page.flash.success }}</p>
         <p v-if="$page.flash?.error" class="mb-4 text-sm text-red-600">{{ $page.flash.error }}</p>
 
-        <button type="button" class="w-full rounded bg-black px-3 py-2 text-white" :disabled="form.processing" @click="resend">Send the link again</button>
+        <button type="button" class="w-full rounded bg-blue-600 hover:bg-blue-500 px-3 py-2 text-white" :disabled="form.processing" @click="resend">{{ t('auth.resend_link') }}</button>
 
-        <Link :href="to('logout')" method="post" as="button" class="mt-3 w-full rounded border px-3 py-2">Sair</Link>
-    </main>
+        <Link :href="to('logout')" method="post" as="button" class="mt-3 w-full rounded border px-3 py-2">{{ t('auth.sign_out') }}</Link>
+    </div>
 </template>
 
 VUE,
             default => <<<'JSX'
 import { Head, Link, useForm, usePage } from '@inertiajs/react'
+import { t } from '@mucrm/lang.js'
 import { to } from '@mucrm/url'
 import AppLayout from '@/layouts/AppLayout'
 
@@ -861,20 +891,20 @@ export default function VerifyEmail({ email }) {
 
     return (
         <>
-            <Head title="Confirm your email" />
+            <Head title={t('auth.confirm_email')} />
 
-            <main className="mx-auto w-full max-w-sm py-12">
-                <h1 className="mb-4 text-2xl font-bold">Confirm your email</h1>
+            <div className="mx-auto w-full max-w-sm py-12">
+                <h1 className="mb-4 text-2xl font-bold">{t('auth.confirm_email')}</h1>
 
-                <p className="mb-6 text-sm">We sent a link to <strong>{email}</strong>. Open the email and click the link to continue.</p>
+                <p className="mb-6 text-sm">{t('auth.confirm_email_help', { email })}</p>
 
                 {flash?.success && <p className="mb-4 text-sm text-green-600">{flash.success}</p>}
                 {flash?.error && <p className="mb-4 text-sm text-red-600">{flash.error}</p>}
 
-                <button type="button" className="w-full rounded bg-black px-3 py-2 text-white" disabled={form.processing} onClick={resend}>Send the link again</button>
+                <button type="button" className="w-full rounded bg-blue-600 hover:bg-blue-500 px-3 py-2 text-white" disabled={form.processing} onClick={resend}>{t('auth.resend_link')}</button>
 
-                <Link href={to('logout')} method="post" as="button" className="mt-3 w-full rounded border px-3 py-2">Sair</Link>
-            </main>
+                <Link href={to('logout')} method="post" as="button" className="mt-3 w-full rounded border px-3 py-2">{t('auth.sign_out')}</Link>
+            </div>
         </>
     )
 }

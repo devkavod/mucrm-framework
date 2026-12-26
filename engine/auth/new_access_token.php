@@ -5,8 +5,8 @@ namespace MUCRM\engine\auth;
 /**
  * A token just created, returned by token_manager::create().
  *
- * This is the only moment the plaintext token is available: the database stores
- * only the hash. Hand $token->plainTextToken (or to_array()) to the client.
+ * The token text can be read only now: the database stores only its hash, which cannot be
+ * turned back into the token. Send $token->plainTextToken (or to_array()) to the client.
  */
 class new_access_token
 {
@@ -36,7 +36,7 @@ class new_access_token
     }
 
     /**
-     * The plaintext token.
+     * The token text, when the object is printed.
      */
     public function __toString(): string
     {

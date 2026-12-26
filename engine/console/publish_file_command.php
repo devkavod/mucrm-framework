@@ -3,10 +3,11 @@
 namespace MUCRM\engine\console;
 
 use MUCRM\engine\core\kernel;
+use MUCRM\engine\database\migrations\migration_creator;
 
 /**
- * publish:storage, publish:auth, publish:permissions and publish:security — create in
- * the project the file the framework already reads on its own, with the defaults and comments.
+ * publish:storage, publish:auth and the others below — create in the project the file the framework
+ * already reads on its own, with the defaults and comments.
  *
  *   php mucrm publish:storage       → config/storage.php   (public disk, private disk and S3)
  *   php mucrm publish:auth          → config/auth.php      (login model and API tokens)
@@ -16,12 +17,13 @@ use MUCRM\engine\core\kernel;
  *   php mucrm publish:roles         → database/migrations/{date}_create_roles_tables.php
  *   php mucrm publish:remember      → database/migrations/{date}_create_remember_tokens_table.php
  *
- * Without those files everything works with the same defaults; publishing does not change behavior.
- * It never overwrites a file that already exists. Does not boot the engine.
+ * Without the config files everything works with the same values: creating them changes nothing
+ * until you edit them.
+ * It never overwrites a file that already exists. It does not start the framework.
  */
 final class publish_file_command
 {
-    /** Command => file in the project. The stub lives in stubs/ with the same path. */
+    /** Command => file in the project. The original is in stubs/, with the same path. */
     public const FILES = [
         'publish:storage'     => 'config/storage.php',
         'publish:auth'        => 'config/auth.php',
@@ -33,8 +35,8 @@ final class publish_file_command
 
     /**
      * Command => migration. The file gets today's timestamp in the name (it runs after the
-     * ones the project already has); the stub lives in stubs/database/migrations/{name}.php.
-     * It does not publish again if the project already has a migration with the same name.
+     * ones the project already has); the original is in stubs/database/migrations/{name}.php.
+     * If the project already has a migration with the same name, it is not created again.
      */
     public const MIGRATIONS = [
         'publish:audits'   => 'create_audits_table',
@@ -43,11 +45,21 @@ final class publish_file_command
     ];
 
     /**
+     * Runs the command and returns the exit code: 0 when all went well.
+     *
      * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
      */
     public function handle(array $argv, output $out): int
     {
         $command = (string) ($argv[1] ?? '');
+        $extra   = array_slice($argv, 2);
+
+        if ($extra !== []) {
+            $out->error('Unknown option: ' . $extra[0]);
+            $out->error('Usage: php mucrm ' . $command);
+
+            return 1;
+        }
 
         if (isset(self::MIGRATIONS[$command])) {
             return $this->publish_migration($command, self::MIGRATIONS[$command], $out);
@@ -88,7 +100,7 @@ final class publish_file_command
             return 1;
         }
 
-        $relative = 'database/migrations/' . date('Y_m_d_His') . '_' . $name . '.php';
+        $relative = 'database/migrations/' . migration_creator::timestamp() . '_' . $name . '.php';
         $stub     = dirname(__DIR__, 2) . '/stubs/database/migrations/' . $name . '.php';
 
         try {

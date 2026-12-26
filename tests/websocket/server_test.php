@@ -498,6 +498,153 @@ class server_test extends TestCase
         $stuck->close();
     }
 
+    public function test_silent_sockets_do_not_keep_the_others_out(): void
+    {
+        $this->start(limit: 3);
+        $ana = $this->connect('users:15');
+
+        // Conectam e não dizem nada: mais do que cabe no servidor.
+        for ($i = 0; $i < 40; $i++) {
+            $this->socket();
+        }
+
+        $this->pump(0.1);
+        $start = microtime(true);
+
+        $this->assertStringContainsString('{"delivered":1}', $this->send(['users:15'], 'aviso'));
+        $this->assertSame('aviso', $ana->message()['event']);
+        $this->connect('users:16');
+        $this->assertLessThan(3, microtime(true) - $start, 'sem esperar o prazo dos calados');
+
+        // Quem já está conectado nunca perde o lugar.
+        $this->assertSame(2, $this->server->stats()['connections']);
+    }
+
+    public function test_memory_has_a_ceiling_for_the_whole_server(): void
+    {
+        $stuck = [$this->connect('users:15'), $this->connect('users:15'), $this->connect('users:15')];
+        $other = $this->connect('users:16');
+
+        // Cada travado ainda está dentro do limite dele; a soma é que passa.
+        $this->server->memoryBudget = memory_get_usage() + 1_200_000;
+
+        for ($i = 0; $i < 300 && $this->server->stats()['connections'] === 4; $i++) {
+            $this->send(['users:15'], 'aviso', ['texto' => str_repeat('a', 60000)]);
+            $this->assertLessThan($this->server->memoryBudget + 700_000, memory_get_usage());
+        }
+
+        $connections = $this->server->stats()['connections'];
+        $this->assertLessThan(4, $connections, 'um travado caiu');
+        $this->assertGreaterThan(1, $connections, 'só caiu o necessário');
+
+        $this->send(['users:16'], 'aviso');
+        $this->assertSame('aviso', $other->message()['event']);
+        $this->assertCount(3, $stuck);
+    }
+
+    public function test_unsigned_publish_is_refused_before_its_body_arrives(): void
+    {
+        foreach ([
+            'missing' => ['X-Signature' => null, 'X-Timestamp' => (string) time()],
+            'expired' => ['X-Signature' => 'sha256=abc', 'X-Timestamp' => (string) (time() - 61)],
+        ] as $reason => $headers) {
+            $socket = $this->socket();
+            $socket->write(browser_socket::request('POST /publish HTTP/1.1', ['Content-Length' => '200000'] + $headers));
+            $answer = $socket->response();
+
+            $this->assertStringStartsWith('HTTP/1.1 401 ', $answer);
+            $this->assertStringContainsString($reason, $answer);
+        }
+    }
+
+    public function test_browser_that_never_stops_sending_is_disconnected(): void
+    {
+        $flood = $this->connect('users:15');
+        $calm  = $this->connect('users:16');
+
+        $calm->write(str_repeat(browser_socket::frame('oi'), 50));
+        $flood->write(str_repeat(browser_socket::frame('oi'), 101));
+
+        $this->assertSame(1008, $flood->close_code());
+        $this->pump(0.1);
+        $this->assertSame(1, $this->server->stats()['connections']);
+    }
+
+    public function test_allowed_origins(): void
+    {
+        $status = function (?string $origin): int {
+            $socket = $this->socket();
+            $socket->write(browser_socket::upgrade($this->token('users:15'), ['Origin' => $origin]));
+            $socket->wait(static fn (string $received): bool => str_contains($received, "\r\n\r\n"));
+
+            return (int) substr($socket->received, 9, 3);
+        };
+
+        // Sem configurar, tudo como antes: qualquer site com um token válido.
+        $this->assertSame(101, $status('https://outro.com'));
+
+        $this->server->allowedOrigins = ['https://portal.empresa.com.br', 'https://*.loja.com.br'];
+
+        $this->assertSame(101, $status('https://portal.empresa.com.br'));
+        $this->assertSame(101, $status('https://sul.loja.com.br'));
+        $this->assertSame(101, $status(null), 'aplicativo de celular não manda Origin');
+        $this->assertSame(403, $status('https://outro.com'));
+    }
+
+    public function test_same_id_on_two_guards_is_two_people(): void
+    {
+        $customer = $this->connect('users:15');
+        $admin    = $this->connect('admins:15');
+
+        $this->assertStringContainsString('{"delivered":1}', $this->send(['admins:15'], 'pedido.novo'));
+        $this->assertSame('pedido.novo', $admin->message()['event']);
+        $this->assertNull($customer->message(0.2));
+    }
+
+    public function test_closed_connections_leave_nothing_behind(): void
+    {
+        $lists  = [new \ReflectionProperty(server::class, 'connections'), new \ReflectionProperty(server::class, 'people')];
+        $before = 0;
+
+        for ($round = 0; $round < 6; $round++) {
+            for ($i = 0; $i < 20; $i++) {
+                $socket = $this->connect("users:{$i}");
+                $this->send(["users:{$i}"], 'aviso', ['texto' => str_repeat('a', 20000)]);
+                $socket->close();
+            }
+
+            $this->sockets = [];
+            $this->pump(0.1);
+            gc_collect_cycles();
+
+            foreach ($lists as $list) {
+                $this->assertSame([], $list->getValue($this->server));
+            }
+
+            // A primeira rodada carrega classes; depois dela a memória não cresce.
+            $before = $round === 1 ? memory_get_usage() : $before;
+        }
+
+        $this->assertLessThan(100_000, memory_get_usage() - $before);
+    }
+
+    public function test_ipv6_address(): void
+    {
+        $server = new server('::1', 0);
+
+        try {
+            $server->listen();
+        } catch (\RuntimeException) {
+            $this->markTestSkipped('Máquina sem IPv6.');
+        }
+
+        $this->assertStringStartsWith('[::1]:', $server->address());
+        $server->stop();
+        $server->run();
+
+        $this->assertSame(['127.0.0.1', '[::1]', '[::1]', '10.0.0.5'], array_map(server::reachable(...), ['0.0.0.0', '::', '::1', '10.0.0.5']));
+    }
+
     public function test_port_in_use_is_a_clear_error(): void
     {
         $port = (int) substr((string) strrchr($this->server->address(), ':'), 1);

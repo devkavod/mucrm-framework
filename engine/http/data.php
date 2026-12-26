@@ -244,7 +244,7 @@ abstract class data implements JsonSerializable
     }
 
     /**
-     * Includes the value only when the condition is true.
+     * Returns $value only when the condition is true; otherwise returns $default.
      */
     protected function when(bool $condition, mixed $value, mixed $default = null): mixed
     {
@@ -256,7 +256,7 @@ abstract class data implements JsonSerializable
     }
 
     /**
-     * Merges keys into to_array() only when the condition is true.
+     * Adds these keys to to_array() only when the condition is true.
      */
     protected function merge_when(bool $condition, array $data): array
     {
@@ -264,7 +264,7 @@ abstract class data implements JsonSerializable
     }
 
     /**
-     * Reads the relation only if it was already loaded with with() (does not trigger lazy loading).
+     * Reads the relation only if it was already loaded with with(). It never runs a new query.
      *
      * @param string        $relation Relation method name on the model.
      * @param callable|null $callback fn($related): mixed — transforms the loaded value.
@@ -282,7 +282,7 @@ abstract class data implements JsonSerializable
     }
 
     /**
-     * Merges the transformed relation only if it is already loaded.
+     * Adds the relation, already converted by $dataClass, only if it was loaded with with().
      *
      *   ...$this->merge_relation('department', department_data::class)   // ['department' => [...]]
      *

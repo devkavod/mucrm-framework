@@ -5,7 +5,7 @@ namespace MUCRM\engine\console;
 use MUCRM\engine\core\kernel;
 
 /**
- * assets:publish — copies theme and module assets into public/.
+ * assets:publish — copies the images, CSS, and JavaScript of themes and modules into public/.
  *
  *   php mucrm assets:publish
  *
@@ -14,15 +14,17 @@ use MUCRM\engine\core\kernel;
  *
  * The URLs stay the same (/themes/{theme}/assets/..., /modules/{module}/assets/...): with the
  * copy in public/, the web server serves the file directly, without going through PHP. Without the
- * copy, the asset_server serves it. Use it on deploy; during development you don't
+ * copy, PHP sends the file (asset_server). Use it on deploy; during development you don't
  * need it (and a forgotten copy hides your changes: assets:clear deletes it).
  *
- * Every run recreates public/themes and public/modules from scratch, so a file that
- * already left the theme or the module does not linger.
+ * Every run deletes and creates public/themes and public/modules again, so a file that
+ * was deleted from the theme or the module is deleted there too.
  */
 final class assets_publish_command
 {
     /**
+     * Runs the command and returns the exit code: 0 when all went well.
+     *
      * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
      */
     public function handle(array $argv, output $out): int
@@ -48,7 +50,7 @@ final class assets_publish_command
     }
 
     /**
-     * Asset folders that exist, with each one's destination in public/.
+     * Lists the asset folders that exist and where each one goes in public/.
      *
      * @return array<string, string> source => destination
      */
@@ -75,7 +77,7 @@ final class assets_publish_command
         return $map;
     }
 
-    /** Copies only asset files (the same extensions the asset_server serves). */
+    /** Copies a folder, only the files with an extension the asset_server also sends. */
     private static function copy_directory(string $source, string $target): int
     {
         $count = 0;

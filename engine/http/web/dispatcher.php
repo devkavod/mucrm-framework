@@ -8,9 +8,9 @@ use MUCRM\engine\template\view;
  * Runs the http\web\router route that matches the request: middleware,
  * CSRF check (POST, PUT, PATCH, and DELETE), and the handler.
  *
- * Part of the small http\web stack (router, request, response, and dispatcher).
+ * Part of the small http\web group of classes (router, request, response, and dispatcher).
  * Application routing uses MUCRM\engine\router (the uri facade); request and response
- * from this stack are what the module() helper uses when calling module handlers.
+ * from this group are what the module() helper uses when calling module handlers.
  */
 final class dispatcher
 {

@@ -1,19 +1,19 @@
 import { config } from './config.js'
 
-/** URL de um arquivo em public/ (igual ao src() do PHP). */
+/** URL of a file in public/ (same as src() in PHP). */
 export function src(file = '') {
     return join(config().assets.public, file)
 }
 
-/** Mesmo que src(). */
+/** Same as src(). */
 export function asset(file = '') {
     return src(file)
 }
 
 /**
- * URL de um arquivo enviado (upload), no disco padrão do config/storage.php: public/uploads,
- * Cloudflare R2, S3... Igual ao storage_url() do PHP. Um link completo (https://...) volta
- * como está; vazio devolve ''.
+ * URL of an uploaded file, on the default disk of config/storage.php: public/uploads,
+ * Cloudflare R2, S3... Same as storage_url() in PHP. A full link (https://...) comes back
+ * as it is; empty returns ''.
  *
  *   storage_url(product.image)   // 'products/a1b2.webp' → 'https://img.loja.com/products/a1b2.webp'
  */
@@ -29,22 +29,22 @@ export function storage_url(path = '') {
     return join(config().assets.storage, path)
 }
 
-/** URL de um arquivo em public/assets/. */
+/** URL of a file in public/assets/. */
 export function resource(file = '') {
     return join(config().assets.resource, file)
 }
 
-/** URL de um arquivo em themes/{tema ativo}/assets/. */
+/** URL of a file in themes/{active theme}/assets/. */
 export function theme_src(file = '') {
     return join(config().assets.theme, file)
 }
 
-/** Mesmo que theme_src(). */
+/** Same as theme_src(). */
 export function theme_asset(file = '') {
     return theme_src(file)
 }
 
-/** URL de um arquivo em app/modules/{módulo}/views/assets/ (/modules/{módulo}/assets/...). */
+/** URL of a file in app/modules/{module}/views/assets/ (/modules/{module}/assets/...). */
 export function plugin_src(plugin, file = '') {
     if (!/^[A-Za-z0-9_]+$/.test(String(plugin || ''))) {
         throw new Error('Nome de módulo inválido para plugin_src().')

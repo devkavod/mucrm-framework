@@ -13,17 +13,19 @@ use ReflectionNamedType;
  *   php mucrm permission:list
  *   php mucrm permission:list --name=blog.*     only permissions whose name matches the pattern
  *
- * Shows the full name (what goes in can() and the can: middleware), what the closure receives
+ * Shows the full name (what goes in can() and the can: middleware), what the rule function receives
  * and the file that defines it. When app/permissions.php replaces a module rule,
  * it also shows the replaced file.
  *
  * With roles in the database (publish:roles + has_roles), permissions that only
- * exist on roles are included too ("database: sales-supervisor, billing"); a permission with a closure
- * that is also on a role notes that the closure wins.
+ * exist on roles are included too ("database: sales-supervisor, billing"). When a permission has a rule
+ * function and is also on a role, the function is the one that counts, and the list says so.
  */
 final class permission_list_command
 {
     /**
+     * Runs the command and returns the exit code: 0 when all went well.
+     *
      * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
      */
     public function handle(array $argv, output $out): int
@@ -63,7 +65,7 @@ final class permission_list_command
             $rows[$name] = [$name, $this->receives($name, $definition['callback']), $file];
         }
 
-        // Permissions that only exist on database roles.
+        // Permissions that exist only on the roles of the database.
         foreach ($fromRoles as $name => $roleNames) {
             if (isset($rows[$name]) || ($filter !== null && !$this->matches($name, $filter))) {
                 continue;
@@ -103,7 +105,7 @@ final class permission_list_command
     }
 
     /**
-     * Permission => database roles that have it; empty when there are no roles in the database.
+     * Returns the permissions of the database: name => roles that have it. Empty when the project has no roles.
      *
      * @return array<string, list<string>>
      */
@@ -117,7 +119,7 @@ final class permission_list_command
     }
 
     /**
-     * What the closure receives: "user", "guest or user", "user + product".
+     * Describes what the rule function receives: "user", "guest or user", "user + product".
      * The '*' ones run before the other permissions.
      */
     private function receives(string $name, \Closure $callback): string
@@ -132,7 +134,8 @@ final class permission_list_command
 
         $parameters = (new ReflectionFunction($callback))->getParameters();
         $user       = $parameters[0] ?? null;
-        // Same rule as permissions: a guest only with ?user, user $user = null or fn () => ...
+        // As in permissions: a visitor who is not signed in is accepted only with ?user,
+        // user $user = null or fn () => ...
         $guest = $user === null
             || ($user->hasType() && $user->allowsNull())
             || ($user->isDefaultValueAvailable() && $user->getDefaultValue() === null);
@@ -146,7 +149,7 @@ final class permission_list_command
         return $text;
     }
 
-    /** MUCRM\shared\models\product → product */
+    /** Class name without the namespace: MUCRM\shared\models\product → product */
     private function short(string $class): string
     {
         $position = strrpos($class, '\\');
@@ -160,6 +163,8 @@ final class permission_list_command
     }
 
     /**
+     * Builds one line of the table, with aligned columns.
+     *
      * @param list<string> $cells
      * @param list<int>    $widths
      */

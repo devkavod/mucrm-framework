@@ -5,7 +5,8 @@ namespace MUCRM\engine\telemetry;
 use MUCRM\engine\support\request_context;
 
 /**
- * Span hooks for the engine. With no exporter, start/end are cheap no-ops.
+ * Measures the steps of a request. Each step is a "span", and the steps of the same request form
+ * a "trace". Without an exporter to receive them, start() and end() do nothing.
  *
  *   tracer::set_exporter(new array_exporter());
  *   $root = tracer::start('http.request');
@@ -18,12 +19,16 @@ final class tracer
 
     private static ?span_exporter $exporter = null;
 
-    /** @var list<span> */
+    /** Is the exporter working now? What it does (a query, an HTTP call) is not measured. */
+    private static bool $exporting = false;
+
+    /** @var list<span> Spans still open; the last one is the current step. */
     private static array $stack = [];
 
-    /** Trace of the caller (the traceparent header we received): [trace_id, span_id]. */
+    /** Trace of who called us (it came in the traceparent header): [trace_id, span_id]. */
     private static ?array $remote = null;
 
+    /** Sets who receives the spans; null turns the tracer off. */
     public static function set_exporter(?span_exporter $exporter): void
     {
         self::$exporter = $exporter;
@@ -39,11 +44,13 @@ final class tracer
         return self::$exporter;
     }
 
+    /** Is there an exporter? */
     public static function enabled(): bool
     {
         return self::$exporter !== null;
     }
 
+    /** Tests: turns the tracer off and forgets the open spans. */
     public static function flush_for_test(): void
     {
         self::$exporter = null;
@@ -52,10 +59,9 @@ final class tracer
     }
 
     /**
-     * Continues the caller's trace: the kernel passes the traceparent header it
-     * received (W3C, 00-{trace_id}-{span_id}-{flags}). The request's root span uses
-     * the same trace_id and sits as a child of the caller's span. A missing or
-     * invalid header starts a new trace and returns false.
+     * Joins the trace of who called us, using the traceparent header of the request (W3C standard,
+     * 00-{trace_id}-{span_id}-{flags}). The spans of this request then appear inside the caller's
+     * trace. Without the header, or with a wrong one, a new trace starts and it returns false.
      */
     public static function continue_from(?string $traceparent): bool
     {
@@ -64,15 +70,15 @@ final class tracer
         return self::$remote !== null;
     }
 
-    /** Forgets the received trace (end of the request). */
+    /** Forgets the caller's trace (end of the request). */
     public static function forget_remote(): void
     {
         self::$remote = null;
     }
 
     /**
-     * [trace_id, span_id] of a valid traceparent, or null. Rejects version ff, zero
-     * ids and wrong lengths, as the spec requires.
+     * [trace_id, span_id] of a traceparent header, or null when it does not follow the standard:
+     * version ff, ids with only zeros or with the wrong length.
      *
      * @return array{0: string, 1: string}|null
      */
@@ -97,17 +103,19 @@ final class tracer
     }
 
     /**
+     * Starts a span inside the current one. Returns null when the tracer is off.
+     *
      * @param array<string, scalar|null> $attributes
      */
     public static function start(string $name, array $attributes = []): ?span
     {
-        if (!self::enabled()) {
+        if (!self::enabled() || self::$exporting) {
             return null;
         }
 
         $parent = self::$stack === [] ? null : self::$stack[array_key_last(self::$stack)];
 
-        // The request's first span is a child of the caller's span (traceparent).
+        // The first span of the request goes inside the caller's span, when there is one.
         $parentId = $parent?->spanId ?? self::$remote[1] ?? null;
 
         $span = new span(
@@ -125,6 +133,8 @@ final class tracer
     }
 
     /**
+     * Ends the span and gives it to the exporter.
+     *
      * @param array<string, scalar|null> $attributes
      */
     public static function end(?span $span, array $attributes = []): void
@@ -139,7 +149,7 @@ final class tracer
             $span->attributes[$key] = $value;
         }
 
-        // Drop it from the stack (the latest one with this span_id).
+        // Take it off the list of open spans, searching from the newest.
         for ($i = count(self::$stack) - 1; $i >= 0; $i--) {
             if (self::$stack[$i]->spanId === $span->spanId) {
                 array_splice(self::$stack, $i, 1);
@@ -147,11 +157,26 @@ final class tracer
             }
         }
 
-        self::$exporter?->export([$span]);
+        self::$exporting = true;
+
+        try {
+            self::$exporter?->export([$span]);
+        } catch (\Throwable $e) {
+            // Measuring must never break the page.
+            \MUCRM\engine\support\log::warning('tracer: ' . $e->getMessage());
+        } finally {
+            self::$exporting = false;
+        }
+    }
+
+    /** The address without what comes after "?" and without user and password: they may hold secrets. */
+    public static function without_query(string $url): string
+    {
+        return (string) preg_replace('~^([a-z][a-z0-9+.-]*://)[^/@]*@~i', '$1', explode('?', $url, 2)[0]);
     }
 
     /**
-     * Runs the callback inside a span (or directly, if tracing is off).
+     * Runs the function inside a span and returns its result (when the tracer is off, only runs it).
      *
      * @template T
      * @param array<string, scalar|null> $attributes
@@ -177,13 +202,14 @@ final class tracer
         }
     }
 
+    /** The open span, or null. */
     public static function current(): ?span
     {
         return self::$stack === [] ? null : self::$stack[array_key_last(self::$stack)];
     }
 
     /**
-     * W3C traceparent header to propagate on cURL.
+     * Value of the traceparent header to send in HTTP calls, so the other system joins this trace.
      */
     public static function traceparent(): ?string
     {
@@ -205,7 +231,7 @@ final class tracer
         $requestId = request_context::id();
 
         if (is_string($requestId) && $requestId !== '') {
-            // 32 hex from the request_id (stable for the cycle).
+            // 32 characters made from the request_id: the same during the whole request.
             return substr(hash('sha256', $requestId), 0, 32);
         }
 

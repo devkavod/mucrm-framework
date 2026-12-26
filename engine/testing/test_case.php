@@ -11,16 +11,15 @@ use MUCRM\engine\eloquent\builder;
 use MUCRM\engine\support\auth\auth;
 use MUCRM\engine\support\request;
 use MUCRM\engine\support\session;
-use MUCRM\engine\template\view;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Feature test: hits the app's routes without a server, going through the whole
- * kernel (route, middleware, session, CSRF, validation and Inertia), inside the PHPUnit process.
+ * Tests the app's routes without a web server. The request goes through everything a real one
+ * does (route, middleware, session, CSRF, validation and Inertia), inside PHPUnit.
  *
  *   class customers_test extends test_case
  *   {
- *       use refresh_database;   // each test in a transaction rolled back at the end
+ *       use refresh_database;   // what each test writes in the database is undone at the end
  *
  *       public function test_lista_os_clientes(): void
  *       {
@@ -33,8 +32,8 @@ use PHPUnit\Framework\TestCase;
  *       }
  *   }
  *
- * The session carries from one request to the next inside the same test, like a
- * browser; the CSRF token goes along on POST/PUT/DELETE (without_csrf_token() drops it).
+ * The session stays between the requests of the same test, like in a browser, and the CSRF token
+ * goes with POST, PUT and DELETE (without_csrf_token() leaves it out).
  */
 abstract class test_case extends TestCase
 {
@@ -50,7 +49,7 @@ abstract class test_case extends TestCase
     /** @var array<string, string> Headers on every request in this test. */
     private array $defaultHeaders = [];
 
-    /** An app error becomes a 500 (as on the site); false lets the error bubble up in the test. */
+    /** true: an app error becomes a 500, as on the site. false: the error stops the test. */
     private bool $handleExceptions = true;
 
     /** Sends the session CSRF token on POST/PUT/PATCH/DELETE. */
@@ -59,11 +58,12 @@ abstract class test_case extends TestCase
     /** @var array<string, mixed> Superglobals from before the test. */
     private array $savedGlobals = [];
 
-    /** Level of the buffer that captures the response (0 outside a request). */
+    /** Which output buffer holds the response (0 outside a request). */
     private int $outputLevel = 0;
 
     // Test lifecycle
 
+    /** Prepares the app before each test. */
     protected function setUp(): void
     {
         parent::setUp();
@@ -87,6 +87,7 @@ abstract class test_case extends TestCase
         $this->call_trait_hooks('set_up_');
     }
 
+    /** Puts everything back as it was after each test. */
     protected function tearDown(): void
     {
         $this->call_trait_hooks('tear_down_');
@@ -118,8 +119,8 @@ abstract class test_case extends TestCase
     }
 
     /**
-     * Boots the app once per process, through the project's bootstrap/app.php (with
-     * whatever it registers: global middleware, for example).
+     * Starts the app only once, with the project's bootstrap/app.php (so the global middleware
+     * registered there also works in the tests).
      */
     private static function boot_application(string $path): void
     {
@@ -144,7 +145,7 @@ abstract class test_case extends TestCase
         self::$bootedPath = $path;
     }
 
-    /** set_up_refresh_database(), tear_down_refresh_database()... from the traits in use. */
+    /** Calls the methods of the traits in use, such as set_up_refresh_database(). */
     private function call_trait_hooks(string $prefix): void
     {
         $traits = [];
@@ -181,6 +182,7 @@ abstract class test_case extends TestCase
         return $this->with_header('Authorization', $type . ' ' . $token);
     }
 
+    /** Sends this header in the next requests. */
     public function with_header(string $name, string $value): static
     {
         $this->defaultHeaders[$name] = $value;
@@ -198,6 +200,7 @@ abstract class test_case extends TestCase
         return $this;
     }
 
+    /** Sends this cookie in the next requests. */
     public function with_cookie(string $name, string $value): static
     {
         $this->cookieJar[$name] = $value;
@@ -227,7 +230,7 @@ abstract class test_case extends TestCase
         return $this;
     }
 
-    /** An app error bubbles up in the test, with the trace, instead of becoming a 500. */
+    /** An app error stops the test and shows where it happened, instead of becoming a 500. */
     public function without_exception_handling(): static
     {
         $this->handleExceptions = false;
@@ -256,8 +259,8 @@ abstract class test_case extends TestCase
     }
 
     /**
-     * Inertia visit (a click on a Link): the response is the page JSON, with the
-     * current asset version, the way the Inertia client sends it.
+     * A visit made by Inertia (a click on a Link): the answer is the JSON of the page. It accepts
+     * any version of the build files, so the page never answers "reload".
      *
      * @param array<string, string> $headers
      */
@@ -265,7 +268,7 @@ abstract class test_case extends TestCase
     {
         return $this->call('GET', $uri, [], [
             'X-Inertia'         => 'true',
-            'X-Inertia-Version' => \MUCRM\engine\inertia\manager::instance()->get_version(),
+            'X-Inertia-Version' => '*',
             'X-Requested-With'  => 'XMLHttpRequest',
             'Accept'            => 'text/html, application/xhtml+xml',
         ] + $headers);
@@ -294,6 +297,8 @@ abstract class test_case extends TestCase
     }
 
     /**
+     * Form with _method=PATCH.
+     *
      * @param array<string, mixed>  $data
      * @param array<string, string> $headers
      */
@@ -303,6 +308,8 @@ abstract class test_case extends TestCase
     }
 
     /**
+     * Form with _method=DELETE.
+     *
      * @param array<string, mixed>  $data
      * @param array<string, string> $headers
      */
@@ -323,6 +330,8 @@ abstract class test_case extends TestCase
     }
 
     /**
+     * API: PUT with a JSON body.
+     *
      * @param array<string, mixed>  $data
      * @param array<string, string> $headers
      */
@@ -332,6 +341,8 @@ abstract class test_case extends TestCase
     }
 
     /**
+     * API: PATCH with a JSON body.
+     *
      * @param array<string, mixed>  $data
      * @param array<string, string> $headers
      */
@@ -341,6 +352,8 @@ abstract class test_case extends TestCase
     }
 
     /**
+     * API: DELETE with a JSON body.
+     *
      * @param array<string, mixed>  $data
      * @param array<string, string> $headers
      */
@@ -350,6 +363,8 @@ abstract class test_case extends TestCase
     }
 
     /**
+     * API: any method, with a JSON body.
+     *
      * @param array<string, mixed>  $data
      * @param array<string, string> $headers
      */
@@ -361,7 +376,8 @@ abstract class test_case extends TestCase
     }
 
     /**
-     * Full request: builds the superglobals, runs the kernel and returns the response.
+     * Makes the request: fills $_SERVER, $_GET, $_POST and $_COOKIE, runs the kernel and returns the
+     * response. The other methods use this one.
      *
      * @param array<string, mixed>  $data    Form fields (GET: they go on the query string).
      * @param array<string, string> $headers
@@ -391,7 +407,7 @@ abstract class test_case extends TestCase
         try {
             kernel::handle_request();
         } catch (response_finished) {
-            // Normal end: redirect, json(), abort() or the kernel finishing.
+            // A normal end: redirect, json(), abort() or the kernel finishing.
         } catch (\Throwable $e) {
             if (!$this->handleExceptions) {
                 $this->finish_request();
@@ -399,16 +415,10 @@ abstract class test_case extends TestCase
                 throw $e;
             }
 
-            // Like the site's error handler: throw away what was printed and show the 500.
+            // Same as on the site: discard what was printed and show the error page.
             $exception = $e;
             kernel::flush_output_buffers();
-            \MUCRM\engine\http\status::send(500);
-            echo view::render_error(500, [
-                'message' => $e->getMessage(),
-                'file'    => $e->getFile(),
-                'line'    => $e->getLine(),
-                'trace'   => $e->getTraceAsString(),
-            ]);
+            \MUCRM\engine\http\error_response::send_exception($e);
         }
 
         // With no Content-Type, PHP sends its default (text/html; charset=UTF-8).
@@ -416,10 +426,10 @@ abstract class test_case extends TestCase
             headers::set('Content-Type: ' . (ini_get('default_mimetype') ?: 'text/html') . '; charset=' . (ini_get('default_charset') ?: 'UTF-8'));
         }
 
-        // The site's header_register_callback: security headers go on last.
+        // The security headers go last, as on the site.
         \MUCRM\engine\http\security_headers::send();
 
-        // Buffers the app left open become part of the response, as on the site.
+        // Output buffers the app left open are part of the response, as on the site.
         while (ob_get_level() > $this->outputLevel) {
             ob_end_flush();
         }
@@ -427,6 +437,11 @@ abstract class test_case extends TestCase
         $output = ob_get_level() === $this->outputLevel ? (string) ob_get_clean() : '';
 
         \MUCRM\engine\http\idempotency::finish($output);
+
+        // The web server never sends a body on HEAD.
+        if ($method === 'HEAD') {
+            $output = '';
+        }
 
         $response = new test_response(
             headers::status_code(),
@@ -450,7 +465,7 @@ abstract class test_case extends TestCase
     // Database
 
     /**
-     * The table has a row with these values.
+     * Fails if the table has no row with these values.
      *
      * @param array<string, mixed> $values
      */
@@ -463,7 +478,7 @@ abstract class test_case extends TestCase
         );
     }
 
-    /** @param array<string, mixed> $values */
+    /** @param array<string, mixed> $values Fails if the table has a row with these values. */
     protected function assert_database_missing(string $table, array $values, ?string $connection = null): void
     {
         $this->assertSame(
@@ -473,6 +488,7 @@ abstract class test_case extends TestCase
         );
     }
 
+    /** Fails if the table does not have exactly this many rows. */
     protected function assert_database_count(string $table, int $count, ?string $connection = null): void
     {
         $this->assertSame($count, $this->database_query($table, [], $connection)->count(), "A tabela [{$table}] não tem {$count} linha(s).");
@@ -497,8 +513,8 @@ abstract class test_case extends TestCase
     // Helpers
 
     /**
-     * $_SERVER, $_GET, $_POST and $_COOKIE for a request, using the address from
-     * system.url (the site folder is prepended to the path).
+     * Fills $_SERVER, $_GET, $_POST and $_COOKIE for a request. The address comes from system.url
+     * (when the site is in a folder, it is added before the path).
      *
      * @param array<string, mixed>  $data
      * @param array<string, string> $headers
@@ -532,7 +548,7 @@ abstract class test_case extends TestCase
 
         $server = [];
 
-        // Keep what belongs to the process (argv, PATH...) and drop headers from the previous request.
+        // Keep what is not from the web (argv, PATH...) and drop the headers of the previous request.
         foreach ($this->savedGlobals['server'] ?? $_SERVER as $key => $value) {
             if (!str_starts_with((string) $key, 'HTTP_') && !in_array($key, ['CONTENT_TYPE', 'CONTENT_LENGTH', 'HTTPS'], true)) {
                 $server[$key] = $value;
@@ -561,7 +577,7 @@ abstract class test_case extends TestCase
             $server['HTTPS'] = 'on';
         }
 
-        // The session CSRF token, the way a form (or axios) would send it.
+        // Send the CSRF token of the session, as a form (or axios) does.
         if ($this->sendCsrfToken && $method !== 'GET' && $method !== 'HEAD') {
             $this->sessionData['_token'] ??= bin2hex(random_bytes(32));
             $headers += ['X-CSRF-TOKEN' => (string) $this->sessionData['_token']];
@@ -588,7 +604,7 @@ abstract class test_case extends TestCase
         $_FILES  = [];
     }
 
-    /** Leaves the kernel's request mode (PHPUnit owns the output again). */
+    /** Ends the kernel's test mode and gives the output back to PHPUnit. */
     private function finish_request(): void
     {
         while ($this->outputLevel > 0 && ob_get_level() >= $this->outputLevel) {
@@ -600,7 +616,7 @@ abstract class test_case extends TestCase
         headers::release();
     }
 
-    /** Runs the code with $_SESSION pointing at the test session. */
+    /** Runs the function with $_SESSION holding the session of this test. */
     private function with_session_scope(callable $callback): void
     {
         $_SESSION = $this->sessionData;

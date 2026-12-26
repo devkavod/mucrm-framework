@@ -3,8 +3,9 @@
 namespace MUCRM\engine\support;
 
 /**
- * Application keys: the current one (system.app_key) and the previous ones
- * (system.previous_keys), so you can rotate the key without losing what was already encrypted or signed.
+ * The application keys: the current one (system.app_key) and the previous ones
+ * (system.previous_keys). Keeping the previous ones lets you change the key without losing
+ * what was already encrypted or signed.
  *
  *   APP_KEY=9c1f...                      encrypts and signs everything new
  *   APP_PREVIOUS_KEYS=4be2...,77aa...    read only: decrypt and check signatures
@@ -14,23 +15,22 @@ namespace MUCRM\engine\support;
  *
  * php mucrm key:rotate generates the new key and moves the current one into the previous list.
  *
- * 'legacy' in the previous list accepts the fixed key crypt used until 3.34
- * (the same one in every project): only to read old data until it is rewritten.
+ * 'legacy' in the previous list accepts the fixed key older projects used (the same one in
+ * every project): only to read old data until it is written again.
  */
 final class app_key
 {
-    /** Name, in the previous-keys list, of the fixed crypt key used until 3.34. */
+    /** Word that, in the previous-keys list, stands for the old fixed key. */
     public const LEGACY = 'legacy';
 
     /**
-     * Key crypt used until 3.34, the same in every project (it lived in the code).
-     * Accepted only for reading, and only when 'legacy' is in APP_PREVIOUS_KEYS, or when
-     * the project has no app_key (the old behavior).
+     * The old fixed key, the same in every project and visible in this file, so it protects nothing.
+     * Accepted only for reading, and only when 'legacy' is in APP_PREVIOUS_KEYS.
      */
     private const LEGACY_KEY = 'base64:ldEX/MiUand9MLOcISMn2PI/z5XXBCHRGBQCRVZl5fA=';
 
     /**
-     * The current key, or null when there is none.
+     * Returns the current key, or null when there is none.
      */
     public static function current(): ?string
     {
@@ -40,9 +40,10 @@ final class app_key
     }
 
     /**
-     * The current key; without it, throws and says what needed it.
+     * Returns the current key. Without one, throws an error that says what needed it.
      *
      * @param string $purpose What needed the key ('The queue', 'Signed URL').
+     * @throws \RuntimeException When there is no app_key.
      */
     public static function require_current(string $purpose): string
     {
@@ -56,8 +57,8 @@ final class app_key
     }
 
     /**
-     * Previous keys, in the configured order (array or comma-separated text),
-     * with empties, duplicates, and the current key removed. 'legacy' becomes the old fixed key.
+     * Returns the previous keys, in the configured order (array or comma-separated text). Empty
+     * and repeated ones, and the current key, are left out. 'legacy' becomes the old fixed key.
      *
      * @return list<string>
      */
@@ -94,7 +95,7 @@ final class app_key
     }
 
     /**
-     * Current key first, then the previous ones: the order used to check a signature.
+     * Returns the current key first, then the previous ones: the order used to check a signature.
      *
      * @return list<string>
      */
@@ -106,7 +107,7 @@ final class app_key
     }
 
     /**
-     * The old fixed crypt key (see LEGACY_KEY).
+     * Returns the old fixed key (see LEGACY_KEY).
      */
     public static function legacy(): string
     {
@@ -114,8 +115,8 @@ final class app_key
     }
 
     /**
-     * 32 bytes for AES-256 from the key text: 'base64:...' is decoded;
-     * any other text (the 64-character hex from key:generate) goes through SHA-256.
+     * Turns the key text into the 32 bytes AES-256 needs: 'base64:...' is decoded;
+     * any other text (the 64 characters from key:generate) goes through SHA-256.
      */
     public static function material(string $key): string
     {
@@ -133,7 +134,7 @@ final class app_key
     }
 
     /**
-     * A new key: 64 hex characters (32 random bytes).
+     * Creates a new random key: 64 characters (0-9, a-f), made from 32 random bytes.
      */
     public static function generate(): string
     {

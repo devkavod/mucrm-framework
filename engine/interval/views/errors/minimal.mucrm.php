@@ -1,7 +1,6 @@
 <?php
 /**
- * Layout for the engine error pages (errors/404, errors/500...), like Laravel's
- * errors::minimal. Each page calls:
+ * Layout for the engine error pages (errors/404, errors/500...). Each page calls:
  *
  *   <?php layout('errors.minimal', [
  *       'title'   => 'Page not found',

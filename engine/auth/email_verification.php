@@ -32,6 +32,8 @@ final class email_verification
      */
     public static function url(object $user, ?int $minutes = null): string
     {
+        \MUCRM\engine\support\url_manager::require_fixed_url('O link de confirmação de e-mail');
+
         $minutes ??= max(1, (int) (config('auth.verification.expire') ?: 60));
 
         $key = method_exists($user, 'get_primary_key') ? $user->get_primary_key() : 'id';
@@ -56,7 +58,7 @@ final class email_verification
             return true;
         }
 
-        // Outside $fillable on purpose: nobody confirms the email through a form.
+        // email_verified_at is not in $fillable on purpose: nobody confirms the email through a form.
         auth::force_fill($user, ['email_verified_at' => date('Y-m-d H:i:s')]);
         $user->save();
 

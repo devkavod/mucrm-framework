@@ -45,14 +45,15 @@ final class headers
         self::$cookies   = [];
     }
 
+    /** Are the headers being stored in memory (test) instead of sent? */
     public static function capturing(): bool
     {
         return self::$capturing;
     }
 
     /**
-     * Same contract as PHP's header(): "HTTP/1.1 404 Not Found" sets the status;
-     * $replace = false appends another line with the same name; $code > 0 sets the status.
+     * Works like PHP's header(): "HTTP/1.1 404 Not Found" sets the status; $replace = false adds
+     * another line with the same name; $code > 0 sets the status.
      */
     public static function set(string $line, bool $replace = true, int $code = 0): void
     {
@@ -79,12 +80,12 @@ final class headers
         if ($code > 0) {
             self::$status = $code;
         } elseif (strcasecmp($name, 'Location') === 0 && self::$status !== 201 && (self::$status < 300 || self::$status >= 400)) {
-            // Like PHP: Location becomes 302, unless there is already a 201 or a 3xx.
+            // Like PHP: a Location header makes the status 302, unless it is already 201 or 3xx.
             self::$status = 302;
         }
     }
 
-    /** header_remove(): with no name, removes all of them. */
+    /** Removes a header; with no name, removes all of them. */
     public static function remove(?string $name = null): void
     {
         if (!self::$capturing) {
@@ -107,7 +108,7 @@ final class headers
         }
     }
 
-    /** @return list<string> headers_list() */
+    /** @return list<string> Every header of the response, as "Name: value". */
     public static function all(): array
     {
         if (!self::$capturing) {
@@ -139,7 +140,7 @@ final class headers
         return $found;
     }
 
-    /** http_response_code(): read only. */
+    /** Current status code of the response. */
     public static function status_code(): int
     {
         if (!self::$capturing) {
@@ -151,7 +152,7 @@ final class headers
         return self::$status;
     }
 
-    /** http_response_code($code). */
+    /** Sets the status code of the response. */
     public static function status(int $code): void
     {
         if (!self::$capturing) {
@@ -163,14 +164,15 @@ final class headers
         self::$status = $code;
     }
 
-    /** headers_sent(): while storing in memory, never. */
+    /** Did PHP already send the headers? Always false while storing in memory. */
     public static function sent(): bool
     {
         return !self::$capturing && headers_sent();
     }
 
     /**
-     * setcookie() with the options array (expires, path, domain, secure, httponly, samesite).
+     * Sends a cookie, with the same options as PHP's setcookie() (expires, path, domain, secure,
+     * httponly, samesite).
      *
      * @param array<string, mixed> $options
      */

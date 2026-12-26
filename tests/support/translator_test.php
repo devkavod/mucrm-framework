@@ -154,7 +154,6 @@ class translator_test extends TestCase
         );
 
         $prop = new \ReflectionProperty(\MUCRM\engine\core\kernel::class, 'base_path');
-        $prop->setAccessible(true);
         $previous = $prop->getValue();
         $prop->setValue(null, str_replace('\\', '/', $root));
 

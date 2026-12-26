@@ -5,36 +5,32 @@ namespace MUCRM\engine\eloquent\relations;
 use MUCRM\engine\eloquent\{builder, model};
 
 /**
- * Belongs-to relation (the inverse of has_one / has_many).
- * A comment belongs to a post.
+ * The other side of has_one and has_many: the foreign key is in this model's table.
+ * Example: a comment belongs to a post (comments.post_id).
  */
 class belongs_to extends relation
 {
     /**
-     * Calls the base constructor and applies constraints when the child
-     * model's foreign key is already set.
+     * Prepares the query of the owner. When the model already has the foreign key filled in,
+     * the query looks only for that owner.
      *
-     * @param builder $query Query builder for the parent model.
-     * @param model $parent Child model that holds the foreign key.
-     * @param string $foreignKey Foreign key on the child table.
-     * @param string $localKey Primary key of the owner (parent).
+     * @param builder $query Query of the owner's table (posts).
+     * @param model $parent Model that has the foreign key (comment).
+     * @param string $foreignKey Foreign key column (post_id).
+     * @param string $localKey Primary key of the owner (id).
      */
     public function __construct(builder $query, model $parent, string $foreignKey, string $localKey)
     {
         parent::__construct($query, $parent, $foreignKey, $localKey);
 
-        // Apply the filter when the value is set.
-        if ($this->parent->get_attribute($this->foreignKey) !== null) {
-            $this->add_constraints();
-        } else {
-            // Null FK: no rows. Without this the query had no WHERE and
-            // returned whatever row happened to be first.
-            $this->constrain_to_nothing();
-        }
+
+        // With a null foreign key, no row is returned (see add_constraints()). Without this, the query
+        // would have no WHERE and would return the first row of the table.
+        $this->link_to_parent(fn () => $this->add_constraints());
     }
 
     /**
-     * Foreign key qualified with the child table.
+     * Foreign key with the table name in front.
      *
      * @return string Example: 'comments.post_id'
      */
@@ -44,7 +40,7 @@ class belongs_to extends relation
     }
 
     /**
-     * Owner key qualified with the parent table.
+     * Owner's key with the table name in front.
      *
      * @return string Example: 'posts.id'
      */
@@ -53,11 +49,17 @@ class belongs_to extends relation
         return $this->query->get_table() . '.' . $this->localKey;
     }
 
+    /** Column of this model used by where_has(): the foreign key. */
+    public function get_qualified_parent_column(): string
+    {
+        return $this->get_qualified_foreign_key_name();
+    }
+
     /**
-     * Constraints for lazy loading.
+     * Limits the query to the owner of this model.
      *
-     * WHERE the related model's local key matches this foreign key. A null
-     * foreign key matches nothing.
+     * WHERE owner's key = this model's foreign key. If the foreign key is
+     * null, no row is returned.
      */
     public function add_constraints(): void
     {
@@ -71,11 +73,11 @@ class belongs_to extends relation
     }
 
     /**
-     * Eager-loading constraints.
+     * Limits the query to the owners of several models at once (with()).
      *
-     * Collects the distinct foreign keys and loads the parents with one WHERE IN.
+     * Takes the different foreign keys and searches all the owners with one WHERE IN.
      *
-     * @param array<int, model> $models Child models that will receive the parent.
+     * @param array<int, model> $models Models that will receive their owner.
      */
     public function add_eager_constraints(array $models): void
     {
@@ -91,7 +93,7 @@ class belongs_to extends relation
     }
 
     /**
-     * Related model's key (table.local_key).
+     * Column of the owner's table compared with the foreign key.
      */
     public function get_eager_match_column(): string
     {
@@ -99,7 +101,7 @@ class belongs_to extends relation
     }
 
     /**
-     * Foreign key value on the model that declares the relation.
+     * Value of the foreign key in this model.
      */
     public function get_eager_parent_key(model $model): mixed
     {
@@ -107,11 +109,11 @@ class belongs_to extends relation
     }
 
     /**
-     * The related parent, or null.
+     * Returns the owner, or null when there is none.
      *
-     * belongs_to points at one record at most, so this returns the first match.
+     * There is at most one, so this returns the first row.
      *
-     * @return model|null The parent model, or null when none is found.
+     * @return model|null
      */
     public function get()
     {
@@ -119,14 +121,14 @@ class belongs_to extends relation
     }
 
     /**
-     * Creates the parent and links it.
+     * Creates the owner and links it to this model.
      *
-     * Persists the related model through model::create() so the full lifecycle
-     * runs (trait boot, creating/created events, UUID, and so on), then updates
-     * this model's foreign key.
+     * The owner is created with model::create(), so its events
+     * and automatic UUID work as usual. Then this model's
+     * foreign key is filled in and saved.
      *
-     * @param array $attributes Attributes for the new related model.
-     * @return model The new related model.
+     * @param array $attributes Values of the owner.
+     * @return model The owner that was created.
      */
     public function create(array $attributes)
     {
@@ -145,10 +147,10 @@ class belongs_to extends relation
     }
 
     /**
-     * Updates the related models.
+     * Updates the owner.
      *
-     * @param array $attributes Columns to change on the related model.
-     * @return bool True on success, false on failure.
+     * @param array $attributes Column => new value.
+     * @return bool
      */
     public function update(array $attributes)
     {
@@ -156,9 +158,9 @@ class belongs_to extends relation
     }
 
     /**
-     * Clears the local foreign key, saves, then deletes the related model.
+     * Clears this model's foreign key, saves it, and then deletes the owner.
      *
-     * @return bool True on success, false if the delete fails.
+     * @return bool
      */
     public function delete()
     {

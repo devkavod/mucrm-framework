@@ -5,50 +5,50 @@ namespace MUCRM\engine\eloquent\relations;
 use MUCRM\engine\eloquent\{builder, model};
 
 /**
- * class belongs_to_many
+ * Many-to-many relation, through a pivot table (a middle table with the keys of both sides).
  *
- * A many-to-many database relation through a pivot table.
- * A category belongs to many posts, and the other way around.
+ * Example: a post has many categories, and a category has many posts. The
+ * category_post table has post_id and category_id.
  */
 class belongs_to_many extends relation
 {
     /**
-     * Intermediate / pivot table name.
+     * Name of the pivot table.
      */
     protected string $pivotTable;
 
     /**
-     * Pivot column that points at the parent model.
+     * Column of the pivot that points to this model.
      */
     protected string $foreignPivotKey;
 
     /**
-     * Pivot column that points at the related model.
+     * Column of the pivot that points to the related model.
      */
     protected string $relatedPivotKey;
 
     /**
-     * Primary key name on the related model.
+     * Primary key of the related model.
      */
     protected string $relatedKey;
 
     /**
-     * Whether the JOIN to the pivot has already been applied to the query.
+     * true after the JOIN with the pivot was added to the query.
      */
     protected bool $pivotJoined = false;
 
     /**
-     * Many-to-many relation constructor.
+     * Prepares the query of the related rows.
      *
-     * Sets up the pivot table and calls the parent constructor.
+     * It already includes the JOIN with the pivot table.
      *
-     * @param builder $query Builder for the related (target) table.
-     * @param model $parent Parent model that defines the relation.
-     * @param string $table Pivot (intermediate) table name.
-     * @param string $foreignPivotKey Parent model's foreign key column on the pivot.
-     * @param string $relatedPivotKey Related model's foreign key column on the pivot.
-     * @param string $localKey Parent model's primary key column.
-     * @param string $relatedKey Target model's primary key column.
+     * @param builder $query Query of the related table.
+     * @param model $parent Model that has the relation.
+     * @param string $table Name of the pivot table.
+     * @param string $foreignPivotKey Column of the pivot that points to $parent.
+     * @param string $relatedPivotKey Column of the pivot that points to the related model.
+     * @param string $localKey Primary key of $parent.
+     * @param string $relatedKey Primary key of the related model.
      */
     public function __construct(builder $query, model $parent, string $table, string $foreignPivotKey, string $relatedPivotKey, string $localKey, string $relatedKey)
     {
@@ -57,25 +57,27 @@ class belongs_to_many extends relation
         $this->relatedPivotKey = $relatedPivotKey;
         $this->relatedKey      = $relatedKey;
 
-        // Hand off to the base relation
+        // Keep the values in the base class
         parent::__construct($query, $parent, $relatedPivotKey, $localKey);
 
-        // JOIN the pivot once (lazy, eager, where_has, and with_count reuse it).
-        // Select only the related model's columns: with SELECT * the pivot's "id"
-        // would overwrite the related row's "id".
+        // Add the JOIN with the pivot (only once; with(), where_has and with_count use the same one).
+        // Select only the columns of the related table: with SELECT *, the pivot's "id"
+        // would replace the related row's "id".
         $this->ensure_pivot_join();
 
-        // O SEGREDO: Verificamos se o pai tem a LOCAL KEY (ex: id ou employee_code)
-        // Se tentarmos acessar a foreignPivotKey no pai, daria erro de Lazy Loading.
-        if (isset($this->parent->{$this->localKey})) {
-            $this->add_constraints();
-        } else {
-            $this->constrain_to_nothing();
-        }
+        // If the parent has its key (a saved model), look only for its rows; if not, return none.
+        // The key read here is the parent's own (id, for example), never the pivot's column.
+        $this->link_to_parent(function (): void {
+            if (isset($this->parent->{$this->localKey})) {
+                $this->add_constraints();
+            } else {
+                $this->constrain_to_nothing();
+            }
+        });
     }
 
     /**
-     * Ensures the INNER JOIN to the pivot (without duplicating it) and the SELECT of the related table.
+     * Adds the JOIN with the pivot (only once) and selects the columns of the related table.
      */
     protected function ensure_pivot_join(): void
     {
@@ -100,9 +102,9 @@ class belongs_to_many extends relation
     }
 
     /**
-     * Returns the parent foreign key, qualified by the pivot table.
+     * Column of the pivot that points to the parent, with the table name in front.
      *
-     * @return string The qualified key name (e.g. 'post_tag.post_id').
+     * @return string E.g. 'post_tag.post_id'
      */
     public function get_qualified_foreign_key_name(): string
     {
@@ -110,13 +112,13 @@ class belongs_to_many extends relation
     }
 
     /**
-     * Returns the parent model's local key, qualified.
+     * Key of the parent model, with the table name in front.
      *
-     * Used by where_has()/where_doesnt_have(): the subquery (related JOIN pivot)
-     * is correlated by pivot.foreignPivotKey = parent.localKey.
-     * (It used to return related.relatedKey, which compared the pivot with itself.)
+     * Used by where_has() and where_doesnt_have() to link the subquery to the main query:
+     * pivot column = parent's
+     * key.
      *
-     * @return string The qualified key name (e.g. 'posts.id').
+     * @return string E.g. 'posts.id'
      */
     public function get_qualified_owner_key_name(): string
     {
@@ -124,14 +126,14 @@ class belongs_to_many extends relation
     }
 
     /**
-     * Sets the main SQL constraint for walking the relation directly.
+     * Limits the query to the rows linked to this parent.
      *
-     * Runs the dynamic INNER JOIN on the declared pivot and keeps the
-     * rows whose pivot key matches the current parent model's primary id.
+     * Uses the JOIN with the pivot and keeps only the rows whose pivot
+     * column has the parent's key.
      */
     public function add_constraints(): void
     {
-        // JOIN between the target table and the pivot (applied once)
+        // JOIN with the pivot (added only once)
         $this->ensure_pivot_join();
 
         $parentKey = $this->parent->{$this->localKey} ?? null;
@@ -144,13 +146,13 @@ class belongs_to_many extends relation
     }
 
     /**
-     * Constraints used only for eager loading.
+     * Limits the query to the rows linked to several parents at once (with()).
      *
-     * Reuses the JOIN already applied and, instead of binding a single parent ID,
-     * adds a WHERE IN on the pivot column. Matching each parent is done
-     * by the database itself (see builder::select_eager_matches()).
+     * Uses the same JOIN and a WHERE IN on the pivot column with the keys of
+     * all the parents. The database says which parent each row
+     * belongs to (see builder::select_eager_matches()).
      *
-     * @param array<int, model> $models Loaded instances of the parent model.
+     * @param array<int, model> $models The parents.
      */
     public function add_eager_constraints(array $models): void
     {
@@ -168,7 +170,7 @@ class belongs_to_many extends relation
     }
 
     /**
-     * Pivot column that points at the parent model.
+     * Column of the pivot that points to the parent.
      */
     public function get_eager_match_column(): string
     {
@@ -176,7 +178,7 @@ class belongs_to_many extends relation
     }
 
     /**
-     * The parent model's local key value.
+     * Value of the parent's key.
      */
     public function get_eager_parent_key(model $model): mixed
     {
@@ -184,7 +186,7 @@ class belongs_to_many extends relation
     }
 
     /**
-     * Always true: the relation returns a collection.
+     * Always true: this relation returns a list.
      */
     public function is_eager_many(): bool
     {
@@ -200,9 +202,9 @@ class belongs_to_many extends relation
     }
 
     /**
-     * Runs this builder's final query and returns every matching model.
+     * Returns the related models.
      *
-     * @return array<int, model> Target-table rows materialized as models.
+     * @return array<int, model>
      */
     public function get()
     {
@@ -210,9 +212,9 @@ class belongs_to_many extends relation
     }
 
     /**
-     * Builds a query builder aimed only at the pivot table.
+     * Returns a query of the pivot table alone.
      *
-     * The pivot's model class is the root class, with its table swapped at runtime.
+     * The base model class is used, with the pivot as its table.
      *
      * @return builder
      */
@@ -224,36 +226,75 @@ class belongs_to_many extends relation
     }
 
     /**
-     * Attaches one or more IDs, linking the parent to the target entities.
+     * Also reads these columns of the pivot. They are in $related->pivot, together with the two keys:
      *
-     * Inserts rows into the pivot without destroying or removing
-     * links that already exist.
+     *   return $this->belongs_to_many(product::class)->with_pivot('quantity', 'price');
+     *   $order->products->first()->pivot->quantity;
      *
-     * @param mixed $id A single target ID, or an array of IDs.
-     * @param array $attributes Optional extra column values for the pivot row.
+     * Call it after select(): a select() called later replaces the columns and removes these.
+     */
+    public function with_pivot(string|array ...$columns): static
+    {
+        $names = [$this->foreignPivotKey, $this->relatedPivotKey];
+
+        foreach ($columns as $column) {
+            array_push($names, ...array_values((array) $column));
+        }
+
+        $this->query->select_pivot($this->pivotTable, array_unique($names));
+
+        return $this;
+    }
+
+    /**
+     * Creates the related record and links it to this one. If one of the two fails, nothing is saved.
+     *
+     *   $order->products()->create(['name' => 'Desk'], ['quantity' => 2]);
+     *
+     * @param array $attributes Values of the new record.
+     * @param array $pivot Other columns to write in the pivot row.
+     * @return model The record that was created.
+     */
+    public function create(array $attributes, array $pivot = [])
+    {
+        return $this->query->run_in_transaction(function () use ($attributes, $pivot) {
+            $related = $this->create_related($attributes, []);
+            $this->attach($related->{$this->relatedKey}, $pivot);
+
+            return $related;
+        });
+    }
+
+    /**
+     * Links one or more records to this one.
+     *
+     * Inserts rows in the pivot table. The links that
+     * already exist are not removed.
+     *
+     *   $order->products()->attach(5, ['quantity' => 2]);
+     *   $order->products()->attach([5 => ['quantity' => 2], 8 => ['quantity' => 1]]);
+     *
+     * @param mixed $id One ID, a list of IDs, or an array of ID => pivot columns.
+     * @param array $attributes Other columns to write in all the pivot rows.
      */
     public function attach($id, array $attributes = []): void
     {
-        $parentId = $this->parent->{$this->localKey};
-        $ids      = is_array($id) ? $id : [$id];
+        $records = $this->pivot_records(is_array($id) ? $id : [$id]);
 
-        foreach ($ids as $relatedId) {
-            $record = array_merge($attributes, [
-                $this->foreignPivotKey => $parentId,
-                $this->relatedPivotKey => $relatedId,
-            ]);
-
-            $this->new_pivot_query()->insert($record);
+        if (count($records) > 1) {
+            $this->query->run_in_transaction(fn () => $this->insert_pivot_records($records, $attributes));
+        } else {
+            $this->insert_pivot_records($records, $attributes);
         }
     }
 
     /**
-     * Detaches one or more IDs, dropping links from the pivot.
+     * Removes the link with one or more records (the records are not deleted).
      *
-     * With no IDs, it clears every pivot link for this $parentId.
+     * Without IDs, removes all the links of this record.
      *
-     * @param mixed|null $ids IDs to remove, or null to clear them all.
-     * @return bool Whether the delete statement succeeded.
+     * @param mixed|null $ids IDs to unlink, or null for all of them.
+     * @return bool
      */
     public function detach($ids = null): bool
     {
@@ -269,79 +310,175 @@ class belongs_to_many extends relation
     }
 
     /**
-     * Syncs a given list of IDs onto the parent.
+     * Changes the other columns of a link that already exists.
      *
-     * After it runs, the pivot matches that list exactly:
-     * keys that were not given are removed, and missing keys are added.
+     *   $order->products()->update_existing_pivot(5, ['quantity' => 3]);
      *
-     * @param array $ids The IDs that should be linked to the parent.
-     * @return array Map with 'attached' (inserted) and 'detached' (removed).
+     * @param mixed $id Related ID.
+     * @param array $attributes Pivot column => new value.
+     * @return bool
+     */
+    public function update_existing_pivot($id, array $attributes): bool
+    {
+        return $this->new_pivot_query()
+            ->where($this->foreignPivotKey, $this->parent->{$this->localKey})
+            ->where($this->relatedPivotKey, $id)
+            ->update($attributes);
+    }
+
+    /**
+     * Makes the links be exactly the ones in the list.
+     *
+     * The links that are not in the list are removed, and the missing
+     * ones are created.
+     * If there is an error, nothing changes.
+     *
+     *   $order->products()->sync([5, 8]);
+     *   $order->products()->sync([5 => ['quantity' => 2], 8]);   // also updates the columns given
+     *
+     * @param array $ids IDs that must be linked, or ID => pivot columns.
+     * @return array IDs in 'attached' (created), 'detached' (removed), and 'updated' (columns changed).
      */
     public function sync(array $ids): array
     {
-        $parentId = $this->parent->{$this->localKey};
+        $wanted  = $this->index_by_key($this->pivot_records($ids));
+        $current = $this->linked_ids();
 
-        $currentIds = $this->current_pivot_ids(
-            $this->new_pivot_query()
-                ->select($this->relatedPivotKey)
-                ->where($this->foreignPivotKey, $parentId)
-                ->get()
-        );
+        $attach = array_diff_key($wanted, $current);
+        $detach = array_diff_key($current, $wanted);
+        $update = array_filter(array_intersect_key($wanted, $current), static fn (array $record): bool => $record[1] !== []);
 
-        $detachIds = array_diff($currentIds, $ids);
-        $attachIds = array_diff($ids, $currentIds);
-
-        if (!empty($detachIds)) {
-            $this->detach($detachIds);
-        }
-
-        if (!empty($attachIds)) {
-            $this->attach($attachIds);
-        }
-
-        return ['attached' => array_values($attachIds), 'detached' => array_values($detachIds)];
+        return $this->write_links($attach, $detach, $update);
     }
 
     /**
-     * Toggles pivot links: detaches what is there, attaches what is missing.
+     * Inverts the links: removes the ones that exist and creates the ones that do not.
      *
-     * Detaches a link when the pivot row exists, or attaches it
-     * when the row is absent.
+     * Useful for an on/off button, like marking a
+     * product as a favorite.
      *
-     * @param array $ids IDs to check and flip on the pivot.
-     * @return array What was detached and attached.
+     * @param array $ids IDs to invert, or ID => pivot columns.
+     * @return array IDs in 'attached' (created) and 'detached' (removed).
      */
     public function toggle(array $ids): array
     {
-        $parentId = $this->parent->{$this->localKey};
+        $wanted  = $this->index_by_key($this->pivot_records($ids));
+        $current = $this->linked_ids(array_column($wanted, 0));
 
-        $currentIds = $this->current_pivot_ids(
-            $this->new_pivot_query()
-                ->select($this->relatedPivotKey)
-                ->where($this->foreignPivotKey, $parentId)
-                ->where_in($this->relatedPivotKey, $ids)
-                ->get()
-        );
-
-        $detachIds = $currentIds;
-        $attachIds = array_diff($ids, $currentIds);
-
-        if (!empty($detachIds)) {
-            $this->detach($detachIds);
-        }
-
-        if (!empty($attachIds)) {
-            $this->attach($attachIds);
-        }
-
-        return ['attached' => array_values($attachIds), 'detached' => array_values($detachIds)];
+        return $this->write_links(array_diff_key($wanted, $current), array_intersect_key($current, $wanted), []);
     }
 
     /**
-     * Related IDs from the pivot rows.
+     * Writes the changes of sync() and toggle() in one transaction: all of them or none.
      *
-     * get() returns a collection (ArrayObject) — array_map() on it threw a TypeError.
-     * Reads the raw attribute so the column is not confused with a method on the parent model.
+     * @param array<string, array{0: mixed, 1: array}> $attach
+     * @param array<string, mixed>                     $detach
+     * @param array<string, array{0: mixed, 1: array}> $update
+     */
+    private function write_links(array $attach, array $detach, array $update): array
+    {
+        if ($attach !== [] || $detach !== [] || $update !== []) {
+            $this->query->run_in_transaction(function () use ($attach, $detach, $update): void {
+                if ($detach !== []) {
+                    $this->detach(array_values($detach));
+                }
+
+                $this->insert_pivot_records($attach);
+
+                foreach ($update as [$id, $attributes]) {
+                    $this->update_existing_pivot($id, $attributes);
+                }
+            });
+        }
+
+        return [
+            'attached' => array_column($attach, 0),
+            'detached' => array_values($detach),
+            'updated'  => array_column($update, 0),
+        ];
+    }
+
+    /**
+     * Turns [5, 8 => ['quantity' => 2]] into [[5, []], [8, ['quantity' => 2]]].
+     *
+     * @return list<array{0: mixed, 1: array}>
+     */
+    private function pivot_records(array $ids): array
+    {
+        $records = [];
+
+        foreach ($ids as $key => $value) {
+            $records[] = is_array($value) ? [$key, $value] : [$value, []];
+        }
+
+        return $records;
+    }
+
+    private function insert_pivot_records(array $records, array $attributes = []): void
+    {
+        foreach ($records as [$relatedId, $columns]) {
+            $this->new_pivot_query()->insert(array_merge($attributes, $columns, [
+                $this->foreignPivotKey => $this->parent->{$this->localKey},
+                $this->relatedPivotKey => $relatedId,
+            ]));
+        }
+    }
+
+    /**
+     * One record per ID: if an ID repeats, the last one stays.
+     */
+    private function index_by_key(array $records): array
+    {
+        $indexed = [];
+
+        foreach ($records as $record) {
+            $indexed[self::comparable_key($record[0])] = $record;
+        }
+
+        return $indexed;
+    }
+
+    /**
+     * IDs already linked to the parent, by the key of comparable_key().
+     *
+     * @param array|null $only Look only for these IDs.
+     * @return array<string, mixed>
+     */
+    private function linked_ids(?array $only = null): array
+    {
+        $query = $this->new_pivot_query()
+            ->select($this->relatedPivotKey)
+            ->where($this->foreignPivotKey, $this->parent->{$this->localKey});
+
+        if ($only !== null) {
+            $query->where_in($this->relatedPivotKey, $only);
+        }
+
+        $ids = [];
+
+        foreach ($this->current_pivot_ids($query->get()) as $id) {
+            $ids[self::comparable_key($id)] = $id;
+        }
+
+        return $ids;
+    }
+
+    /**
+     * Text used to compare two IDs. SQL Server returns a UUID in upper case, and the application creates it in lower case.
+     */
+    private static function comparable_key(mixed $id): string
+    {
+        $id = (string) $id;
+
+        // With this prefix, PHP does not turn a numeric key into an integer.
+        return 'k:' . (\MUCRM\engine\support\str::is_uuid($id) ? strtolower($id) : $id);
+    }
+
+    /**
+     * IDs of the related records in these pivot rows.
+     *
+     * Reads the attribute directly, so a column is not confused with a
+     * method of the model that has the same name.
      *
      * @param iterable $records
      * @return array

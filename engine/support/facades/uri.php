@@ -3,7 +3,7 @@
 namespace MUCRM\engine\support\facades;
 
 /**
- * Official v3 facade for the MUCRM router.
+ * Short way to declare routes: uri::get('/orders', ...).
  *
  * @method static void group(array $attributes, \Closure $callback)
  * @method static \MUCRM\engine\router\router get(string $route, $handler, ?string $name = null)
@@ -17,6 +17,7 @@ namespace MUCRM\engine\support\facades;
  */
 class uri extends facade
 {
+    /** Name of the router in the container. */
     protected static function get_facade_accessor(): string
     {
         return 'router';

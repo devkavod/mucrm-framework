@@ -178,6 +178,44 @@ PHP);
         $this->assertSame(1, $this->processed());
     }
 
+    public function test_copied_request_does_not_run_again_with_another_id_or_key(): void
+    {
+        $ts = time();
+        $this->deliver(self::PAYMENT, $ts)->assert_ok();
+
+        // Quem copiou a requisição troca o que não é assinado: o id e a Idempotency-Key.
+        $this->deliver(self::PAYMENT, $ts, 'evt_inventado')->assert_ok()->assert_header('Idempotent-Replayed', 'true');
+        $this->deliver(self::PAYMENT, $ts, null)->assert_ok()->assert_header('Idempotent-Replayed', 'true');
+        $this->deliver(self::PAYMENT, $ts, 'evt_outro', extra: ['Idempotency-Key' => 'k1'])->assert_ok()->assert_header('Idempotent-Replayed', 'true');
+
+        $this->assertSame(1, $this->processed());
+    }
+
+    public function test_two_events_with_the_same_body_in_the_same_second_run_when_the_id_is_signed(): void
+    {
+        $ts   = time();
+        $body = (string) json_encode(self::PAYMENT);
+        $sign = static fn (string $id): array => ['X-Webhook-Id-Signature' => webhook_signature::sign_id($id, $body, self::SECRET, $ts)];
+
+        $this->deliver(self::PAYMENT, $ts, 'evt_1', extra: $sign('evt_1'))->assert_ok()->assert_header_missing('Idempotent-Replayed');
+        $this->deliver(self::PAYMENT, $ts, 'evt_2', extra: $sign('evt_2'))->assert_ok()->assert_header_missing('Idempotent-Replayed');
+        $this->assertSame(2, $this->processed());
+
+        // Repetição de cada um, id inventado com a assinatura de outro, e id sem assinatura.
+        $this->deliver(self::PAYMENT, $ts, 'evt_2', extra: $sign('evt_2'))->assert_header('Idempotent-Replayed', 'true');
+        $this->deliver(self::PAYMENT, $ts, 'evt_3', extra: $sign('evt_1'))->assert_header('Idempotent-Replayed', 'true');
+        $this->deliver(self::PAYMENT, $ts, 'evt_4')->assert_header('Idempotent-Replayed', 'true');
+        $this->assertSame(2, $this->processed());
+    }
+
+    public function test_client_key_cannot_take_the_place_of_a_webhook_event(): void
+    {
+        $this->without_csrf_token()->post_json('/livre', ['x' => 1], ['Idempotency-Key' => 'webhook:pagamentos:id:evt_pagto_1042'])->assert_ok();
+
+        $this->deliver(self::PAYMENT)->assert_ok()->assert_header_missing('Idempotent-Replayed');
+        $this->assertSame(1, $this->processed());
+    }
+
     public function test_failure_on_our_side_lets_the_sender_retry(): void
     {
         file_put_contents(self::$root . '/storage/banco_fora', '1');
@@ -277,6 +315,8 @@ uri::post('/webhooks/pagamentos', function () {
 
     json(['recebido' => (int) $evento['fatura'], 'total' => $total]);
 })->without_csrf()->middleware('webhook.signature:pagamentos');
+
+uri::post('/livre', fn () => json(['ok' => true]))->without_csrf();
 
 uri::post('/webhooks/sem-config', fn () => json(['ok' => true]))->without_csrf()->middleware('webhook.signature:erp');
 PHP,

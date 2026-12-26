@@ -12,16 +12,19 @@ use MUCRM\engine\websocket\websocket;
  */
 final class websocket_channel implements queueable_channel
 {
+    /** Sends it to the open pages now. */
     public function send(object $notifiable, notification $notification): void
     {
         $this->deliver(self::prepare($notifiable, $notification));
     }
 
+    /** Prepares the message and puts it on the queue. */
     public function queue(object $notifiable, notification $notification): void
     {
         send_notification_job::push_for('websocket', self::prepare($notifiable, $notification), $notification);
     }
 
+    /** Sends a message that was already prepared. */
     public function deliver(array $prepared): void
     {
         websocket::deliver([(string) $prepared['to']], websocket::NOTIFICATION, (array) $prepared['data']);
@@ -35,7 +38,7 @@ final class websocket_channel implements queueable_channel
         return [
             'to'   => websocket::address($notifiable),
             'data' => $notification->to_websocket($notifiable) ?? $notification->to_array($notifiable),
-            // One quick retry covers a server restart; minutes later the notice would be old news.
+            // One quick retry is enough for a server restart; minutes later, the notice would be too old.
             'tries'   => 2,
             'backoff' => [5],
         ];

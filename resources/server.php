@@ -1,11 +1,11 @@
 <?php
 
 /**
- * Roteador do "php mucrm serve" (servidor embutido do PHP, só para desenvolvimento).
+ * Router of "php mucrm serve" (PHP's built-in server, only for development).
  *
- * Faz o mesmo que o .htaccess de public/ no Apache: arquivo que existe em public/ (build do
- * Vite, imagens, uploads) e pasta com index.php (ex.: public/install) são entregues direto
- * pelo servidor embutido; todo o resto vai para o public/index.php.
+ * Does the same as the .htaccess of public/ on Apache: a file that exists in public/ (Vite build,
+ * images, uploads) and a folder with an index.php (e.g. public/install) are delivered directly
+ * by the built-in server; everything else goes to public/index.php.
  */
 
 $public = rtrim((string) $_SERVER['DOCUMENT_ROOT'], '/\\');

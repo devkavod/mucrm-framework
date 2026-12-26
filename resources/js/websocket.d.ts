@@ -18,8 +18,8 @@ export declare function onNotification<T = any>(callback: (notification: T) => u
 export declare function onMessage<T = any>(event: string, callback: (data: T) => unknown): () => void
 
 /**
- * Connects with the API token instead of the session: front end on another domain or a
- * mobile app in JavaScript. Call it again after a login; null as the token disconnects.
+ * Connects with the API token instead of the session, for a site on another domain or a
+ * mobile app in JavaScript. Call it again after a login; a null token disconnects.
  *
  *   connectToApi('https://api.example.com', () => localStorage.getItem('token'))
  */

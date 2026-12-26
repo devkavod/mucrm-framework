@@ -5,8 +5,8 @@ namespace MUCRM\engine\eloquent\concerns;
 /**
  * Trait has_events
  *
- * Model lifecycle events (creating, created, saving, saved, updating, updated,
- * deleting, deleted).
+ * Model events: functions that run when a record is created, updated, saved or deleted.
+ * The ones ending in "ing" run before (returning false cancels), the ones ending in "ed" run after.
  *
  * @property-read array $attributes
  * @property-read array $original
@@ -20,10 +20,10 @@ namespace MUCRM\engine\eloquent\concerns;
 trait has_events
 {
     /**
-     * Fires a model event.
+     * Runs the functions registered for an event.
      *
      * @param string $event Event name.
-     * @return bool
+     * @return bool false when one of them cancelled the operation.
      */
     protected function fire_event(string $event): bool
     {
@@ -47,7 +47,7 @@ trait has_events
     }
 
     /**
-     * Registers a callback for a model event.
+     * Registers a function for an event of this model.
      *
      * @param string $event Event name.
      * @param callable $callback Callback to run.
@@ -60,7 +60,7 @@ trait has_events
     }
 
     /**
-     * Registers a 'creating' event.
+     * Runs before a new record is inserted. Returning false cancels the insert.
      *
      * @param callable $callback Callback.
      */
@@ -70,7 +70,7 @@ trait has_events
     }
 
     /**
-     * Registers a 'created' event.
+     * Runs after a new record is inserted.
      *
      * @param callable $callback Callback.
      */
@@ -80,7 +80,7 @@ trait has_events
     }
 
     /**
-     * Registers an 'updating' event.
+     * Runs before an existing record is updated. Returning false cancels the update.
      *
      * @param callable $callback Callback.
      */
@@ -90,7 +90,7 @@ trait has_events
     }
 
     /**
-     * Registers an 'updated' event.
+     * Runs after an existing record is updated.
      *
      * @param callable $callback Callback.
      */
@@ -100,7 +100,7 @@ trait has_events
     }
 
     /**
-     * Registers a 'saving' event.
+     * Runs before any save(), new or existing record. Returning false cancels it.
      *
      * @param callable $callback Callback.
      */
@@ -110,7 +110,7 @@ trait has_events
     }
 
     /**
-     * Registers a 'saved' event.
+     * Runs after any save(), new or existing record.
      *
      * @param callable $callback Callback.
      */
@@ -120,7 +120,7 @@ trait has_events
     }
 
     /**
-     * Registers a 'deleting' event.
+     * Runs before the record is deleted. Returning false cancels it.
      *
      * @param callable $callback Callback.
      */
@@ -130,7 +130,7 @@ trait has_events
     }
 
     /**
-     * Registers a 'deleted' event.
+     * Runs after the record is deleted.
      *
      * @param callable $callback Callback.
      */
@@ -140,10 +140,10 @@ trait has_events
     }
 
     /**
-     * Boots the class if it has not been booted yet.
+     * Prepares the model class the first time it is used.
      *
-     * Finds boot{TraitName}() methods on every trait the model uses and runs
-     * them once per class.
+     * Runs the boot{TraitName}() method of each trait of the model and then booted(), only once
+     * per class.
      */
     protected static function boot_if_not_booted()
     {
@@ -152,10 +152,10 @@ trait has_events
         if (!isset(static::$bootedModels[$class])) {
             static::$bootedModels[$class] = true;
 
-            // Boot every trait (boot{TraitName})
+            // Run boot{TraitName}() of each trait
             static::boot_traits();
 
-            // Custom model callback, when defined
+            // The model's own booted(), if it has one
             if (method_exists($class, 'booted')) {
                 $class::booted();
             }
@@ -163,10 +163,10 @@ trait has_events
     }
 
     /**
-     * Runs the boot{TraitName}() methods of every trait the model uses.
+     * Runs the boot{TraitName}() method of each trait of the model.
      *
-     * Walks the class traits recursively (including traits of traits) and calls
-     * any static method that follows the boot{TraitName} convention.
+     * Also looks at the traits used by other traits, and calls
+     * any static method with a name in this format.
      */
     protected static function boot_traits(): void
     {
@@ -183,10 +183,10 @@ trait has_events
     }
 
     /**
-     * Returns every trait used by a class, including traits of traits.
+     * Returns all the traits of a class, including the traits used by its traits.
      *
      * @param string $class Fully qualified class name.
-     * @return array List of trait FQCNs.
+     * @return array Full names of the traits.
      */
     protected static function class_uses_recursive(string $class): array
     {
@@ -202,10 +202,10 @@ trait has_events
     }
 
     /**
-     * Returns every trait used by a class or trait, recursively.
+     * Returns the traits used by a trait, and the ones that those use.
      *
      * @param string $trait Fully qualified class or trait name.
-     * @return array List of trait FQCNs.
+     * @return array Full names of the traits.
      */
     protected static function trait_uses_recursive(string $trait): array
     {

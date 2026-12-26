@@ -199,7 +199,6 @@ class s3_live_test extends TestCase
 
         $body   = (string) curl_exec($curl);
         $status = (int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
-        curl_close($curl);
 
         return [$status, $body, $headers];
     }

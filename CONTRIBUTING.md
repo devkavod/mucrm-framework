@@ -13,7 +13,7 @@ teste ou documentação: tudo é bem-vindo.
 
 ## Preparar o ambiente
 
-Requisitos: PHP 8.2 ou mais novo, Composer e Node.js 20.19+ (só para os testes de JS).
+Requisitos: PHP 8.1 ou mais novo, Composer e Node.js 20.19+ (só para os testes de JS).
 
 ```bash
 git clone https://github.com/SEU-USUARIO/mucrm-framework.git
@@ -23,9 +23,9 @@ composer test                        # testes de PHP
 node --test tests/js/*.test.mjs      # testes do runtime JS
 ```
 
-Os testes de banco real (`live_database`) só rodam com as variáveis
-`MUCRM_TEST_MYSQL_DSN` / `MUCRM_TEST_SQLSRV_DSN` (e `_USER` / `_PASS`). Use um banco
-descartável: eles criam tabelas `mucrm_t_*`. Sem elas, esses testes são pulados.
+Os testes com serviços reais (MySQL, PostgreSQL, SQL Server, Redis e S3) só rodam com as
+variáveis `MUCRM_TEST_*`; o [ci.yml](.github/workflows/ci.yml) mostra todas preenchidas. Use
+serviços descartáveis: os testes criam e apagam bancos `mucrm_t_*`. Sem elas, são pulados.
 
 Para testar sua mudança num projeto de verdade, aponte o `composer.json` do projeto para
 a sua cópia local:
@@ -52,7 +52,14 @@ entra com tudo verde e depois da revisão.
 
 - **Nomes em snake_case:** classes, métodos, funções e arquivos
   (`storage_url()`, `class about_command`, `about_command.php`). Siga o código ao redor.
-- **Comentários e mensagens em português**, curtos e diretos: diga o porquê, não o óbvio.
+- **Constantes em `UPPER_SNAKE_CASE`**. Bibliotecas externas e interfaces do PHP mantêm os
+  nomes delas; Vue, React e TypeScript seguem as convenções próprias.
+- **Comentários do motor (`engine/`) em inglês e mensagens para o usuário em português**,
+  curtos e diretos: diga o porquê, não o óbvio.
+- **Sintaxe do PHP 8.1**, a versão mínima: nada de `readonly class`, tipo `true` ou constante
+  em trait.
+- **SQL nos quatro bancos** (MySQL, MariaDB, PostgreSQL e SQL Server): o que muda entre eles
+  fica na gramática. No Redis, só comandos nativos, sem Lua.
 - **Código simples:** prefira o direto e legível a uma abstração esperta. Uma função faz
   uma coisa.
 - **Sem dependência nova** no `composer.json` sem combinar antes numa issue. O framework

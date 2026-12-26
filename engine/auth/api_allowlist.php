@@ -40,7 +40,7 @@ class api_allowlist
                 return true;
             }
 
-            // Literal IP
+            // A single IP (192.168.0.10)
             if (filter_var($rule, FILTER_VALIDATE_IP)) {
                 if (strcasecmp($ip, $rule) === 0) {
                     return true;
@@ -49,12 +49,12 @@ class api_allowlist
                 continue;
             }
 
-            // CIDR (for example 192.168.0.0/24)
+            // CIDR: a range of IPs (192.168.0.0/24 covers 192.168.0.0 to 192.168.0.255)
             if (str_contains($rule, '/') && $this->ip_in_cidr($ip, $rule)) {
                 return true;
             }
 
-            // Full origin (https://app.example.com)
+            // Origin: the address of a site, with http or https (https://app.example.com)
             if (str_starts_with($rule, 'http://') || str_starts_with($rule, 'https://')) {
                 $ruleOrigin = $this->normalize_origin($rule);
 
@@ -71,7 +71,7 @@ class api_allowlist
                 continue;
             }
 
-            // Domain / wildcard (example.com, *.example.com)
+            // Domain, with or without '*' (example.com, *.example.com)
             if ($this->hosts_match($hosts, $rule)) {
                 return true;
             }
@@ -81,7 +81,7 @@ class api_allowlist
     }
 
     /**
-     * Hosts taken from Origin and Referer.
+     * Hosts of the site that sent the request, read from the Origin and Referer headers.
      *
      * @return list<string>
      */
@@ -106,6 +106,7 @@ class api_allowlist
         return array_values(array_unique($hosts));
     }
 
+    /** Removes spaces and the final slash, so 'https://app.example.com/' and 'https://app.example.com' match. */
     protected function normalize_origin(string $origin): string
     {
         return rtrim(trim($origin), '/');
@@ -134,6 +135,7 @@ class api_allowlist
         return false;
     }
 
+    /** Whether one host matches the pattern ('*', '*.example.com', or an exact host). */
     protected function host_matches_pattern(string $host, string $pattern): bool
     {
         if ($pattern === '*') {
@@ -150,6 +152,7 @@ class api_allowlist
         return $host === $pattern;
     }
 
+    /** Whether the IP is inside the range ('192.168.0.0/24'). */
     protected function ip_in_cidr(string $ip, string $cidr): bool
     {
         $parts = explode('/', $cidr, 2);

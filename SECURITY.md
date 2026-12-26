@@ -35,8 +35,9 @@ Quem reportou recebe o crédito, se quiser.
 
 A regra:
 
-- Só a versão menor mais recente recebe correções (hoje, a 3.4). Atualizar de uma
-  versão menor para outra (3.3 → 3.4) nunca quebra o projeto: `composer update` basta.
+- Só a versão menor mais recente recebe correções. Atualizar de uma versão menor para
+  outra não quebra o projeto: `composer update` basta. A exceção é uma falha de segurança
+  que só se corrige mudando um comportamento; nesse caso, o CHANGELOG diz o que conferir.
 - Quando sair uma versão maior (4.0), a última 3.x continua recebendo correções de
   segurança por **12 meses**.
 - Mudanças que quebram o projeto só entram em versão maior, explicadas no CHANGELOG.

@@ -32,9 +32,11 @@ PHP;
         $this->assertSame(0, $code, $output);
 
         $handler = $this->read('app/http/web/handlers/auth_handler.php');
-        $this->assertStringContainsString("return \$this->view('auth.login')->title('Sign in');", $handler);
+        $this->assertStringContainsString("return \$this->view('auth.login')->title(__('auth.sign_in'));", $handler);
         $this->assertStringContainsString('login_data::validate()', $handler);
-        $this->assertStringContainsString('too_many_attempts', $handler);
+        // A tentativa é contada antes de conferir a senha.
+        $this->assertStringContainsString('$limiter->attempt($key, self::MAX_ATTEMPTS, 60)', $handler);
+        $this->assertLessThan(strpos($handler, 'auth::attempt('), strpos($handler, '$limiter->attempt('));
 
         $this->assertStringContainsString("'required|email|max:255|unique:users,email'", $this->read('app/http/data/register_data.php'));
         $this->assertStringContainsString("to('login.store')", $this->read('themes/default/auth/login.mucrm.php'));
@@ -73,7 +75,7 @@ PHP;
         }
 
         $password = $this->read('app/http/web/handlers/password_handler.php');
-        $this->assertStringContainsString("return \$this->view('auth.forgot_password')->title('Forgot password');", $password);
+        $this->assertStringContainsString("return \$this->view('auth.forgot_password')->title(__('auth.forgot_password'));", $password);
         $this->assertStringContainsString('password_reset::send_link(', $password);
         $this->assertStringContainsString('password_reset::reset(', $password);
         $this->assertStringContainsString('mailer::queue(', $password);
@@ -81,7 +83,7 @@ PHP;
         // A mesma mensagem com ou sem conta: o handler não olha o resultado do send_link.
         $this->assertStringNotContainsString("'unknown'", $password);
         $this->assertStringNotContainsString('$result = password_reset::send_link', $password);
-        $this->assertSame(1, substr_count($password, 'If there is an account with this email'));
+        $this->assertSame(1, substr_count($password, "__('auth.link_sent')"));
 
         $verification = $this->read('app/http/web/handlers/verification_handler.php');
         $this->assertStringContainsString('email_verification::verify($user, $hash)', $verification);
@@ -232,6 +234,116 @@ PHP;
         $this->assertStringContainsString('export default function ResetPassword({ token, email })', $this->read('themes/default/react/pages/auth/ResetPassword.jsx'));
         $this->assertStringContainsString('VerifyEmail.layout =', $this->read('themes/default/react/pages/auth/VerifyEmail.jsx'));
         $this->assertStringContainsString('const { flash } = usePage()', $this->read('themes/default/react/pages/auth/Login.jsx'));
+    }
+
+    /** Tudo o que o make:auth gera, nas três stacks. @return string */
+    private function everything(string $stack, string $entry): string
+    {
+        config::set('system.stack', $stack);
+        $this->put('routes/web.php', self::ROUTES);
+
+        if ($entry !== '') {
+            $this->put($entry, '');
+        }
+
+        [$code, $output] = $this->make();
+        $this->assertSame(0, $code, $output);
+
+        $text = '';
+
+        foreach (explode("\n", $output) as $line) {
+            if (str_starts_with($line, 'Created: ')) {
+                $text .= $this->read(substr($line, 9));
+            }
+        }
+
+        return $text;
+    }
+
+    /** @return array<string, array{0: string, 1: string}> */
+    public static function stacks(): array
+    {
+        return [
+            'php'      => ['php', ''],
+            'vue'      => ['vue', 'themes/default/vue/app.js'],
+            'react'    => ['react', 'themes/default/react/app.jsx'],
+            'react ts' => ['react', 'themes/default/react/app.tsx'],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('stacks')]
+    public function test_every_text_comes_from_the_language_files(string $stack, string $entry): void
+    {
+        $text = $this->everything($stack, $entry);
+
+        preg_match_all("/\\bt\\('(auth\\.[a-z_.]+)'|__\\('(auth\\.[a-z_.]+)'/", $text, $found);
+        $keys = array_unique(array_filter(array_merge($found[1], $found[2])));
+        $this->assertGreaterThan(40, count($keys));
+
+        foreach (['en', 'pt_BR'] as $locale) {
+            $lines = require dirname(__DIR__, 2) . "/engine/lang/{$locale}/auth.php";
+
+            foreach ($keys as $key) {
+                $value = $lines;
+
+                foreach (explode('.', substr($key, 5)) as $part) {
+                    $value = $value[$part] ?? null;
+                }
+
+                $this->assertIsString($value, "{$key} falta em engine/lang/{$locale}/auth.php");
+            }
+        }
+
+        // Nenhum texto fixo sobrou nas páginas nem nos handlers.
+        foreach (['>Sair<', '>Sign in<', '>Create account<', '>Email<', "'Email'", 'We sent', 'Enter your', 'Too many attempts'] as $fixed) {
+            $this->assertStringNotContainsString($fixed, $text);
+        }
+    }
+
+    public function test_language_files_have_the_same_keys(): void
+    {
+        $keys = static function (array $lines, string $prefix = '') use (&$keys): array {
+            $all = [];
+
+            foreach ($lines as $key => $value) {
+                $all = array_merge($all, is_array($value) ? $keys($value, "{$prefix}{$key}.") : [$prefix . $key]);
+            }
+
+            return $all;
+        };
+
+        $root = dirname(__DIR__, 2) . '/engine/lang/';
+        $this->assertSame($keys(require $root . 'en/auth.php'), $keys(require $root . 'pt_BR/auth.php'));
+    }
+
+    public function test_vue_and_react_pages_have_one_main_and_a_visible_button(): void
+    {
+        foreach (['vue' => 'themes/default/vue/app.js', 'react' => 'themes/default/react/app.jsx'] as $stack => $entry) {
+            $text = $this->everything($stack, $entry);
+
+            // O <main> já é do AppLayout, que tem fundo quase preto.
+            $this->assertStringNotContainsString('<main', $text);
+            $this->assertStringNotContainsString('</main', $text);
+            $this->assertStringNotContainsString('bg-black', $text);
+            $this->assertSame(5, preg_match_all('/<button [^>]*bg-blue-600/', $text));
+
+            foreach (['app/http/web/handlers', 'app/http/data', 'app/shared/mailers', 'database/migrations'] as $folder) {
+                array_map('unlink', glob(base_path($folder) . '/*.php') ?: []);
+            }
+
+            array_map('unlink', glob(base_path('themes/default/emails/auth/*')) ?: []);
+        }
+    }
+
+    public function test_react_with_typescript_types_the_layout_parameter(): void
+    {
+        $this->everything('react', 'themes/default/react/app.tsx');
+
+        foreach (['Login', 'Register', 'ForgotPassword', 'ResetPassword', 'VerifyEmail'] as $page) {
+            $code = $this->read("themes/default/react/pages/auth/{$page}.tsx");
+            $this->assertStringStartsWith("import type { ReactNode } from 'react'\n", $code);
+            $this->assertStringContainsString("{$page}.layout = (page: ReactNode) => <AppLayout>", $code);
+        }
     }
 
     private function assert_php_lint(string $relative): void

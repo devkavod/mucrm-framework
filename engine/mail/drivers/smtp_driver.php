@@ -19,6 +19,7 @@ final class smtp_driver implements mail_driver
     {
     }
 
+    /** Connects to the SMTP server and sends the message. */
     public function send(message $message): void
     {
         $mailer = self::compose($message);
@@ -48,8 +49,8 @@ final class smtp_driver implements mail_driver
     }
 
     /**
-     * PHPMailer with the message composed (no transport). Also used to build the
-     * MIME for the SES HTTP driver.
+     * PHPMailer with the message filled in, but not sent. http_driver uses it to get the email text
+     * (MIME) for SES.
      */
     public static function compose(message $message): PHPMailer
     {

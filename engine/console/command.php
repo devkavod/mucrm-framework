@@ -3,7 +3,7 @@
 namespace MUCRM\engine\console;
 
 /**
- * Base for app commands on the CLI (app/console/commands and app/modules/{module}/commands).
+ * Base for the commands you create for php mucrm (app/console/commands and app/modules/{module}/commands).
  *
  *   class import_customers_command extends command
  *   {
@@ -42,7 +42,7 @@ abstract class command
     public const SUCCESS = 0;
     public const FAILURE = 1;
 
-    /** A bad argument or option (the usage is shown). */
+    /** Exit code for a wrong argument or option (the usage is shown). */
     public const INVALID = 2;
 
     /** CLI name: lowercase letters, numbers and '-', in groups separated by ':' (customers:import). */
@@ -57,10 +57,10 @@ abstract class command
     /** @var array<string, string> option => description; '=' at the end of the name = takes a value. */
     protected array $options = [];
 
-    /** @var array<string, string|null> */
+    /** @var array<string, string|null> argument => value given */
     private array $argumentValues = [];
 
-    /** @var array<string, string|bool|null> */
+    /** @var array<string, string|bool|null> option => value given */
     private array $optionValues = [];
 
     private ?output $out = null;
@@ -69,7 +69,7 @@ abstract class command
     abstract public function handle(): int;
 
     /**
-     * Optional cron ('0 2 * * *', '@daily'): cron:run puts the command on the queue at that
+     * When to run by itself ('0 2 * * *', '@daily'): cron:run puts the command on the queue at that
      * time. null = only runs when called.
      */
     public function schedule(): ?string
@@ -87,11 +87,21 @@ abstract class command
         return [];
     }
 
+    /**
+     * Time limit, in seconds, when the command runs from the schedule. 0 = no limit.
+     */
+    public function scheduled_timeout(): int
+    {
+        return 0;
+    }
+
+    /** Returns the command name. */
     public function name(): string
     {
         return $this->name;
     }
 
+    /** Returns the command description. */
     public function description(): string
     {
         return $this->description;
@@ -127,9 +137,9 @@ abstract class command
         return $this->handle();
     }
 
-    // Inside handle()
+    // To use inside handle()
 
-    /** Argument value (null if optional and not given). */
+    /** Returns the value of an argument (null if it is optional and was not given). */
     public function argument(string $name): ?string
     {
         if (!array_key_exists($name, $this->argumentValues)) {
@@ -139,14 +149,19 @@ abstract class command
         return $this->argumentValues[$name];
     }
 
-    /** @return array<string, string|null> */
+    /**
+     * Returns all the arguments: name => value.
+     *
+     * @return array<string, string|null>
+     */
     public function arguments(): array
     {
         return $this->argumentValues;
     }
 
     /**
-     * Option without a value: true/false. Option with a value ('limit='): the text or null.
+     * Returns the value of an option. Without a value (--dry-run): true or false. With a value
+     * ('limit='): the text, or null when it was not given.
      */
     public function option(string $name): string|bool|null
     {
@@ -157,24 +172,30 @@ abstract class command
         return $this->optionValues[$name];
     }
 
-    /** @return array<string, string|bool|null> */
+    /**
+     * Returns all the options: name => value.
+     *
+     * @return array<string, string|bool|null>
+     */
     public function options(): array
     {
         return $this->optionValues;
     }
 
+    /** Prints a line. */
     public function line(string $text = ''): void
     {
         $this->output()->line($text);
     }
 
+    /** Prints an error line. */
     public function error(string $text): void
     {
         $this->output()->error($text);
     }
 
     /**
-     * A simple table, aligned by column.
+     * Prints a table with aligned columns.
      *
      * @param list<string>             $headers
      * @param list<array<int, mixed>>  $rows
@@ -222,7 +243,7 @@ abstract class command
     }
 
     /**
-     * Usage line: "php mucrm customers:import <file> [<month>] [--dry-run] [--limit=]".
+     * Returns the usage line: "php mucrm customers:import <file> [<month>] [--dry-run] [--limit=]".
      */
     public function synopsis(): string
     {
@@ -275,7 +296,7 @@ abstract class command
     }
 
     /**
-     * Splits arguments and options; returns the error as text or null.
+     * Separates the arguments from the options. Returns the error message, or null when all is right.
      *
      * @param list<string> $words
      */
@@ -352,13 +373,21 @@ abstract class command
         return null;
     }
 
-    /** @return array{0: string, 1: bool} name and whether it is optional */
+    /**
+     * Reads 'month?' from $arguments.
+     *
+     * @return array{0: string, 1: bool} name and whether it is optional
+     */
     private static function argument_spec(string $declared): array
     {
         return str_ends_with($declared, '?') ? [substr($declared, 0, -1), true] : [$declared, false];
     }
 
-    /** @return array{0: string, 1: bool} name and whether it takes a value */
+    /**
+     * Reads 'limit=' from $options.
+     *
+     * @return array{0: string, 1: bool} name and whether it takes a value
+     */
     private static function option_spec(string $declared): array
     {
         return str_ends_with($declared, '=') ? [substr($declared, 0, -1), true] : [$declared, false];

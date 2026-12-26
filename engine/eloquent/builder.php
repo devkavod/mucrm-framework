@@ -8,14 +8,20 @@ use PDO;
 use stdClass;
 
 /**
- * Eloquent SQL query builder.
+ * Builds and runs SQL queries.
  *
- * The builder is the engine behind the ORM. It offers a fluent
- * interface for building complex SQL safely, in an object-oriented way.
- * It supports joins, eager loading, pagination, aggregates, and subqueries.
+ * The models use this class for everything they ask the database. Each method adds a piece
+ * to the query (where, join, order_by...) and get(), first() or count() run it.
+ * It also does pagination, sums and averages, subqueries, and loads relations.
  */
 class builder
 {
+    /** Name of the conditions that a relation adds to get only the rows of one parent (see mark_parent_link()). */
+    public const PARENT_LINK = 'mucrm:parent';
+
+    /** Start of the names given to the pivot (middle table) columns read by with_pivot(). */
+    public const PIVOT_PREFIX = 'mucrm_pivot_';
+
     use builds_queries;
     use decorates_results;
     use sanitize_identifier;
@@ -55,13 +61,13 @@ class builder
     protected $wheres = [];
 
     /**
-     * Query parameters
+     * Values that go in place of each ? of the WHERE
      * @var array
      */
     protected $bindings = [];
 
     /**
-     * Bindings of SELECT expressions (select_raw) — they come before the wheres in PDO.
+     * Values of the ? in select_raw(). They are sent first, because the SELECT comes before the WHERE.
      */
     protected array $selectBindings = [];
 
@@ -72,7 +78,7 @@ class builder
     protected $joins = [];
 
     /**
-     * JOIN bindings (join_raw / left_join_raw). In SQL the JOINs sit between
+     * Values of the ? in join_raw() and left_join_raw(). In the SQL the JOINs are between
      * the SELECT and the WHERE, so these values go between selectBindings and bindings.
      */
     protected array $joinBindings = [];
@@ -84,34 +90,34 @@ class builder
     protected $order = "";
 
     /**
-     * Agrupamento
+     * GROUP BY of the query
      * @var string
      */
     protected $group = "";
 
     /**
-     * HAVING conditions: each item has 'sql' (with ? in place of the values) and 'boolean' (AND/OR).
+     * HAVING conditions (filters applied after the GROUP BY): each item has 'sql' (with ? in place of the values) and 'boolean' (AND/OR).
      */
     protected array $havings = [];
 
     /**
-     * HAVING bindings. In SQL HAVING comes after WHERE, so these values
-     * go after the WHERE bindings.
+     * Values of the ? in the HAVING. In the SQL it comes after the WHERE, so these values
+     * go after the WHERE ones.
      */
     protected array $havingBindings = [];
 
     /**
-     * SELECT DISTINCT.
+     * true for SELECT DISTINCT (no repeated rows).
      */
     protected bool $distinct = false;
 
     /**
-     * Row limit
+     * Maximum number of rows (LIMIT)
      */
     protected ?int $limit = null;
 
     /**
-     * Row offset
+     * How many rows to skip (OFFSET)
      */
     protected ?int $offset = null;
 
@@ -128,7 +134,7 @@ class builder
     protected $with = [];
 
     /**
-     * Relation counts
+     * Relations to count (with_count)
      * @var array
      */
     protected $withCounts = [];
@@ -140,15 +146,18 @@ class builder
     protected $allowedColumns = [];
 
     /**
-     * Whether the query should take a pessimistic lock (SELECT ... FOR UPDATE).
+     * true to lock the rows that are read until the transaction ends (SELECT ... FOR UPDATE).
      */
     public bool $useLock = false;
 
     /**
-     * Soft-delete column (e.g. 'deleted_at') when the model uses soft_deletes.
-     * null = the table has no soft delete.
+     * Column that marks a row as deleted without removing it (e.g. 'deleted_at'), when the model
+     * uses soft_deletes. null = the rows are really removed.
      */
     protected ?string $softDeleteColumn = null;
+
+    /** true after with_pivot(): the pivot columns leave the row and go to $model->pivot. */
+    protected bool $readsPivot = false;
 
     /**
      * Which rows the query sees: 'active' (only those not deleted),
@@ -157,24 +166,24 @@ class builder
     protected string $softDeleteMode = 'active';
 
     /**
-     * true during force_delete(): destroy() runs DELETE even with soft delete.
+     * true during force_delete(): destroy() really removes the row, even with soft delete.
      */
     protected bool $forceDeleting = false;
 
     /**
-     * SQL grammar
+     * Object that writes the SQL in the way of the current database
      * @var \MUCRM\engine\eloquent\query\grammar
      */
     protected $grammar;
 
     /**
-     * Query builder constructor.
+     * Creates the query builder.
      *
      * Starts a new query builder for one table.
      *
      * @param PDO|mixed $db The database connection (PDO).
      * @param string $table The query's main table.
-     * @param string $modelClass The model class instantiated when hydrating results.
+     * @param string $modelClass The model class created for each row of the result.
      */
     public function __construct($db, string $table, string $modelClass = stdClass::class)
     {
@@ -185,11 +194,11 @@ class builder
     }
 
     /**
-     * Picks the SQL grammar for the active PDO driver.
+     * Chooses the SQL grammar (what writes the SQL) for the connection's driver.
      */
     protected function resolve_grammar($db): \MUCRM\engine\eloquent\query\grammar
     {
-        // A raw PDO, a named-connection proxy (it knows its own driver), or the default.
+        // The driver comes from the PDO, from the proxy of a named connection, or from the default connection.
         $driver = match (true) {
             $db instanceof PDO                    => $db->getAttribute(PDO::ATTR_DRIVER_NAME),
             method_exists($db, 'driver_name')     => $db->driver_name(),
@@ -211,8 +220,8 @@ class builder
      */
     public function table(string $table): builder
     {
-        // Another table (a belongs_to_many pivot, for example) has neither the soft-delete
-        // column nor the model's global-scope columns.
+        // Another table (a belongs_to_many pivot, for example) does not have the soft-delete
+        // column or the columns used by the model's global scopes.
         if ($table !== $this->table) {
             $this->softDeleteColumn = null;
             $this->remove_global_scopes(null);
@@ -234,7 +243,7 @@ class builder
     }
 
     /**
-     * Returns a new model instance.
+     * Returns a new, empty instance of the model.
      * @return model
      */
     public function get_model(): model
@@ -243,7 +252,7 @@ class builder
     }
 
     /**
-     * Returns the FQCN of the model attached to this builder.
+     * Returns the full class name of the model used by this query.
      *
      * @return string
      */
@@ -253,7 +262,7 @@ class builder
     }
 
     /**
-     * Returns the registered JOINs.
+     * Returns the JOINs of the query.
      * @return array
      */
     public function get_joins(): array
@@ -262,7 +271,7 @@ class builder
     }
 
     /**
-     * Returns the registered GROUP BY clause.
+     * Returns the GROUP BY of the query.
      * @return string
      */
     public function get_group(): string
@@ -271,7 +280,7 @@ class builder
     }
 
     /**
-     * Returns the registered HAVING conditions.
+     * Returns the HAVING conditions.
      * @return array<int, array{sql: string, boolean: string}>
      */
     public function get_havings(): array
@@ -288,7 +297,7 @@ class builder
     }
 
     /**
-     * Returns the registered ORDER BY clause.
+     * Returns the ORDER BY of the query.
      * @return string
      */
     public function get_order(): string
@@ -297,7 +306,7 @@ class builder
     }
 
     /**
-     * Returns the registered WHERE conditions.
+     * Returns the WHERE conditions.
      * @return array
      */
     public function get_wheres(): array
@@ -306,7 +315,7 @@ class builder
     }
 
     /**
-     * Returns the columns registered for the SELECT.
+     * Returns the columns of the SELECT.
      * @return array
      */
     public function get_columns(): array
@@ -333,9 +342,8 @@ class builder
     }
 
     /**
-     * Clones the current query builder.
-     * Handy for keeping a query's WHERE conditions and running it
-     * for counts or pagination without changing the original query.
+     * Returns a copy of this query. Useful to count or paginate with the same
+     * WHERE conditions without changing the original query.
      *
      * @return builder The cloned builder.
      */
@@ -345,12 +353,60 @@ class builder
     }
 
     /**
-     * Applies a pessimistic lock to the query (SELECT ... FOR UPDATE / WITH UPDLOCK).
+     * Runs $callback in a transaction of this query's connection or, when one is
+     * already open, in a savepoint (a point to go back to inside it).
      *
-     * Use it inside a transaction (DB::transaction) so the
-     * row stays locked until COMMIT or ROLLBACK.
+     * @internal
+     */
+    public function run_in_transaction(callable $callback): mixed
+    {
+        if ($this->db instanceof \MUCRM\engine\database\connection_proxy) {
+            return $this->db->transaction($callback);
+        }
+
+        // A plain PDO (used in unit tests) does not know how to open savepoints.
+        if ($this->db->inTransaction()) {
+            return $callback();
+        }
+
+        $this->db->beginTransaction();
+
+        try {
+            $result = $callback();
+            $this->db->commit();
+
+            return $result;
+        } catch (\Throwable $e) {
+            $this->db->rollBack();
+
+            throw $e;
+        }
+    }
+
+    /**
+     * Adds the pivot columns to the SELECT (belongs_to_many::with_pivot()).
      *
-     * Exemplo:
+     * @internal
+     */
+    public function select_pivot(string $table, array $columns): static
+    {
+        foreach ($columns as $column) {
+            $this->columns[] = $this->sanitize_identifier("{$table}.{$column} as " . self::PIVOT_PREFIX . $column);
+        }
+
+        $this->columns    = array_values(array_unique($this->columns));
+        $this->readsPivot = true;
+
+        return $this;
+    }
+
+    /**
+     * Locks the rows that are read, so other transactions wait to change them (SELECT ... FOR UPDATE / WITH UPDLOCK).
+     *
+     * Use it inside a transaction (DB::transaction): the rows stay locked until the end of it
+     * (COMMIT or ROLLBACK).
+     *
+     * Example:
      *   DB::transaction(function () {
      *       $order = donation::where('id', $id)->lock_for_update()->first();
      *       $order->update(['status' => 'approved']);
@@ -372,7 +428,7 @@ class builder
     }
 
     /**
-     * Resets the query's WHERE conditions and bindings for an isolated run (eager loading).
+     * Clears the WHERE conditions and their values, to run the relation's query for several parents at once.
      *
      * @return $this
      */
@@ -382,15 +438,15 @@ class builder
         $this->bindings       = [];
         $this->selectBindings = [];
 
-        // Global scopes come back: the relation clears the conditions, not the company scope.
+        // The global scopes come back: only the relation's conditions are cleared, not the company filter.
         $this->apply_global_scopes();
 
         return $this;
     }
 
     /**
-     * Turns soft delete on for this query. Called by a model that uses the soft_deletes trait;
-     * from here, SELECT, COUNT, UPDATE, and DELETE skip the deleted rows.
+     * Turns on soft delete for this query (deleted rows are only marked). Called by a model that uses
+     * soft_deletes: from here on, SELECT, COUNT, UPDATE, and DELETE ignore the deleted rows.
      */
     public function use_soft_deletes(string $column = 'deleted_at'): static
     {
@@ -400,7 +456,7 @@ class builder
     }
 
     /**
-     * Includes soft-deleted rows in the result.
+     * Also returns the rows marked as deleted.
      *
      *   product::with_deleted()->where('name', 'Mesa')->get();
      */
@@ -412,7 +468,7 @@ class builder
     }
 
     /**
-     * Returns only the soft-deleted rows: the trash.
+     * Returns only the rows marked as deleted (the trash).
      *
      *   product::only_deleted()->order_by('deleted_at', 'DESC')->get();
      */
@@ -424,8 +480,8 @@ class builder
     }
 
     /**
-     * The soft-delete SQL that goes into the WHERE (no bindings), or '' when
-     * the query does not use soft delete or asked for with_deleted().
+     * The SQL condition that hides the deleted rows, or '' when
+     * the query does not use soft delete or with_deleted() was called.
      */
     public function soft_delete_condition(): string
     {
@@ -433,14 +489,14 @@ class builder
             return '';
         }
 
-        // Qualified with the table: still correct when the query has a JOIN.
+        // With the table name in front, the column is still found when the query has a JOIN.
         $column = $this->sanitize_identifier($this->table . '.' . $this->softDeleteColumn);
 
         return $this->softDeleteMode === 'only' ? "{$column} IS NOT NULL" : "{$column} IS NULL";
     }
 
     /**
-     * Undoes the soft delete of the query's rows (deleted_at goes back to NULL).
+     * Brings back the rows marked as deleted (deleted_at goes back to NULL).
      *
      *   product::only_deleted()->where('category_id', 3)->restore();
      */
@@ -456,7 +512,7 @@ class builder
     }
 
     /**
-     * Really deletes (DELETE), even on a table with soft delete.
+     * Really removes the rows (DELETE), even on a table with soft delete.
      *
      *   product::only_deleted()->where('deleted_at', '<', '2026-01-01')->force_delete();
      */
@@ -472,7 +528,7 @@ class builder
     }
 
     /**
-     * Whether this query uses soft delete.
+     * Does this query use soft delete?
      */
     public function uses_soft_deletes(): bool
     {
@@ -480,7 +536,7 @@ class builder
     }
 
     /**
-     * Makes sure the method is only used on a model with soft delete.
+     * Throws an error if the model does not use soft delete.
      */
     protected function require_soft_deletes(string $method): void
     {

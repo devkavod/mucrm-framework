@@ -4,11 +4,12 @@ namespace MUCRM\engine\inertia;
 
 use MUCRM\engine\http\responsable;
 use MUCRM\engine\inertia\props\{always_prop, defer_prop, ignore_first_load, prop};
+use MUCRM\engine\support\{stack, vite};
 use MUCRM\engine\template\view;
 
 /**
- * Inertia page: builds the protocol page object and sends HTML (first visit)
- * or JSON (visits with X-Inertia).
+ * An Inertia page: sends HTML on the first visit and JSON on the next ones (requests with the
+ * X-Inertia header).
  *
  *   return inertia('users/Index', ['users' => $users])
  *       ->with('filters', $filters)
@@ -25,6 +26,12 @@ final class response implements responsable
     private bool $clear_history = false;
 
     private ?bool $encrypt_history = null;
+
+    /** Theme this page belongs to, when it is not the one in APP_THEME. */
+    private ?string $theme = null;
+
+    /** Main JavaScript file of that theme. */
+    private ?string $entry = null;
 
     /** @param array<string, mixed> $props */
     public function __construct(
@@ -67,6 +74,7 @@ final class response implements responsable
         return $this;
     }
 
+    /** Uses another root view only for this page. */
     public function root_view(string $view): self
     {
         $this->root_view = $view;
@@ -74,6 +82,26 @@ final class response implements responsable
         return $this;
     }
 
+    /**
+     * Opens the page with the JavaScript of another theme: 'dashboard' uses themes/dashboard/vue/app.js
+     * (or react/app.jsx), and also themes/dashboard/app.mucrm.php when it exists.
+     *
+     * The handler's $layout already does this: 'dashboard._layouts.app' opens the dashboard theme.
+     * The theme may use another stack: a panel in React and the site in Vue. Nothing changes when that
+     * theme has no Vue or React, or when it is already the one in use.
+     */
+    public function theme(string $theme): self
+    {
+        $entry = vite::entry_of([$theme]) ?? stack::entry_in([$theme])[1] ?? null;
+        $other = $entry !== null && $entry !== vite::entry_of(view::theme_stack());
+
+        $this->theme = $other ? $theme : null;
+        $this->entry = $other ? $entry : null;
+
+        return $this;
+    }
+
+    /** Makes the browser delete the encrypted history when it receives this page. */
     public function clear_history(): self
     {
         $this->clear_history = true;
@@ -81,6 +109,7 @@ final class response implements responsable
         return $this;
     }
 
+    /** Keeps this page encrypted in the browser history, so it cannot be read after the logout. */
     public function encrypt_history(bool $encrypt = true): self
     {
         $this->encrypt_history = $encrypt;
@@ -88,13 +117,14 @@ final class response implements responsable
         return $this;
     }
 
+    /** Name of the page ('users/Index'). */
     public function component(): string
     {
         return $this->component;
     }
 
     /**
-     * Inertia protocol page object for this request.
+     * The page data in the format the Inertia browser code expects.
      *
      * @param array<string, mixed>|null $server Defaults to $_SERVER.
      * @return array<string, mixed>
@@ -112,7 +142,7 @@ final class response implements responsable
             'component'      => $this->component,
             'props'          => [],
             'url'            => self::request_uri($server),
-            'version'        => $this->manager->get_version(),
+            'version'        => $this->version(),
             'clearHistory'   => $this->clear_history || $this->manager->pull_clear_history(),
             'encryptHistory' => $this->encrypt_history ?? false,
             'flash'          => $this->manager->pull_flash(),
@@ -138,10 +168,12 @@ final class response implements responsable
         return $page;
     }
 
+    /** Sends the page, as HTML or as JSON. */
     public function send(): void
     {
-        // Assets changed since the client loaded: it reloads the whole page.
-        if ($this->manager->version_conflict()) {
+        // The build files changed after the browser loaded the page, or the page is from another theme,
+        // with other JavaScript: the browser reloads the whole page.
+        if ($this->manager->version_conflict(null, $this->version())) {
             $this->manager->location(manager::full_url());
         }
 
@@ -149,7 +181,8 @@ final class response implements responsable
 
         if (!\MUCRM\engine\http\headers::sent()) {
             \MUCRM\engine\http\status::send(200);
-            \MUCRM\engine\http\headers::set('Vary: X-Inertia');
+            // Add to the Vary header (CORS may have written Vary: Origin) instead of replacing it.
+            \MUCRM\engine\http\headers::set('Vary: X-Inertia', false);
         }
 
         if (manager::is_inertia_request()) {
@@ -171,7 +204,7 @@ final class response implements responsable
     }
 
     /**
-     * Empty props and flash become {} in JSON (the client expects objects).
+     * Empty props and flash become {} in the JSON, not [], because the browser expects objects.
      *
      * @param array<string, mixed> $page
      * @return array<string, mixed>
@@ -191,15 +224,33 @@ final class response implements responsable
     private function render_root_view(array $page): string
     {
         $this->manager->set_page($page);
+        vite::use_entry($this->entry);
 
         try {
-            return view::render($this->root_view, array_merge($this->view_data, ['page' => $page]));
+            return view::render($this->root_view_file(), array_merge($this->view_data, ['page' => $page]));
         } finally {
+            vite::use_entry(null);
             $this->manager->set_page(null);
         }
     }
 
-    /** @param array<string, mixed> $server */
+    /** The root view: the one in the theme of this page, or the usual one when that theme has none. */
+    private function root_view_file(): string
+    {
+        $file = base_path('themes/' . $this->theme . '/' . str_replace('.', '/', $this->root_view) . '.mucrm.php');
+
+        return $this->theme !== null && is_file($file) ? $file : $this->root_view;
+    }
+
+    /** Version of the build files, plus the theme: each theme has its own JavaScript. */
+    private function version(): string
+    {
+        $version = $this->manager->get_version();
+
+        return $this->theme === null ? $version : $version . '-' . $this->theme;
+    }
+
+    /** Did the page ask for only some props? */
     private function is_partial(array $server): bool
     {
         return manager::is_inertia_request($server)
@@ -207,6 +258,9 @@ final class response implements responsable
     }
 
     /**
+     * Keeps only the props the page asked for. A dot goes inside a prop: only 'auth.user' sends
+     * { auth: { user } }, and except 'auth.user' sends auth without the user.
+     *
      * @param array<string, mixed> $props
      * @param list<string>         $only
      * @param list<string>         $except
@@ -216,8 +270,29 @@ final class response implements responsable
     {
         $filtered = $only !== [] ? array_intersect_key($props, array_flip($only)) : $props;
 
+        foreach ($only as $key) {
+            $top = explode('.', $key)[0];
+
+            // The whole prop was asked for, or there is no such prop.
+            if ($top === $key || in_array($top, $only, true) || !array_key_exists($top, $props)) {
+                continue;
+            }
+
+            $value = [$top => $this->resolve([$props[$top]])[0]];
+
+            if (array_has($value, $key)) {
+                array_set($filtered, $key, array_get($value, $key));
+            }
+        }
+
         foreach ($except as $key) {
-            unset($filtered[$key]);
+            $top = explode('.', $key)[0];
+
+            if ($top !== $key && array_key_exists($top, $filtered)) {
+                $filtered[$top] = $this->resolve([$filtered[$top]])[0];
+            }
+
+            $filtered = array_except($filtered, $key);
         }
 
         foreach ($props as $key => $value) {
@@ -230,7 +305,7 @@ final class response implements responsable
     }
 
     /**
-     * deferredProps: { group: [props] }.
+     * Names of the props to load after the page appears: { group: [props] }.
      *
      * @param array<string, mixed> $props
      * @return array<string, list<string>>
@@ -249,7 +324,8 @@ final class response implements responsable
     }
 
     /**
-     * mergeProps and deepMergeProps; X-Inertia-Reset drops the prop from the merge.
+     * Names of the props the browser adds to what it has (mergeProps and deepMergeProps). A name in
+     * the X-Inertia-Reset header is replaced instead.
      *
      * @param array<string, mixed> $props
      * @param list<string>         $reset
@@ -284,7 +360,7 @@ final class response implements responsable
     }
 
     /**
-     * Runs closures and special props, including inside arrays.
+     * Runs the closures and special props, also inside arrays, and returns the final values.
      *
      * @param array<array-key, mixed> $props
      * @return array<array-key, mixed>
@@ -313,8 +389,8 @@ final class response implements responsable
     }
 
     /**
-     * With X-Inertia-Error-Bag, errors nest under the bag name
-     * (useForm('login', {...}) → errors.login.email).
+     * With the X-Inertia-Error-Bag header, the errors go inside that name, so two forms on the same
+     * page do not mix their errors (useForm('login', {...}) → errors.login.email).
      *
      * @param array<string, mixed> $props
      * @param array<string, mixed> $server

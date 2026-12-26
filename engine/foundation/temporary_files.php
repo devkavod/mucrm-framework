@@ -9,12 +9,12 @@ use MUCRM\engine\support\url_manager;
 use MUCRM\engine\support\url_signer;
 
 /**
- * Serves storage::temporary_url() links for local disks:
+ * Opens the links created by storage::temporary_url() for files on this server's disks:
  *
  *   GET /_files/{disk}/{path}?expires=...&signature=...[&download=name.pdf]
  *
- * The kernel calls this before the router. Bad signature or expired link: 403.
- * S3 disks do not come through here (the link goes straight to the pre-signed bucket).
+ * The kernel calls this before the router. Wrong signature or expired link: 403.
+ * Files on S3 do not come through here: their link goes straight to S3.
  */
 final class temporary_files
 {
@@ -64,12 +64,12 @@ final class temporary_files
             return [405, null];
         }
 
-        // The signature is checked before the disk: a tampered link does not reveal whether the file exists.
+        // Check the signature before the disk: a changed link must not reveal whether the file exists.
         if (url_signer::check_request($server, $now) !== true) {
             return [403, null];
         }
 
-        // Raw path (not decoded yet), so each segment is decoded only once.
+        // Path as the browser sent it: each part is decoded only once, below.
         $raw  = (string) parse_url((string) ($server['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
         $base = url_manager::base_path($server);
 
@@ -105,7 +105,7 @@ final class temporary_files
         $download = isset($query['download']) && is_string($query['download']) ? $query['download'] : '';
         $name     = $download !== '' ? $download : basename($file);
 
-        // User-uploaded HTML, SVG, and XML do not open on the site domain (XSS): they download.
+        // HTML, SVG and XML sent by users could run scripts on the site (XSS): download, never open.
         $mime   = file_response::mime_for(basename($file), $absolute);
         $inline = $download === '' && !preg_match('~^(text/html|application/xhtml\+xml|image/svg\+xml|text/xml|application/xml)~', $mime);
 

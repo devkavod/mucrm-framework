@@ -63,6 +63,49 @@ class publish_inertia_test extends console_case
         $this->assertSame(0, $status);
     }
 
+    /** @return array<string, array{0: string, 1: string}> */
+    public static function home_lines(): array
+    {
+        return [
+            'skeleton atual'   => ["__('app.welcome')", "\r\n"],
+            'skeleton antigo'  => ["'Bem-vindo ao MUCRM'", "\n"],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('home_lines')]
+    public function test_untouched_home_shows_the_welcome_page(string $title, string $eol): void
+    {
+        $file = 'app/http/web/handlers/home_handler.php';
+        $home = "<?php\n\nclass home_handler\n{\n    public function index()\n    {\n        return \$this->view('home')->title({$title});\n    }\n}\n";
+        $this->put('config/system.php', self::SYSTEM);
+        $this->put($file, str_replace("\n", $eol, $home));
+
+        [$code, $output] = $this->publish('vue');
+
+        $this->assertSame(0, $code, $output);
+        $this->assertStringContainsString("updated  {$file}", $output);
+
+        $new = $this->read($file);
+        $this->assertStringContainsString("\$this->title({$title});{$eol}{$eol}        return inertia('Welcome', [{$eol}            'framework' =>", $new);
+        $this->assertStringNotContainsString("view('home')", $new);
+        $this->assertSame(substr_count($new, "\n"), substr_count($new, $eol), 'a quebra de linha do arquivo continua');
+
+        exec('php -l ' . escapeshellarg(base_path($file)), $lint, $status);
+        $this->assertSame(0, $status);
+    }
+
+    public function test_changed_home_is_not_touched(): void
+    {
+        $home = "<?php\nreturn \$this->view('home', ['lojas' => 3])->title(__('app.welcome'));\n";
+        $this->put('config/system.php', self::SYSTEM);
+        $this->put('app/http/web/handlers/home_handler.php', $home);
+
+        [, $output] = $this->publish('react');
+
+        $this->assertSame($home, $this->read('app/http/web/handlers/home_handler.php'));
+        $this->assertStringNotContainsString('home_handler', $output);
+    }
+
     public function test_existing_package_json_is_not_touched(): void
     {
         $this->put('config/system.php', self::SYSTEM);

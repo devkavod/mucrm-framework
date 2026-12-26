@@ -3,11 +3,11 @@
 namespace MUCRM\engine\http\web;
 
 /**
- * Immutable HTTP request (GET, POST, SERVER, and FILES).
+ * HTTP request (GET, POST, SERVER, and FILES). Its data does not change after it is created.
  *
- * Part of the small http\web stack (router, request, response, and dispatcher).
+ * Part of the small http\web group of classes (router, request, response, and dispatcher).
  * Application routing uses MUCRM\engine\router (the uri facade); request and response
- * from this stack are what the module() helper uses when calling module handlers.
+ * from this group are what the module() helper uses when calling module handlers.
  */
 final class request
 {
@@ -26,7 +26,7 @@ final class request
     }
 
     /**
-     * Builds the request from the superglobals. The POST _method field replaces
+     * Builds the request from $_GET, $_POST, $_SERVER and $_FILES. The POST _method field replaces
      * the HTTP method (PUT, PATCH, DELETE on forms).
      */
     public static function capture(): self

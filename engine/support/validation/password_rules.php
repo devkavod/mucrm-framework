@@ -6,7 +6,7 @@ use MUCRM\engine\auth\password_policy;
 use MUCRM\engine\support\translator;
 
 /**
- * password rule: a strong password from the config/auth.php policy (see password_policy).
+ * The password rule: requires a strong password, as set in config/auth.php (see password_policy).
  *
  *   'password' => 'required|password|confirmed',            // the project's policy
  *   'password' => 'required|password:12,symbols|confirmed', // minimum 12 and a symbol, only here
@@ -37,7 +37,8 @@ trait password_rules
     }
 
     /**
-     * Text listing what is missing. Keeps :attribute so the validator can swap in the field name.
+     * Builds the error message with what is missing. It keeps :attribute, which the validator
+     * replaces with the field name.
      *
      * @param array<string, mixed> $policy
      * @param list<string>         $missing
@@ -48,11 +49,11 @@ trait password_rules
             return translator::get('validation.password_max', ['max' => (string) $policy['max']]);
         }
 
-        // Full list of what the policy requires, so the person can get it right next time.
+        // List everything the password needs, so the person gets it right the next time.
         $parts = [];
 
         foreach (['min', 'letters', 'mixed_case', 'numbers', 'symbols'] as $requirement) {
-            // Upper and lower case already count as letters: do not repeat them.
+            // Upper and lower case are already letters: do not ask for letters again.
             if ($requirement === 'letters' && $policy['mixed_case']) {
                 continue;
             }

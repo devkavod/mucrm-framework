@@ -3,7 +3,7 @@
 namespace MUCRM\engine\support\validation;
 
 /**
- * A requirement that depends on another field. These run before the other rules;
+ * Rules that make a field required (or forbidden) depending on another one. They run before the others;
  * when the condition does not require the field and it came in empty, the other rules do not apply:
  *
  *   'document' => 'required_if:type,pj|cnpj'   // an individual with an empty document passes
@@ -59,7 +59,7 @@ trait conditional_rules
     }
 
     /**
-     * Does the field in params[0] have one of the values in params[1..]? Compared as text;
+     * Tells whether the field in params[0] has one of the values in params[1..]. Compared as text;
      * true/false count as '1'/'0' and 'true'/'false', and 'null' matches an empty field.
      *
      * @param list<string> $params

@@ -5,7 +5,7 @@ namespace MUCRM\engine\http;
 use Closure;
 
 /**
- * A request limit: how many per window, and whose counter it is.
+ * A limit of requests: how many in a period, and for whom they are counted.
  *
  *   rate_limit::per_minute(60);              // 60 per minute, per signed-in user (or IP)
  *   rate_limit::per_minute(5)->by_ip();      // login: always by IP
@@ -13,7 +13,7 @@ use Closure;
  *   rate_limit::per_day(1000)->by(fn () => request()->header('X-Partner-Id'));
  *   rate_limit::none();                       // no limit
  *
- * The window is fixed: 60 per minute means 60 in minute 10:41 and another 60 in 10:42.
+ * The period follows the clock: 60 per minute means 60 during 10:41 and another 60 during 10:42.
  */
 final class rate_limit
 {
@@ -33,21 +33,25 @@ final class rate_limit
     ) {
     }
 
+    /** $max requests every $seconds seconds. */
     public static function per_second(int $max, int $seconds = 1): self
     {
         return new self(max(1, $max), max(1, $seconds));
     }
 
+    /** $max requests every $minutes minutes. */
     public static function per_minute(int $max, int $minutes = 1): self
     {
         return new self(max(1, $max), max(1, $minutes) * 60);
     }
 
+    /** $max requests every $hours hours. */
     public static function per_hour(int $max, int $hours = 1): self
     {
         return new self(max(1, $max), max(1, $hours) * 3600);
     }
 
+    /** $max requests every $days days. */
     public static function per_day(int $max, int $days = 1): self
     {
         return new self(max(1, $max), max(1, $days) * 86400);
@@ -59,7 +63,7 @@ final class rate_limit
         return new self(0, 1, 'auto', null, true);
     }
 
-    /** Always counts by IP (the real one, using trusted proxies). */
+    /** Always counts by IP (the visitor's real one, even behind a proxy on the trusted list). */
     public function by_ip(): self
     {
         return new self($this->max, $this->decaySeconds, 'ip', null, $this->unlimited);

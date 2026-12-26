@@ -24,7 +24,7 @@ final class maintenance
 {
     public const COOKIE = 'mucrm_maintenance';
 
-    /** Bypass cookie lifetime: 12 hours. */
+    /** How long the cookie that lets the browser in lasts: 12 hours. */
     private const COOKIE_TTL = 43200;
 
     /** File that turns maintenance mode on. */
@@ -117,7 +117,7 @@ final class maintenance
         return bin2hex(random_bytes(16));
     }
 
-    /** Bypass cookie value for a secret (the secret itself is not stored in the cookie). */
+    /** Value of the cookie that lets the browser in: a hash, so the cookie does not show the secret. */
     public static function token(string $secret): string
     {
         return hash_hmac('sha256', 'mucrm-maintenance', $secret);
@@ -219,7 +219,7 @@ final class maintenance
     {
         $path = '/' . trim($path, '/');
 
-        if ($path === '/api' || str_starts_with($path, '/api/') || str_contains(strtolower($accept), 'application/json')) {
+        if (\MUCRM\engine\support\url_manager::is_api_path($path) || str_contains(strtolower($accept), 'application/json')) {
             return ['application/json', (string) json_encode([
                 'success' => false,
                 'code'    => 503,

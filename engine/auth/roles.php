@@ -17,13 +17,14 @@ use MUCRM\engine\eloquent\model_finder;
  * ('invoice.*' allows every 'invoice.'), or everything ('*').
  *
  * Cache: each user's permissions stay in the 'roles' store (the app's cache driver)
- * for auth.roles_cache_minutes (config/auth.php, default 60). Any role change
- * (give, take, delete a role, change its permissions) bumps the cache "version", and
- * every user reads from the database again. Changed the tables directly in SQL? roles::flush_cache().
+ * for auth.roles_cache_minutes (config/auth.php, default 60). The cache has a version number:
+ * any role change (give, take, delete a role, change its permissions) changes the number, and
+ * every user reads from the database again. Changed the tables directly in SQL? Call
+ * roles::flush_cache().
  */
 final class roles
 {
-    /** Cache version key: changing the version invalidates everyone's cache. */
+    /** Cache key of the version number. A new number makes every user's cache be read again. */
     private const VERSION_KEY = 'roles:version';
 
     /** A version practically never expires (10 years, in minutes). */
@@ -176,7 +177,7 @@ final class roles
     }
 
     /**
-     * Every user reads roles from the database again (bumps the cache version).
+     * Every user reads the roles from the database again (changes the cache version number).
      * Called on its own by role and has_roles on every change.
      */
     public static function flush_cache(): void
@@ -195,7 +196,7 @@ final class roles
     }
 
     /**
-     * User type and key in role_user: the morph_map alias (or the class) and the id.
+     * User type and id as saved in role_user: the short name in morph_map (or the class) and the id.
      *
      * @return array{0: string, 1: string}|null
      */

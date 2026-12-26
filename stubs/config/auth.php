@@ -26,12 +26,16 @@ return [
     'login_token_name'     => 'login',
     'login_token_ttl_days' => null,
 
-    // Cache (folder and minutes) that remembers which database row each token maps to,
-    // so the hash is not looked up on every request.
+    // Cache (folder and minutes) that keeps the data of each token, so the database is not
+    // read on every request.
     'cache_store'                => 'api_tokens',
     'cache_ttl_minutes'          => 5,
     // How often, in minutes, the token's last_used_at is written.
     'last_used_throttle_minutes' => 5,
+
+    // Changing the password (auth::update_password) or using "forgot password" deletes the
+    // user's API tokens, so apps sign in again. The token of the current request stays.
+    'revoke_tokens_on_password_change' => true,
 
     // The validator's 'password' rule (sign-up and password change from make:auth).
     // uncompromised: reject a password seen in a breach (Have I Been Pwned; only the

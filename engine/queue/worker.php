@@ -2,7 +2,10 @@
 
 namespace MUCRM\engine\queue;
 
+use MUCRM\engine\database\connection;
+use MUCRM\engine\eloquent\model;
 use MUCRM\engine\foundation\maintenance;
+use MUCRM\engine\support\auth\auth;
 use MUCRM\engine\support\exception_reporter;
 use MUCRM\engine\support\log;
 use MUCRM\engine\support\request_context;
@@ -12,33 +15,45 @@ use MUCRM\engine\telemetry\tracer;
 use Throwable;
 
 /**
- * Processes queue jobs, checking the HMAC signature and the class of each job.
+ * Takes jobs from the queue and runs them, after checking the signature and the class of each one.
  *
  * Two modes:
  *   run()   php mucrm jobs:run: up to 100 jobs, then exits when the queue is empty (cron every minute).
- *   work()  php mucrm jobs:work: stays up, sleeping when there is no job (supervisor,
- *           systemd, Kubernetes). It exits on its own at --max-time, --memory or --max-jobs so
- *           the supervisor can start a fresh process; on SIGTERM it finishes the current job first.
+ *   work()  php mucrm jobs:work: keeps running and sleeps when there is no job. Use it with a
+ *           program that starts it again when it exits (supervisor, systemd, Kubernetes): it exits
+ *           by itself at --max-time, --memory or --max-jobs. On SIGTERM (the system asking it
+ *           to stop) it finishes the current job first.
  *
- * Priority: with 'high,default,low', the high queue empties before default is looked at,
- * and so on; after each job the order starts over from the first.
+ * Priority: with 'high,default,low', default is only looked at when high is empty,
+ * and so on; after each job it starts again from the first.
  *
  * A job that fails goes back on the queue according to the job's $backoff and, once $tries
  * is used up, becomes a permanent failure and failed() is called. With the defaults (3 tries,
- * [10, 30, 120]), it waits 10s, then 30s, and fails on the third. A job reserved for more
- * than 90 seconds is treated as abandoned and can be picked up again.
+ * [10, 30, 120]), it waits 10s, then 30s, and fails on the third. A job whose worker died is
+ * picked up again after system.queue.retry_after seconds (90), and that counts as a try.
+ *
+ * Each job starts clean: the models and the login kept in memory by the previous one are gone,
+ * the language is the one in config, and a transaction left open is rolled back (and the job
+ * that left it open fails).
  *
  * With the pcntl extension (Linux/macOS), a job that runs past $timeout seconds is
  * interrupted and counts as a failure. Without pcntl (e.g. Windows) there is no time limit.
  */
 class worker
 {
-    /** Engine jobs the worker accepts (outside the app namespaces). */
+    /** Jobs of the framework itself that the worker accepts (they are not in the app's namespaces). */
     private const ENGINE_JOBS = [
         \MUCRM\engine\mail\send_mail_job::class,
         \MUCRM\engine\notification\send_notification_job::class,
         \MUCRM\engine\console\run_command_job::class,
+        \MUCRM\engine\event\run_listener_job::class,
     ];
+
+    /** Extra time, in seconds, that the job stays held after its $timeout. */
+    private const RESERVATION_MARGIN = 30;
+
+    /** How long a job without a time limit ($timeout = 0) is held, in seconds. */
+    private const RESERVATION_WITHOUT_LIMIT = 86400;
 
     /**
      * Maximum jobs per run() execution.
@@ -55,8 +70,8 @@ class worker
     private queue_driver $driver;
 
     /**
-     * Stop request (SIGTERM, SIGINT, SIGQUIT or stop()): the current job finishes and
-     * work() exits before taking the next one.
+     * true after a request to stop (SIGTERM, SIGINT, SIGQUIT or stop()): the current job
+     * finishes and work() exits before taking the next one.
      */
     private bool $shouldQuit = false;
 
@@ -72,7 +87,7 @@ class worker
     }
 
     /**
-     * 'high, default,,low' → ['high', 'default', 'low']; empty → null (all).
+     * Splits the queue names: 'high, default,,low' → ['high', 'default', 'low']; empty → null (all).
      *
      * @return list<string>|null
      */
@@ -101,7 +116,7 @@ class worker
     }
 
     /**
-     * Processes jobs until the queue is empty or the per-run limit is hit.
+     * Runs jobs until the queue is empty or the limit of jobs is reached.
      */
     public function run(): void
     {
@@ -129,7 +144,7 @@ class worker
     }
 
     /**
-     * Keeps processing jobs until a limit or a stop request.
+     * Keeps running jobs until it reaches a limit or is asked to stop.
      *
      * Options:
      *   sleep           seconds to wait when there is no job (default 3)
@@ -165,8 +180,8 @@ class worker
             while (true) {
                 $reason = $this->stop_reason($started, $processed, $maxTime, $memory, $maxJobs);
 
-                // php mucrm jobs:restart (or key:rotate) after this worker came up: exit
-                // so the supervisor starts another one, with the new code and config.
+                // Someone ran jobs:restart (or key:rotate) after this worker started: exit, so that
+                // another one starts with the new code and config.
                 if ($reason === null && self::restart_requested_after($startedAt)) {
                     $reason = 'restart';
                 }
@@ -214,15 +229,15 @@ class worker
         $this->shouldQuit = true;
     }
 
-    /** Whether a stop has already been requested. */
+    /** Has a stop already been requested? */
     public function stopping(): bool
     {
         return $this->shouldQuit;
     }
 
     /**
-     * Restart-request file (php mucrm jobs:restart): stores the moment of the
-     * request. It lives in storage/framework; with several servers, run it on each one.
+     * File where jobs:restart writes the time of the request. It is in storage/framework,
+     * so with several servers the command must run on each one.
      */
     public static function restart_file(): string
     {
@@ -230,7 +245,7 @@ class worker
     }
 
     /**
-     * Asks the workers that are up (jobs:work) to exit after the current job.
+     * Asks the running workers (jobs:work) to exit after the current job.
      */
     public static function request_restart(): void
     {
@@ -262,7 +277,7 @@ class worker
     }
 
     /**
-     * Next job by queue priority: it only moves to the second queue
+     * Takes the next job in order of priority: the second queue is only used
      * when the first has no job available.
      */
     protected function next_job(): ?object
@@ -283,7 +298,7 @@ class worker
     }
 
     /**
-     * Reason to leave work(), or null to keep going.
+     * Why work() must exit, or null to keep going.
      */
     private function stop_reason(float $started, int $processed, int $maxTime, int $memory, int $maxJobs): ?string
     {
@@ -310,12 +325,12 @@ class worker
     protected function pause(int $seconds): void
     {
         if ($seconds > 0) {
-            // A signal interrupts sleep; the loop checks the stop request right after.
+            // A signal wakes it up early; the loop then checks whether it was asked to stop.
             sleep($seconds);
         }
     }
 
-    /** The worker's clock (overridden in tests). */
+    /** Current time in seconds (replaced in tests). */
     protected function now(): float
     {
         return microtime(true);
@@ -328,9 +343,9 @@ class worker
     }
 
     /**
-     * With pcntl, SIGTERM/SIGINT/SIGQUIT become a stop request instead of killing
-     * the process in the middle of a job. Returns the previous async-signal state
-     * (null without pcntl).
+     * With pcntl, SIGTERM, SIGINT and SIGQUIT ask the worker to stop instead of killing the
+     * process in the middle of a job. Returns how PHP was handling signals before, to put it
+     * back later (null without pcntl).
      */
     private function listen_for_signals(): ?bool
     {
@@ -374,84 +389,40 @@ class worker
     }
 
     /**
-     * Runs one job.
+     * Checks and runs one job, then removes it from the queue or handles its failure.
      */
     private function process(object $jobRow): void
     {
-        $start = microtime(true);
-        $job   = null;
+        $start  = microtime(true);
+        $job    = null;
+        $levels = connection::transaction_levels();
+        $locale = translator::get_locale();
 
-        $payload_preview = json_decode((string) ($jobRow->payload ?? ''), true);
-        $request_id      = is_array($payload_preview) ? ($payload_preview['request_id'] ?? null) : null;
+        $this->start_clean($jobRow);
 
-        if (is_string($request_id) && $request_id !== '') {
-            request_context::start($request_id);
-            translator::boot_from_config();
-        }
-
-        // Job metrics: the name is included only after it is validated (a tampered
-        // payload must not create a new series from a made-up value).
+        // Name for the metrics. It only receives the class after the check: a job with changed
+        // data must not create a metric with an invented name.
         $metricStart  = hrtime(true);
         $metricJob    = 'invalido';
         $metricStatus = 'error';
 
         try {
-            $payload = json_decode(
-                $jobRow->payload,
-                true
-            );
-
-            if (!$payload || !is_array($payload)) {
-                throw new \Exception('Payload inválido');
-            }
-
-            $jobClass = $payload['job'] ?? null;
-            $data     = $payload['data'] ?? [];
-            $mac      = $payload['mac'] ?? null;
-
-            if (!is_string($jobClass) || $jobClass === '') {
-                throw new \Exception('Classe do job ausente');
-            }
-
-            // Allowlist: application jobs (legacy Jobs\ + shared\jobs + modules) and the
-            // few engine jobs, by exact name.
-            $allowed = str_starts_with($jobClass, 'MUCRM\\Jobs\\')
-                || str_starts_with($jobClass, 'MUCRM\\shared\\jobs\\')
-                || str_starts_with($jobClass, 'MUCRM\\modules\\')
-                || in_array($jobClass, self::ENGINE_JOBS, true);
-
-            if (!$allowed) {
-                throw new \Exception("Classe de job não permitida: {$jobClass}");
-            }
-
-            if (!is_string($mac) || $mac === '') {
-                throw new \Exception('Assinatura HMAC ausente no payload');
-            }
-
-            // Checks against the current app_key and the previous ones (key:rotate).
-            if (!queue::verify_payload($payload, $mac)) {
-                throw new \Exception('Assinatura HMAC inválida — possível adulteração da fila');
-            }
-
-            if (!class_exists($jobClass)) {
-                throw new \Exception("Classe de job não encontrada: {$jobClass}");
-            }
-
-            if (!is_subclass_of($jobClass, job::class)) {
-                throw new \Exception("A classe {$jobClass} deve estender " . job::class);
-            }
-
+            $payload   = $this->verified_payload($jobRow);
+            $jobClass  = $payload['job'];
             $metricJob = $jobClass;
 
-            $job = new $jobClass(is_array($data) ? $data : []);
+            $job        = new $jobClass(is_array($payload['data'] ?? null) ? $payload['data'] : []);
+            $job->queue = (string) ($jobRow->queue ?? $job->queue);
+            queue::apply_options($job, $payload['options'] ?? null);
 
-            if (!method_exists($job, 'handle')) {
-                throw new \Exception('Método handle inexistente');
-            }
+            $this->refuse_too_many_attempts($jobRow, $job);
+            $this->hold_reservation($jobRow, $job);
 
             if (config('system.debug')) {
                 log::info("Processando job {$jobClass}.");
             }
+
+            tracer::continue_from(is_string($payload['traceparent'] ?? null) ? $payload['traceparent'] : null);
 
             $jobSpan = tracer::start('queue.job', [
                 'messaging.system'        => 'mucrm.queue',
@@ -463,9 +434,13 @@ class worker
             try {
                 $this->handle_with_timeout($job);
 
-                $this->driver->delete($jobRow);
+                if (connection::rollback_to_levels($levels)) {
+                    throw new \RuntimeException("O job {$jobClass} terminou com uma transação aberta (faltou o commit); ela foi desfeita.");
+                }
 
-                $this->after_success($payload);
+                // The job has already succeeded: an error from here on is not a failure of the job
+                // and must not make it run again.
+                $this->finish($jobRow, $payload);
 
                 $metricStatus = 'ok';
 
@@ -488,6 +463,10 @@ class worker
                 log::info("Job {$jobClass} processado com sucesso em {$time}s.");
             }
         } catch (Throwable $e) {
+            // Must come before release() and fail(): inside a transaction left open, the rollback would undo them.
+            connection::rollback_to_levels($levels);
+            $this->drop_lost_connections($e);
+
             log::error('Job da fila falhou: ' . $e->getMessage(), [
                 'job_id' => $jobRow->id ?? null,
                 'file'   => $e->getFile(),
@@ -502,13 +481,179 @@ class worker
         } finally {
             $this->record_job_metrics((string) ($jobRow->queue ?? 'default'), $metricJob, $metricStatus, $metricStart);
 
+            tracer::forget_remote();
+            translator::set_locale($locale);
             request_context::end();
         }
     }
 
     /**
-     * queue_jobs_total{queue, job, status} and queue_job_duration_ms{queue, job}, written
-     * to the store after every job (the worker runs for hours: we can't wait until the end).
+     * Clears what the previous job left in memory, since the worker runs for hours in one process.
+     */
+    private function start_clean(object $jobRow): void
+    {
+        $payload    = json_decode((string) ($jobRow->payload ?? ''), true);
+        $request_id = is_array($payload) ? ($payload['request_id'] ?? null) : null;
+
+        request_context::start(is_string($request_id) && $request_id !== '' ? $request_id : null);
+        translator::boot_from_config();
+        model::flush_model_cache();
+        auth::flush_cache();
+        connection::forget_writes();
+    }
+
+    /**
+     * The job's data, after checking its class and its HMAC signature.
+     *
+     * @return array<string, mixed>
+     * @throws \Exception When something does not match.
+     */
+    private function verified_payload(object $jobRow): array
+    {
+        $payload = json_decode((string) $jobRow->payload, true);
+
+        if (!$payload || !is_array($payload)) {
+            throw new \Exception('Payload inválido');
+        }
+
+        $jobClass = $payload['job'] ?? null;
+        $mac      = $payload['mac'] ?? null;
+
+        if (!is_string($jobClass) || $jobClass === '') {
+            throw new \Exception('Classe do job ausente');
+        }
+
+        // Only these are accepted: jobs of the app (Jobs\, shared\jobs and modules) and a
+        // few of the framework, by exact name.
+        $allowed = str_starts_with($jobClass, 'MUCRM\\Jobs\\')
+            || str_starts_with($jobClass, 'MUCRM\\shared\\jobs\\')
+            || str_starts_with($jobClass, 'MUCRM\\modules\\')
+            || in_array($jobClass, self::ENGINE_JOBS, true);
+
+        if (!$allowed) {
+            throw new \Exception("Classe de job não permitida: {$jobClass}");
+        }
+
+        if (!is_string($mac) || $mac === '') {
+            throw new \Exception('Assinatura HMAC ausente no payload');
+        }
+
+        // Checks with the current app_key and the previous ones (key:rotate).
+        if (!queue::verify_payload($payload, $mac)) {
+            throw new \Exception('Assinatura HMAC inválida — possível adulteração da fila');
+        }
+
+        if (!class_exists($jobClass)) {
+            throw new \Exception("Classe de job não encontrada: {$jobClass}");
+        }
+
+        if (!is_subclass_of($jobClass, job::class)) {
+            throw new \Exception("A classe {$jobClass} deve estender " . job::class);
+        }
+
+        return $payload;
+    }
+
+    /**
+     * A job that kills the process (out of memory, exit) never reaches handle_failure(). So the
+     * tries are also counted here; without this, the job would come back forever.
+     */
+    private function refuse_too_many_attempts(object $jobRow, job $job): void
+    {
+        $previous = (int) ($jobRow->attempts ?? 1) - 1;
+
+        if ($previous >= max(1, $job->tries)) {
+            throw new \RuntimeException(
+                'O job ' . get_class($job) . " já usou as {$job->tries} tentativa(s) e a última não terminou: o processo caiu ou passou do tempo da reserva."
+            );
+        }
+    }
+
+    /**
+     * When a job may take longer than system.queue.retry_after, holds it for as long as it may
+     * run. Without this, another worker would take it before it finished.
+     */
+    private function hold_reservation(object $jobRow, job $job): void
+    {
+        $seconds = $job->timeout > 0
+            ? $job->timeout + self::RESERVATION_MARGIN
+            : self::RESERVATION_WITHOUT_LIMIT;
+
+        if ($seconds > queue::retry_after() && $this->driver instanceof extends_reservation) {
+            $this->driver->extend($jobRow, $seconds);
+        }
+    }
+
+    /**
+     * The job succeeded: queues the next one in the chain, takes this one off the queue and
+     * counts it on the batch.
+     *
+     * The next one is queued first. If the process dies between the two steps, this job runs again;
+     * in the other order, the rest of the chain would be lost.
+     *
+     * @param array<string, mixed> $payload
+     */
+    private function finish(object $jobRow, array $payload): void
+    {
+        try {
+            $this->release_next_in_chain($payload);
+        } catch (Throwable $e) {
+            $this->keep_rest_of_chain($jobRow, $payload, $e);
+            $this->record_on_batch($payload, true);
+
+            return;
+        }
+
+        try {
+            $this->driver->delete($jobRow);
+        } catch (Throwable $e) {
+            log::error('O job terminou, mas não saiu da fila, e vai rodar de novo quando a reserva vencer: ' . $e->getMessage(), [
+                'job_id' => $jobRow->id ?? null,
+            ]);
+        }
+
+        $this->record_on_batch($payload, true);
+    }
+
+    /**
+     * Used when the next job of the chain could not be queued. It goes to the failed jobs in place of
+     * the one that has just finished, so jobs:retry continues the chain from there.
+     *
+     * @param array<string, mixed> $payload
+     */
+    private function keep_rest_of_chain(object $jobRow, array $payload, Throwable $error): void
+    {
+        log::error('Cadeia interrompida: o próximo job não entrou na fila: ' . $error->getMessage(), [
+            'job_id' => $jobRow->id ?? null,
+        ]);
+
+        $row = clone $jobRow;
+
+        try {
+            $next         = self::next_in_chain($payload);
+            $row->payload = json_encode(queue::serialize_job($next), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            $row->queue   = $jobRow->queue ?? 'default';
+        } catch (Throwable) {
+            // The class of the next job no longer exists: keep the data of this one, which has the chain.
+        }
+
+        $this->driver->fail($row, (string) $error);
+    }
+
+    /** If the database or Redis connection was lost during the job, closes it: the next job opens a new one. */
+    private function drop_lost_connections(Throwable $e): void
+    {
+        if (!connection::lost_connection($e)) {
+            return;
+        }
+
+        foreach (array_keys(connection::transaction_levels()) as $name) {
+            connection::forget($name);
+        }
+    }
+    /**
+     * Records the metrics queue_jobs_total{queue, job, status} and queue_job_duration_ms{queue, job}.
+     * They are saved after every job, because the worker runs for hours.
      */
     private function record_job_metrics(string $queue, string $job, string $status, int|float $start): void
     {
@@ -528,80 +673,89 @@ class worker
     }
 
     /**
-     * Releases the next job in the chain and records success on the batch.
+     * Queues the next job of the chain and counts the success on the batch.
      *
      * @param array<string, mixed> $payload
      */
     private function after_success(array $payload): void
     {
         $this->release_next_in_chain($payload);
+        $this->record_on_batch($payload, true);
+    }
 
-        $batchId = $payload['batch_id'] ?? null;
+    /**
+     * Queues the next job of the chain, if there is one. Only called when the current job succeeded.
+     *
+     * @param array<string, mixed> $payload
+     * @throws \RuntimeException When it does not get on the queue.
+     */
+    private function release_next_in_chain(array $payload): void
+    {
+        $job = self::next_in_chain($payload);
 
-        if (is_string($batchId) && $batchId !== '') {
-            batch::record_finished($batchId);
+        if ($job === null) {
+            return;
+        }
+
+        // push() returns false for a $unique job when an equal one is already waiting: that is fine.
+        if (!queue::push($job) && !$job->unique) {
+            throw new \RuntimeException('O driver da fila recusou o job ' . get_class($job) . '.');
         }
     }
 
     /**
-     * Queues the next job in the chain (if there is one). A failure in the middle never gets here.
+     * Creates the next job of the chain, with the rest of the chain inside it; null at the end.
      *
      * @param array<string, mixed> $payload
      */
-    private function release_next_in_chain(array $payload): void
+    private static function next_in_chain(array $payload): ?job
     {
         $chain = $payload['chain'] ?? null;
 
         if (!is_array($chain) || $chain === []) {
-            return;
+            return null;
         }
 
         $next = array_shift($chain);
+        $job  = queue::unpack_job(is_array($next) ? $next : []);
 
-        if (!is_array($next)) {
-            return;
-        }
-
-        $class = $next['job'] ?? null;
-        $data  = $next['data'] ?? [];
-
-        if (!is_string($class) || $class === '' || !class_exists($class)) {
-            log::error("Cadeia: classe do próximo job inválida: {$class}");
-
-            return;
-        }
-
-        if (!is_subclass_of($class, job::class)) {
-            log::error("Cadeia: {$class} não estende " . job::class);
-
-            return;
-        }
-
-        /** @var job $job */
-        $job = new $class(is_array($data) ? $data : []);
         $job->chain = $chain !== [] ? array_values($chain) : null;
 
-        queue::push($job);
+        return $job;
     }
 
     /**
-     * On a permanent failure: records it on the batch. The chain stops (later jobs are not released).
+     * After a failure for good, counts it on the batch. The next jobs of the chain are not queued.
      *
      * @param array<string, mixed>|null $payload
      */
     private function after_final_failure(?array $payload): void
     {
-        if ($payload === null) {
-            return;
-        }
-
-        $batchId = $payload['batch_id'] ?? null;
-
-        if (is_string($batchId) && $batchId !== '') {
-            batch::record_failed($batchId);
+        if ($payload !== null) {
+            $this->record_on_batch($payload, false);
         }
     }
 
+    /**
+     * Counts the job on its batch. The count is kept in the cache: if the cache is down, the job
+     * is still done and only the count is wrong.
+     *
+     * @param array<string, mixed> $payload
+     */
+    private function record_on_batch(array $payload, bool $succeeded): void
+    {
+        $batchId = $payload['batch_id'] ?? null;
+
+        if (!is_string($batchId) || $batchId === '') {
+            return;
+        }
+
+        try {
+            $succeeded ? batch::record_finished($batchId) : batch::record_failed($batchId);
+        } catch (Throwable $e) {
+            log::error("O lote {$batchId} não contou um job: " . $e->getMessage());
+        }
+    }
     /**
      * Schedules another try or, once the tries are used up (the job's $tries), moves
      * the job to a permanent failure and calls job::failed().
@@ -631,7 +785,7 @@ class worker
         }
 
         if ($this->driver->fail($jobRow, (string) $exception)) {
-            // Permanent failure: report it (log with stack trace and report_to), once per window.
+            // Failed for good: report it (log with stack trace and report_to). Repeated errors are reported only once in a while.
             exception_reporter::report($exception, [
                 'job_id' => $jobRow->id ?? null,
                 'queue'  => (string) ($jobRow->queue ?? 'default'),
@@ -647,8 +801,8 @@ class worker
 
     /**
      * Runs the job's handle(). With pcntl, it throws after $timeout seconds
-     * (0 turns the limit off). Blocking calls, like a long database query,
-     * are only interrupted when they return.
+     * (0 = no limit). A call that waits for something outside PHP, like a long database
+     * query, is only interrupted when it returns.
      */
     private function handle_with_timeout(job $job): void
     {
@@ -691,8 +845,8 @@ class worker
     }
 
     /**
-     * Seconds until the next try: the $backoff item for the attempt that
-     * failed (the last item applies to the ones after it). Default: [10, 30, 120].
+     * Seconds to wait before the next try: the $backoff item for the attempt that
+     * failed (the last item is used for all the others). Default: [10, 30, 120].
      */
     private function retry_delay(?job $job, int $attempt): int
     {
@@ -709,8 +863,8 @@ class worker
     }
 
     /**
-     * Calls job::failed(). An error in that method itself is logged without
-     * stopping the worker.
+     * Calls job::failed(). If that method also throws an error, it goes to the log and
+     * the worker keeps running.
      */
     private function notify_failed(?job $job, Throwable $exception): void
     {

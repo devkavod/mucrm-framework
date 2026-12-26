@@ -297,7 +297,7 @@ class auth_flow_server_test extends TestCase
         // signed: a página 403 do site, não um 500 nem a página 404.
         $bad = $this->get($this->device(), '/email/verify/1/' . sha1('x') . '?expires=1&signature=' . str_repeat('0', 64));
         $this->assertSame(403, $bad['status']);
-        $this->assertStringContainsString('Acesso negado', $bad['body']);
+        $this->assertStringContainsString('Access denied', $bad['body']);
 
         // throttle: 2 por minuto, o 3º volta 429 com Retry-After.
         $client = $this->device();
@@ -329,7 +329,7 @@ class auth_flow_server_test extends TestCase
         ], '/register');
 
         $this->assertSame(302, $weak['status']);
-        $this->assertStringContainsString('pelo menos 8 caracteres', html_entity_decode($this->get($visitor, '/register')['body']));
+        $this->assertStringContainsString('must have at least 8 characters', html_entity_decode($this->get($visitor, '/register')['body']));
         $this->assertSame(0, (int) $this->db()->query("SELECT COUNT(*) FROM users WHERE email = 'fabio.nunes@empresa.com.br'")->fetchColumn());
     }
 
@@ -605,7 +605,6 @@ class auth_flow_server_test extends TestCase
 
         $headerSize = curl_getinfo($curl, CURLINFO_HEADER_SIZE);
         $status     = (int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
-        curl_close($curl);
 
         $head = substr($raw, 0, $headerSize);
         preg_match('/^Location:\s*(.+)$/mi', $head, $location);
@@ -687,7 +686,8 @@ return [
     'environment' => 'local',
     'debug'       => false,
     'timezone'    => 'America/Sao_Paulo',
-    'locale'      => 'pt_BR',
+    // Os textos do make:auth vêm dos arquivos de idioma; as asserções daqui são em inglês.
+    'locale'      => 'en',
     'log'         => ['driver' => 'file', 'level' => 'debug', 'format' => 'line'],
     'cache'       => ['default' => 'file'],
     'session'     => ['driver' => 'native', 'idle_minutes' => 30, 'absolute_minutes' => 480],

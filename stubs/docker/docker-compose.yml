@@ -1,5 +1,5 @@
-# Gerado por: php mucrm docker
-# PHP continua na máquina; Redis e o banco sobem aqui.
+# Created by: php mucrm docker
+# PHP stays on your machine; Redis and the database run here.
 services:
   redis:
     image: redis:7-alpine
@@ -8,8 +8,8 @@ services:
     volumes:
       - mucrm_redis:/data
 
-  # O serviço de banco é escolhido pelo comando conforme system.database.default.
-  # mysql | pgsql | sqlsrv — só um fica ativo no arquivo publicado.
+  # The command chooses the database service by system.database.default:
+  # mysql | pgsql | sqlsrv. Only one stays in the published file.
 
 volumes:
   mucrm_redis:

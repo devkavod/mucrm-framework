@@ -83,6 +83,20 @@ class make_page_test extends console_case
 
         $this->assertSame(0, $this->make('UserProfile')[0]);
         $this->assertStringContainsString('export default function UserProfile(props)', $this->read('themes/default/react/pages/UserProfile.jsx'));
+        $this->assertStringContainsString('UserProfile.layout = (page) => <AppLayout>', $this->read('themes/default/react/pages/UserProfile.jsx'));
+    }
+
+    public function test_react_typescript_page(): void
+    {
+        config::set('system.stack', 'react');
+        $this->put('themes/default/react/app.tsx', '');
+
+        $this->assertSame(0, $this->make('UserProfile')[0]);
+        $page = $this->read('themes/default/react/pages/UserProfile.tsx');
+
+        // Sem o tipo, o tsc com strict recusa o parâmetro do layout.
+        $this->assertStringStartsWith("import type { ReactNode } from 'react'\n", $page);
+        $this->assertStringContainsString('UserProfile.layout = (page: ReactNode) => <AppLayout>', $page);
     }
 
     public function test_pages_follow_the_theme_with_the_entry(): void

@@ -7,38 +7,54 @@ use PDO;
 /**
  * Trait sanitize_identifier
  *
- * Helpers that safely sanitize SQL identifiers (table names, columns,
- * aggregate functions, and aliases) and validate operators and boolean
- * connectors.
+ * Makes the names that go into the SQL safe (tables, columns, functions and the
+ * names given with AS), and checks the operators (=, >, LIKE...) and the words
+ * AND and OR.
  *
- * Prevents SQL injection in dynamic clauses by wrapping identifiers with
- * the delimiter of the active database:
+ * This stops someone from hiding SQL commands inside a name (SQL injection). Each database
+ * has its own quotes for names:
  *   - SQL Server:  [coluna], [tabela]
  *   - MySQL:       `coluna`, `tabela`
  *   - PostgreSQL:  "coluna", "tabela"
  *
- * Cases sanitize_identifier() handles:
+ * What sanitize_identifier() accepts:
  *   - Plain column:          'Name'       → [Name]  /  `Name`  /  "Name"
- *   - Qualified:             'Tab.Col'    → [Tab].[Col]
- *   - Wildcard:              '*'          → * (kept as is)
- *   - Alias:                 'Col as c'   → [Col] AS [c]
- *   - Aggregate:             'COUNT(id)'  → COUNT([id])
- *   - Collation:             'Tab.Col COLLATE DATABASE_DEFAULT' → [Tab].[Col] COLLATE DATABASE_DEFAULT
+ *   - With the table:        'Tab.Col'    → [Tab].[Col]
+ *   - All the columns:       '*'          → * (stays as it is)
+ *   - With a new name:       'Col as c'   → [Col] AS [c]
+ *   - With a function:       'COUNT(id)'  → COUNT([id])
+ *   - With COLLATE:          'Tab.Col COLLATE DATABASE_DEFAULT' → [Tab].[Col] COLLATE DATABASE_DEFAULT
  *
- * For free SQL (functions, CASE, CAST...) use the *_raw() variants or raw().
+ * For other SQL (functions, CASE, CAST...) use the *_raw() methods or raw().
  *
- * @property mixed $db PDO instance — needed to detect the active driver.
+ * @property mixed $db Database connection, used to know the current driver.
  */
 trait sanitize_identifier
 {
     /**
-     * Sanitizes a SQL identifier such as a table or column name.
+     * Functions accepted around a column name. The name may come from the URL
+     * (?sort=...), so for any other function (SLEEP, LOAD_FILE...) the code must use raw().
      *
-     * Strips special characters and wraps the name for the current driver
-     * (double quotes for PostgreSQL, backticks for MySQL, brackets for SQL Server).
+     * @var list<string>
+     */
+    private static array $columnFunctions = [
+        'COUNT', 'COUNT_BIG', 'SUM', 'AVG', 'MIN', 'MAX', 'STDEV', 'STDDEV', 'VAR', 'VARIANCE',
+        'LOWER', 'UPPER', 'TRIM', 'LTRIM', 'RTRIM', 'REVERSE', 'LENGTH', 'CHAR_LENGTH', 'CHARACTER_LENGTH',
+        'LEN', 'DATALENGTH', 'HEX', 'ASCII', 'CONCAT', 'COALESCE', 'ISNULL',
+        'ABS', 'CEIL', 'CEILING', 'FLOOR', 'ROUND', 'SIGN', 'SQRT',
+        'DATE', 'TIME', 'YEAR', 'QUARTER', 'MONTH', 'WEEK', 'DAY', 'DAYOFMONTH', 'DAYOFWEEK', 'DAYOFYEAR',
+        'WEEKDAY', 'HOUR', 'MINUTE', 'SECOND', 'LAST_DAY', 'EOMONTH', 'UNIX_TIMESTAMP',
+        'STRING_AGG', 'GROUP_CONCAT', 'ANY_VALUE', 'BOOL_AND', 'BOOL_OR', 'DISTINCT',
+    ];
+
+    /**
+     * Makes a table or column name safe to go into the SQL.
      *
-     * @param string $identifier Column, table, or aggregate function name.
-     * @return string The identifier, wrapped for the driver.
+     * Removes special characters and puts the name in the quotes of the current database
+     * (double quotes on PostgreSQL, backticks on MySQL, brackets on SQL Server).
+     *
+     * @param string $identifier Column, table, or function with a column.
+     * @return string The name in quotes.
      */
     protected function sanitize_identifier($identifier): string
     {
@@ -46,7 +62,12 @@ trait sanitize_identifier
             return $identifier;
         }
 
-        // Reset: strip leftover quotes so they are not doubled
+        // Without this check, 'meta->city' would become the column "metacity" without any warning.
+        if (str_contains($identifier, '->')) {
+            throw new \InvalidArgumentException("Caminho JSON [{$identifier}] só é aceito em where() e or_where(): nos outros métodos use a versão *_raw().");
+        }
+
+        // Remove the quotes that came with the name, so they are not doubled
         $identifier = str_replace(['[', ']', '`', '"'], '', $identifier);
 
         $driver = $this->db->getAttribute(PDO::ATTR_DRIVER_NAME);
@@ -61,24 +82,28 @@ trait sanitize_identifier
             $function = strtoupper($matches[1]); // SUM, COUNT...
             $column   = trim($matches[2]);
 
-            // Sanitize whatever is inside the parentheses, recursively
+            if (!in_array($function, self::$columnFunctions, true)) {
+                throw new \InvalidArgumentException("Função SQL [{$function}] não é aceita como nome de coluna: use raw() ou a versão *_raw() do método.");
+            }
+
+            // Call this same method for the column inside the parentheses
             return "{$function}(" . $this->sanitize_identifier($column) . ")";
         }
 
-        // Look for " as " case-insensitively (employees.name as employee_name)
+        // Look for " as ", in upper or lower case (employees.name as employee_name)
         if (preg_match('/\s+as\s+/i', $identifier)) {
             // Split into: [0] => "employees.name", [1] => "employee_name"
             $parts = preg_split('/\s+as\s+/i', $identifier);
 
-            // Sanitize the source (it may contain a dot) and the alias (it should not)
+            // Make both parts safe: the column (it may have a dot) and the new name (it may not)
             $origin = $this->sanitize_identifier(trim($parts[0]));
             $alias  = $this->sanitize_identifier(trim($parts[1]));
 
             return "{$origin} AS {$alias}";
         }
 
-        // Column with COLLATE (employees.name COLLATE DATABASE_DEFAULT): the column
-        // is escaped and the collation follows, outside the delimiters.
+        // Column with COLLATE (employees.name COLLATE DATABASE_DEFAULT): only the column
+        // goes in quotes.
         if (preg_match('/^(.+?)\s+COLLATE\s+(\S+)$/i', trim($identifier), $matches)) {
             return $this->sanitize_identifier(trim($matches[1])) . ' COLLATE ' . $this->sanitize_collation($matches[2], $driver);
         }
@@ -107,11 +132,11 @@ trait sanitize_identifier
     }
 
     /**
-     * Validates the collation name used in "column COLLATE name".
+     * Checks the collation name (the comparison rules of a text) used in "column COLLATE name".
      *
-     * MySQL and SQL Server get the bare name (utf8mb4_bin, Latin1_General_CS_AS,
-     * DATABASE_DEFAULT). On PostgreSQL the collation is an identifier and is
-     * quoted ("C", "pt_BR.utf8").
+     * On MySQL and SQL Server the name goes without quotes (utf8mb4_bin, Latin1_General_CS_AS,
+     * DATABASE_DEFAULT). On PostgreSQL it goes in quotes
+     * ("C", "pt_BR.utf8").
      *
      * @throws \InvalidArgumentException If the name contains characters that are not allowed.
      */
@@ -133,11 +158,11 @@ trait sanitize_identifier
     }
 
     /**
-     * Validates a SQL operator against the allowed list.
+     * Accepts only the operators of the list.
      *
-     * @param string $operator Operator passed to the method.
-     * @return string The operator, uppercased.
-     * @throws \Exception If the operator is not recognized.
+     * @param string $operator
+     * @return string The operator in upper case.
+     * @throws \Exception If the operator is not in the list.
      */
     protected function sanitize_operator($operator): string
     {
@@ -161,7 +186,7 @@ trait sanitize_identifier
     }
 
     /**
-     * Validates a boolean connector (AND/OR).
+     * Accepts only AND or OR.
      * @param string $boolean
      * @return string
      */

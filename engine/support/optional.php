@@ -5,7 +5,7 @@ namespace MUCRM\engine\support;
 use ArrayAccess;
 
 /**
- * Null-safe proxy used by the optional() helper.
+ * Wraps a value that may be null. Returned by the optional() helper.
  *
  * Reading a property, key, or method on null returns null instead of an error:
  *

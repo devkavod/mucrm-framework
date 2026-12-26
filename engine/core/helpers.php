@@ -135,8 +135,8 @@ if (!function_exists('safe_public_path')) {
 
 if (!function_exists('mucrm_class_from_file')) {
     /**
-     * Fully qualified class name declared in the file (namespace + class), read
-     * without including the file.
+     * Full class name declared in the file (namespace + class), read from the text of the file,
+     * without running it.
      *
      * @return string|null null when the file has no namespace and class.
      */
@@ -199,7 +199,7 @@ if (!function_exists('req')) {
 }
 
 if (!function_exists('res')) {
-    /** Fresh responder for building a response: res()->to('/'), res()->json([...]). */
+    /** New object to build a response: res()->to('/'), res()->json([...]). */
     function res(): responder
     {
         return new responder();
@@ -210,12 +210,15 @@ if (!function_exists('json')) {
     /**
      * Sends JSON and ends the request.
      *
-     * @param array<string, mixed> $data   Response data.
-     * @param int                  $status HTTP status.
+     *   return json($order, 201, ['Location' => to('orders.show', ['id' => $order->id])]);
+     *
+     * @param mixed                 $data    Response data (array, model, collection, true, null...).
+     * @param int                   $status  HTTP status.
+     * @param array<string, string> $headers Extra headers.
      */
-    function json(array $data, int $status = 200): never
+    function json(mixed $data, int $status = 200, array $headers = []): never
     {
-        request()->json($data, $status);
+        request()->json($data, $status, $headers);
     }
 }
 
@@ -262,7 +265,7 @@ if (!function_exists('auth_check')) {
 
 if (!function_exists('storage_url')) {
     /**
-     * Public URL of a storage file (path saved in the database). null/'' returns ''.
+     * Public URL of a file saved by storage (the path kept in the database). null or '' returns ''.
      *
      *   <img src="<?= storage_url($product->image) ?>">
      */
@@ -300,7 +303,7 @@ if (!function_exists('cannot')) {
 // Validation and escaping
 
 if (!function_exists('e')) {
-    /** Escapes a value for HTML (null becomes ''). */
+    /** Makes text safe to print in HTML: <, >, & and quotes do not become tags (null becomes ''). */
     function e(mixed $value): string
     {
         if ($value === null) {
@@ -337,7 +340,7 @@ if (!function_exists('old')) {
 
 if (!function_exists('flash_message')) {
     /**
-     * Flash message from the session (success/error/warning), or null.
+     * One-time message from the session (success/error/warning), or null.
      *
      * @return array{type: string, message: string}|null
      */
@@ -349,7 +352,7 @@ if (!function_exists('flash_message')) {
 
 if (!function_exists('flash')) {
     /**
-     * Reads and consumes a generic flash value (request::with / session::flash).
+     * Reads a one-time value saved for the next page (request::with / session::flash) and deletes it.
      */
     function flash(string $key, mixed $default = null): mixed
     {
@@ -374,6 +377,7 @@ if (!function_exists('session')) {
 
         // Shortcuts for support\session
         return new class() {
+            /** Session value, or $default. */
             public function get(string $key, ?string $default = null)
             {
                 return session::get($key, $default);
@@ -384,11 +388,13 @@ if (!function_exists('session')) {
                 session::set($key, $value);
             }
 
+            /** Is the key in the session? */
             public function has(string $key): bool
             {
                 return session::has($key);
             }
 
+            /** Removes the key from the session. */
             public function forget(string $key): void
             {
                 session::forget($key);
@@ -399,11 +405,13 @@ if (!function_exists('session')) {
                 return session::token();
             }
 
+            /** Creates a new session id and keeps the data (use it after a login). */
             public function regenerate(): void
             {
                 session::regenerate();
             }
 
+            /** Ends the session and deletes its data. */
             public function destroy(): void
             {
                 session::destroy();
@@ -413,7 +421,7 @@ if (!function_exists('session')) {
 }
 
 if (!function_exists('csrf_token')) {
-    /** CSRF token from the session. */
+    /** CSRF token of the session: proves that a form was sent from a page of this site. */
     function csrf_token(): string
     {
         return session::token();
@@ -440,7 +448,7 @@ if (!function_exists('method')) {
 
 if (!function_exists('layout')) {
     /**
-     * Sets the layout of the current view (call it inside the view, like Blade's @extends).
+     * Sets the layout of the current view (call it inside the view).
      * Variables passed here reach the layout.
      *
      *   <?php layout('_layouts.app', ['menu' => 'blog']); ?>
@@ -489,9 +497,7 @@ if (!function_exists('abort')) {
     function abort(int $code): never
     {
         mucrm_kernel::flush_output_buffers();
-        \MUCRM\engine\http\status::send($code);
-
-        echo mucrm_view::render_error($code);
+        \MUCRM\engine\http\error_response::send($code);
 
         mucrm_kernel::terminate();
     }
@@ -558,9 +564,9 @@ if (!function_exists('js_routes')) {
 
 if (!function_exists('js_lang')) {
     /**
-     * MUCRM Translator: catalog of the active language (plus fallback) in the HTML, so t()
-     * works on the first paint (window.__MUCRM_TRANSLATOR__). Use it in the root view <head>,
-     * before vite().
+     * MUCRM Translator: puts the texts of the current language (and of the fallback language) in the
+     * HTML, so t() already works when the page appears (window.__MUCRM_TRANSLATOR__). Use it in the
+     * root view <head>, before vite().
      */
     function js_lang(): string
     {
@@ -588,8 +594,8 @@ if (!function_exists('js_websocket')) {
 
 if (!function_exists('js_recovery')) {
     /**
-     * Reloads the page when a build file fails to load, instead of leaving a blank screen,
-     * and carries the texts of handleExpiredSession() (@mucrm/inertia). Use it in the root
+     * Reloads the page when a build file fails to load, instead of leaving a blank screen. It also
+     * carries the texts that handleExpiredSession() (@mucrm/inertia) shows. Use it in the root
      * view <head>, before vite().
      */
     function js_recovery(): string
@@ -674,7 +680,8 @@ if (!function_exists('plug_script')) {
 
 if (!function_exists('to')) {
     /**
-     * URL of a named route as a to_url object (so to('shop')->is_route() works).
+     * URL of a named route. Returns a to_url object, which prints as text and has methods such as
+     * to('shop')->is_route().
      *
      * @param string               $name   Route name.
      * @param array<string, mixed> $params Route parameters.
@@ -695,7 +702,7 @@ if (!function_exists('to')) {
 
 if (!function_exists('route')) {
     /**
-     * Alias of to() that returns a string, kept for 2.0 compatibility. Use to().
+     * Same as to(), but returns plain text. Prefer to().
      *
      * @param string               $name   Route name.
      * @param array<string, mixed> $params Route parameters; leftovers go on the query string.
@@ -791,7 +798,7 @@ if (!function_exists('description')) {
 
         return $description
             ? htmlspecialchars($description, ENT_QUOTES, 'UTF-8')
-            : 'MUCRM: engine, ui e script de web.';
+            : 'Site feito com o MUCRM, framework PHP.';
     }
 }
 
@@ -892,12 +899,13 @@ if (!function_exists('cache')) {
 
 if (!function_exists('flag')) {
     /**
-     * Feature flag on the container: on, off, or a stable fraction by key.
+     * Is this feature on? It can be on, off, or on for a part of the users; with $for, the same
+     * user always gets the same answer.
      *
      *   flag('checkout_v2');
      *   flag('new_dashboard', $userId);
      *
-     * Define and override with app('flag')->define(...) / activate() / ratio().
+     * Set it with app('flag')->define(...), activate() or ratio().
      */
     function flag(string $name, string|int|null $for = null): bool
     {
@@ -922,7 +930,8 @@ if (!function_exists('collect')) {
 
 if (!function_exists('raw')) {
     /**
-     * Raw SQL expression (shortcut for DB::raw()).
+     * SQL text used exactly as written, without escaping (same as DB::raw()). Never put user input
+     * in it.
      *
      * @param string $expression
      * @return \MUCRM\engine\eloquent\query\expression
@@ -938,7 +947,7 @@ if (!function_exists('raw')) {
 
 if (!function_exists('now')) {
     /**
-     * Current date and time as a fluent time instance.
+     * Current date and time, with methods to add, subtract and format.
      * For example: now()->add_days(7), now()->sub_hours(2), now()->format('d/m/Y H:i')
      */
     function now(\DateTimeZone|string|null $timezone = null): mucrm_time
@@ -973,7 +982,7 @@ if (!function_exists('tomorrow')) {
 
 if (!function_exists('carbon')) {
     /**
-     * Turns a value into a time instance (MUCRM's "carbon").
+     * Turns a value into a date object (time).
      * Accepts null (now), a string, a timestamp (int), or DateTimeInterface.
      * Returns null when the value is not a valid date.
      */
@@ -1093,7 +1102,7 @@ if (!function_exists('kebab')) {
 }
 
 if (!function_exists('limit')) {
-    /** Limits characters (multibyte-safe). */
+    /** Limits the number of characters (an accented letter counts as one). */
     function limit(?string $value, int $limit = 100, string $end = '...'): string
     {
         return str::limit((string) $value, $limit, $end);
@@ -1117,7 +1126,7 @@ if (!function_exists('words')) {
 }
 
 if (!function_exists('uuid')) {
-    /** UUID v4. */
+    /** Random unique id (UUID v4), 36 characters. */
     function uuid(): string
     {
         return str::uuid();
@@ -1125,7 +1134,7 @@ if (!function_exists('uuid')) {
 }
 
 if (!function_exists('ulid')) {
-    /** ULID (26 characters, ordered by time). */
+    /** Unique id of 26 characters that sorts by creation time (ULID). */
     function ulid(): string
     {
         return str::ulid();
@@ -1167,7 +1176,7 @@ if (!function_exists('array_get')) {
 }
 
 if (!function_exists('array_set')) {
-    /** Sets a value by dot notation (changes the array by reference and returns it). */
+    /** Sets a value by dot notation. Changes the array itself and also returns it. */
     function array_set(array &$array, string|int|null $key, mixed $value): array
     {
         if ($key === null) {
@@ -1197,7 +1206,7 @@ if (!function_exists('array_set')) {
 }
 
 if (!function_exists('array_has')) {
-    /** true when EVERY key (dot notation) exists. */
+    /** true when all the keys exist (dot notation). */
     function array_has(mixed $array, string|int|array $keys): bool
     {
         $keys = (array) $keys;
@@ -1219,7 +1228,7 @@ if (!function_exists('array_has')) {
 }
 
 if (!function_exists('array_except')) {
-    /** Drops the given keys (dot notation is allowed). */
+    /** The array without the given keys (dot notation is allowed). */
     function array_except(array $array, string|int|array $keys): array
     {
         foreach ((array) $keys as $key) {
@@ -1262,7 +1271,7 @@ if (!function_exists('array_only')) {
 }
 
 if (!function_exists('array_flatten')) {
-    /** Flattens nested arrays into a list (optionally only $depth levels). */
+    /** Puts the values of nested arrays in one flat list (optionally only $depth levels). */
     function array_flatten(iterable $array, int|float $depth = INF): array
     {
         $result = [];
@@ -1281,9 +1290,8 @@ if (!function_exists('array_flatten')) {
     }
 }
 
-// array_first()/array_last() are built-in on PHP 8.5+ (and arrive earlier via
-// symfony/polyfill-php85). Same signature here for PHP 8.1 through 8.4, so the
-// result matches on every version. To filter with a callback: collect($items)->first(fn ...).
+// PHP 8.5 already has array_first() and array_last(). Older versions get the same functions here.
+// To pick with a condition: collect($items)->first(fn ...).
 if (!function_exists('array_first')) {
     /** First value in the array, or null when it is empty. */
     function array_first(array $array): mixed
@@ -1307,7 +1315,7 @@ if (!function_exists('app')) {
      * With no argument: the core\container. With an id: the service registered on it.
      * For example: app('report'), app()->has('report')
      *
-     * Boot services (db, router, auth.*) live on eloquent\container, not this one.
+     * db, router and auth.* are not here: boot registers them in eloquent\container.
      */
     function app(?string $id = null): mixed
     {
@@ -1358,7 +1366,7 @@ if (!function_exists('is_debug')) {
 // Current and previous URL
 
 if (!function_exists('current_url')) {
-    /** Current URL without the query string (honors system.url). */
+    /** Current URL without the query string (uses the address in system.url when it is set). */
     function current_url(): string
     {
         $base = parse_url(url_manager::get_base_url());
@@ -1379,32 +1387,26 @@ if (!function_exists('current_url')) {
 
 if (!function_exists('previous_url')) {
     /**
-     * Previous URL (Referer) only when it is the same host; otherwise the fallback
-     * (or the base URL). Same safety rule as request->back().
+     * Address of the page the visitor came from (Referer header), only when it is on this site;
+     * otherwise $fallback, or the site's home. request->back() follows the same rule.
      */
     function previous_url(?string $fallback = null): string
     {
         $fallback = $fallback ?? url_manager::get_base_url();
         $referer  = (string) ($_SERVER['HTTP_REFERER'] ?? '');
 
-        if ($referer === '' || !preg_match('#^https?://#i', $referer)) {
-            return $fallback;
-        }
-
-        $host    = parse_url($referer, PHP_URL_HOST);
-        $current = parse_url(url_manager::get_base_url(), PHP_URL_HOST) ?? 'localhost';
-
-        return $host && strcasecmp((string) $host, (string) $current) === 0 ? $referer : $fallback;
+        return preg_match('#^https?://#i', $referer) === 1 && url_manager::is_same_site($referer) ? $referer : $fallback;
     }
 }
 
 if (!function_exists('intended_url')) {
     /**
-     * Safe return URL for flows such as a language switch.
-     * Order: `redirect` query (relative path or same host) → safe Referer → fallback.
+     * Where to send the visitor back to, after a language switch for example. Tries, in this order:
+     * the `redirect` value in the URL, the page the visitor came from, and $fallback. Addresses of
+     * other sites are ignored.
      *
-     * For example: redirect(intended_url(route('home')));
-     * Link: route('locale.switch', ['locale' => 'en', 'redirect' => '/company'])
+     * For example: redirect(intended_url(to('home')));
+     * Link: to('locale.switch', ['locale' => 'en', 'redirect' => '/company'])
      */
     function intended_url(?string $fallback = null, string $queryKey = 'redirect'): string
     {
@@ -1421,36 +1423,21 @@ if (!function_exists('intended_url')) {
 
 if (!function_exists('mucrm_is_safe_return_url')) {
     /**
-     * Relative path (/…) or http(s) URL on the same host. Blocks //, javascript:, and the like.
+     * Is it safe to redirect to this address? Yes for a path of the site (/…) or a URL on the same
+     * host. Refuses //other-site, javascript:, and the like.
      *
      * @internal
      */
     function mucrm_is_safe_return_url(string $url): bool
     {
-        if ($url === '' || preg_match('/[\x00-\x1f\x7f]/', $url)) {
-            return false;
-        }
-
-        if (str_starts_with($url, '/') && !str_starts_with($url, '//')) {
-            return true;
-        }
-
-        if (!preg_match('#^https?://#i', $url)) {
-            return false;
-        }
-
-        $host    = parse_url($url, PHP_URL_HOST);
-        $current = parse_url(url_manager::get_base_url(), PHP_URL_HOST) ?? 'localhost';
-
-        return $host !== null && $host !== false
-            && strcasecmp((string) $host, (string) $current) === 0;
+        return url_manager::is_same_site($url);
     }
 }
 
 if (!function_exists('query_string')) {
     /**
-     * Current query string (without "?"), optionally merged.
-     * Null values in $merge drop the key. For example: query_string(['page' => 2])
+     * Current query string (without "?"), with the values of $merge on top.
+     * A null value removes the key. For example: query_string(['page' => 2])
      */
     function query_string(array $merge = []): string
     {
@@ -1487,7 +1474,7 @@ if (!function_exists('hash_check')) {
 }
 
 if (!function_exists('encrypt')) {
-    /** Encrypts any serializable value (crypt::encrypt). */
+    /** Encrypts a value (text, number, array or object). Read it back with decrypt(). */
     function encrypt(mixed $value): string
     {
         return mucrm_crypt::encrypt($value);
@@ -1495,7 +1482,7 @@ if (!function_exists('encrypt')) {
 }
 
 if (!function_exists('decrypt')) {
-    /** Decrypts a payload produced by encrypt(). */
+    /** Returns the value that encrypt() encrypted. */
     function decrypt(string $payload): mixed
     {
         return mucrm_crypt::decrypt($payload);
@@ -1511,7 +1498,7 @@ if (!function_exists('csrf_field')) {
 }
 
 if (!function_exists('random')) {
-    /** Cryptographically secure random alphanumeric string. */
+    /** Random text with letters and digits, safe to use as a password or token. */
     function random(int $length = 16): string
     {
         return str::random($length);
@@ -1551,7 +1538,7 @@ if (!function_exists('value')) {
 }
 
 if (!function_exists('blank')) {
-    /** true for null, empty/whitespace strings, empty arrays, and empty Countable. 0 and false are not blank. */
+    /** true for null, text that is empty or only spaces, and empty arrays or collections. 0 and false are not blank. */
     function blank(mixed $value): bool
     {
         return match (true) {
@@ -1608,7 +1595,8 @@ if (!function_exists('filled_all')) {
 
 if (!function_exists('optional')) {
     /**
-     * Null-safe access: optional($user)->name. With a callback, runs only when the value is not null.
+     * Reads a value that may be null without an error: optional($user)->name. With a callback, it
+     * runs only when the value is not null.
      */
     function optional(mixed $value = null, ?callable $callback = null): mixed
     {
@@ -1658,12 +1646,12 @@ if (!function_exists('class_names')) {
 }
 
 // Debug and logs
-// dump() and dd() come from symfony/var-dumper (already installed); the fallbacks below
-// are used only when the package is missing.
+// dump() and dd() normally come from symfony/var-dumper. These simple versions are used only when
+// that package is not installed.
 
 if (!function_exists('dump')) {
     /**
-     * Prints the values with var_dump() (fallback, without symfony/var-dumper).
+     * Prints the values with var_dump().
      *
      * @return mixed The first value.
      */
@@ -1678,7 +1666,7 @@ if (!function_exists('dump')) {
 }
 
 if (!function_exists('dd')) {
-    /** Prints the values and ends the script (fallback, without symfony/var-dumper). */
+    /** Prints the values and ends the script. */
     function dd(mixed ...$values): never
     {
         dump(...$values);
@@ -1688,7 +1676,7 @@ if (!function_exists('dd')) {
 }
 
 if (!function_exists('request_id')) {
-    /** Id of the current cycle (request or job). Null outside that context. */
+    /** Id of the current request or job, the same one written in the logs. null outside of them. */
     function request_id(): ?string
     {
         return mucrm_request_context::id();
@@ -1697,7 +1685,7 @@ if (!function_exists('request_id')) {
 
 if (!function_exists('__')) {
     /**
-     * Translates a key from the engine catalog (or from lang/ in the app).
+     * Translates a key, from the app's lang/ or from the texts that ship with the framework.
      *
      *   __('validation.required', ['attribute' => 'Email']);
      *
@@ -1723,7 +1711,8 @@ if (!function_exists('trans')) {
 
 if (!function_exists('trans_choice')) {
     /**
-     * Translates with pluralization (:count and segments split by |).
+     * Translates choosing singular or plural by the number (the options are split by | and :count is
+     * replaced by the number).
      *
      * @param array<string, scalar|null> $replace
      */
@@ -1735,7 +1724,7 @@ if (!function_exists('trans_choice')) {
 
 if (!function_exists('logger')) {
     /**
-     * With no message: returns the default channel writer (logger()->error('...')).
+     * With no message: returns the logger (logger()->error('...')).
      * With a message: writes at the given level (default "debug").
      */
     function logger(?string $message = null, array $context = [], string $level = 'debug'): ?\MUCRM\engine\support\log_writer
@@ -1760,9 +1749,9 @@ if (!function_exists('info')) {
 
 if (!function_exists('report')) {
     /**
-     * Reports an exception without stopping execution: a log with stack trace, once per
-     * window, and a send to system.log.report_to when that is set (exception_reporter).
-     * A string message goes straight to the log as error.
+     * Records an exception and lets the page continue: writes it to the log with the list of calls
+     * that led to it (repeats in a short time are written once) and sends it to
+     * system.log.report_to when that is set. A text goes straight to the log as an error.
      */
     function report(\Throwable|string $exception, array $context = []): void
     {
@@ -1778,7 +1767,7 @@ if (!function_exists('report')) {
 
 if (!function_exists('ray')) {
     /**
-     * Optional Ray integration (spatie/ray). Does nothing when the package is missing.
+     * Sends the values to the Ray debug app (spatie/ray). Does nothing when the package is not installed.
      */
     function ray(mixed ...$values): mixed
     {

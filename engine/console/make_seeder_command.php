@@ -3,7 +3,8 @@
 namespace MUCRM\engine\console;
 
 /**
- * make:seeder — creates a seeder in database/seeders (or in the module, with --module=).
+ * make:seeder — creates a seeder (a class that fills tables with initial data) in database/seeders
+ * (or in the module, with --module=).
  *
  *   php mucrm make:seeder brand            → database/seeders/brand_seeder.php
  *   php mucrm make:seeder database_seeder  → the main seeder, the one db:seed runs
@@ -14,6 +15,8 @@ namespace MUCRM\engine\console;
 final class make_seeder_command
 {
     /**
+     * Runs the command.
+     *
      * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
      * @param output       $out  Command output (terminal or buffer).
      * @return int Exit code: 0 on success.
@@ -21,7 +24,7 @@ final class make_seeder_command
     public function handle(array $argv, output $out): int
     {
         try {
-            [$positionals, $flags] = scaffolding::parse_argv($argv);
+            [$positionals, $flags] = scaffolding::parse_argv($argv, ['module'], 1);
 
             if ($positionals === []) {
                 $this->usage($out);
@@ -36,8 +39,8 @@ final class make_seeder_command
             $target   = generator::place('seeders', $class, $module);
             $absolute = $target['path'];
 
-            // db:seed finds project seeders by the short name; module ones, by the full class
-            // (in quotes: without them, bash eats the slashes).
+            // db:seed finds the project's seeders by the short name, and the ones in modules by the full
+            // name. The quotes are needed because the terminal would remove the backslashes.
             $run = $module === null ? $class : '"' . $target['namespace'] . '\\' . $class . '"';
 
             $contents = $class === db_seed_command::DEFAULT_SEEDER && $module === null

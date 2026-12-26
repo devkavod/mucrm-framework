@@ -5,8 +5,8 @@ use MUCRM\engine\schema\blueprint;
 use MUCRM\engine\schema\schema;
 
 /**
- * Database roles (has_roles trait on the user): the admin creates the role, sets the
- * permissions, and assigns the role to users, with no deploy.
+ * Database roles (has_roles trait on the user): the admin creates the role, chooses its
+ * permissions, and gives it to users, without changing the code.
  *
  *   roles            the role ("supervisor-vendas")
  *   permission_role  each role's permissions ("invoice.approve", "customer.*")

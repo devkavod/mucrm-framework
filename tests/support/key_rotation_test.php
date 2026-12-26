@@ -200,14 +200,22 @@ class key_rotation_test extends TestCase
         $this->assertFalse(crypt::check('token-124', $hash));
     }
 
-    public function test_without_app_key_crypt_keeps_the_old_built_in_key(): void
+    public function test_without_app_key_crypt_refuses_the_public_built_in_key(): void
     {
-        $this->keys('');
-
+        // O que a versão 3.34 gravava num projeto sem chave.
+        $this->keys(app_key::legacy());
         $legacy = crypt::encrypt_string('dado de 2025');
 
-        $this->assertSame('dado de 2025', crypt::decrypt_string($legacy));
-        $this->assertTrue(crypt::is_current($legacy));
+        $this->keys('');
+
+        foreach ([static fn () => crypt::encrypt_string('x'), static fn () => crypt::decrypt_string($legacy)] as $action) {
+            try {
+                $action();
+                $this->fail('sem app_key, a chave pública do código não pode ser usada');
+            } catch (\RuntimeException) {
+                $this->addToAssertionCount(1);
+            }
+        }
 
         // Com app_key, a chave fixa só vale se estiver nas anteriores como 'legacy'.
         $this->keys(self::NEW);
@@ -223,6 +231,20 @@ class key_rotation_test extends TestCase
 
         $this->assertSame('dado de 2025', crypt::decrypt_string($legacy));
         $this->assertTrue(crypt::is_current(crypt::reencrypt($legacy)));
+    }
+
+    public function test_payload_of_the_public_key_never_creates_objects(): void
+    {
+        $value = new \ArrayObject(['a' => 1]);
+
+        $this->keys(app_key::legacy());
+        $forged = crypt::encrypt($value);
+
+        $this->keys(self::NEW, 'legacy');
+        $this->assertInstanceOf(\__PHP_Incomplete_Class::class, crypt::decrypt($forged));
+
+        // Com a chave do projeto, objetos continuam funcionando.
+        $this->assertEquals($value, crypt::decrypt(crypt::encrypt($value)));
     }
 
     public function test_base64_app_key_works_like_any_other(): void

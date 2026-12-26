@@ -21,8 +21,8 @@ namespace MUCRM\engine\auth;
  * With the trait, can('invoice.approve') checks the roles when the permission has no
  * closure in app/permissions.php. The closure still wins, including '*'.
  *
- * The link stores the user type (morph_map alias or the class) and the id: the
- * same role works for the site user and for an admin on another guard.
+ * The table keeps the user type (its short name in morph_map, or the class) and the id. This
+ * way the same role works for the site user and for an admin on another guard.
  */
 trait has_roles
 {
@@ -72,7 +72,7 @@ trait has_roles
         return false;
     }
 
-    /** Gives roles to the user (by name or model). Ones they already have stay. */
+    /** Gives roles to the user, by name or model. Roles the user already has are kept. */
     public function assign_role(string|role ...$roles): static
     {
         [$type, $id] = $this->role_user_columns();
@@ -123,7 +123,7 @@ trait has_roles
     {
         [$type, $id] = $this->role_user_columns();
 
-        // Check them all before changing anything: a bad name must not leave the user with no role.
+        // Check every name before changing anything: a wrong name must not leave the user with no role.
         $models = array_map(fn ($role) => $this->resolve_role($role), $roles);
 
         role::db()->prepare('DELETE FROM role_user WHERE user_type = ? AND user_id = ?')->execute([$type, $id]);

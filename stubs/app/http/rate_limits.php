@@ -1,12 +1,12 @@
 <?php
 
 /**
- * Named limiters, used on routes as throttle:{name}. Published by
+ * Request limits with a name, used on routes as throttle:{name}. Published by
  * "php mucrm publish:rate-limits". For a simple limit, throttle:60,1 is enough.
  *
- * The count is per signed-in user (auth:api or session) or, with no login, per IP.
+ * The count is per signed-in user or, with no login, per IP.
  *
- * Docs: https://mucrm.com.br/docs/api/rate-limiting
+ * Docs: https://mucrm.com.br/docs/http/rate-limiter
  */
 
 use MUCRM\engine\http\rate_limit;
@@ -21,6 +21,6 @@ return [
     // Several limits: all of them apply (10 per minute and 200 per day).
     'uploads' => [rate_limit::per_minute(10), rate_limit::per_day(200)],
 
-    // Per request: a function that decides the limit.
+    // A function that chooses the limit on each request.
     // 'reports' => fn () => request()->api_user()?->is_admin ? rate_limit::none() : rate_limit::per_minute(10),
 ];

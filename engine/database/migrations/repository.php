@@ -3,6 +3,7 @@
 namespace MUCRM\engine\database\migrations;
 
 use MUCRM\engine\database\connection;
+use MUCRM\engine\database\connection_proxy;
 use MUCRM\engine\schema\schema;
 
 /**
@@ -10,16 +11,15 @@ use MUCRM\engine\schema\schema;
  *
  * Columns: migration (file name), batch, and created_tables (the tables the
  * migration created, comma-separated). migrate:fresh drops exactly those tables:
- * a table that already existed before the migration (a legacy table in a
- * create_if_not_exists, for example) is not recorded and is never dropped.
+ * a table that already existed before the migration (created by another system,
+ * for example) is not recorded and is never dropped.
  */
 final class repository
 {
     public const TABLE = 'migration_history';
 
     /**
-     * Names the framework tables used to have (mucrm_ prefix) => current name.
-     * The first migrate after the upgrade renames the ones it finds.
+     * Tables with the mucrm_ prefix => their current name. When migrate finds one, it renames it.
      */
     private const OLD_NAMES = [
         'mucrm_migrations'  => self::TABLE,
@@ -31,12 +31,39 @@ final class repository
     /** The history table has already been checked in this run. */
     private bool $ready = false;
 
+    /** Used by migrate:status and --pretend: nothing is created or renamed. */
+    private bool $readOnly = false;
+
+    /** Turns on the mode that only reads: the history table is not created or changed. */
+    public function read_only(bool $value = true): void
+    {
+        $this->readOnly = $value;
+    }
+
+    /** The history is always read from the primary (main) database: a replica (copy) may not have the last migration yet. */
+    private function db(): connection_proxy
+    {
+        return connection::get_instance()->use_write_connection();
+    }
+
+    /** Reads the history; with read_only(), a table that does not exist yet has no rows. */
+    private function read(string $sql, array $bindings = []): array
+    {
+        $this->ensure_table();
+
+        if ($this->readOnly && !schema::has_table(self::TABLE)) {
+            return [];
+        }
+
+        return $this->db()->select($sql, $bindings);
+    }
+
     /**
-     * Creates the history table if it does not exist yet (and the created_tables column on tables created before it).
+     * Creates the history table if it does not exist, and the created_tables column if it is missing.
      */
     public function ensure_table(): void
     {
-        if ($this->ready) {
+        if ($this->ready || $this->readOnly) {
             return;
         }
 
@@ -59,9 +86,9 @@ final class repository
     }
 
     /**
-     * Renames the framework's old table names (mucrm_jobs...) to the current ones
-     * (queue_jobs...), including names stored in created_tables. Renames only
-     * when the new table does not exist yet; on a fresh database it does nothing.
+     * Renames the tables with the mucrm_ prefix (mucrm_jobs...) to the current names
+     * (queue_jobs...), also inside created_tables. Only renames when the
+     * new table does not exist; on a new database it does nothing.
      */
     private function rename_old_tables(): void
     {
@@ -78,7 +105,7 @@ final class repository
             return;
         }
 
-        $db = connection::get_instance();
+        $db = $this->db();
 
         foreach ($db->select('SELECT id, created_tables FROM ' . self::TABLE . ' WHERE created_tables IS NOT NULL') as $row) {
             $tables  = explode(',', (string) $row->created_tables);
@@ -98,9 +125,7 @@ final class repository
      */
     public function get_ran(): array
     {
-        $this->ensure_table();
-
-        $rows = connection::get_instance()->select(
+        $rows = $this->read(
             'SELECT migration FROM ' . self::TABLE . ' ORDER BY batch ASC, id ASC'
         );
 
@@ -112,9 +137,7 @@ final class repository
      */
     public function get_migration_batches(): array
     {
-        $this->ensure_table();
-
-        $rows = connection::get_instance()->select(
+        $rows = $this->read(
             'SELECT migration, batch FROM ' . self::TABLE . ' ORDER BY batch ASC, id ASC'
         );
 
@@ -132,9 +155,7 @@ final class repository
      */
     public function get_last_batch_number(): int
     {
-        $this->ensure_table();
-
-        $rows = connection::get_instance()->select(
+        $rows = $this->read(
             'SELECT MAX(batch) AS batch FROM ' . self::TABLE
         );
 
@@ -146,9 +167,7 @@ final class repository
      */
     public function get_migrations_by_batch(int $batch): array
     {
-        $this->ensure_table();
-
-        $rows = connection::get_instance()->select(
+        $rows = $this->read(
             'SELECT migration FROM ' . self::TABLE . ' WHERE batch = ? ORDER BY id DESC',
             [$batch]
         );
@@ -163,7 +182,7 @@ final class repository
      */
     public function log(string $migration, int $batch, array $tables = []): void
     {
-        connection::get_instance()->statement(
+        $this->db()->statement(
             'INSERT INTO ' . self::TABLE . ' (migration, batch, created_tables) VALUES (?, ?, ?)',
             [$migration, $batch, implode(',', $tables)]
         );
@@ -171,16 +190,16 @@ final class repository
 
     /**
      * Tables created by each migration, newest migration first.
-     * null: the migration was recorded before the created_tables column existed (tables were not noted).
+     * null: the migration was recorded without its list of tables.
      *
      * @return array<string, list<string>|null> Migration => tables, in the order they were created.
      */
     public function get_created_tables(): array
     {
-        $this->ensure_table();
-
-        $rows = connection::get_instance()->select(
-            'SELECT migration, created_tables FROM ' . self::TABLE . ' ORDER BY batch DESC, id DESC'
+        $rows = $this->read(
+            // The table may not have this column: --pretend cannot add it, so it reads null.
+            'SELECT migration, ' . ($this->readOnly && !schema::has_column(self::TABLE, 'created_tables') ? 'NULL AS created_tables' : 'created_tables')
+            . ' FROM ' . self::TABLE . ' ORDER BY batch DESC, id DESC'
         );
 
         $map = [];
@@ -199,7 +218,7 @@ final class repository
      */
     public function delete(string $migration): void
     {
-        connection::get_instance()->statement(
+        $this->db()->statement(
             'DELETE FROM ' . self::TABLE . ' WHERE migration = ?',
             [$migration]
         );

@@ -4,12 +4,18 @@ namespace MUCRM\engine\http\middleware;
 
 use MUCRM\engine\http\idempotency as store;
 use MUCRM\engine\http\status;
+use MUCRM\engine\support\auth\auth;
+use MUCRM\engine\support\request;
 
 /**
- * HTTP idempotency via the Idempotency-Key header (writes: POST/PUT/PATCH/DELETE).
- * Already in the kernel. Without the key, the request goes straight through.
+ * Middleware 'idempotency': a request sent twice with the same Idempotency-Key header runs only
+ * once (for example, a payment sent again because the connection dropped). Works on POST, PUT,
+ * PATCH and DELETE. The kernel already applies it; without the header, nothing changes.
  *
- *   // on the route, if you drop the global one:
+ * It runs after the route's own middleware, and the key belongs to whoever sent it (API
+ * token or signed-in user): nobody receives the stored response of someone else.
+ *
+ *   // on the route, if you removed the global one:
  *   uri::group(['middleware' => ['idempotency']], function () { ... });
  */
 class idempotency extends middleware
@@ -19,6 +25,7 @@ class idempotency extends middleware
     /** @var list<string> */
     private const WRITE_METHODS = ['POST', 'PUT', 'PATCH', 'DELETE'];
 
+    /** Applies the rule to writes that carry the header; other requests go straight through. */
     public function handle(): bool
     {
         $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
@@ -29,11 +36,24 @@ class idempotency extends middleware
 
         $key = self::incoming_key();
 
-        if ($key === null || $key === '') {
+        // webhook.signature already registered the key of this request.
+        if ($key === null || $key === '' || store::in_progress()) {
             return true;
         }
 
-        return self::guard($key);
+        return self::guard('client:' . self::identity() . ':' . $key);
+    }
+
+    /** Who sent the request: the Authorization header or the users signed in on the session. */
+    private static function identity(): string
+    {
+        $users = [];
+
+        foreach (auth::guards() as $guard) {
+            $users[$guard] = (string) $_SESSION[$guard . '_id'];
+        }
+
+        return hash('sha256', (string) request::current()->header('Authorization', '') . "\n" . json_encode($users));
     }
 
     /**
@@ -49,7 +69,13 @@ class idempotency extends middleware
     {
         $method      = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
         $path        = (string) (parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH) ?: '/');
-        $body        = \MUCRM\engine\support\request::raw_body();
+        $body        = request::raw_body();
+
+        // A form with files: PHP leaves the raw body empty, so the fields and files stand in for it.
+        if ($body === '' && ($_POST !== [] || $_FILES !== [])) {
+            $body = self::form_body();
+        }
+
         $fingerprint = store::fingerprint($method, $path, $body);
 
         $existing = store::get($key);
@@ -87,7 +113,7 @@ class idempotency extends middleware
         }
 
         if (!store::begin($key, $fingerprint, 86400, $retryOnServerError)) {
-            // Race: another request stored pending at this moment.
+            // Another request with the same key started at this same moment.
             $again = store::get($key);
 
             if (is_array($again) && ($again['status'] ?? '') === 'completed') {
@@ -107,6 +133,19 @@ class idempotency extends middleware
         }
 
         return true;
+    }
+
+    /** Fields and file contents of a form with uploads, as text. */
+    private static function form_body(): string
+    {
+        $files = [];
+
+        array_walk_recursive($_FILES, static function (mixed $value) use (&$files): void {
+            $files[] = is_string($value) && is_uploaded_file($value) ? hash_file('sha256', $value) : $value;
+        });
+
+        // The temporary file name changes on every request, so it does not go in: its content hash went above.
+        return serialize([$_POST, $files]);
     }
 
     private static function incoming_key(): ?string

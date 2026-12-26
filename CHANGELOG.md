@@ -5,6 +5,118 @@ Todas as mudanças relevantes do MUCRM Framework são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto
 adota o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [3.50.0] - 2026-12-26
+
+Versão de correções. Não há migration obrigatória. Leia "O que muda de comportamento" antes de
+rodar `composer update`, e reinicie `jobs:work` e `websocket:serve` depois.
+
+### Segurança
+
+Esta versão corrige falhas de segurança no login, nos links de senha, nos webhooks, na idempotência
+e no preenchimento de models. A atualização é recomendada para todos os projetos. Os detalhes saem no
+aviso de segurança do repositório.
+
+- O login conta a tentativa antes de conferir a senha e leva o mesmo tempo com e sem conta.
+- Trocar a senha encerra os tokens de API da pessoa. Desliga em
+  `auth.revoke_tokens_on_password_change`.
+- O login OIDC tem `begin()` e `finish()`, que cuidam de `state`, `nonce` e PKCE.
+- O código de 2FA vale uma vez e tem limite de tentativas.
+- Avisos por webhook só vão para endereços públicos. `system.webhooks.allow_internal` libera a rede
+  interna. No cliente HTTP, `public_only()` faz a mesma conferência.
+- Os webhooks enviados assinam também o id do evento.
+- As páginas não abrem em iframe de outro site (`X-Frame-Options: SAMEORIGIN`). Configurável em
+  `config/security.php`.
+- O WebSocket aceita uma lista de sites em `websocket.allowed_origins`. Vazia, aceita qualquer um.
+
+### Adicionado
+
+- `php mucrm publish:stack --vue --react --php [--theme=nome] [--activate]`: cria as pastas da stack
+  num projeto que já existe. O mesmo projeto pode ter o tema em PHP, Vue e React. Nenhum arquivo é
+  sobrescrito, e a stack em uso só muda com `--activate`. Sem `--theme`, vale o tema ativo.
+- Eventos com listeners (`make:listener`), direto ou pela fila, e `event_fake` para os testes.
+- `migrate` e `cache:compile` avisam quando falta o `APP_URL` no `.env` do servidor. Sem ele, os e-mails
+  de "esqueci a senha" e de confirmação não saem.
+- Lotes de jobs com `then()`, `catch()` e `finally()`.
+- `rate_limiter::attempt()`, `notifier::failures()` e `cache:prune`.
+- `sync()` e `attach()` aceitam colunas da tabela do meio; `with_pivot()` lê essas colunas.
+- O layout pode ser só o nome: `protected string $layout = 'dashboard'` usa
+  `themes/{tema}/_layouts/dashboard.mucrm.php`.
+- Uma parte do site pode ter tema próprio, sem depender do `APP_THEME`:
+  `protected string $layout = 'dashboard._layouts.app'` usa `themes/dashboard/`. Em Vue e React, a
+  página também abre com o JavaScript desse tema, e o `<Link>` passa de um tema para o outro.
+- `create()` em `belongs_to_many` grava o registro e já faz a ligação, numa transação só.
+
+### Corrigido
+
+- **Consultas:** as condições escritas na relação valem também em `with()`, `with_count()` e
+  `where_has()`; `or_where()` não sai mais do registro pai; `drop()` apaga também em `has_one` e
+  `morph_one`.
+- **Gravação:** `increment()` mantém as casas decimais; o id criado é o certo mesmo com trigger;
+  `first_or_create()` e `update_or_create()` aguentam dois pedidos no mesmo momento; `sync()` não
+  repete linhas.
+- **Bancos:** booleano, data, paginação e limite iguais em MySQL, MariaDB, PostgreSQL e SQL Server.
+- **Transações:** depois de um deadlock numa transação de dentro, a de fora não confirma mais pela
+  metade.
+- **SQL Server pelo FreeTDS (`dblib`):** um deadlock não derruba mais o PHP; um erro ao apagar tabela
+  aparece, em vez de passar em silêncio.
+- **Migrations:** dois servidores não migram o mesmo banco ao mesmo tempo; `--pretend` não grava nada;
+  `migrate:fresh` funciona no PostgreSQL; a pasta da trava é criada quando falta;
+  migrations criadas no mesmo segundo rodam na ordem em que foram criadas; `migrate:fresh` apaga
+  também tabelas antigas que apontam para uma mais nova; `->index('nome')` usa o nome escolhido.
+- **Filas:** um job não se perde quando o worker cai, não roda em dois workers ao mesmo tempo e não
+  volta para sempre quando derruba o processo. O worker abre a conexão de novo quando ela cai e não
+  passa idioma, login nem transação de um job para o próximo.
+- **Agendador:** uma tarefa com erro não para as outras, e o cron aceita listas e faixas.
+- **Cache:** contadores do Redis sem script; um valor que não pode ser guardado não apaga o anterior;
+  dois `cache:prune` ao mesmo tempo (ou um `cache:clear`) não apagam mais um valor recém-gravado.
+- **HTTP:** a rota escrita é lida como texto, não como expressão regular; `HEAD` responde como `GET`;
+  registro que não existe responde 404; quem pede JSON recebe o erro em JSON.
+- **HTTP:** um handler que devolve um model, uma lista ou uma página de models responde em JSON, sem os
+  campos de `$hidden`. Antes a resposta saía vazia. O título de uma página não aparece mais na
+  seguinte.
+- **WebSocket:** uma conexão parada não trava as outras, e a memória tem limite.
+- **Configuração:** `config_write` não transforma mais `127.0.0.1` em `127001`, `1.5` em `15` e
+  `0123` em `123`, nem altera textos com parênteses.
+- **Vite:** o build não mostra mais o aviso sobre o formato do `vite.js`. Com Vue e React no mesmo
+  projeto, o `@/` de uma página de módulo aponta para o tema da mesma stack, com o `default` primeiro.
+- **Formulários:** `with_input()` devolve em `old()` tudo o que a pessoa digitou, menos as senhas.
+- **Flags:** `cache:clear` não apaga mais as flags ligadas, e `app('flag')` funciona desde o início.
+- **Spans:** o endereço é guardado sem o que vem depois do `?`; um erro no exportador não derruba a
+  página.
+- **CLI:** `make:page`, `make:module`, `make:mail`, `make:auth` e `publish:view` seguem o tema e a
+  stack do projeto. `auth()` e a sessão funcionam num comando que já escreveu na tela.
+- **CLI:** `--help` não executa o comando; comando ou opção errada para com erro, sem mexer em nada.
+- **PHP:** funciona do 8.1 ao 8.5, sem avisos de função antiga.
+
+### O que muda de comportamento
+
+- `update()`, `destroy()` e `increment()` com `limit()`, `offset()` ou `join()` lançam
+  `LogicException`. Busque os ids antes e use `where_in()`.
+- `with_count()` de uma relação que não existe lança erro. Antes a contagem sumia.
+- `limit(0)` devolve zero linhas. `paginate()` com `join()` conta as linhas.
+- `find()` e `refresh()` sempre consultam o banco. Depois de uma gravação, as leituras ficam no banco
+  principal até o fim da requisição ou do job.
+- Um erro no `after_commit` chega a quem chamou, com os dados já gravados: não repita a gravação.
+- `created_at` e `updated_at` com cast são objetos de data logo depois do `save()`.
+- `change()` descreve a coluna inteira em todos os bancos: repita `nullable()` e `default()`.
+- `coluna->chave` funciona em `where()` e `or_where()`. Nos outros métodos, use a versão `_raw()`.
+- Funções na ordenação vinda da URL são recusadas. Use `raw()` no seu código.
+- As variáveis internas do motor não aparecem mais dentro das views.
+- Um array devolvido pelo handler vira JSON.
+- Rota com expressão regular solta não funciona mais. Use `{id:int}` e os outros tipos.
+- `res()->stream()` não grava na sessão dentro da função.
+- Sem `APP_KEY`, a criptografia dá erro. Em produção, sem `APP_URL`, os links de senha e de
+  confirmação de e-mail também.
+- Um job com dado que não vira JSON dá erro ao ser enviado, não na fila.
+- `make:model` cria o id numérico (`$table->id()`). Para UUID, use `--uuid`, ou escreva na migration e
+  ponha `use has_uuids` no model. Os models que já existem não mudam.
+- `--force` é pedido fora de `local`, `testing`, `development` e `dev`.
+- `key:generate` e `key:rotate` apagam a configuração compilada: rode `cache:compile`.
+- As métricas guardadas no Redis recomeçam do zero.
+- `create()` em `belongs_to_many` já liga o registro: tire o `attach()` que vinha depois.
+- Com `APP_DEBUG` ligado, gravar num model sem `$fillable` dá erro dizendo o que falta. Em produção,
+  o campo continua sendo ignorado.
+
 ## [3.49.1] - 2026-12-24
 
 ### Alterado

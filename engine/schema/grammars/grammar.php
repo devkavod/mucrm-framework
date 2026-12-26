@@ -8,15 +8,17 @@ use MUCRM\engine\schema\column_definition;
 use MUCRM\engine\schema\foreign_key_definition;
 
 /**
- * Base for the DDL grammars: turns a blueprint into SQL statements.
+ * Base of the schema grammars. A grammar turns a blueprint into the SQL of one database.
  */
 abstract class grammar
 {
-    /** Wraps an identifier with the database delimiter. */
+    /** Puts the database's quotes around a table or column name. */
     abstract public function wrap(string $value): string;
 
     /**
-     * @return list<string> SQL statements for the blueprint action.
+     * Turns the blueprint into SQL.
+     *
+     * @return list<string>
      */
     public function compile(blueprint $blueprint): array
     {
@@ -31,18 +33,27 @@ abstract class grammar
     }
 
     /**
+     * SQL that creates the table.
+     *
      * @return list<string>
      */
     abstract protected function compile_create(blueprint $blueprint): array;
 
     /**
+     * SQL that changes an existing table.
+     *
      * @return list<string>
      */
     abstract protected function compile_table(blueprint $blueprint): array;
 
+    /** SQL that renames the table. */
     abstract protected function compile_rename(blueprint $blueprint): string;
 
+    /** SQL that drops the table. */
     abstract protected function compile_drop(blueprint $blueprint, bool $ifExists): string;
+
+    // Each type_*() method returns the SQL type of one kind of column in this database
+    // (type_string() returns VARCHAR(255) on MySQL, for example).
 
     abstract protected function type_string(column_definition $column): string;
 
@@ -79,7 +90,8 @@ abstract class grammar
             'year' => $this->type_year($column),
             'json' => $this->type_json($column),
             'jsonb' => $this->type_jsonb($column),
-            'uuid', 'ulid', 'foreignUuid' => $this->type_uuid($column),
+            'uuid', 'foreignUuid' => $this->type_uuid($column),
+            'ulid' => $this->type_ulid($column),
             'enum' => $this->type_enum($column),
             'set' => $this->type_set($column),
             default => throw new builder_exception("Tipo de coluna não suportado: {$column->type}"),
@@ -156,16 +168,51 @@ abstract class grammar
 
     abstract protected function type_uuid(column_definition $column): string;
 
+    /** A ULID always has 26 characters. */
+    protected function type_ulid(column_definition $column): string
+    {
+        return 'CHAR(26)';
+    }
+
     abstract protected function type_enum(column_definition $column): string;
 
     abstract protected function type_set(column_definition $column): string;
 
+    /** The column's DEFAULT value as SQL, or null when it has none. $now is the SQL of the current date. */
+    protected function default_expression(column_definition $column, string $now): ?string
+    {
+        if (!empty($column->attributes['useCurrent'])) {
+            return $now;
+        }
+
+        if (!empty($column->attributes['defaultRaw'])) {
+            return (string) $column->attributes['defaultRaw'];
+        }
+
+        if (array_key_exists('default', $column->attributes)) {
+            return $this->format_default($column->attributes['default']);
+        }
+
+        return $this->should_auto_uuid_default($column) ? $this->auto_uuid_default($column) : null;
+    }
+
+    /** Rule that accepts only the values of the enum() (CHECK), for the databases without an ENUM type. */
+    protected function enum_check(column_definition $column): string
+    {
+        $list = implode(', ', array_map(fn ($value) => $this->quote_string((string) $value), $column->attributes['allowed'] ?? []));
+
+        return 'CHECK (' . $this->wrap($column->name) . ' IN (' . $list . '))';
+    }
+
+    /** The table name in quotes. */
     protected function wrap_table(string $table): string
     {
         return $this->wrap($table);
     }
 
     /**
+     * The column names in quotes, separated by commas.
+     *
      * @param list<string> $columns
      */
     protected function column_list(array $columns): string
@@ -173,11 +220,13 @@ abstract class grammar
         return implode(', ', array_map(fn (string $column): string => $this->wrap($column), $columns));
     }
 
+    /** A text as SQL, with its quotes made safe. */
     protected function quote_string(string $value): string
     {
         return "'" . str_replace("'", "''", $value) . "'";
     }
 
+    /** The default value as SQL. */
     protected function format_default(mixed $value): string
     {
         if ($value === null) {
@@ -196,13 +245,15 @@ abstract class grammar
     }
 
     /**
-     * UUID primary key: the engine picks NEWID() / (UUID()) — migrations do not use defaultRaw.
+     * SQL that makes the database create a uuid for the primary key: NEWID(), (UUID())...
+     * Because of this, migrations do not need defaultRaw.
      */
     protected function auto_uuid_default(column_definition $column): ?string
     {
         return null;
     }
 
+    /** Does this column need a uuid created by the database? */
     protected function should_auto_uuid_default(column_definition $column): bool
     {
         if ($column->type !== 'uuid') {
@@ -229,11 +280,11 @@ abstract class grammar
     }
 
     /**
-     * Generated-column expression set by stored_as() or virtual_as().
+     * SQL expression of a calculated column, set by stored_as() or virtual_as().
      *
-     * @return array{expression: string, stored: bool}|null null when the column is not generated.
+     * @return array{expression: string, stored: bool}|null null when it is not a calculated column.
      *
-     * @throws builder_exception If the generated column also has default, useCurrent,
+     * @throws builder_exception If the calculated column also has default, useCurrent,
      *                           useCurrentOnUpdate, or autoIncrement.
      */
     protected function generated_expression(column_definition $column): ?array
@@ -265,6 +316,7 @@ abstract class grammar
         return null;
     }
 
+    /** Default name of an index: {table}_{columns}_{type}. */
     protected function index_name(blueprint $blueprint, array $columns, string $type): string
     {
         $suffix = match ($type) {
@@ -278,6 +330,7 @@ abstract class grammar
         return $blueprint->table . '_' . implode('_', $columns) . '_' . $suffix;
     }
 
+    /** Name of the foreign key: the given one or the default, {table}_{columns}_foreign. */
     protected function foreign_name(blueprint $blueprint, foreign_key_definition $foreign): string
     {
         if ($foreign->name !== null) {
@@ -287,6 +340,11 @@ abstract class grammar
         return $blueprint->table . '_' . implode('_', $foreign->columns) . '_foreign';
     }
 
+    /**
+     * Stops with an error saying that the database does not have this feature.
+     *
+     * @throws builder_exception
+     */
     protected function unsupported(string $feature): never
     {
         throw new builder_exception(

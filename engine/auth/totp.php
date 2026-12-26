@@ -3,17 +3,20 @@
 namespace MUCRM\engine\auth;
 
 /**
- * TOTP (RFC 6238) — time-based second factor, with no external package.
+ * TOTP (RFC 6238): the 6-digit code of authenticator apps, which changes every 30 seconds.
+ * It needs no external package.
  */
 final class totp
 {
     private const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
+    /** New random secret for a user, in the text format authenticator apps accept (base32). */
     public static function secret(int $bytes = 20): string
     {
         return self::base32_encode(random_bytes(max(10, $bytes)));
     }
 
+    /** The code valid at this moment ($period: seconds each code lasts; $digits: its length). */
     public static function code(string $secret, ?int $timestamp = null, int $period = 30, int $digits = 6): string
     {
         $timestamp ??= time();
@@ -34,24 +37,37 @@ final class totp
         return str_pad((string) ($value % $mod), $digits, '0', STR_PAD_LEFT);
     }
 
+    /**
+     * Is the code right? $window accepts that many codes before and after the current one, because
+     * the phone's clock can be a little off.
+     */
     public static function verify(string $secret, string $code, int $window = 1, ?int $timestamp = null, int $period = 30): bool
+    {
+        return self::matching_step($secret, $code, $window, $timestamp, $period) !== null;
+    }
+
+    /**
+     * Number of the time interval (timestamp / period) the code belongs to, or null when the code is
+     * wrong. Save this number when the code is accepted, so the same code does not work twice.
+     */
+    public static function matching_step(string $secret, string $code, int $window = 1, ?int $timestamp = null, int $period = 30): ?int
     {
         $code = trim($code);
         $timestamp ??= time();
 
         for ($i = -$window; $i <= $window; $i++) {
-            $candidate = self::code($secret, $timestamp + ($i * $period), $period);
+            $moment = $timestamp + ($i * $period);
 
-            if (hash_equals($candidate, $code)) {
-                return true;
+            if (hash_equals(self::code($secret, $moment, $period), $code)) {
+                return intdiv($moment, max(1, $period));
             }
         }
 
-        return false;
+        return null;
     }
 
     /**
-     * otpauth URI for authenticator apps.
+     * Address (otpauth://...) to put in the QR code that the authenticator app reads.
      */
     public static function provisioning_uri(string $secret, string $account, string $issuer = 'MUCRM'): string
     {

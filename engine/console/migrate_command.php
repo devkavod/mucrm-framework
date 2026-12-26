@@ -6,18 +6,32 @@ use MUCRM\engine\database\migrations\migrator;
 use MUCRM\engine\database\migrations\migrator_exception;
 
 /**
- * migrate, migrate:rollback, migrate:reset, migrate:refresh, migrate:fresh and migrate:status.
+ * Creates and changes the database tables, following the migration files:
+ *
+ *   migrate            runs the migrations that have not run yet
+ *   migrate:rollback   undoes the last ones
+ *   migrate:reset      undoes all of them
+ *   migrate:refresh    undoes all of them and runs them again
+ *   migrate:fresh      deletes all the tables and runs every migration
+ *   migrate:status     lists which ones have run
  *
  * Options: --path= (migrations folder), --step= (rollback), --pretend (prints the SQL
- * without running it), --force (required when system.environment is production) and --seed
- * (migrate, migrate:refresh and migrate:fresh: runs database_seeder at the end, like db:seed).
+ * without running it), --force (required outside local, testing and development, except for
+ * migrate:status and --pretend, which change nothing) and --seed (migrate, migrate:refresh and
+ * migrate:fresh: runs database_seeder at the end, like db:seed). Any other option is an error
+ * and nothing runs.
  *
- * A lock in storage/framework/migrate.lock stops two runs at the same time
- * (the CLI and MUCRM Studio use the same command); migrate:status does not use the lock.
+ * The file storage/framework/migrate.lock stops two runs at the same time
+ * (the CLI and MUCRM Studio use the same command); migrate:status only reads and does not use it.
  */
 final class migrate_command
 {
+    /** Commands that accept --seed. */
+    private const WITH_SEED = ['migrate', 'migrate:refresh', 'migrate:fresh'];
+
     /**
+     * Runs the command.
+     *
      * @param list<string> $argv CLI-style arguments: [0 => 'mucrm', 1 => command, 2.. => arguments].
      * @param output       $out  Command output (terminal or buffer).
      * @return int Exit code: 0 on success.
@@ -25,17 +39,27 @@ final class migrate_command
     public function handle(array $argv, output $out): int
     {
         $action  = application::command_name($argv);
-        $options = $this->parse_options($argv);
-        $path    = $options['path'] ?? null;
 
-        if (($options['force'] ?? false) !== true && $this->is_production()) {
+        try {
+            $options = $this->parse_options($action, $argv);
+        } catch (\InvalidArgumentException $e) {
+            $out->error($e->getMessage());
+            $out->error($this->usage($action));
+
+            return 1;
+        }
+
+        $path      = $options['path'] ?? null;
+        $read_only = $action === 'migrate:status' || ($options['pretend'] ?? false) === true;
+
+        if (!$read_only && ($options['force'] ?? false) !== true && application::is_production()) {
             $out->error("Production environment: use --force to continue.");
 
             return 1;
         }
 
-        // One migration run at a time: the CLI and MUCRM Studio use this same
-        // command and therefore the same lock. migrate:status only reads and does not need it.
+        // Only one run at a time. The terminal and MUCRM Studio use this same command, so they share
+        // the lock. migrate:status only reads and does not need it.
         $lock = null;
 
         if ($action !== 'migrate:status') {
@@ -66,12 +90,12 @@ final class migrate_command
                     default => throw new migrator_exception("Unknown action: {$action}"),
                 };
             } catch (migrator_exception $e) {
-                // Shows what already ran before the failure (e.g. migrations already rolled back).
+                // Show what ran before the error (e.g. migrations already undone).
                 foreach ($migrator->notes() as $note) {
                     $out->line($note);
                 }
 
-                $out->error('ERROR: ' . $e->getMessage());
+                $out->error('ERROR: ' . application::error_message($e));
 
                 return 1;
             }
@@ -80,8 +104,12 @@ final class migrate_command
                 $out->line($note);
             }
 
-            // --seed: after the migrations, runs database_seeder (like db:seed).
-            if (($options['seed'] ?? false) === true && in_array($action, ['migrate', 'migrate:refresh', 'migrate:fresh'], true)) {
+            if ($action === 'migrate') {
+                about_command::warn_missing_address($out);
+            }
+
+            // --seed: now that the tables are ready, run database_seeder (like db:seed).
+            if (($options['seed'] ?? false) === true && in_array($action, self::WITH_SEED, true)) {
                 if (($options['pretend'] ?? false) === true) {
                     $out->line('--seed ignored with --pretend.');
 
@@ -101,14 +129,21 @@ final class migrate_command
     }
 
     /**
-     * Exclusive lock (flock) on storage/framework/migrate.lock.
+     * Locks storage/framework/migrate.lock, so another run cannot start.
      * The operating system releases the lock if the process ends unexpectedly.
      *
      * @return resource|null null when another run already holds the lock
      */
     private function acquire_lock()
     {
-        $handle = @fopen(storage_path('framework/migrate.lock'), 'c');
+        $folder = storage_path('framework');
+
+        // A copy of the project may come without this empty folder.
+        if (!is_dir($folder)) {
+            @mkdir($folder, 0775, true);
+        }
+
+        $handle = @fopen($folder . '/migrate.lock', 'c');
 
         if ($handle === false) {
             throw new migrator_exception('Could not create the migration lock at storage/framework/migrate.lock (check the write permission).');
@@ -144,34 +179,53 @@ final class migrate_command
     }
 
     /**
+     * Reads the options and checks them.
+     *
      * @param list<string> $argv
      * @return array<string, mixed>
+     * @throws \InvalidArgumentException Unknown option or invalid value.
      */
-    private function parse_options(array $argv): array
+    private function parse_options(string $action, array $argv): array
     {
         $options = [];
 
-        foreach ($argv as $arg) {
+        foreach (array_slice($argv, 2) as $arg) {
             if ($arg === '--pretend') {
                 $options['pretend'] = true;
             } elseif ($arg === '--force') {
                 $options['force'] = true;
-            } elseif ($arg === '--seed') {
+            } elseif ($arg === '--seed' && in_array($action, self::WITH_SEED, true)) {
                 $options['seed'] = true;
             } elseif (str_starts_with($arg, '--path=')) {
                 $options['path'] = substr($arg, 7);
-            } elseif (str_starts_with($arg, '--step=')) {
-                $options['step'] = max(1, (int) substr($arg, 7));
+
+                if (!is_dir($options['path'])) {
+                    throw new \InvalidArgumentException("The folder does not exist: {$options['path']}");
+                }
+            } elseif (str_starts_with($arg, '--step=') && $action === 'migrate:rollback') {
+                $step = substr($arg, 7);
+
+                if (!ctype_digit($step) || (int) $step < 1) {
+                    throw new \InvalidArgumentException('--step needs a number from 1.');
+                }
+
+                $options['step'] = (int) $step;
+            } else {
+                throw new \InvalidArgumentException("Unknown option: {$arg}");
             }
         }
 
         return $options;
     }
 
-    private function is_production(): bool
+    private function usage(string $action): string
     {
-        $env = function_exists('config') ? (string) config('system.environment', 'local') : 'local';
+        $extra = match (true) {
+            in_array($action, self::WITH_SEED, true) => ' [--seed]',
+            $action === 'migrate:rollback'           => ' [--step=1]',
+            default                                  => '',
+        };
 
-        return strtolower($env) === 'production';
+        return "Usage: php mucrm {$action} [--path=dir]{$extra} [--pretend] [--force]";
     }
 }

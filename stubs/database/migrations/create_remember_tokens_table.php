@@ -6,7 +6,7 @@ use MUCRM\engine\schema\schema;
 
 /**
  * "Stay signed in" (auth::attempt(..., remember: true)): one row per device. Only the hash
- * of the cookie's secret is stored.
+ * of the cookie's secret is stored, so a copy of the table is not enough to sign in.
  */
 return new class extends migration
 {

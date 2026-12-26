@@ -21,6 +21,7 @@ trait live_database
     private ?PDO $pdo = null;
     private string $driver = '';
     private string $database = '';
+    private string $liveDsn = '';
     private mixed $liveDriverBefore = null;
     private bool $liveConfigChanged = false;
 
@@ -50,9 +51,10 @@ trait live_database
         $this->database  = "mucrm_t_{$prefix}_" . bin2hex(random_bytes(4));
         $this->liveAdmin = new PDO($dsn, $user, $pass, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 
-        if ($driver === 'sqlsrv') {
+        if (in_array($driver, ['sqlsrv', 'dblib'], true)) {
             $this->liveAdmin->exec("CREATE DATABASE [{$this->database}]");
-            $dsn = (string) preg_replace('/Database=[^;]+/i', 'Database=' . $this->database, $dsn);
+            $key = $driver === 'sqlsrv' ? 'Database' : 'dbname';
+            $dsn = (string) preg_replace("/{$key}=[^;]+/i", "{$key}={$this->database}", $dsn);
         } elseif ($driver === 'pgsql') {
             $this->liveAdmin->exec("CREATE DATABASE \"{$this->database}\"");
             $dsn = (string) preg_replace('/dbname=[^;]+/', 'dbname=' . $this->database, $dsn);
@@ -68,6 +70,20 @@ trait live_database
 
         $this->pdo = new PDO($dsn, $user, $pass, connection::pdo_options($driver, 30));
         container::set('db', connection::swap_for_test($this->pdo));
+        $this->liveDsn = $dsn;
+
+        // O FreeTDS abre a sessão com as opções ANSI desligadas; o framework liga ao conectar.
+        if ($driver === 'dblib') {
+            $this->pdo->exec('SET ANSI_NULLS, QUOTED_IDENTIFIER, ANSI_PADDING, ANSI_WARNINGS, ARITHABORT, CONCAT_NULL_YIELDS_NULL ON');
+        }
+    }
+
+    /** Outra conexão com o mesmo banco do teste (disputas entre dois processos). */
+    private function live_second_pdo(): PDO
+    {
+        $env = 'MUCRM_TEST_' . strtoupper($this->driver);
+
+        return new PDO($this->liveDsn, getenv("{$env}_USER") ?: null, getenv("{$env}_PASS") ?: null, connection::pdo_options($this->driver, 30));
     }
 
     private function live_drop(): void
@@ -82,7 +98,7 @@ trait live_database
         }
 
         if ($this->liveAdmin !== null && $this->database !== '') {
-            if ($this->driver === 'sqlsrv') {
+            if (in_array($this->driver, ['sqlsrv', 'dblib'], true)) {
                 $this->liveAdmin->exec("ALTER DATABASE [{$this->database}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE");
                 $this->liveAdmin->exec("DROP DATABASE [{$this->database}]");
             } elseif ($this->driver === 'pgsql') {

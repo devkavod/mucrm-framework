@@ -5,35 +5,37 @@ namespace MUCRM\engine\eloquent\relations;
 use MUCRM\engine\eloquent\{builder, model};
 
 /**
- * One-to-many relation.
- * A post has many comments.
+ * One-to-many relation: the foreign key is in the other table.
+ * Example: a post has many comments (comments.post_id).
  */
 class has_many extends relation
 {
     /**
-     * Calls the base constructor and applies constraints when the parent
-     * already has its local key set.
+     * Prepares the query of the related rows. When the parent already has its key,
+     * the query looks only for its rows.
      *
-     * @param builder $query Query builder for the related model.
-     * @param model $parent Parent model of the relation.
-     * @param string $foreignKey Foreign key on the child table.
-     * @param string $localKey Primary or local key on the parent.
+     * @param builder $query Query of the related table (comments).
+     * @param model $parent Model that has the relation (post).
+     * @param string $foreignKey Column of the related table that points to the parent (post_id).
+     * @param string $localKey Key of the parent (id).
      */
     public function __construct(builder $query, model $parent, string $foreignKey, string $localKey)
     {
         parent::__construct($query, $parent, $foreignKey, $localKey);
 
-        if ($this->parent->get_attribute($this->localKey) !== null) {
-            $this->add_constraints();
-        } else {
-            // Parent with no key (a new model, for example): no rows. Without this
-            // the query had no WHERE and returned the whole table.
-            $this->constrain_to_nothing();
-        }
+        // A parent without a key (a model not saved yet, for example): no rows. Without this,
+        // the query would have no WHERE and would return the whole table.
+        $this->link_to_parent(function (): void {
+            if ($this->parent->get_attribute($this->localKey) !== null) {
+                $this->add_constraints();
+            } else {
+                $this->constrain_to_nothing();
+            }
+        });
     }
 
     /**
-     * Foreign key qualified with the child table.
+     * Foreign key with the table name in front.
      *
      * @return string Example: 'comments.post_id'
      */
@@ -43,7 +45,7 @@ class has_many extends relation
     }
 
     /**
-     * Owner (local) key qualified with the parent table.
+     * Parent's key with the table name in front.
      *
      * @return string Example: 'posts.id'
      */
@@ -53,11 +55,11 @@ class has_many extends relation
     }
 
     /**
-     * Main WHERE for the relation.
+     * Limits the query to the rows of this parent.
      *
-     * Keeps child rows whose foreign key matches the current parent's local key.
-     * If the parent has no value (a freshly created model, for example), the
-     * query matches nothing.
+     * WHERE foreign key = parent's key.
+     * If the parent has no key (a model not saved yet, for example),
+     * no row is returned.
      */
     public function add_constraints(): void
     {
@@ -71,12 +73,12 @@ class has_many extends relation
     }
 
     /**
-     * WHERE IN used by eager loading to avoid N+1 queries.
+     * Limits the query to the rows of several parents at once (with()).
      *
-     * Collects the local keys of the given parents and adds one WHERE IN
-     * on the related query.
+     * Takes the keys of the parents and searches the rows of all of them
+     * with one WHERE IN, instead of one query per parent.
      *
-     * @param array<int, model> $models Parent models.
+     * @param array<int, model> $models The parents.
      */
     public function add_eager_constraints(array $models): void
     {
@@ -92,7 +94,7 @@ class has_many extends relation
     }
 
     /**
-     * Foreign key on the related table (table.foreign_key).
+     * Foreign key of the related table (table.foreign_key).
      */
     public function get_eager_match_column(): string
     {
@@ -100,7 +102,7 @@ class has_many extends relation
     }
 
     /**
-     * Local key value of the parent model.
+     * Value of the parent's key.
      */
     public function get_eager_parent_key(model $model): mixed
     {
@@ -108,7 +110,7 @@ class has_many extends relation
     }
 
     /**
-     * Always true: the relation returns a collection.
+     * Always true: this relation returns a list.
      */
     public function is_eager_many(): bool
     {
@@ -116,9 +118,9 @@ class has_many extends relation
     }
 
     /**
-     * Runs the relation query and returns the matching records.
+     * Returns the related records.
      *
-     * @return array<int, model> Related child models.
+     * @return array<int, model>
      */
     public function get()
     {
@@ -126,30 +128,26 @@ class has_many extends relation
     }
 
     /**
-     * Creates a related record and fills the foreign key.
+     * Creates a related record, already with the foreign key.
      *
-     * The child is created through model::create() so the full lifecycle runs
-     * (trait boot, creating/created events, UUID, and so on).
+     * It is created with model::create(), so its events and
+     * automatic UUID work as usual.
      *
-     * @param array $attributes Attributes for the new child.
-     * @return model The new persisted model.
+     * @param array $attributes Values of the new record.
+     * @return model The record that was created.
      */
     public function create(array $attributes)
     {
-        $attributes[$this->foreignKey] = $this->parent->{$this->localKey};
-
-        $modelClass = $this->query->get_model_class();
-
-        return $modelClass::create($attributes);
+        return $this->create_related($attributes, [$this->foreignKey => $this->parent->{$this->localKey}]);
     }
 
     /**
-     * Updates the related records in bulk.
+     * Updates all the related records at once.
      *
      * Example: `$post->comments()->update(['active' => 0]);`
      *
-     * @param array $attributes Columns and values to update.
-     * @return bool True when the update succeeds, false otherwise.
+     * @param array $attributes Column => new value.
+     * @return bool
      */
     public function update(array $attributes)
     {
@@ -157,11 +155,11 @@ class has_many extends relation
     }
 
     /**
-     * Deletes every record attached to this relation.
+     * Deletes all the related records.
      *
      * Example: `$post->comments()->delete();`
      *
-     * @return bool True when the delete succeeds, false otherwise.
+     * @return bool
      */
     public function delete()
     {
