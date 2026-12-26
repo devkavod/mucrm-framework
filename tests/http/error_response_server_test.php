@@ -146,6 +146,8 @@ PHP,
     #[DataProvider('pages')]
     public function test_browser_gets_the_page(string $path, int $status, string $text): void
     {
+        $this->skip_when_php_dies_without_memory($path);
+
         [$sent, $type, $body] = $this->visit('GET', $path);
 
         $this->assertSame($status, $sent);
@@ -158,11 +160,45 @@ PHP,
     #[DataProvider('pages')]
     public function test_api_gets_json(string $path, int $status, string $text, string $message): void
     {
+        $this->skip_when_php_dies_without_memory($path);
+
         foreach ([['/api' . $path, []], [$path, ['Accept: application/json']]] as [$url, $headers]) {
             [$sent, $type, $body] = $this->visit('GET', $url, $headers);
 
             $this->assertSame([$status, 'application/json; charset=utf-8', ['message' => $message]], [$sent, $type, json_decode($body, true)], $url . ': ' . $body);
         }
+    }
+
+    private function skip_when_php_dies_without_memory(string $path): void
+    {
+        if ($path === '/memoria' && !self::php_survives_without_memory()) {
+            $this->markTestSkipped('Este PHP encerra o processo quando a memória acaba, mesmo sem o framework.');
+        }
+    }
+
+    /**
+     * Quando a memória acaba, o PHP ainda roda o register_shutdown_function(), e é ali que o
+     * framework monta a página de erro. O pacote 8.1.34-14 do Ubuntu (ppa:ondrej/php) não roda.
+     * A conferência é com PHP puro, sem o framework.
+     */
+    private static function php_survives_without_memory(): bool
+    {
+        static $survives = null;
+
+        if ($survives === null) {
+            $code = 'register_shutdown_function(function () { echo "fim"; });'
+                . 'ini_set("memory_limit", "32M"); $rows = [];'
+                . 'while (true) { $rows[] = str_repeat("x", 1000000); }';
+
+            $process = proc_open([PHP_BINARY, '-d', 'display_errors=0', '-r', $code], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+            $text    = (string) stream_get_contents($pipes[1]);
+            array_map('fclose', $pipes);
+            proc_close($process);
+
+            $survives = str_ends_with($text, 'fim');
+        }
+
+        return $survives;
     }
 
     /** @return array<string, array{string, int, string, string}> caminho, status, texto da página, mensagem do JSON */
@@ -187,8 +223,11 @@ PHP,
         $log = implode('', array_map('file_get_contents', glob(self::$root . '/storage/logs/*.log') ?: []));
 
         $this->assertStringContainsString('senha do banco', $log);
-        $this->assertStringContainsString('Allowed memory size', $log);
         $this->assertStringNotContainsString('tabela pedidos', $log);
+
+        if (self::php_survives_without_memory()) {
+            $this->assertStringContainsString('Allowed memory size', $log);
+        }
     }
 
     public function test_error_after_another_content_type_is_html(): void
